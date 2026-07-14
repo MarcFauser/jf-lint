@@ -433,6 +433,11 @@ if ($items.Count -eq 0)
     exit 0
 }
 
+# Persistent status lines (unlike the progress bars, which clear when done) so the
+# multi-second work after the read - totals query and building the window - never
+# looks like a silent hang.
+Write-Host "  Missing episodes (aired): $($items.Count)" -ForegroundColor DarkGray
+
 # ----------------------------------------------------------------------
 # Missing counts per series / per season (keyed by series name, matching how the
 # output groups). Group headers show "<missing> / <total>".
@@ -462,7 +467,7 @@ $totalBySeries = @{}
 $totalByKey    = @{}   # intentionally empty: per-season totals are too slow here
 if ($OutView -ne 'GridView')
 {
-    Write-Progress -Activity 'Reading series totals' -Status 'querying' -PercentComplete 50
+    Write-Host '  Reading series totals...' -ForegroundColor DarkGray
     $seriesUrl = "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Series&Fields=RecursiveItemCount&EnableImages=false"
     if ($jellyfinUserId) { $seriesUrl += "&userId=$jellyfinUserId" }
     try
@@ -476,7 +481,6 @@ if ($OutView -ne 'GridView')
     {
         # totals unavailable -> series headers fall back to the missing count only
     }
-    Write-Progress -Activity 'Reading series totals' -Completed
 }
 
 # Formats a "<missing> / <total>" suffix, or just "<missing>" when the total is
@@ -523,6 +527,7 @@ if ($OutView -ne 'Console')
 
 if ($OutView -eq 'GridView')
 {
+    Write-Host '  Opening grid...' -ForegroundColor DarkGray
     $rows | Sort-Object Series, Season, Episode |
         Select-Object Series, Season, Episode, Code, Title, Aired |
         Out-GridView -Title $title
@@ -540,6 +545,9 @@ if ($OutView -eq 'WPF')
         try { $pathMappings = @(GetPathMappings) }
         catch { Write-Warning "Path mappings unavailable, double-click to open folder disabled: $_" }
     }
+    # The window build (grouping ~5k rows, loading WPF) runs silently in the STA
+    # runspace and takes a couple of seconds, so announce it first.
+    Write-Host '  Opening window...' -ForegroundColor DarkGray
     Show-MissingWpf -Rows $rows -Title $title -ServerUrl $ServerUrl -ApiKey $ApiKey `
         -UserId $jellyfinUserId -PathMappings $pathMappings
     exit 0

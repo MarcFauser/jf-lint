@@ -50,6 +50,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   type-in filter on the series name.
 
 ### Changed
+- Continuous status feedback so the seconds after the read no longer look like a
+  hang: a persistent "Missing episodes (aired): N" line, "Reading series totals..."
+  (replacing the static 50% progress bar), and "Opening grid/window..." right before
+  the multi-second, otherwise-silent window build. (The season folder path is, and
+  stays, read lazily only on double-click - it is not part of this wait.)
 - Replaced the `-GridView` switch with `-OutView Console|GridView|WPF`
   (`Console` is the default). `-OutView GridView` is the former `-GridView`.
 - `list-missing.cmd` now opens the WPF view (`-OutView WPF`).
