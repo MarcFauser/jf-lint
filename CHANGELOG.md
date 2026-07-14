@@ -22,6 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   per column is kept as a safety net.
 
 ### Added
+- WPF view: a status line at the bottom of the window plus console output
+  (`[open-folder] ...`) for every double-click, tracing what happens - the Jellyfin
+  path, the mapped Windows folder being opened, or the reason nothing opens (not on
+  a row, no present episode in that season, no matching path mapping, folder
+  unreachable, or the actual error). The double-click handler no longer swallows
+  errors silently.
 - WPF view: double-click an episode row to open that season's folder in Explorer.
   The missing episode is virtual, and seasons often have no folder of their own, so
   a present episode of the same series+season is looked up (`IsMissing=false`,

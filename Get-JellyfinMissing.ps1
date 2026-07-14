@@ -126,6 +126,9 @@ function Show-MissingWpf
             </ComboBox>
             <TextBox x:Name="Filter" Margin="8,0,0,0" Padding="4"/>
         </DockPanel>
+        <TextBlock x:Name="Status" DockPanel.Dock="Bottom" Margin="2,4,2,0"
+                   Foreground="Gray" TextTrimming="CharacterEllipsis"
+                   Text="Double-click an episode to open its season folder."/>
         <DataGrid x:Name="Grid" AutoGenerateColumns="False" IsReadOnly="True"
                   HeadersVisibility="Column" CanUserAddRows="False"
                   GridLinesVisibility="Horizontal">
@@ -187,6 +190,16 @@ function Show-MissingWpf
         $grid   = $window.FindName('Grid')
         $filter = $window.FindName('Filter')
         $sort   = $window.FindName('Sort')
+        $status = $window.FindName('Status')
+
+        # Report to the status line AND the console. The console line surfaces even
+        # while the window is up (same process stdout), so double-click actions are
+        # traceable - which folder is opened, or why nothing happens.
+        function Set-Status($msg)
+        {
+            $status.Text = $msg
+            try { [Console]::WriteLine("[open-folder] $msg") } catch { }
+        }
 
         $view = [System.Windows.Data.CollectionViewSource]::GetDefaultView($Rows)
 
@@ -249,10 +262,24 @@ function Show-MissingWpf
                 }
                 else { $dep = $null }
             }
-            if (-not $dep) { return }
+            if (-not $dep)
+            {
+                Set-Status 'Double-click was not on an episode row (a group header does nothing).'
+                return
+            }
             $row = $dep.Item
-            if (-not $row.SeriesId -or -not $PathMappings -or $PathMappings.Count -eq 0) { return }
+            if (-not $row -or -not $row.SeriesId)
+            {
+                Set-Status 'This row has no series id - cannot resolve a folder.'
+                return
+            }
+            if (-not $PathMappings -or $PathMappings.Count -eq 0)
+            {
+                Set-Status 'No path mappings configured (GetPathMappings) - cannot map to a Windows path.'
+                return
+            }
 
+            Set-Status "Looking up folder for $($row.Series) S$($row.Season)E$($row.Episode) ..."
             $window.Cursor = [System.Windows.Input.Cursors]::Wait
             try
             {
@@ -260,13 +287,33 @@ function Show-MissingWpf
                        "&IncludeItemTypes=Episode&IsMissing=false&Fields=Path&userId=$UserId"
                 $present = (Invoke-RestMethod -Uri $uri -Headers $headers -TimeoutSec 30 -ErrorAction Stop).Items
                 $ep = $present | Where-Object { $_.ParentIndexNumber -eq $row.Season -and $_.Path } | Select-Object -First 1
-                if (-not $ep) { return }
+                if (-not $ep)
+                {
+                    Set-Status "No present episode in $($row.Series) season $($row.Season) - that season has no folder yet."
+                    return
+                }
+                Set-Status "Jellyfin path: $($ep.Path)"
                 $winFile = ConvertTo-LocalPath $ep.Path $PathMappings
-                if (-not $winFile) { return }
+                if (-not $winFile)
+                {
+                    Set-Status "No path mapping matched this path: $($ep.Path)"
+                    return
+                }
                 $dir = Split-Path -Path $winFile -Parent
-                if ($dir -and (Test-Path -LiteralPath $dir)) { Start-Process explorer.exe -ArgumentList "`"$dir`"" }
+                if ($dir -and (Test-Path -LiteralPath $dir))
+                {
+                    Set-Status "Opening: $dir"
+                    Start-Process explorer.exe -ArgumentList "`"$dir`""
+                }
+                else
+                {
+                    Set-Status "Folder does not exist / not reachable: $dir"
+                }
             }
-            catch { }
+            catch
+            {
+                Set-Status "Error: $($_.Exception.Message)"
+            }
             finally { $window.Cursor = $null }
         })
 
