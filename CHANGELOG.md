@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- Unaired episodes are no longer listed. Despite `IsMissing=true`, Jellyfin still
+  returned episodes with a future air date and ones with no date at all (TBA);
+  these are now filtered out by `PremiereDate` (kept only if it is a real date,
+  today or earlier). The filter runs before the counts, so a series that only had
+  future/TBA gaps disappears and the `<missing> / <total>` totals cover aired
+  episodes only.
 - WPF view: column widths (Episode 100, Aired 100, Title fills) collapsing to the
   ~20px minimum. With groups collapsed at load the DataGrid realizes no rows, so it
   could not size the columns. The data is now bound FLAT first (rows realize, columns

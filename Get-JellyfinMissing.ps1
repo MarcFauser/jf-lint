@@ -353,6 +353,15 @@ if (-not $IncludeSpecials)
     $items = @($items | Where-Object { $_.ParentIndexNumber -ne 0 })
 }
 
+# Keep only episodes that have actually aired: a real air date, today or earlier.
+# Despite IsMissing=true, Jellyfin still returns some future-dated episodes and
+# some with no date at all (TBA). You cannot obtain those yet, so they are dropped
+# (same spirit as excluding specials: list only episodes you could have but don't).
+$today = (Get-Date).Date
+$items = @($items | Where-Object {
+    $_.PremiereDate -and ([datetime]$_.PremiereDate).Date -le $today
+})
+
 if ($items.Count -eq 0)
 {
     Write-Host ''

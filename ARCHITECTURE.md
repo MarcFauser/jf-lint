@@ -52,8 +52,14 @@ GET /Items?Recursive=true&IncludeItemTypes=Episode&IsMissing=true
           &userId=<id>
 ```
 
-`IsMissing=true` liefert bereits ausgestrahlte, aber fehlende Episoden – nicht die
-noch nicht ausgestrahlten (`IsUnaired`), die man ohnehin nicht haben kann.
+`IsMissing=true` liefert die fehlenden Episoden. Eigentlich sollen das nur bereits
+ausgestrahlte sein – in der Praxis liefert Jellyfin hier aber auch Episoden mit
+Ausstrahlungsdatum in der Zukunft und solche ganz ohne Datum (TBA) mit. Deshalb
+wird nach dem Lesen zusätzlich nach `PremiereDate` gefiltert: es bleiben nur
+Episoden mit echtem Datum, das heute oder früher liegt. Zukunfts- und TBA-Episoden
+(auch ganze Serien, die nur aus solchen bestehen) fallen damit weg – man kann sie
+ohnehin noch nicht haben. Der Filter greift vor den Zählungen, also zählen die
+`<fehlend> / <gesamt>`-Header nur ausgestrahlte Episoden.
 Auth-Header: `Authorization: MediaBrowser Token="<ApiKey>"`.
 
 ## Warum nur Episoden, keine Filme
