@@ -1,0 +1,71 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Fixed
+- WPF view: column widths (Episode 100, Aired 100, Title fills) collapsing to the
+  ~20px minimum. With groups collapsed at load the DataGrid realizes no rows, so it
+  could not size the columns. The data is now bound FLAT first (rows realize, columns
+  size), then grouped once the grid has rendered (`ContentRendered`); the widths
+  persist and virtualization stays on, so it is fast on large libraries. `MinWidth`
+  per column is kept as a safety net.
+
+### Added
+- WPF view: a sort bar (top, next to the filter) that reorders the series by
+  missing episodes or total episode count - "Serie (A-Z)" (default), "Fehlend
+  wenige/viele zuerst", "Episoden gesamt wenige/viele zuerst". Only the series
+  groups are reordered; seasons and episodes keep their natural order within each
+  series and the collapsible tree stays intact. Implemented by making the primary
+  `SortDescription` a series-level value (same on every row of a series), so each
+  series stays contiguous under its group.
+- Series headers now show `<missing> / <total>` (e.g. `42 / 72 missing`). The total
+  (present + missing episodes) comes from one bulk query over the Series items
+  (`RecursiveItemCount`), which is fast and reliable. Per-season totals are not
+  shown: there is no cheap bulk source for them and one request per series takes
+  minutes on a large library, so season headers keep the missing count alone.
+- A progress bar while reading from Jellyfin: the missing-episode query is now read
+  in pages (500 at a time) using `TotalRecordCount`, so `Write-Progress` shows how
+  far the read has got instead of a silent multi-second wait.
+- `-OutView WPF`: a window with two collapsible levels - expand a series to see
+  its seasons, expand a season to see its episodes (DataGrid grouped by series then
+  season via nested WPF `Expander`s, shown in a dedicated STA runspace), plus a
+  type-in filter on the series name.
+
+### Changed
+- Replaced the `-GridView` switch with `-OutView Console|GridView|WPF`
+  (`Console` is the default). `-OutView GridView` is the former `-GridView`.
+- `list-missing.cmd` now opens the WPF view (`-OutView WPF`).
+
+## [1.0.0] - 2026-07-14
+
+### Added
+- `Get-JellyfinMissing.ps1`: lists the episodes Jellyfin knows are missing from
+  the collection via the Jellyfin API
+  (`GET /Items?IncludeItemTypes=Episode&IsMissing=true`). These are the virtual
+  placeholder items (`LocationType = Virtual`) Jellyfin greys out when "Display
+  missing episodes within seasons" is enabled on the TV library.
+- User-scoped query: resolves a Jellyfin user (config `UserId`/`UserName`, else the
+  first administrator) because a user-less `/Items` query can silently omit items.
+- Specials (season 0) are excluded by default; `-IncludeSpecials` includes them.
+- `-GridView`: shows the result in an interactive, sortable/filterable
+  `Out-GridView` window instead of the grouped console output.
+- Configuration via `Get-JellyfinMissing-Config.ps1` (`GetConfig()`) with
+  `ServerUrl`, `ApiKey` and an optional `UserId`/`UserName`; `ServerUrl`/`ApiKey`
+  can be overridden per parameter.
+- Connection test against `GET /System/Info` on startup.
+- `install-git-hooks.ps1` and the `_git_hooks/pre-commit` guard that aborts a
+  commit changing `Get-JellyfinMissing.ps1` without a `CHANGELOG.md` entry.
+
+### Notes
+- Missing **movies** (sequels / "part 2") are intentionally out of scope: Jellyfin
+  does not create virtual missing-movie items and its collections only list movies
+  you own, so the data does not exist server-side. Finding missing sequels needs an
+  external source (TMDB collections, i.e. what Radarr does).
+
+[Unreleased]: https://example.com/compare/v1.0.0...HEAD
+[1.0.0]: https://example.com/releases/tag/v1.0.0

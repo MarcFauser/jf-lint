@@ -1,0 +1,499 @@
+#!/usr/bin/env pwsh
+#Requires -Version 7.0
+
+<#
+.SYNOPSIS
+    Lists episodes that Jellyfin knows are missing from your collection.
+
+.DESCRIPTION
+    When "Display missing episodes within seasons" is enabled on a TV library,
+    Jellyfin creates a virtual placeholder item (LocationType = Virtual) for every
+    episode the metadata provider (TheTVDB/TMDB) lists but that you don't have a
+    file for. These are the episodes Jellyfin shows greyed-out in the UI.
+
+    This script queries exactly those items via the API and prints them grouped by
+    series and season. Specials (season 0) are excluded by default.
+
+    Note on movies: Jellyfin does NOT track missing movies (sequels/"part 2"). A
+    movie is a standalone item, not part of a provider-defined ordered list the way
+    a series' episodes are, so Jellyfin never creates virtual "missing movie" items.
+    Finding missing sequels needs an external source (TMDB collections, i.e. what
+    Radarr does) and is out of scope here.
+
+    ServerUrl and ApiKey are read from Get-JellyfinMissing-Config.ps1 (or -ConfigPath)
+    and can be overridden per parameter.
+
+.PARAMETER ServerUrl
+    URL of the Jellyfin server. Overrides the value from the config.
+
+.PARAMETER ApiKey
+    Jellyfin API key. Overrides the value from the config.
+
+.PARAMETER ConfigPath
+    Path to the config PS1. Default: Get-JellyfinMissing-Config.ps1 next to the script.
+
+.PARAMETER IncludeSpecials
+    Also list missing specials (season 0). Off by default.
+
+.PARAMETER OutView
+    How to present the result:
+      Console  - grouped console output (default).
+      GridView - interactive Out-GridView window (sortable/filterable, flat).
+      WPF       - a window with per-series groups you can expand/collapse.
+
+.EXAMPLE
+    ./Get-JellyfinMissing.ps1
+
+.EXAMPLE
+    ./Get-JellyfinMissing.ps1 -IncludeSpecials
+
+.EXAMPLE
+    ./Get-JellyfinMissing.ps1 -OutView GridView
+
+.EXAMPLE
+    ./Get-JellyfinMissing.ps1 -OutView WPF
+
+.NOTES
+    Version: 1.0.0
+    Requires: PowerShell 7+, "Display missing episodes within seasons" enabled on
+    the TV library and a metadata refresh so the virtual items exist.
+#>
+
+[CmdletBinding()]
+param(
+    [string]$ServerUrl,
+    [string]$ApiKey,
+    [string]$ConfigPath,
+    [switch]$IncludeSpecials,
+    [ValidateSet('Console', 'GridView', 'WPF')]
+    [string]$OutView = 'Console'
+)
+
+# ----------------------------------------------------------------------
+# Show the rows in a WPF window with per-series groups you can expand/collapse.
+# WPF requires an STA thread; pwsh runs MTA by default, so the window is built
+# and shown in a dedicated STA runspace. The type-in filter narrows by series.
+# ----------------------------------------------------------------------
+function Show-MissingWpf
+{
+    param(
+        [object[]]$Rows,
+        [string]$Title
+    )
+
+    $sta = {
+        param($Rows, $Title)
+
+        Add-Type -AssemblyName PresentationFramework
+
+        [xml]$xaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Height="720" Width="900" WindowStartupLocation="CenterScreen">
+    <DockPanel Margin="6">
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+            <TextBlock Text="Sortieren:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+            <ComboBox x:Name="Sort" Width="230" DockPanel.Dock="Left">
+                <ComboBoxItem Content="Serie (A-Z)" IsSelected="True"/>
+                <ComboBoxItem Content="Fehlend (wenige zuerst)"/>
+                <ComboBoxItem Content="Fehlend (viele zuerst)"/>
+                <ComboBoxItem Content="Episoden gesamt (wenige zuerst)"/>
+                <ComboBoxItem Content="Episoden gesamt (viele zuerst)"/>
+            </ComboBox>
+            <TextBox x:Name="Filter" Margin="8,0,0,0" Padding="4"/>
+        </DockPanel>
+        <DataGrid x:Name="Grid" AutoGenerateColumns="False" IsReadOnly="True"
+                  HeadersVisibility="Column" CanUserAddRows="False"
+                  GridLinesVisibility="Horizontal">
+            <DataGrid.Columns>
+                <!-- MinWidth is required: with groups collapsed at load, the DataGrid
+                     realizes no rows and otherwise collapses every column to the 20px
+                     default minimum when expanded. MinWidth keeps the intended sizes. -->
+                <DataGridTextColumn Header="Episode" Binding="{Binding Code}" Width="100" MinWidth="100"/>
+                <DataGridTextColumn Header="Title" Binding="{Binding Title}" Width="*" MinWidth="300"/>
+                <DataGridTextColumn Header="Aired" Binding="{Binding Aired}" Width="100" MinWidth="100"/>
+            </DataGrid.Columns>
+            <DataGrid.GroupStyle>
+                <!-- Level 0: series. Expand to reveal its seasons. -->
+                <GroupStyle>
+                    <GroupStyle.ContainerStyle>
+                        <Style TargetType="{x:Type GroupItem}">
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="{x:Type GroupItem}">
+                                        <Expander IsExpanded="False" Margin="0,1,0,0">
+                                            <Expander.Header>
+                                                <TextBlock Text="{Binding Name}" FontWeight="Bold"/>
+                                            </Expander.Header>
+                                            <ItemsPresenter/>
+                                        </Expander>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </GroupStyle.ContainerStyle>
+                </GroupStyle>
+                <!-- Level 1: season. Expand to reveal its episodes. -->
+                <GroupStyle>
+                    <GroupStyle.ContainerStyle>
+                        <Style TargetType="{x:Type GroupItem}">
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="{x:Type GroupItem}">
+                                        <Expander IsExpanded="False" Margin="16,1,0,0">
+                                            <Expander.Header>
+                                                <TextBlock Text="{Binding Name}"/>
+                                            </Expander.Header>
+                                            <ItemsPresenter/>
+                                        </Expander>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </GroupStyle.ContainerStyle>
+                </GroupStyle>
+            </DataGrid.GroupStyle>
+        </DataGrid>
+    </DockPanel>
+</Window>
+'@
+
+        $window = [System.Windows.Markup.XamlReader]::Load([System.Xml.XmlNodeReader]::new($xaml))
+        $window.Title = $Title
+        $grid   = $window.FindName('Grid')
+        $filter = $window.FindName('Filter')
+        $sort   = $window.FindName('Sort')
+
+        $view = [System.Windows.Data.CollectionViewSource]::GetDefaultView($Rows)
+
+        # Reorder only the series groups (per the sort bar), keeping seasons and
+        # episodes in their natural order within each series. The primary sort is a
+        # series-level value (same on every row of a series), so the series stay
+        # contiguous and the grouping/tree is preserved; Series/Season/Episode are
+        # always appended as tie-breakers to keep the within-series order stable.
+        $applySort = {
+            $view.SortDescriptions.Clear()
+            switch ($sort.SelectedIndex)
+            {
+                1 { $view.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('SeriesMissing', 'Ascending')) }
+                2 { $view.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('SeriesMissing', 'Descending')) }
+                3 { $view.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('SeriesTotal', 'Ascending')) }
+                4 { $view.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('SeriesTotal', 'Descending')) }
+            }
+            foreach ($f in 'Series', 'Season', 'Episode')
+            {
+                $view.SortDescriptions.Add([System.ComponentModel.SortDescription]::new($f, 'Ascending'))
+            }
+        }.GetNewClosure()
+        & $applySort
+        $sort.Add_SelectionChanged($applySort)
+        # Live filter on the series name; re-evaluated on each keystroke via Refresh.
+        $view.Filter = [Predicate[object]] {
+            param($item)
+            [string]::IsNullOrWhiteSpace($filter.Text) -or ($item.Series -like "*$($filter.Text)*")
+        }
+        $filter.Add_TextChanged({ $view.Refresh() })
+
+        # Column widths only compute once the DataGrid has realized data rows. With
+        # groups collapsed at load no rows exist, so every column would collapse to
+        # its minimum. The fix: bind the data FLAT first (rows realize, columns size),
+        # then add the two grouping levels once the grid has rendered - the computed
+        # widths persist. Virtualization stays on, so this is fast on large libraries.
+        $grid.ItemsSource = $view
+        $window.Add_ContentRendered({
+            if ($view.GroupDescriptions.Count -gt 0) { return }   # run once
+            # Group by the precomputed label strings so the "<missing> / <total>"
+            # counts appear directly in each group header.
+            $view.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeriesLabel'))
+            $view.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeasonLabel'))
+        }.GetNewClosure())
+
+        $null = $window.ShowDialog()
+    }
+
+    $rs = [runspacefactory]::CreateRunspace()
+    $rs.ApartmentState = 'STA'
+    $rs.ThreadOptions  = 'ReuseThread'
+    $rs.Open()
+    $ps = [powershell]::Create()
+    $ps.Runspace = $rs
+    $null = $ps.AddScript($sta.ToString()).AddArgument($Rows).AddArgument($Title)
+    $ps.Invoke()
+    $ps.Dispose()
+    $rs.Close()
+}
+
+# ----------------------------------------------------------------------
+# Load config (dot-source GetConfig from the config PS1, same pattern as the
+# sibling Jellyfin projects). Explicit -ServerUrl/-ApiKey override the config.
+# ----------------------------------------------------------------------
+if ([string]::IsNullOrWhiteSpace($ConfigPath))
+{
+    $ConfigPath = Join-Path $PSScriptRoot 'Get-JellyfinMissing-Config.ps1'
+}
+
+if (-not (Test-Path -LiteralPath $ConfigPath -PathType Leaf))
+{
+    Write-Error "Config not found: $ConfigPath. Copy Get-JellyfinMissing-Config.template.ps1 and fill in your values."
+    exit 1
+}
+
+. $ConfigPath
+$config = GetConfig
+
+if (-not [string]::IsNullOrWhiteSpace($ServerUrl)) { $config.ServerUrl = $ServerUrl }
+if (-not [string]::IsNullOrWhiteSpace($ApiKey))    { $config.ApiKey    = $ApiKey }
+
+$ServerUrl = $config.ServerUrl.TrimEnd('/')
+$ApiKey    = $config.ApiKey
+
+$headers = @{
+    'Authorization' = "MediaBrowser Token=`"$ApiKey`""
+    'Content-Type'  = 'application/json'
+}
+
+# ----------------------------------------------------------------------
+# Connection test
+# ----------------------------------------------------------------------
+try
+{
+    $systemInfo = Invoke-RestMethod -Uri "$ServerUrl/System/Info" -Headers $headers -Method Get -ErrorAction Stop
+    Write-Host "Connected to Jellyfin '$($systemInfo.ServerName)' v$($systemInfo.Version)" -ForegroundColor Green
+}
+catch
+{
+    Write-Error "Connection to Jellyfin failed: $_"
+    exit 1
+}
+
+# ----------------------------------------------------------------------
+# Resolve a user for the query. /Items without a user context can return an
+# inconsistent set that silently omits items, so the listing is user-scoped.
+# Order: config UserId, config UserName (looked up), else first administrator.
+# ----------------------------------------------------------------------
+$jellyfinUserId = $null
+if (-not [string]::IsNullOrWhiteSpace($config.UserId))
+{
+    $jellyfinUserId = $config.UserId
+    Write-Host '  User:     from config UserId' -ForegroundColor DarkGray
+}
+else
+{
+    try
+    {
+        $users = Invoke-RestMethod -Uri "$ServerUrl/Users" -Headers $headers -Method Get -ErrorAction Stop
+        if (-not [string]::IsNullOrWhiteSpace($config.UserName))
+        {
+            $match = $users | Where-Object { $_.Name -eq $config.UserName } | Select-Object -First 1
+            if ($match) { $jellyfinUserId = $match.Id }
+            else { Write-Warning "Config UserName '$($config.UserName)' not found on the server." }
+        }
+        if (-not $jellyfinUserId)
+        {
+            $admin  = $users | Where-Object { $_.Policy.IsAdministrator } | Select-Object -First 1
+            $picked = if ($admin) { $admin } else { $users | Select-Object -First 1 }
+            if ($picked) { $jellyfinUserId = $picked.Id }
+        }
+        $chosen = $users | Where-Object { $_.Id -eq $jellyfinUserId } | Select-Object -First 1
+        if ($chosen) { Write-Host "  User:     $($chosen.Name)" -ForegroundColor DarkGray }
+    }
+    catch
+    {
+        Write-Warning "Could not list Jellyfin users ($_). Falling back to a user-less query, which may omit some items."
+    }
+}
+
+# ----------------------------------------------------------------------
+# Query the virtual "missing" episode items. IsMissing=true returns episodes the
+# provider lists and that have already aired but for which you have no file -
+# exactly what Jellyfin greys out. (Future/unaired episodes are IsUnaired and are
+# not included; you can't have them yet anyway.)
+#
+# Read in pages so a progress bar can show how far the read has got: the first
+# response carries TotalRecordCount, and each page advances StartIndex.
+# ----------------------------------------------------------------------
+$base = "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Episode&IsMissing=true" +
+        '&Fields=PremiereDate,SeriesId&SortBy=SeriesSortName,ParentIndexNumber,IndexNumber&SortOrder=Ascending'
+if ($jellyfinUserId) { $base += "&userId=$jellyfinUserId" }
+
+$pageSize = 500
+$startIndex = 0
+$total = $null
+$items = [System.Collections.Generic.List[object]]::new()
+
+do
+{
+    try
+    {
+        $response = Invoke-RestMethod -Uri "$base&StartIndex=$startIndex&Limit=$pageSize" -Headers $headers -Method Get -ErrorAction Stop
+    }
+    catch
+    {
+        Write-Progress -Activity 'Reading missing episodes' -Completed
+        Write-Error "Missing-episode query failed: $_"
+        exit 1
+    }
+
+    if ($null -eq $total) { $total = [int]$response.TotalRecordCount }
+    foreach ($it in @($response.Items)) { $items.Add($it) }
+    $startIndex = $items.Count
+
+    $pct = if ($total -gt 0) { [int](100 * $items.Count / $total) } else { 100 }
+    Write-Progress -Activity 'Reading missing episodes' -Status "$($items.Count) / $total" -PercentComplete $pct
+}
+while ($items.Count -lt $total -and @($response.Items).Count -gt 0)
+
+Write-Progress -Activity 'Reading missing episodes' -Completed
+
+$items = @($items)
+
+# Exclude specials (season 0) unless asked for. ParentIndexNumber is the season.
+if (-not $IncludeSpecials)
+{
+    $items = @($items | Where-Object { $_.ParentIndexNumber -ne 0 })
+}
+
+if ($items.Count -eq 0)
+{
+    Write-Host ''
+    Write-Host 'No missing episodes found.' -ForegroundColor Green
+    Write-Host '(If you expected some: check that "Display missing episodes within seasons" is enabled on the TV library and that a metadata refresh has run.)' -ForegroundColor DarkGray
+    exit 0
+}
+
+# ----------------------------------------------------------------------
+# Missing counts per series / per season (keyed by series name, matching how the
+# output groups). Group headers show "<missing> / <total>".
+# ----------------------------------------------------------------------
+$missBySeries = @{}
+$missByKey    = @{}
+foreach ($it in $items)
+{
+    $n = $it.SeriesName
+    $k = "$n|$([int]$it.ParentIndexNumber)"
+    $missBySeries[$n] = [int]$missBySeries[$n] + 1
+    $missByKey[$k]    = [int]$missByKey[$k] + 1
+}
+
+# ----------------------------------------------------------------------
+# Total episode count per series (present + missing), so series headers can show
+# "<missing> / <total>". Present episodes per series come from ONE bulk query
+# over the Series items (RecursiveItemCount = the series' present episodes);
+# total = present + missing. This is fast and reliable.
+#
+# Per-SEASON totals are deliberately NOT fetched: there is no cheap bulk source
+# for them on this server (enumerating all seasons times out), and one request
+# per affected series takes minutes on a large library. Season headers therefore
+# show the missing count alone. Skipped entirely for -OutView GridView.
+# ----------------------------------------------------------------------
+$totalBySeries = @{}
+$totalByKey    = @{}   # intentionally empty: per-season totals are too slow here
+if ($OutView -ne 'GridView')
+{
+    Write-Progress -Activity 'Reading series totals' -Status 'querying' -PercentComplete 50
+    $seriesUrl = "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Series&Fields=RecursiveItemCount&EnableImages=false"
+    if ($jellyfinUserId) { $seriesUrl += "&userId=$jellyfinUserId" }
+    try
+    {
+        $seriesItems = @((Invoke-RestMethod -Uri $seriesUrl -Headers $headers -Method Get -TimeoutSec 60 -ErrorAction Stop).Items)
+        $presentBySeries = @{}
+        foreach ($s in $seriesItems) { $presentBySeries[$s.Name] = [int]$presentBySeries[$s.Name] + [int]$s.RecursiveItemCount }
+        foreach ($n in $missBySeries.Keys) { $totalBySeries[$n] = [int]$presentBySeries[$n] + [int]$missBySeries[$n] }
+    }
+    catch
+    {
+        # totals unavailable -> series headers fall back to the missing count only
+    }
+    Write-Progress -Activity 'Reading series totals' -Completed
+}
+
+# Formats a "<missing> / <total>" suffix, or just "<missing>" when the total is
+# unknown (series whose totals lookup failed, or GridView where it is skipped).
+function Format-MissingCount([int]$missing, $total)
+{
+    if ($null -ne $total -and [int]$total -gt 0) { "$missing / $([int]$total)" } else { "$missing" }
+}
+
+# ----------------------------------------------------------------------
+# GridView / WPF both work off one flat row per missing episode. (The default
+# Console output below uses $items directly, so it is built only when needed.)
+# ----------------------------------------------------------------------
+if ($OutView -ne 'Console')
+{
+    $rows = @($items | ForEach-Object {
+        $seasonNo = if ($null -ne $_.ParentIndexNumber) { [int]$_.ParentIndexNumber } else { 0 }
+        $epNo     = if ($null -ne $_.IndexNumber) { [int]$_.IndexNumber } else { $null }
+        $epLabel  = if ($null -ne $epNo) { '{0:D2}' -f $epNo } else { '??' }
+        $sName    = $_.SeriesName
+        # Group headers carry the counts: the WPF view groups by these label
+        # strings, so "<name>  <missing> / <total> missing" shows in the header.
+        $seriesLabel = '{0}   {1} missing' -f $sName, (Format-MissingCount $missBySeries[$sName] $totalBySeries[$sName])
+        $seasonLabel = 'Staffel {0}   {1} missing' -f $seasonNo, (Format-MissingCount $missByKey["$sName|$seasonNo"] $totalByKey["$sName|$seasonNo"])
+        [pscustomobject]@{
+            Series      = $sName
+            Season      = $seasonNo
+            Episode     = $epNo
+            Code        = 'S{0:D2}E{1}' -f $seasonNo, $epLabel
+            Title       = $_.Name
+            Aired       = if ($_.PremiereDate) { ([datetime]$_.PremiereDate).ToString('yyyy-MM-dd') } else { '' }
+            SeriesLabel = $seriesLabel
+            SeasonLabel = $seasonLabel
+            # Series-level numbers the WPF sort bar orders the series groups by.
+            # Same on every row of a series, so a primary sort on them keeps each
+            # series contiguous (the tree stays intact) and only reorders series.
+            SeriesMissing = [int]$missBySeries[$sName]
+            SeriesTotal   = if ($null -ne $totalBySeries[$sName]) { [int]$totalBySeries[$sName] } else { [int]$missBySeries[$sName] }
+        }
+    })
+    $title = "Missing episodes ($($items.Count))"
+}
+
+if ($OutView -eq 'GridView')
+{
+    $rows | Sort-Object Series, Season, Episode |
+        Select-Object Series, Season, Episode, Code, Title, Aired |
+        Out-GridView -Title $title
+    exit 0
+}
+
+if ($OutView -eq 'WPF')
+{
+    Show-MissingWpf -Rows $rows -Title $title
+    exit 0
+}
+
+# ----------------------------------------------------------------------
+# Console (default): print grouped by series, then season. Sorting is done
+# client-side so the output is stable regardless of what the server returns.
+# ----------------------------------------------------------------------
+Write-Host ''
+Write-Host "Missing episodes: $($items.Count)" -ForegroundColor Yellow
+Write-Host ''
+
+$bySeries = $items | Group-Object -Property SeriesName | Sort-Object Name
+foreach ($series in $bySeries)
+{
+    $seriesCount = Format-MissingCount $series.Group.Count $totalBySeries[$series.Name]
+    Write-Host ("{0}   {1} missing" -f $series.Name, $seriesCount) -ForegroundColor Cyan
+
+    $bySeason = $series.Group | Group-Object -Property ParentIndexNumber |
+        Sort-Object { [int]$_.Name }
+    foreach ($season in $bySeason)
+    {
+        $seasonNo = if ($null -ne $season.Name -and $season.Name -ne '') { [int]$season.Name } else { 0 }
+        $seasonLabel = if ($seasonNo -eq 0) { 'Specials' } else { "Season $seasonNo" }
+        $seasonCount = Format-MissingCount $season.Group.Count $totalByKey["$($series.Name)|$seasonNo"]
+        Write-Host ("  {0}   {1} missing" -f $seasonLabel, $seasonCount) -ForegroundColor DarkCyan
+
+        foreach ($ep in ($season.Group | Sort-Object { [int]$_.IndexNumber }))
+        {
+            $epNo = if ($null -ne $ep.IndexNumber) { '{0:D2}' -f [int]$ep.IndexNumber } else { '??' }
+            $code = 'S{0:D2}E{1}' -f $seasonNo, $epNo
+            $aired = if ($ep.PremiereDate) { ([datetime]$ep.PremiereDate).ToString('yyyy-MM-dd') } else { '' }
+            $line  = "    {0}  {1}" -f $code, $ep.Name
+            if ($aired) { $line += "  ($aired)" }
+            Write-Host $line
+        }
+    }
+    Write-Host ''
+}

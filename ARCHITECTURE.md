@@ -1,0 +1,136 @@
+# Architektur: Get-JellyfinMissing
+
+PowerShell 7+ Tooling, das die Episoden auflistet, die Jellyfin selbst als
+"fehlend" kennt - ausgelesen über die Jellyfin-API, gruppiert nach Serie und
+Staffel oder alternativ in einem interaktiven `Out-GridView`-Fenster.
+
+## Dateien
+
+- `Get-JellyfinMissing.ps1` – Hauptscript
+- `Get-JellyfinMissing-Config.template.ps1` – Vorlage für die Config (stellt `GetConfig()` bereit)
+- `Get-JellyfinMissing-Config.ps1` – die echte Config, per Dot-Sourcing geladen.
+  NICHT im Repo (steht in `.gitignore`) – Template dorthin kopieren und Werte eintragen.
+- `list-missing.cmd` – Doppelklick-Launcher, ruft das Script mit `-GridView` auf.
+- `CHANGELOG.md` – Änderungshistorie (Keep a Changelog); die Version steht zusätzlich
+  im `.NOTES`-Block des Hauptscripts
+- `_git_hooks/pre-commit` – versionierte Hook-Vorlage; bricht den Commit ab, wenn
+  `Get-JellyfinMissing.ps1` ohne `CHANGELOG.md`-Eintrag committet wird (`git commit --no-verify` umgeht das)
+- `install-git-hooks.ps1` – kopiert `_git_hooks/*` nach `.git/hooks/`
+  (einmal nach Klon/Kopie ausführen, da `.git/hooks` nicht versioniert ist)
+
+Script und Config liegen standardmässig im selben Ordner. Die Config wird neben dem
+Script gesucht, sonst per `-ConfigPath` übergeben.
+
+## Lesen mit Fortschritt
+
+Die Missing-Abfrage wird seitenweise gelesen (`StartIndex`/`Limit`, 500 pro Seite).
+Die erste Antwort liefert `TotalRecordCount`; daraus zeigt `Write-Progress` den
+Lesefortschritt in Prozent, statt mehrere Sekunden stumm zu warten.
+
+## Gesamtzahlen (Serien-Ebene)
+
+Serien-Header zeigen `<fehlend> / <gesamt>`. Die vorhandenen Episoden pro Serie
+kommen aus EINER Bulk-Abfrage über die Series-Items (`RecursiveItemCount`, schnell,
+~3 s); gesamt = vorhanden + fehlend. `EnableUserData=false` NICHT setzen – es nullt
+`RecursiveItemCount`.
+
+Pro-Staffel-Totals werden bewusst NICHT geholt: Es gibt dafür keine günstige
+Bulk-Quelle (alle Staffeln auf einmal läuft in den Timeout), und eine Abfrage pro
+betroffener Serie dauert auf einer grossen Bibliothek Minuten (getestet: ~254 s für
+165 Serien). Staffel-Header zeigen daher nur die Fehlend-Zahl.
+
+## Kernmechanismus
+
+Ist auf einer TV-Bibliothek "Fehlende Episoden innerhalb von Staffeln anzeigen"
+aktiv, legt Jellyfin für jede laut Metadaten-Anbieter (TheTVDB/TMDB) existierende,
+aber lokal fehlende Episode ein virtuelles Item an (`LocationType: Virtual`). Genau
+diese ausgegrauten Episoden fragt das Script ab:
+
+```
+GET /Items?Recursive=true&IncludeItemTypes=Episode&IsMissing=true
+          &Fields=PremiereDate&SortBy=SeriesSortName,ParentIndexNumber,IndexNumber
+          &userId=<id>
+```
+
+`IsMissing=true` liefert bereits ausgestrahlte, aber fehlende Episoden – nicht die
+noch nicht ausgestrahlten (`IsUnaired`), die man ohnehin nicht haben kann.
+Auth-Header: `Authorization: MediaBrowser Token="<ApiKey>"`.
+
+## Warum nur Episoden, keine Filme
+
+Serien haben beim Anbieter eine vollständige, durchnummerierte Episodenliste;
+Jellyfin füllt die Lücken darin mit virtuellen Items. Filme haben keinen solchen
+Container: Jellyfin zieht die TMDB-Collection-Mitgliedschaft nicht als Soll-Bestand
+und legt keine virtuellen "fehlenden Film"-Items an. Empirisch bestätigt: `IsMissing`
+für `Movie` liefert 0, und die Kinder aller BoxSets sind ausschliesslich vorhandene
+Dateien (`LocationType: FileSystem`). Fehlende Sequels bräuchten eine externe Quelle
+(TMDB-Collections bzw. Radarr) und sind hier bewusst nicht abgedeckt.
+
+## User-Kontext
+
+`/Items` ohne User-Kontext kann einen inkonsistenten Satz zurückgeben, der Items
+still auslässt. Deshalb ist die Abfrage user-scoped. Auflösungsreihenfolge:
+Config `UserId`, Config `UserName` (über `/Users` aufgelöst), sonst der erste
+Administrator. Wichtig: `/Users` wird erst einer Variablen zugewiesen und dann
+gepiped – ein direktes Pipen von `Invoke-RestMethod` würde die Liste als ein einziges
+nicht-enumeriertes Objekt weiterreichen (dann greift `Where-Object`/`Select -First 1`
+nicht wie erwartet).
+
+## Ausgabe (`-OutView`)
+
+Für `GridView` und `WPF` wird eine flache Zeile pro Episode gebaut (`Series, Season,
+Episode, Code, Title, Aired`); `Console` nutzt die Roh-Items direkt.
+
+- `Console` (default): Konsolen-Ausgabe, gruppiert nach Serie → Staffel → Episode
+  (`Sxx Eyy  Titel  (Datum)`), clientseitig sortiert.
+- `GridView`: die flachen Zeilen an `Out-GridView` – sortier- und filterbar, aber
+  ohne Gruppen.
+- `WPF`: ein Fenster mit zwei aufklappbaren Ebenen – Serie aufklappen zeigt ihre
+  Staffeln, Staffel aufklappen zeigt ihre Episoden (DataGrid mit zwei
+  `GroupDescription`s Serie→Staffel und zwei `GroupStyle`s mit verschachtelten
+  `Expander`n; Header = Name + Anzahl); oben ein Textfeld, das live nach
+  Seriennamen filtert. Spaltenbreiten (Episode 100, Titel `*`, Aired 100) berechnet
+  das DataGrid erst, wenn Datenzeilen realisiert sind – bei eingeklappten Gruppen
+  gibt es keine, dann kollabieren alle Spalten aufs Minimum. Deshalb wird zuerst
+  FLACH gebunden (Zeilen realisieren, Spalten messen) und erst in `ContentRendered`
+  gruppiert; die Breiten bleiben erhalten, Virtualisierung bleibt an (schnell).
+  `MinWidth` pro Spalte als zusätzliche Absicherung. Oben eine Sortier-Auswahl
+  (ComboBox), die NUR die Serien-Gruppen umordnet: nach Fehlend oder nach
+  Episoden-Gesamtzahl, je auf-/absteigend. Umgesetzt über die `SortDescriptions`
+  der View mit einem serien-weiten Wert (`SeriesMissing`/`SeriesTotal`, auf jeder
+  Zeile einer Serie gleich) als primärem Schlüssel, danach `Series`/`Season`/
+  `Episode` als Tie-Breaker – so bleiben die Serien zusammenhängend (der Baum
+  bleibt heil) und nur die Reihenfolge der Serien ändert sich. WPF braucht einen STA-Thread –
+  pwsh läuft per Default MTA, daher wird das Fenster in einem eigenen STA-Runspace
+  gebaut und angezeigt (`Show-MissingWpf`). Binding funktioniert direkt gegen die
+  `PSCustomObject`-Zeilen (PSObject implementiert `ICustomTypeDescriptor`).
+
+Specials (Staffel 0, `ParentIndexNumber = 0`) werden standardmässig herausgefiltert;
+`-IncludeSpecials` nimmt sie mit.
+
+## Config-Struktur (`GetConfig()` liefert PSCustomObject)
+
+- `ServerUrl` (string)
+- `ApiKey` (string)
+- `UserId` / `UserName` (optional) – pinnt den User für die Abfrage
+
+## Parameter
+
+- `-ServerUrl`, `-ApiKey` – optional, überschreiben die Config
+- `-ConfigPath` – alternative Config
+- `-IncludeSpecials` – listet auch fehlende Specials (Staffel 0)
+- `-OutView` – `Console` (default) / `GridView` / `WPF` (siehe Ausgabe)
+
+## Code-Stil (bitte beibehalten)
+
+- Allman-Braces, Klammern auf gleichem Level
+- Single Quotes für Strings ohne Variablen, Double Quotes nur bei Interpolation
+- Code, Kommentare und User-Ausgaben (Host-Output) sind durchgängig Englisch.
+  Konsistent halten. (Nur diese Datei und der CHANGELOG-Kontext sind bewusst Deutsch.)
+
+## Voraussetzungen
+
+- PowerShell 7+
+- "Fehlende Episoden innerhalb von Staffeln anzeigen" auf der TV-Bibliothek aktiv
+  und ein Metadaten-Refresh gelaufen, sonst existieren die virtuellen Items nicht.
+- `Out-GridView` (Teil von `Microsoft.PowerShell.Utility`) für `-GridView`.

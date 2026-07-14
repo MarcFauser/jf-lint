@@ -1,0 +1,6 @@
+# Local Jellyfin config with real server URL / API key.
+# Copy Get-JellyfinMissing-Config.template.ps1 to this file and fill in your values.
+Get-JellyfinMissing-Config.ps1
+
+# Local image assets (launcher icons etc.)
+logo/
