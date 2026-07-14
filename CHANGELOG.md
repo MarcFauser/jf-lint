@@ -22,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   per column is kept as a safety net.
 
 ### Added
+- WPF view: a toolbar with four buttons acting on the selected episode - "Ordner
+  öffnen" (Explorer), "Ordner kopieren" (folder path to clipboard), "URL öffnen"
+  (Jellyfin season link in the browser) and "URL kopieren". The folder/URL logic is
+  factored into reusable STA-scope helpers shared with the double-click.
 - WPF view: double-clicking an episode also prints the Jellyfin web link to that
   season (`<ServerUrl>/web/#/details?id=<SeasonId>&serverId=<ServerId>`) to the
   status line and console. It is emitted even when the season has no local folder

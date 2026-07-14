@@ -116,6 +116,12 @@ function Show-MissingWpf
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Height="720" Width="900" WindowStartupLocation="CenterScreen">
     <DockPanel Margin="6">
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
+            <Button x:Name="BtnOpenFolder" Content="Ordner öffnen" Margin="0,0,4,0" Padding="8,2"/>
+            <Button x:Name="BtnCopyFolder" Content="Ordner kopieren" Margin="0,0,4,0" Padding="8,2"/>
+            <Button x:Name="BtnOpenUrl" Content="URL öffnen" Margin="0,0,4,0" Padding="8,2"/>
+            <Button x:Name="BtnCopyUrl" Content="URL kopieren" Padding="8,2"/>
+        </StackPanel>
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
             <TextBlock Text="Sortieren:" VerticalAlignment="Center" Margin="0,0,6,0"/>
             <ComboBox x:Name="Sort" Width="230" DockPanel.Dock="Left">
@@ -192,14 +198,63 @@ function Show-MissingWpf
         $filter = $window.FindName('Filter')
         $sort   = $window.FindName('Sort')
         $status = $window.FindName('Status')
+        $btnOpenFolder = $window.FindName('BtnOpenFolder')
+        $btnCopyFolder = $window.FindName('BtnCopyFolder')
+        $btnOpenUrl    = $window.FindName('BtnOpenUrl')
+        $btnCopyUrl    = $window.FindName('BtnCopyUrl')
 
         # Report to the status line AND the console. The console line surfaces even
-        # while the window is up (same process stdout), so double-click actions are
-        # traceable - which folder is opened, or why nothing happens.
+        # while the window is up (same process stdout), so the toolbar/double-click
+        # actions are traceable - which folder/URL is used, or why nothing happens.
         function Set-Status($msg)
         {
             $status.Text = $msg
-            try { [Console]::WriteLine("[open-folder] $msg") } catch { }
+            try { [Console]::WriteLine("[missing] $msg") } catch { }
+        }
+
+        # The Jellyfin web link to the row's season, or $null.
+        function Get-SeasonUrl($row)
+        {
+            if ($row -and $row.SeasonId -and $ServerId) { "$ServerUrl/web/#/details?id=$($row.SeasonId)&serverId=$ServerId" }
+            else { $null }
+        }
+
+        # Resolve the Windows folder of the row's season, or $null (setting a status
+        # message explaining why). The missing episode is virtual, so a PRESENT
+        # episode of the same series+season is looked up and its file's folder used;
+        # the Jellyfin (Linux) path is mapped back to Windows via the config mappings.
+        function Resolve-SeasonFolder($row)
+        {
+            if (-not $row -or -not $row.SeriesId) { Set-Status 'Select an episode row first.'; return $null }
+            if (-not $PathMappings -or $PathMappings.Count -eq 0)
+            {
+                Set-Status 'No path mappings configured (GetPathMappings) - cannot map to a Windows path.'
+                return $null
+            }
+            $window.Cursor = [System.Windows.Input.Cursors]::Wait
+            try
+            {
+                $uri = "$ServerUrl/Items?ParentId=$($row.SeriesId)&Recursive=true" +
+                       "&IncludeItemTypes=Episode&IsMissing=false&Fields=Path&userId=$UserId"
+                $present = (Invoke-RestMethod -Uri $uri -Headers $headers -TimeoutSec 30 -ErrorAction Stop).Items
+                $ep = $present | Where-Object { $_.ParentIndexNumber -eq $row.Season -and $_.Path } | Select-Object -First 1
+                if (-not $ep)
+                {
+                    Set-Status "No present episode in $($row.Series) season $($row.Season) - that season has no folder yet."
+                    return $null
+                }
+                $winFile = ConvertTo-LocalPath $ep.Path $PathMappings
+                if (-not $winFile) { Set-Status "No path mapping matched this path: $($ep.Path)"; return $null }
+                return (Split-Path -Path $winFile -Parent)
+            }
+            catch { Set-Status "Error: $($_.Exception.Message)"; return $null }
+            finally { $window.Cursor = $null }
+        }
+
+        function Set-Clipboard-Text($text)
+        {
+            try { [System.Windows.Clipboard]::SetText($text); return $true }
+            catch { Set-Status "Clipboard error: $($_.Exception.Message)"; return $false }
         }
 
         $view = [System.Windows.Data.CollectionViewSource]::GetDefaultView($Rows)
@@ -246,14 +301,10 @@ function Show-MissingWpf
             $view.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeasonLabel'))
         }.GetNewClosure())
 
-        # Double-click an episode row -> open its season's folder in Explorer. The
-        # missing episode is virtual (no file of its own), so we look up a PRESENT
-        # episode of the same series+season and open the folder its file lives in.
-        # Works only when that season already has episodes (a real folder); otherwise
-        # nothing happens. A double-click on a group header hits no DataGridRow, so
-        # season/series headers do nothing - as intended.
-        $grid.Add_MouseDoubleClick({
-            param($s, $e)
+        # The row object under a double-click (walk up to the DataGridRow). A group
+        # header hits no DataGridRow, so headers return $null and thus do nothing.
+        function Get-RowFromEvent($e)
+        {
             $dep = $e.OriginalSource
             while ($dep -and $dep -isnot [System.Windows.Controls.DataGridRow])
             {
@@ -263,67 +314,43 @@ function Show-MissingWpf
                 }
                 else { $dep = $null }
             }
-            if (-not $dep)
-            {
-                Set-Status 'Double-click was not on an episode row (a group header does nothing).'
-                return
-            }
-            $row = $dep.Item
-            if (-not $row -or -not $row.SeriesId)
-            {
-                Set-Status 'This row has no series id - cannot resolve a folder.'
-                return
-            }
+            if ($dep) { $dep.Item } else { $null }
+        }
 
-            # The Jellyfin web link to the season (works even when there is no local
-            # folder yet). Emitted first so it always reaches the console.
-            if ($row.SeasonId -and $ServerId)
-            {
-                Set-Status "Jellyfin: $ServerUrl/web/#/details?id=$($row.SeasonId)&serverId=$ServerId"
-            }
+        # Open the row's season folder in Explorer (also logs the season URL).
+        function Open-SeasonFolder($row)
+        {
+            $url = Get-SeasonUrl $row
+            if ($url) { try { [Console]::WriteLine("[missing] Jellyfin: $url") } catch { } }
+            $dir = Resolve-SeasonFolder $row
+            if (-not $dir) { return }
+            if (Test-Path -LiteralPath $dir) { Set-Status "Opening: $dir"; Start-Process explorer.exe -ArgumentList "`"$dir`"" }
+            else { Set-Status "Folder does not exist / not reachable: $dir" }
+        }
 
-            if (-not $PathMappings -or $PathMappings.Count -eq 0)
-            {
-                Set-Status 'No path mappings configured (GetPathMappings) - cannot map to a Windows path.'
-                return
-            }
+        # Double-click an episode row opens its season folder (same as the button).
+        $grid.Add_MouseDoubleClick({
+            param($s, $e)
+            $row = Get-RowFromEvent $e
+            if (-not $row) { Set-Status 'Double-click was not on an episode row (a group header does nothing).'; return }
+            Open-SeasonFolder $row
+        })
 
-            Set-Status "Looking up folder for $($row.Series) S$($row.Season)E$($row.Episode) ..."
-            $window.Cursor = [System.Windows.Input.Cursors]::Wait
-            try
-            {
-                $uri = "$ServerUrl/Items?ParentId=$($row.SeriesId)&Recursive=true" +
-                       "&IncludeItemTypes=Episode&IsMissing=false&Fields=Path&userId=$UserId"
-                $present = (Invoke-RestMethod -Uri $uri -Headers $headers -TimeoutSec 30 -ErrorAction Stop).Items
-                $ep = $present | Where-Object { $_.ParentIndexNumber -eq $row.Season -and $_.Path } | Select-Object -First 1
-                if (-not $ep)
-                {
-                    Set-Status "No present episode in $($row.Series) season $($row.Season) - that season has no folder yet."
-                    return
-                }
-                Set-Status "Jellyfin path: $($ep.Path)"
-                $winFile = ConvertTo-LocalPath $ep.Path $PathMappings
-                if (-not $winFile)
-                {
-                    Set-Status "No path mapping matched this path: $($ep.Path)"
-                    return
-                }
-                $dir = Split-Path -Path $winFile -Parent
-                if ($dir -and (Test-Path -LiteralPath $dir))
-                {
-                    Set-Status "Opening: $dir"
-                    Start-Process explorer.exe -ArgumentList "`"$dir`""
-                }
-                else
-                {
-                    Set-Status "Folder does not exist / not reachable: $dir"
-                }
-            }
-            catch
-            {
-                Set-Status "Error: $($_.Exception.Message)"
-            }
-            finally { $window.Cursor = $null }
+        # Toolbar buttons act on the currently selected episode row.
+        $btnOpenFolder.Add_Click({ Open-SeasonFolder $grid.SelectedItem })
+        $btnCopyFolder.Add_Click({
+            $dir = Resolve-SeasonFolder $grid.SelectedItem
+            if ($dir -and (Set-Clipboard-Text $dir)) { Set-Status "Copied folder: $dir" }
+        })
+        $btnOpenUrl.Add_Click({
+            $url = Get-SeasonUrl $grid.SelectedItem
+            if ($url) { Set-Status "Opening: $url"; Start-Process $url }
+            else { Set-Status 'Select an episode row first (no season URL).' }
+        })
+        $btnCopyUrl.Add_Click({
+            $url = Get-SeasonUrl $grid.SelectedItem
+            if ($url -and (Set-Clipboard-Text $url)) { Set-Status "Copied URL: $url" }
+            elseif (-not $url) { Set-Status 'Select an episode row first (no season URL).' }
         })
 
         $null = $window.ShowDialog()

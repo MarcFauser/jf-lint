@@ -55,6 +55,10 @@ Specials (season 0) are excluded by default.
 ./Get-JellyfinMissing.ps1 -OutView WPF -IncludeSpecials
 ```
 
+In the WPF view, a toolbar acts on the selected episode: open/copy its season
+folder, and open/copy the Jellyfin season URL. Double-clicking a row opens the
+folder too.
+
 Double-click launcher: `list-missing.cmd` opens the WPF view.
 
 ## Why only episodes, not movies

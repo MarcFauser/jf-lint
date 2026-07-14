@@ -111,7 +111,17 @@ Episode, Code, Title, Aired`); `Console` nutzt die Roh-Items direkt.
   gebaut und angezeigt (`Show-MissingWpf`). Binding funktioniert direkt gegen die
   `PSCustomObject`-Zeilen (PSObject implementiert `ICustomTypeDescriptor`).
 
-## Doppelklick öffnet den Ordner (nur WPF)
+## Toolbar & Doppelklick (nur WPF)
+
+Oben eine Toolbar mit vier Buttons, die auf die **markierte** Zeile wirken:
+**Ordner öffnen** (Explorer), **Ordner kopieren** (Windows-Pfad in die Zwischenablage),
+**URL öffnen** (Jellyfin-Season-Link im Browser), **URL kopieren**. Die Logik steckt in
+wiederverwendbaren Funktionen im STA-Scope: `Get-SeasonUrl` (baut den Web-Link aus
+`SeasonId`/`ServerId`), `Resolve-SeasonFolder` (Server-Abfrage + `ConvertTo-LocalPath`,
+liefert den Windows-Ordner) und `Set-Clipboard-Text` (`[System.Windows.Clipboard]`,
+braucht den STA-Thread). Alle Button-Handler und der Doppelklick sind normale
+Scriptblocks (kein `GetNewClosure()`), damit sie diese Funktionen und die Runspace-
+Variablen sehen. Jede Aktion meldet sich über `Set-Status` (Statuszeile + Konsole).
 
 Doppelklick auf eine Episoden-Zeile öffnet den Ordner dieser Staffel im Explorer.
 Die fehlende Episode ist virtuell (keine eigene Datei), und die Staffel-Objekte
