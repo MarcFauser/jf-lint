@@ -22,6 +22,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   per column is kept as a safety net.
 
 ### Added
+- WPF view: double-click an episode row to open that season's folder in Explorer.
+  The missing episode is virtual, and seasons often have no folder of their own, so
+  a present episode of the same series+season is looked up (`IsMissing=false`,
+  `Fields=Path`) and the folder of its file is opened. Nothing happens if the season
+  has no present episode (no folder). Jellyfin's Linux paths are mapped back to a
+  Windows path via a new optional `GetPathMappings()` in the config (same NAS-share
+  mechanism as the Notify-Jellyfin project); built only in WPF mode.
 - WPF view: a sort bar (top, next to the filter) that reorders the series by
   missing episodes or total episode count - "Serie (A-Z)" (default), "Fehlend
   wenige/viele zuerst", "Episoden gesamt wenige/viele zuerst". Only the series

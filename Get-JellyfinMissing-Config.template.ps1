@@ -14,3 +14,15 @@ function GetConfig()
 
     return $config
 }
+
+# Optional. Only used by -OutView WPF: double-clicking an episode opens its folder
+# in Explorer. Jellyfin (often on Linux) reports server-side paths; map them to a
+# Windows-reachable path (UNC or drive letter). Each entry maps a Jellyfin path
+# prefix to the matching local path; the longest matching prefix wins. Return @()
+# (or omit this function) to disable the open-folder feature.
+function GetPathMappings()
+{
+    return @(
+        [PSCustomObject]@{ LocalPath = '\\NAS\media'; JellyfinPath = '/media' }
+    )
+}

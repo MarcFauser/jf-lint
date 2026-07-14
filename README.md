@@ -29,6 +29,10 @@ Specials (season 0) are excluded by default.
    Set `ServerUrl` and `ApiKey`. Optionally pin a `UserId`/`UserName`; otherwise the
    first administrator is used for the query. The real config is git-ignored.
 
+   Optional: to open an episode's folder in Explorer on double-click (WPF view),
+   implement `GetPathMappings()` in the config to map Jellyfin's server-side paths
+   to Windows paths (UNC or drive). See the template. Omit it to disable that.
+
 2. (Optional) Install the git hook that guards the changelog:
 
    ```powershell

@@ -111,6 +111,26 @@ Episode, Code, Title, Aired`); `Console` nutzt die Roh-Items direkt.
   gebaut und angezeigt (`Show-MissingWpf`). Binding funktioniert direkt gegen die
   `PSCustomObject`-Zeilen (PSObject implementiert `ICustomTypeDescriptor`).
 
+## Doppelklick öffnet den Ordner (nur WPF)
+
+Doppelklick auf eine Episoden-Zeile öffnet den Ordner dieser Staffel im Explorer.
+Die fehlende Episode ist virtuell (keine eigene Datei), und die Staffel-Objekte
+haben oft gar keinen eigenen Ordner (die vorhandenen Folgen liegen in einem
+Release-Ordner pro Staffel). Deshalb wird beim Klick über die `SeriesId` der Zeile
+eine **vorhandene** Episode derselben Staffel (`IsMissing=false`, `Fields=Path`)
+gesucht und der Ordner ihrer Datei geöffnet. Hat die Staffel keine vorhandene Folge
+(rein virtuell), passiert nichts – wie gewünscht. Ein Doppelklick auf einen Gruppen-
+Header trifft keine `DataGridRow` (der Handler läuft über einen VisualTree-Walk von
+`e.OriginalSource` bis zur `DataGridRow`), also tun Serien-/Staffel-Header nichts.
+
+Jellyfin läuft auf Linux und liefert server-seitige Pfade (`/…/nas-example/…`).
+`ConvertTo-LocalPath` übersetzt sie per Config-`PathMappings` (längstes passendes
+Präfix) zurück in einen Windows-Pfad (UNC/Laufwerk) für den Explorer. Der Handler ist
+ein normaler Scriptblock (KEIN `GetNewClosure()`) – nur so sieht er sowohl die
+Funktion `ConvertTo-LocalPath` als auch die Variablen im Runspace-Scope; eine Closure
+kopiert nur Variablen, keine Funktionen. Die Mappings werden nur im WPF-Modus gebaut
+(`GetPathMappings`, ~0,3 s, braucht SMB) und an `Show-MissingWpf` übergeben.
+
 Specials (Staffel 0, `ParentIndexNumber = 0`) werden standardmässig herausgefiltert;
 `-IncludeSpecials` nimmt sie mit.
 
@@ -119,6 +139,13 @@ Specials (Staffel 0, `ParentIndexNumber = 0`) werden standardmässig herausgefil
 - `ServerUrl` (string)
 - `ApiKey` (string)
 - `UserId` / `UserName` (optional) – pinnt den User für die Abfrage
+
+Optional zusätzlich eine Funktion `GetPathMappings()` in der Config-PS1 (nur für den
+Doppelklick-Ordner-Öffnen im WPF-Modus): liefert ein Array aus
+`@{ LocalPath; JellyfinPath }`. Die echte Config baut es dynamisch wie das
+Notify-Jellyfin-Projekt (NAS-Admin-Shares `D$..Z$` + `drive-info.txt` → Plattenname
+als Jellyfin-Unterordner). Fehlt die Funktion oder liefert sie `@()`, ist das
+Ordner-Öffnen still deaktiviert.
 
 ## Parameter
 

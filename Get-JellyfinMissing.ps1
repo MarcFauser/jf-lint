@@ -78,13 +78,37 @@ function Show-MissingWpf
 {
     param(
         [object[]]$Rows,
-        [string]$Title
+        [string]$Title,
+        [string]$ServerUrl,
+        [string]$ApiKey,
+        [string]$UserId,
+        [object[]]$PathMappings
     )
 
     $sta = {
-        param($Rows, $Title)
+        param($Rows, $Title, $ServerUrl, $ApiKey, $UserId, $PathMappings)
 
         Add-Type -AssemblyName PresentationFramework
+        $headers = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
+
+        # Translate a Jellyfin (server-side) path back to a Windows path using the
+        # configured mappings, so Explorer can open it. Longest matching prefix wins.
+        function ConvertTo-LocalPath($JellyfinPath, $Mappings)
+        {
+            $norm = $JellyfinPath.Replace('\', '/')
+            $best = $null; $len = -1
+            foreach ($m in $Mappings)
+            {
+                $jf = $m.JellyfinPath.Replace('\', '/').TrimEnd('/')
+                if ($norm -ieq $jf -or $norm.StartsWith("$jf/", [System.StringComparison]::OrdinalIgnoreCase))
+                {
+                    if ($jf.Length -gt $len) { $best = $m; $len = $jf.Length }
+                }
+            }
+            if (-not $best) { return $null }
+            $rest = $norm.Substring($len)
+            return ($best.LocalPath.TrimEnd('\') + $rest).Replace('/', '\')
+        }
 
         [xml]$xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -208,6 +232,44 @@ function Show-MissingWpf
             $view.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeasonLabel'))
         }.GetNewClosure())
 
+        # Double-click an episode row -> open its season's folder in Explorer. The
+        # missing episode is virtual (no file of its own), so we look up a PRESENT
+        # episode of the same series+season and open the folder its file lives in.
+        # Works only when that season already has episodes (a real folder); otherwise
+        # nothing happens. A double-click on a group header hits no DataGridRow, so
+        # season/series headers do nothing - as intended.
+        $grid.Add_MouseDoubleClick({
+            param($s, $e)
+            $dep = $e.OriginalSource
+            while ($dep -and $dep -isnot [System.Windows.Controls.DataGridRow])
+            {
+                if ($dep -is [System.Windows.Media.Visual] -or $dep -is [System.Windows.Media.Media3D.Visual3D])
+                {
+                    $dep = [System.Windows.Media.VisualTreeHelper]::GetParent($dep)
+                }
+                else { $dep = $null }
+            }
+            if (-not $dep) { return }
+            $row = $dep.Item
+            if (-not $row.SeriesId -or -not $PathMappings -or $PathMappings.Count -eq 0) { return }
+
+            $window.Cursor = [System.Windows.Input.Cursors]::Wait
+            try
+            {
+                $uri = "$ServerUrl/Items?ParentId=$($row.SeriesId)&Recursive=true" +
+                       "&IncludeItemTypes=Episode&IsMissing=false&Fields=Path&userId=$UserId"
+                $present = (Invoke-RestMethod -Uri $uri -Headers $headers -TimeoutSec 30 -ErrorAction Stop).Items
+                $ep = $present | Where-Object { $_.ParentIndexNumber -eq $row.Season -and $_.Path } | Select-Object -First 1
+                if (-not $ep) { return }
+                $winFile = ConvertTo-LocalPath $ep.Path $PathMappings
+                if (-not $winFile) { return }
+                $dir = Split-Path -Path $winFile -Parent
+                if ($dir -and (Test-Path -LiteralPath $dir)) { Start-Process explorer.exe -ArgumentList "`"$dir`"" }
+            }
+            catch { }
+            finally { $window.Cursor = $null }
+        })
+
         $null = $window.ShowDialog()
     }
 
@@ -217,7 +279,8 @@ function Show-MissingWpf
     $rs.Open()
     $ps = [powershell]::Create()
     $ps.Runspace = $rs
-    $null = $ps.AddScript($sta.ToString()).AddArgument($Rows).AddArgument($Title)
+    $null = $ps.AddScript($sta.ToString()).AddArgument($Rows).AddArgument($Title).
+        AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($PathMappings)
     $ps.Invoke()
     $ps.Dispose()
     $rs.Close()
@@ -440,6 +503,7 @@ if ($OutView -ne 'Console')
         $seasonLabel = 'Staffel {0}   {1} missing' -f $seasonNo, (Format-MissingCount $missByKey["$sName|$seasonNo"] $totalByKey["$sName|$seasonNo"])
         [pscustomobject]@{
             Series      = $sName
+            SeriesId    = $_.SeriesId
             Season      = $seasonNo
             Episode     = $epNo
             Code        = 'S{0:D2}E{1}' -f $seasonNo, $epLabel
@@ -467,7 +531,17 @@ if ($OutView -eq 'GridView')
 
 if ($OutView -eq 'WPF')
 {
-    Show-MissingWpf -Rows $rows -Title $title
+    # Build the Jellyfin->Windows folder mappings only here: they are only used to
+    # open an episode's folder on double-click, they need SMB reachability, and the
+    # scan would be wasted cost (and could hang if the NAS is offline) in other modes.
+    $pathMappings = @()
+    if (Get-Command GetPathMappings -ErrorAction SilentlyContinue)
+    {
+        try { $pathMappings = @(GetPathMappings) }
+        catch { Write-Warning "Path mappings unavailable, double-click to open folder disabled: $_" }
+    }
+    Show-MissingWpf -Rows $rows -Title $title -ServerUrl $ServerUrl -ApiKey $ApiKey `
+        -UserId $jellyfinUserId -PathMappings $pathMappings
     exit 0
 }
 
