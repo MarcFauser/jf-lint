@@ -128,8 +128,8 @@ function Show-MissingWpf
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
             <TextBlock Text="Sortieren:" VerticalAlignment="Center" Margin="0,0,6,0"/>
             <ComboBox x:Name="Sort" Width="230" DockPanel.Dock="Left">
-                <ComboBoxItem Content="Serie (A-Z)" IsSelected="True"/>
-                <ComboBoxItem Content="Fehlend (wenige zuerst)"/>
+                <ComboBoxItem Content="Serie (A-Z)"/>
+                <ComboBoxItem Content="Fehlend (wenige zuerst)" IsSelected="True"/>
                 <ComboBoxItem Content="Fehlend (viele zuerst)"/>
                 <ComboBoxItem Content="Episoden gesamt (wenige zuerst)"/>
                 <ComboBoxItem Content="Episoden gesamt (viele zuerst)"/>

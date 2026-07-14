@@ -70,6 +70,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   type-in filter on the series name.
 
 ### Changed
+- WPF view: the default sort is now "Fehlend (wenige zuerst)" (series with the
+  fewest missing episodes on top) instead of "Serie (A-Z)".
 - Continuous status feedback so the seconds after the read no longer look like a
   hang: a persistent "Missing episodes (aired): N" line, "Reading series totals..."
   (replacing the static 50% progress bar), and "Opening grid/window..." right before
