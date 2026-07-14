@@ -82,11 +82,12 @@ function Show-MissingWpf
         [string]$ServerUrl,
         [string]$ApiKey,
         [string]$UserId,
+        [string]$ServerId,
         [object[]]$PathMappings
     )
 
     $sta = {
-        param($Rows, $Title, $ServerUrl, $ApiKey, $UserId, $PathMappings)
+        param($Rows, $Title, $ServerUrl, $ApiKey, $UserId, $ServerId, $PathMappings)
 
         Add-Type -AssemblyName PresentationFramework
         $headers = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
@@ -273,6 +274,14 @@ function Show-MissingWpf
                 Set-Status 'This row has no series id - cannot resolve a folder.'
                 return
             }
+
+            # The Jellyfin web link to the season (works even when there is no local
+            # folder yet). Emitted first so it always reaches the console.
+            if ($row.SeasonId -and $ServerId)
+            {
+                Set-Status "Jellyfin: $ServerUrl/web/#/details?id=$($row.SeasonId)&serverId=$ServerId"
+            }
+
             if (-not $PathMappings -or $PathMappings.Count -eq 0)
             {
                 Set-Status 'No path mappings configured (GetPathMappings) - cannot map to a Windows path.'
@@ -327,7 +336,7 @@ function Show-MissingWpf
     $ps = [powershell]::Create()
     $ps.Runspace = $rs
     $null = $ps.AddScript($sta.ToString()).AddArgument($Rows).AddArgument($Title).
-        AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($PathMappings)
+        AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($ServerId).AddArgument($PathMappings)
     $ps.Invoke()
     $ps.Dispose()
     $rs.Close()
@@ -423,7 +432,7 @@ else
 # response carries TotalRecordCount, and each page advances StartIndex.
 # ----------------------------------------------------------------------
 $base = "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Episode&IsMissing=true" +
-        '&Fields=PremiereDate,SeriesId&SortBy=SeriesSortName,ParentIndexNumber,IndexNumber&SortOrder=Ascending'
+        '&Fields=PremiereDate,SeriesId,SeasonId&SortBy=SeriesSortName,ParentIndexNumber,IndexNumber&SortOrder=Ascending'
 if ($jellyfinUserId) { $base += "&userId=$jellyfinUserId" }
 
 $pageSize = 500
@@ -555,6 +564,7 @@ if ($OutView -ne 'Console')
         [pscustomobject]@{
             Series      = $sName
             SeriesId    = $_.SeriesId
+            SeasonId    = $_.SeasonId
             Season      = $seasonNo
             Episode     = $epNo
             Code        = 'S{0:D2}E{1}' -f $seasonNo, $epLabel
@@ -596,7 +606,7 @@ if ($OutView -eq 'WPF')
     # runspace and takes a couple of seconds, so announce it first.
     Write-Host '  Opening window...' -ForegroundColor DarkGray
     Show-MissingWpf -Rows $rows -Title $title -ServerUrl $ServerUrl -ApiKey $ApiKey `
-        -UserId $jellyfinUserId -PathMappings $pathMappings
+        -UserId $jellyfinUserId -ServerId $systemInfo.Id -PathMappings $pathMappings
     exit 0
 }
 

@@ -22,6 +22,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   per column is kept as a safety net.
 
 ### Added
+- WPF view: double-clicking an episode also prints the Jellyfin web link to that
+  season (`<ServerUrl>/web/#/details?id=<SeasonId>&serverId=<ServerId>`) to the
+  status line and console. It is emitted even when the season has no local folder
+  yet, so it always works. `SeasonId` is now fetched with the missing episodes and
+  the server id comes from the startup `/System/Info` call.
 - WPF view: a status line at the bottom of the window plus console output
   (`[open-folder] ...`) for every double-click, tracing what happens - the Jellyfin
   path, the mapped Windows folder being opened, or the reason nothing opens (not on
