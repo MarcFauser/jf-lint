@@ -22,6 +22,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   per column is kept as a safety net.
 
 ### Added
+- WPF view: two "Everything" toolbar buttons that open Everything
+  (`Everything.exe -newwindow -search "..."`) for the selected episode - by series
+  name (derived from the release folder name: everything before the first year or
+  `Sxx`) or by the full season folder name. Path via a new optional config value
+  `EverythingPath`.
 - WPF view: a toolbar with four buttons acting on the selected episode - "Ordner
   öffnen" (Explorer), "Ordner kopieren" (folder path to clipboard), "URL öffnen"
   (Jellyfin season link in the browser) and "URL kopieren". The folder/URL logic is

@@ -113,9 +113,14 @@ Episode, Code, Title, Aired`); `Console` nutzt die Roh-Items direkt.
 
 ## Toolbar & Doppelklick (nur WPF)
 
-Oben eine Toolbar mit vier Buttons, die auf die **markierte** Zeile wirken:
+Oben eine Toolbar mit Buttons, die auf die **markierte** Zeile wirken:
 **Ordner öffnen** (Explorer), **Ordner kopieren** (Windows-Pfad in die Zwischenablage),
-**URL öffnen** (Jellyfin-Season-Link im Browser), **URL kopieren**. Die Logik steckt in
+**URL öffnen** (Jellyfin-Season-Link im Browser), **URL kopieren**, sowie zwei
+**Everything**-Buttons: „Serie" sucht nach dem aus dem Release-Ordnernamen
+abgeleiteten Seriennamen (`Get-SeriesSearchTerm`: alles vor dem ersten Jahr/`Sxx`),
+„Staffel" nach dem kompletten Staffelordnernamen. `Start-EverythingSearch` ruft
+`Everything.exe -newwindow -search "<term>"` (Pfad aus Config `EverythingPath`; fehlt
+er, meldet der Button das). Die Logik steckt in
 wiederverwendbaren Funktionen im STA-Scope: `Get-SeasonUrl` (baut den Web-Link aus
 `SeasonId`/`ServerId`), `Resolve-SeasonFolder` (Server-Abfrage + `ConvertTo-LocalPath`,
 liefert den Windows-Ordner) und `Set-Clipboard-Text` (`[System.Windows.Clipboard]`,
@@ -149,6 +154,7 @@ Specials (Staffel 0, `ParentIndexNumber = 0`) werden standardmässig herausgefil
 - `ServerUrl` (string)
 - `ApiKey` (string)
 - `UserId` / `UserName` (optional) – pinnt den User für die Abfrage
+- `EverythingPath` (optional) – Pfad zu `Everything.exe` für die Everything-Buttons
 
 Optional zusätzlich eine Funktion `GetPathMappings()` in der Config-PS1 (nur für den
 Doppelklick-Ordner-Öffnen im WPF-Modus): liefert ein Array aus

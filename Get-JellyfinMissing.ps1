@@ -83,11 +83,12 @@ function Show-MissingWpf
         [string]$ApiKey,
         [string]$UserId,
         [string]$ServerId,
-        [object[]]$PathMappings
+        [object[]]$PathMappings,
+        [string]$EverythingPath
     )
 
     $sta = {
-        param($Rows, $Title, $ServerUrl, $ApiKey, $UserId, $ServerId, $PathMappings)
+        param($Rows, $Title, $ServerUrl, $ApiKey, $UserId, $ServerId, $PathMappings, $EverythingPath)
 
         Add-Type -AssemblyName PresentationFramework
         $headers = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
@@ -120,7 +121,9 @@ function Show-MissingWpf
             <Button x:Name="BtnOpenFolder" Content="Ordner öffnen" Margin="0,0,4,0" Padding="8,2"/>
             <Button x:Name="BtnCopyFolder" Content="Ordner kopieren" Margin="0,0,4,0" Padding="8,2"/>
             <Button x:Name="BtnOpenUrl" Content="URL öffnen" Margin="0,0,4,0" Padding="8,2"/>
-            <Button x:Name="BtnCopyUrl" Content="URL kopieren" Padding="8,2"/>
+            <Button x:Name="BtnCopyUrl" Content="URL kopieren" Margin="0,0,12,0" Padding="8,2"/>
+            <Button x:Name="BtnEverythingSeries" Content="Everything: Serie" Margin="0,0,4,0" Padding="8,2"/>
+            <Button x:Name="BtnEverythingSeason" Content="Everything: Staffel" Padding="8,2"/>
         </StackPanel>
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
             <TextBlock Text="Sortieren:" VerticalAlignment="Center" Margin="0,0,6,0"/>
@@ -202,6 +205,8 @@ function Show-MissingWpf
         $btnCopyFolder = $window.FindName('BtnCopyFolder')
         $btnOpenUrl    = $window.FindName('BtnOpenUrl')
         $btnCopyUrl    = $window.FindName('BtnCopyUrl')
+        $btnEvSeries   = $window.FindName('BtnEverythingSeries')
+        $btnEvSeason   = $window.FindName('BtnEverythingSeason')
 
         # Report to the status line AND the console. The console line surfaces even
         # while the window is up (same process stdout), so the toolbar/double-click
@@ -255,6 +260,25 @@ function Show-MissingWpf
         {
             try { [System.Windows.Clipboard]::SetText($text); return $true }
             catch { Set-Status "Clipboard error: $($_.Exception.Message)"; return $false }
+        }
+
+        # Series name from a release folder name: everything before the first year or
+        # season token (e.g. "Mech-X4.S01.German..." -> "Mech-X4",
+        # "Moonlight.2007.S01..." -> "Moonlight"). Falls back to the whole name.
+        function Get-SeriesSearchTerm($folderLeaf)
+        {
+            if ($folderLeaf -match '^(.+?)[.\s_-]+((?:19|20)\d{2}|S\d{1,2}(?:E\d+)?)(?=[.\s_-]|$)') { $matches[1] }
+            else { $folderLeaf }
+        }
+
+        # Open Everything (new window) with the given search term, mirroring the
+        # AutoHotkey call: Everything.exe -newwindow -search "<term>".
+        function Start-EverythingSearch($term)
+        {
+            if ([string]::IsNullOrWhiteSpace($EverythingPath)) { Set-Status 'No EverythingPath configured in the config.'; return }
+            if (-not (Test-Path -LiteralPath $EverythingPath)) { Set-Status "Everything not found: $EverythingPath"; return }
+            Set-Status "Everything search: $term"
+            Start-Process -FilePath $EverythingPath -ArgumentList "-newwindow -search `"$term`""
         }
 
         $view = [System.Windows.Data.CollectionViewSource]::GetDefaultView($Rows)
@@ -352,6 +376,16 @@ function Show-MissingWpf
             if ($url -and (Set-Clipboard-Text $url)) { Set-Status "Copied URL: $url" }
             elseif (-not $url) { Set-Status 'Select an episode row first (no season URL).' }
         })
+        # Everything search by the on-disk folder name of the selected episode's season:
+        # by series name (before the year/Sxx) or by the full season folder name.
+        $btnEvSeries.Add_Click({
+            $dir = Resolve-SeasonFolder $grid.SelectedItem
+            if ($dir) { Start-EverythingSearch (Get-SeriesSearchTerm (Split-Path $dir -Leaf)) }
+        })
+        $btnEvSeason.Add_Click({
+            $dir = Resolve-SeasonFolder $grid.SelectedItem
+            if ($dir) { Start-EverythingSearch (Split-Path $dir -Leaf) }
+        })
 
         $null = $window.ShowDialog()
     }
@@ -363,7 +397,7 @@ function Show-MissingWpf
     $ps = [powershell]::Create()
     $ps.Runspace = $rs
     $null = $ps.AddScript($sta.ToString()).AddArgument($Rows).AddArgument($Title).
-        AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($ServerId).AddArgument($PathMappings)
+        AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($ServerId).AddArgument($PathMappings).AddArgument($EverythingPath)
     $ps.Invoke()
     $ps.Dispose()
     $rs.Close()
@@ -633,7 +667,8 @@ if ($OutView -eq 'WPF')
     # runspace and takes a couple of seconds, so announce it first.
     Write-Host '  Opening window...' -ForegroundColor DarkGray
     Show-MissingWpf -Rows $rows -Title $title -ServerUrl $ServerUrl -ApiKey $ApiKey `
-        -UserId $jellyfinUserId -ServerId $systemInfo.Id -PathMappings $pathMappings
+        -UserId $jellyfinUserId -ServerId $systemInfo.Id -PathMappings $pathMappings `
+        -EverythingPath $config.EverythingPath
     exit 0
 }
 

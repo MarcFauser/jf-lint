@@ -10,6 +10,10 @@ function GetConfig()
         # Set UserName (resolved via /Users) or UserId to pin a specific user.
         # UserName = 'jellyfin-user'
         # UserId   = ''
+
+        # Optional: path to Everything.exe for the WPF "Everything" search buttons
+        # (search by series name / by season folder name). Omit to disable them.
+        # EverythingPath = 'C:\Program Files\Everything\Everything.exe'
     }
 
     return $config
