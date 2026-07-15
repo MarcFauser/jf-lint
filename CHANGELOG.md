@@ -70,6 +70,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   type-in filter on the series name.
 
 ### Changed
+- WPF view: the "Everything" buttons now always search, even when the selected
+  season has no local folder (a fully virtual/missing season). Series search derives
+  the on-disk series name from any present season of the series (falling back to the
+  Jellyfin series name); season search uses the season folder name when it exists
+  locally, otherwise "<series> Sxx".
 - WPF view: the default sort is now "Fehlend (wenige zuerst)" (series with the
   fewest missing episodes on top) instead of "Serie (A-Z)".
 - Continuous status feedback so the seconds after the read no longer look like a

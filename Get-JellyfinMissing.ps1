@@ -224,10 +224,31 @@ function Show-MissingWpf
             else { $null }
         }
 
+        # All present (on-disk) episodes of a series with their file paths - one query,
+        # reused to locate a season's folder and to derive the on-disk series name.
+        function Get-PresentEpisodes($seriesId)
+        {
+            if (-not $seriesId) { return @() }
+            try
+            {
+                $uri = "$ServerUrl/Items?ParentId=$seriesId&Recursive=true" +
+                       "&IncludeItemTypes=Episode&IsMissing=false&Fields=Path&userId=$UserId"
+                return @((Invoke-RestMethod -Uri $uri -Headers $headers -TimeoutSec 30 -ErrorAction Stop).Items)
+            }
+            catch { Set-Status "Error: $($_.Exception.Message)"; return @() }
+        }
+
+        # Windows folder for a present file path, or $null. ($winFile is a file; the
+        # folder is its parent.)
+        function ConvertTo-LocalFolder($jellyfinPath)
+        {
+            $winFile = ConvertTo-LocalPath $jellyfinPath $PathMappings
+            if ($winFile) { Split-Path -Path $winFile -Parent } else { $null }
+        }
+
         # Resolve the Windows folder of the row's season, or $null (setting a status
-        # message explaining why). The missing episode is virtual, so a PRESENT
-        # episode of the same series+season is looked up and its file's folder used;
-        # the Jellyfin (Linux) path is mapped back to Windows via the config mappings.
+        # message explaining why). Used by the folder buttons and the double-click,
+        # which genuinely need a local folder.
         function Resolve-SeasonFolder($row)
         {
             if (-not $row -or -not $row.SeriesId) { Set-Status 'Select an episode row first.'; return $null }
@@ -239,20 +260,16 @@ function Show-MissingWpf
             $window.Cursor = [System.Windows.Input.Cursors]::Wait
             try
             {
-                $uri = "$ServerUrl/Items?ParentId=$($row.SeriesId)&Recursive=true" +
-                       "&IncludeItemTypes=Episode&IsMissing=false&Fields=Path&userId=$UserId"
-                $present = (Invoke-RestMethod -Uri $uri -Headers $headers -TimeoutSec 30 -ErrorAction Stop).Items
-                $ep = $present | Where-Object { $_.ParentIndexNumber -eq $row.Season -and $_.Path } | Select-Object -First 1
+                $ep = Get-PresentEpisodes $row.SeriesId | Where-Object { $_.ParentIndexNumber -eq $row.Season -and $_.Path } | Select-Object -First 1
                 if (-not $ep)
                 {
                     Set-Status "No present episode in $($row.Series) season $($row.Season) - that season has no folder yet."
                     return $null
                 }
-                $winFile = ConvertTo-LocalPath $ep.Path $PathMappings
-                if (-not $winFile) { Set-Status "No path mapping matched this path: $($ep.Path)"; return $null }
-                return (Split-Path -Path $winFile -Parent)
+                $dir = ConvertTo-LocalFolder $ep.Path
+                if (-not $dir) { Set-Status "No path mapping matched this path: $($ep.Path)"; return $null }
+                return $dir
             }
-            catch { Set-Status "Error: $($_.Exception.Message)"; return $null }
             finally { $window.Cursor = $null }
         }
 
@@ -279,6 +296,20 @@ function Show-MissingWpf
             if (-not (Test-Path -LiteralPath $EverythingPath)) { Set-Status "Everything not found: $EverythingPath"; return }
             Set-Status "Everything search: $term"
             Start-Process -FilePath $EverythingPath -ArgumentList "-newwindow -search `"$term`""
+        }
+
+        # On-disk series name for the Everything search: derived from any present
+        # episode's release folder (everything before the year/Sxx). Falls back to the
+        # Jellyfin series name when the series has no local files (or no mappings).
+        function Get-SeriesTerm($row, $present)
+        {
+            $epAny = $present | Where-Object { $_.Path } | Select-Object -First 1
+            if ($epAny)
+            {
+                $dir = ConvertTo-LocalFolder $epAny.Path
+                if ($dir) { return (Get-SeriesSearchTerm (Split-Path $dir -Leaf)) }
+            }
+            return $row.Series
         }
 
         $view = [System.Windows.Data.CollectionViewSource]::GetDefaultView($Rows)
@@ -376,15 +407,22 @@ function Show-MissingWpf
             if ($url -and (Set-Clipboard-Text $url)) { Set-Status "Copied URL: $url" }
             elseif (-not $url) { Set-Status 'Select an episode row first (no season URL).' }
         })
-        # Everything search by the on-disk folder name of the selected episode's season:
-        # by series name (before the year/Sxx) or by the full season folder name.
+        # Everything always searches (a missing/virtual season has no local folder,
+        # but you may still want to look it up). Series: the on-disk series name (from
+        # any present season of the series, else the Jellyfin name). Season: the full
+        # season folder name if it exists locally, else "<series> Sxx".
         $btnEvSeries.Add_Click({
-            $dir = Resolve-SeasonFolder $grid.SelectedItem
-            if ($dir) { Start-EverythingSearch (Get-SeriesSearchTerm (Split-Path $dir -Leaf)) }
+            $row = $grid.SelectedItem
+            if (-not $row) { Set-Status 'Select an episode row first.'; return }
+            Start-EverythingSearch (Get-SeriesTerm $row (Get-PresentEpisodes $row.SeriesId))
         })
         $btnEvSeason.Add_Click({
-            $dir = Resolve-SeasonFolder $grid.SelectedItem
-            if ($dir) { Start-EverythingSearch (Split-Path $dir -Leaf) }
+            $row = $grid.SelectedItem
+            if (-not $row) { Set-Status 'Select an episode row first.'; return }
+            $present = Get-PresentEpisodes $row.SeriesId
+            $ep = $present | Where-Object { $_.ParentIndexNumber -eq $row.Season -and $_.Path } | Select-Object -First 1
+            if ($ep -and ($dir = ConvertTo-LocalFolder $ep.Path)) { Start-EverythingSearch (Split-Path $dir -Leaf) }
+            else { Start-EverythingSearch ('{0} S{1:D2}' -f (Get-SeriesTerm $row $present), [int]$row.Season) }
         })
 
         $null = $window.ShowDialog()
