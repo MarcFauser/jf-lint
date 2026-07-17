@@ -22,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   per column is kept as a safety net.
 
 ### Added
+- WPF view: keyboard zoom - `Ctrl` + `+` / `Ctrl` + `-` scale the whole window
+  (a `ScaleTransform` on the root layout), `Ctrl` + `0` resets to 100%. Both the
+  main-row and numpad `+`/`-` keys work (the "+" key reports as `OemPlus` on some
+  layouts). Range clamped to 0.5x-3.0x.
 - WPF view: two "Everything" toolbar buttons that open Everything
   (`Everything.exe -newwindow -search "..."`) for the selected episode - by series
   name (derived from the release folder name: everything before the first year or

@@ -117,6 +117,9 @@ function Show-MissingWpf
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Height="720" Width="900" WindowStartupLocation="CenterScreen">
     <DockPanel Margin="6">
+        <DockPanel.LayoutTransform>
+            <ScaleTransform x:Name="Zoom" ScaleX="1" ScaleY="1"/>
+        </DockPanel.LayoutTransform>
         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
             <Button x:Name="BtnOpenFolder" Content="Ordner öffnen" Margin="0,0,4,0" Padding="8,2"/>
             <Button x:Name="BtnCopyFolder" Content="Ordner kopieren" Margin="0,0,4,0" Padding="8,2"/>
@@ -207,6 +210,7 @@ function Show-MissingWpf
         $btnCopyUrl    = $window.FindName('BtnCopyUrl')
         $btnEvSeries   = $window.FindName('BtnEverythingSeries')
         $btnEvSeason   = $window.FindName('BtnEverythingSeason')
+        $zoom          = $window.FindName('Zoom')
 
         # Report to the status line AND the console. The console line surfaces even
         # while the window is up (same process stdout), so the toolbar/double-click
@@ -423,6 +427,19 @@ function Show-MissingWpf
             $ep = $present | Where-Object { $_.ParentIndexNumber -eq $row.Season -and $_.Path } | Select-Object -First 1
             if ($ep -and ($dir = ConvertTo-LocalFolder $ep.Path)) { Start-EverythingSearch (Split-Path $dir -Leaf) }
             else { Start-EverythingSearch ('{0} S{1:D2}' -f (Get-SeriesTerm $row $present), [int]$row.Season) }
+        })
+
+        # Ctrl++ / Ctrl+- zoom the whole window (a ScaleTransform on the root layout),
+        # Ctrl+0 resets. Both the main-row and numpad +/- keys are accepted; on some
+        # keyboard layouts the "+" key reports as OemPlus, hence the pair.
+        $window.Add_PreviewKeyDown({
+            param($s, $e)
+            if ([System.Windows.Input.Keyboard]::Modifiers -ne [System.Windows.Input.ModifierKeys]::Control) { return }
+            switch ($e.Key) {
+                { $_ -eq 'OemPlus'  -or $_ -eq 'Add' }      { $zoom.ScaleX = [Math]::Round([Math]::Min(3.0, $zoom.ScaleX + 0.1), 2); $zoom.ScaleY = $zoom.ScaleX; $e.Handled = $true }
+                { $_ -eq 'OemMinus' -or $_ -eq 'Subtract' } { $zoom.ScaleX = [Math]::Round([Math]::Max(0.5, $zoom.ScaleX - 0.1), 2); $zoom.ScaleY = $zoom.ScaleX; $e.Handled = $true }
+                { $_ -eq 'D0'       -or $_ -eq 'NumPad0' }  { $zoom.ScaleX = 1.0; $zoom.ScaleY = 1.0; $e.Handled = $true }
+            }
         })
 
         $null = $window.ShowDialog()
