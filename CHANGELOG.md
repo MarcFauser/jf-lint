@@ -22,6 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   per column is kept as a safety net.
 
 ### Added
+- WPF view: the window size and zoom level are remembered - saved to
+  `Get-JellyfinMissing-WpfState.json` (next to the script, gitignored) on close and
+  restored on next start. A maximized window stores its restore bounds plus the
+  maximized flag; a bad/missing file just falls back to the defaults.
+- WPF view: `Ctrl` + mouse wheel zooms as well (layout-independent, unlike the
+  "+" key), same 0.5x-3.0x range.
 - WPF view: keyboard zoom - `Ctrl` + `+` / `Ctrl` + `-` scale the whole window
   (a `ScaleTransform` on the root layout), `Ctrl` + `0` resets to 100%. Both the
   main-row and numpad `+`/`-` keys work (the "+" key reports as `OemPlus` on some

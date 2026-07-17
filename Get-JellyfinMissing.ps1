@@ -84,11 +84,12 @@ function Show-MissingWpf
         [string]$UserId,
         [string]$ServerId,
         [object[]]$PathMappings,
-        [string]$EverythingPath
+        [string]$EverythingPath,
+        [string]$StatePath
     )
 
     $sta = {
-        param($Rows, $Title, $ServerUrl, $ApiKey, $UserId, $ServerId, $PathMappings, $EverythingPath)
+        param($Rows, $Title, $ServerUrl, $ApiKey, $UserId, $ServerId, $PathMappings, $EverythingPath, $StatePath)
 
         Add-Type -AssemblyName PresentationFramework
         $headers = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
@@ -211,6 +212,22 @@ function Show-MissingWpf
         $btnEvSeries   = $window.FindName('BtnEverythingSeries')
         $btnEvSeason   = $window.FindName('BtnEverythingSeason')
         $zoom          = $window.FindName('Zoom')
+
+        # Restore the last window size and zoom level (saved on close below). Set
+        # before ShowDialog so it overrides the XAML defaults. Bad/partial files are
+        # ignored - the defaults simply stand.
+        if ($StatePath -and (Test-Path -LiteralPath $StatePath -PathType Leaf))
+        {
+            try
+            {
+                $st = Get-Content -LiteralPath $StatePath -Raw | ConvertFrom-Json
+                if ($st.Width  -gt 0) { $window.Width  = [double]$st.Width }
+                if ($st.Height -gt 0) { $window.Height = [double]$st.Height }
+                if ($st.Zoom -ge 0.5 -and $st.Zoom -le 3.0) { $zoom.ScaleX = [double]$st.Zoom; $zoom.ScaleY = $zoom.ScaleX }
+                if ($st.Maximized) { $window.WindowState = 'Maximized' }
+            }
+            catch { }
+        }
 
         # Report to the status line AND the console. The console line surfaces even
         # while the window is up (same process stdout), so the toolbar/double-click
@@ -442,6 +459,37 @@ function Show-MissingWpf
             }
         })
 
+        # Ctrl + mouse wheel zooms too (layout-independent, unlike the "+" key).
+        $window.Add_PreviewMouseWheel({
+            param($s, $e)
+            if ([System.Windows.Input.Keyboard]::Modifiers -ne [System.Windows.Input.ModifierKeys]::Control) { return }
+            $step = if ($e.Delta -gt 0) { 0.1 } else { -0.1 }
+            $new  = [Math]::Round([Math]::Min(3.0, [Math]::Max(0.5, $zoom.ScaleX + $step)), 2)
+            $zoom.ScaleX = $new; $zoom.ScaleY = $new; $e.Handled = $true
+        })
+
+        # Persist window size and zoom on close. When maximized, save the restore
+        # bounds (not the full-screen size) plus the maximized flag.
+        if ($StatePath)
+        {
+            $window.Add_Closing({
+                param($s, $e)
+                try
+                {
+                    $maxed = $window.WindowState -eq 'Maximized'
+                    $bounds = if ($maxed) { $window.RestoreBounds } else { [System.Windows.Rect]::new(0, 0, $window.ActualWidth, $window.ActualHeight) }
+                    $st = [PSCustomObject]@{
+                        Width     = [math]::Round($bounds.Width)
+                        Height    = [math]::Round($bounds.Height)
+                        Zoom      = $zoom.ScaleX
+                        Maximized = $maxed
+                    }
+                    $st | ConvertTo-Json | Set-Content -LiteralPath $StatePath -Encoding UTF8
+                }
+                catch { }
+            })
+        }
+
         $null = $window.ShowDialog()
     }
 
@@ -452,7 +500,7 @@ function Show-MissingWpf
     $ps = [powershell]::Create()
     $ps.Runspace = $rs
     $null = $ps.AddScript($sta.ToString()).AddArgument($Rows).AddArgument($Title).
-        AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($ServerId).AddArgument($PathMappings).AddArgument($EverythingPath)
+        AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($ServerId).AddArgument($PathMappings).AddArgument($EverythingPath).AddArgument($StatePath)
     $ps.Invoke()
     $ps.Dispose()
     $rs.Close()
@@ -723,7 +771,8 @@ if ($OutView -eq 'WPF')
     Write-Host '  Opening window...' -ForegroundColor DarkGray
     Show-MissingWpf -Rows $rows -Title $title -ServerUrl $ServerUrl -ApiKey $ApiKey `
         -UserId $jellyfinUserId -ServerId $systemInfo.Id -PathMappings $pathMappings `
-        -EverythingPath $config.EverythingPath
+        -EverythingPath $config.EverythingPath `
+        -StatePath (Join-Path $PSScriptRoot 'Get-JellyfinMissing-WpfState.json')
     exit 0
 }
 

@@ -4,3 +4,6 @@ Get-JellyfinMissing-Config.ps1
 
 # Local image assets (launcher icons etc.)
 logo/
+
+# Per-machine WPF window state (size + zoom), written on close.
+Get-JellyfinMissing-WpfState.json
