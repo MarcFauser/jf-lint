@@ -22,6 +22,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   per column is kept as a safety net.
 
 ### Added
+- WPF view: the sort dropdown now shows an icon per entry (Segoe MDL2 Assets: updown
+  for A-Z, up/down chevron for ascending/descending). Items are bound from a small CLR
+  type via an `ItemTemplate` (WPF data-binding to `PSCustomObject` is unreliable, and
+  a `UIElement` as `ComboBoxItem` content renders blank in the selection box).
+- WPF view: the window icon is set from the first existing icon file among
+  `logo\jellyfin.ico|png` / `jellyfin.ico|png` next to the script (optional; skipped
+  if none is present).
+- WPF view: pressing `Tab` in the grid moves focus to the filter box (the read-only
+  DataGrid otherwise consumes Tab for cell navigation).
 - WPF view: type-to-filter. Typing while the grid has focus no longer triggers the
   DataGrid's built-in row type-ahead; the character is redirected into the filter box
   and focus moves there, so you can click a row and just start typing to search.

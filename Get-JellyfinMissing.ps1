@@ -85,13 +85,19 @@ function Show-MissingWpf
         [string]$ServerId,
         [object[]]$PathMappings,
         [string]$EverythingPath,
-        [string]$StatePath
+        [string]$StatePath,
+        [string]$IconPath
     )
 
     $sta = {
-        param($Rows, $Title, $ServerUrl, $ApiKey, $UserId, $ServerId, $PathMappings, $EverythingPath, $StatePath)
+        param($Rows, $Title, $ServerUrl, $ApiKey, $UserId, $ServerId, $PathMappings, $EverythingPath, $StatePath, $IconPath)
 
         Add-Type -AssemblyName PresentationFramework
+        # A real CLR type for the sort ComboBox items: WPF data-binding to
+        # PSCustomObject is unreliable, so the Icon/Label bind to this instead.
+        if (-not ('WpfSortOption' -as [type])) {
+            Add-Type -TypeDefinition 'public class WpfSortOption { public string Icon { get; set; } public string Label { get; set; } public override string ToString(){ return Label; } }'
+        }
         $headers = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
 
         # Translate a Jellyfin (server-side) path back to a Windows path using the
@@ -170,11 +176,14 @@ function Show-MissingWpf
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
             <TextBlock Text="Sortieren:" VerticalAlignment="Center" Margin="0,0,6,0"/>
             <ComboBox x:Name="Sort" Width="230" DockPanel.Dock="Left">
-                <ComboBoxItem Content="Serie (A-Z)"/>
-                <ComboBoxItem Content="Fehlend (wenige zuerst)" IsSelected="True"/>
-                <ComboBoxItem Content="Fehlend (viele zuerst)"/>
-                <ComboBoxItem Content="Episoden gesamt (wenige zuerst)"/>
-                <ComboBoxItem Content="Episoden gesamt (viele zuerst)"/>
+                <ComboBox.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="{Binding Icon}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding Label}"/>
+                        </StackPanel>
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
             </ComboBox>
             <TextBox x:Name="Filter" Margin="8,0,0,0" Padding="4"/>
         </DockPanel>
@@ -239,6 +248,10 @@ function Show-MissingWpf
 
         $window = [System.Windows.Markup.XamlReader]::Load([System.Xml.XmlNodeReader]::new($xaml))
         $window.Title = $Title
+        # Window icon (taskbar + title bar), if an icon file was supplied and exists.
+        if ($IconPath -and (Test-Path -LiteralPath $IconPath -PathType Leaf)) {
+            try { $window.Icon = [System.Windows.Media.Imaging.BitmapFrame]::Create([uri]::new($IconPath)) } catch { }
+        }
         $grid   = $window.FindName('Grid')
         $filter = $window.FindName('Filter')
         $sort   = $window.FindName('Sort')
@@ -251,6 +264,18 @@ function Show-MissingWpf
         $btnEvSeason   = $window.FindName('BtnEverythingSeason')
         $zoom          = $window.FindName('Zoom')
         $zoomLabel     = $window.FindName('ZoomLabel')
+
+        # Sort options with a Segoe MDL2 glyph each (updown = A-Z, up = ascending/few
+        # first, down = descending/many first). Order defines the SelectedIndex the
+        # sort switch below keys off; index 1 (few missing first) is the default.
+        $sort.ItemsSource = @(
+            [WpfSortOption]@{ Icon = [string][char]0xE8CB; Label = 'Serie (A-Z)' }
+            [WpfSortOption]@{ Icon = [string][char]0xE70E; Label = 'Fehlend (wenige zuerst)' }
+            [WpfSortOption]@{ Icon = [string][char]0xE70D; Label = 'Fehlend (viele zuerst)' }
+            [WpfSortOption]@{ Icon = [string][char]0xE70E; Label = 'Episoden gesamt (wenige zuerst)' }
+            [WpfSortOption]@{ Icon = [string][char]0xE70D; Label = 'Episoden gesamt (viele zuerst)' }
+        )
+        $sort.SelectedIndex = 1
 
         # Reflect the current zoom in the top-right label.
         function Update-ZoomLabel { $zoomLabel.Text = '{0} %' -f [int][Math]::Round($zoom.ScaleX * 100) }
@@ -489,6 +514,17 @@ function Show-MissingWpf
             $e.Handled = $true
         })
 
+        # Tab from the grid moves focus to the filter box (the DataGrid otherwise eats
+        # Tab for cell navigation, which is useless in this read-only grid).
+        $grid.Add_PreviewKeyDown({
+            param($s, $e)
+            if ($e.Key -eq 'Tab' -and [System.Windows.Input.Keyboard]::Modifiers -eq [System.Windows.Input.ModifierKeys]::None) {
+                $null = $filter.Focus()
+                $filter.CaretIndex = $filter.Text.Length
+                $e.Handled = $true
+            }
+        })
+
         # Toolbar buttons act on the currently selected episode row.
         $btnOpenFolder.Add_Click({ Open-SeasonFolder $grid.SelectedItem })
         $btnCopyFolder.Add_Click({
@@ -579,7 +615,7 @@ function Show-MissingWpf
     $ps = [powershell]::Create()
     $ps.Runspace = $rs
     $null = $ps.AddScript($sta.ToString()).AddArgument($Rows).AddArgument($Title).
-        AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($ServerId).AddArgument($PathMappings).AddArgument($EverythingPath).AddArgument($StatePath)
+        AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($ServerId).AddArgument($PathMappings).AddArgument($EverythingPath).AddArgument($StatePath).AddArgument($IconPath)
     $ps.Invoke()
     $ps.Dispose()
     $rs.Close()
@@ -848,10 +884,16 @@ if ($OutView -eq 'WPF')
     # The window build (grouping ~5k rows, loading WPF) runs silently in the STA
     # runspace and takes a couple of seconds, so announce it first.
     Write-Host '  Opening window...' -ForegroundColor DarkGray
+    # First existing icon candidate becomes the window icon (.ico preferred).
+    $iconPath = @('logo\jellyfin.ico', 'logo\jellyfin.png', 'jellyfin.ico', 'jellyfin.png') |
+        ForEach-Object { Join-Path $PSScriptRoot $_ } |
+        Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
+        Select-Object -First 1
     Show-MissingWpf -Rows $rows -Title $title -ServerUrl $ServerUrl -ApiKey $ApiKey `
         -UserId $jellyfinUserId -ServerId $systemInfo.Id -PathMappings $pathMappings `
         -EverythingPath $config.EverythingPath `
-        -StatePath (Join-Path $PSScriptRoot 'Get-JellyfinMissing-WpfState.json')
+        -StatePath (Join-Path $PSScriptRoot 'Get-JellyfinMissing-WpfState.json') `
+        -IconPath $iconPath
     exit 0
 }
 
