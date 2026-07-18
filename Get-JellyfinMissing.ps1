@@ -121,14 +121,52 @@ function Show-MissingWpf
         <DockPanel.LayoutTransform>
             <ScaleTransform x:Name="Zoom" ScaleX="1" ScaleY="1"/>
         </DockPanel.LayoutTransform>
-        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
-            <Button x:Name="BtnOpenFolder" Content="Ordner öffnen" Margin="0,0,4,0" Padding="8,2"/>
-            <Button x:Name="BtnCopyFolder" Content="Ordner kopieren" Margin="0,0,4,0" Padding="8,2"/>
-            <Button x:Name="BtnOpenUrl" Content="URL öffnen" Margin="0,0,4,0" Padding="8,2"/>
-            <Button x:Name="BtnCopyUrl" Content="URL kopieren" Margin="0,0,12,0" Padding="8,2"/>
-            <Button x:Name="BtnEverythingSeries" Content="Everything: Serie" Margin="0,0,4,0" Padding="8,2"/>
-            <Button x:Name="BtnEverythingSeason" Content="Everything: Staffel" Padding="8,2"/>
-        </StackPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+            <TextBlock x:Name="ZoomLabel" DockPanel.Dock="Right" Text="100 %"
+                       VerticalAlignment="Center" Margin="8,0,4,0" Foreground="Gray"/>
+            <ToolBarTray IsLocked="True">
+                <ToolBar>
+                    <Button x:Name="BtnOpenFolder" ToolTip="Ordner öffnen">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE838;" Margin="0,0,4,0"/>
+                            <TextBlock Text="Ordner öffnen"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="BtnCopyFolder" ToolTip="Ordner kopieren">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8C8;" Margin="0,0,4,0"/>
+                            <TextBlock Text="Ordner kopieren"/>
+                        </StackPanel>
+                    </Button>
+                    <Separator/>
+                    <Button x:Name="BtnOpenUrl" ToolTip="Jellyfin-URL im Browser öffnen">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE774;" Margin="0,0,4,0"/>
+                            <TextBlock Text="URL öffnen"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="BtnCopyUrl" ToolTip="Jellyfin-URL kopieren">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE71B;" Margin="0,0,4,0"/>
+                            <TextBlock Text="URL kopieren"/>
+                        </StackPanel>
+                    </Button>
+                    <Separator/>
+                    <Button x:Name="BtnEverythingSeries" ToolTip="Everything: nach Serienname suchen">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE721;" Margin="0,0,4,0"/>
+                            <TextBlock Text="Everything: Serie"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="BtnEverythingSeason" ToolTip="Everything: nach Staffelordner suchen">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE721;" Margin="0,0,4,0"/>
+                            <TextBlock Text="Everything: Staffel"/>
+                        </StackPanel>
+                    </Button>
+                </ToolBar>
+            </ToolBarTray>
+        </DockPanel>
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
             <TextBlock Text="Sortieren:" VerticalAlignment="Center" Margin="0,0,6,0"/>
             <ComboBox x:Name="Sort" Width="230" DockPanel.Dock="Left">
@@ -212,10 +250,15 @@ function Show-MissingWpf
         $btnEvSeries   = $window.FindName('BtnEverythingSeries')
         $btnEvSeason   = $window.FindName('BtnEverythingSeason')
         $zoom          = $window.FindName('Zoom')
+        $zoomLabel     = $window.FindName('ZoomLabel')
 
-        # Restore the last window size and zoom level (saved on close below). Set
-        # before ShowDialog so it overrides the XAML defaults. Bad/partial files are
-        # ignored - the defaults simply stand.
+        # Reflect the current zoom in the top-right label.
+        function Update-ZoomLabel { $zoomLabel.Text = '{0} %' -f [int][Math]::Round($zoom.ScaleX * 100) }
+
+        # Restore the last window position, size and zoom level (saved on close below).
+        # Set before ShowDialog so it overrides the XAML defaults. Bad/partial files are
+        # ignored - the defaults simply stand. Off-screen positions are discarded so the
+        # window can never open where it cannot be reached (e.g. a detached monitor).
         if ($StatePath -and (Test-Path -LiteralPath $StatePath -PathType Leaf))
         {
             try
@@ -223,11 +266,26 @@ function Show-MissingWpf
                 $st = Get-Content -LiteralPath $StatePath -Raw | ConvertFrom-Json
                 if ($st.Width  -gt 0) { $window.Width  = [double]$st.Width }
                 if ($st.Height -gt 0) { $window.Height = [double]$st.Height }
+                if ($null -ne $st.Left -and $null -ne $st.Top)
+                {
+                    $vx = [System.Windows.SystemParameters]::VirtualScreenLeft
+                    $vy = [System.Windows.SystemParameters]::VirtualScreenTop
+                    $vw = [System.Windows.SystemParameters]::VirtualScreenWidth
+                    $vh = [System.Windows.SystemParameters]::VirtualScreenHeight
+                    if ([double]$st.Left -ge $vx - 50 -and [double]$st.Top -ge $vy - 10 -and
+                        [double]$st.Left -le $vx + $vw - 100 -and [double]$st.Top -le $vy + $vh - 40)
+                    {
+                        $window.WindowStartupLocation = 'Manual'
+                        $window.Left = [double]$st.Left
+                        $window.Top  = [double]$st.Top
+                    }
+                }
                 if ($st.Zoom -ge 0.5 -and $st.Zoom -le 3.0) { $zoom.ScaleX = [double]$st.Zoom; $zoom.ScaleY = $zoom.ScaleX }
                 if ($st.Maximized) { $window.WindowState = 'Maximized' }
             }
             catch { }
         }
+        Update-ZoomLabel
 
         # Report to the status line AND the console. The console line surfaces even
         # while the window is up (same process stdout), so the toolbar/double-click
@@ -357,9 +415,17 @@ function Show-MissingWpf
         & $applySort
         $sort.Add_SelectionChanged($applySort)
         # Live filter on the series name; re-evaluated on each keystroke via Refresh.
+        # The query is split on whitespace and a series matches only if it contains
+        # ALL terms (case-insensitive AND), so "office us" matches "The Office (US)".
         $view.Filter = [Predicate[object]] {
             param($item)
-            [string]::IsNullOrWhiteSpace($filter.Text) -or ($item.Series -like "*$($filter.Text)*")
+            $q = $filter.Text
+            if ([string]::IsNullOrWhiteSpace($q)) { return $true }
+            foreach ($term in ($q -split '\s+'))
+            {
+                if ($term -and ($item.Series -notlike "*$term*")) { return $false }
+            }
+            return $true
         }
         $filter.Add_TextChanged({ $view.Refresh() })
 
@@ -412,6 +478,17 @@ function Show-MissingWpf
             Open-SeasonFolder $row
         })
 
+        # Typing while the grid has focus should filter, not trigger the grid's built-in
+        # type-ahead. Redirect the character into the filter box and move focus there.
+        $grid.Add_PreviewTextInput({
+            param($s, $e)
+            if ([string]::IsNullOrEmpty($e.Text)) { return }
+            $filter.Text += $e.Text
+            $null = $filter.Focus()
+            $filter.CaretIndex = $filter.Text.Length
+            $e.Handled = $true
+        })
+
         # Toolbar buttons act on the currently selected episode row.
         $btnOpenFolder.Add_Click({ Open-SeasonFolder $grid.SelectedItem })
         $btnCopyFolder.Add_Click({
@@ -453,9 +530,9 @@ function Show-MissingWpf
             param($s, $e)
             if ([System.Windows.Input.Keyboard]::Modifiers -ne [System.Windows.Input.ModifierKeys]::Control) { return }
             switch ($e.Key) {
-                { $_ -eq 'OemPlus'  -or $_ -eq 'Add' }      { $zoom.ScaleX = [Math]::Round([Math]::Min(3.0, $zoom.ScaleX + 0.1), 2); $zoom.ScaleY = $zoom.ScaleX; $e.Handled = $true }
-                { $_ -eq 'OemMinus' -or $_ -eq 'Subtract' } { $zoom.ScaleX = [Math]::Round([Math]::Max(0.5, $zoom.ScaleX - 0.1), 2); $zoom.ScaleY = $zoom.ScaleX; $e.Handled = $true }
-                { $_ -eq 'D0'       -or $_ -eq 'NumPad0' }  { $zoom.ScaleX = 1.0; $zoom.ScaleY = 1.0; $e.Handled = $true }
+                { $_ -eq 'OemPlus'  -or $_ -eq 'Add' }      { $zoom.ScaleX = [Math]::Round([Math]::Min(3.0, $zoom.ScaleX + 0.1), 2); $zoom.ScaleY = $zoom.ScaleX; Update-ZoomLabel; $e.Handled = $true }
+                { $_ -eq 'OemMinus' -or $_ -eq 'Subtract' } { $zoom.ScaleX = [Math]::Round([Math]::Max(0.5, $zoom.ScaleX - 0.1), 2); $zoom.ScaleY = $zoom.ScaleX; Update-ZoomLabel; $e.Handled = $true }
+                { $_ -eq 'D0'       -or $_ -eq 'NumPad0' }  { $zoom.ScaleX = 1.0; $zoom.ScaleY = 1.0; Update-ZoomLabel; $e.Handled = $true }
             }
         })
 
@@ -465,24 +542,26 @@ function Show-MissingWpf
             if ([System.Windows.Input.Keyboard]::Modifiers -ne [System.Windows.Input.ModifierKeys]::Control) { return }
             $step = if ($e.Delta -gt 0) { 0.1 } else { -0.1 }
             $new  = [Math]::Round([Math]::Min(3.0, [Math]::Max(0.5, $zoom.ScaleX + $step)), 2)
-            $zoom.ScaleX = $new; $zoom.ScaleY = $new; $e.Handled = $true
+            $zoom.ScaleX = $new; $zoom.ScaleY = $new; Update-ZoomLabel; $e.Handled = $true
         })
 
-        # Persist window size and zoom on close. When maximized, save the restore
-        # bounds (not the full-screen size) plus the maximized flag.
+        # Persist window position, size and zoom on close. RestoreBounds gives the
+        # normal (non-maximized) rect in every state, so it is used uniformly; the
+        # maximized flag is stored so a maximized window comes back maximized.
         if ($StatePath)
         {
             $window.Add_Closing({
                 param($s, $e)
                 try
                 {
-                    $maxed = $window.WindowState -eq 'Maximized'
-                    $bounds = if ($maxed) { $window.RestoreBounds } else { [System.Windows.Rect]::new(0, 0, $window.ActualWidth, $window.ActualHeight) }
+                    $rb = $window.RestoreBounds
                     $st = [PSCustomObject]@{
-                        Width     = [math]::Round($bounds.Width)
-                        Height    = [math]::Round($bounds.Height)
+                        Left      = [math]::Round($rb.Left)
+                        Top       = [math]::Round($rb.Top)
+                        Width     = [math]::Round($rb.Width)
+                        Height    = [math]::Round($rb.Height)
                         Zoom      = $zoom.ScaleX
-                        Maximized = $maxed
+                        Maximized = ($window.WindowState -eq 'Maximized')
                     }
                     $st | ConvertTo-Json | Set-Content -LiteralPath $StatePath -Encoding UTF8
                 }

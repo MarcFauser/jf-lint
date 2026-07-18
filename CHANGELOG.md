@@ -22,10 +22,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   per column is kept as a safety net.
 
 ### Added
-- WPF view: the window size and zoom level are remembered - saved to
+- WPF view: type-to-filter. Typing while the grid has focus no longer triggers the
+  DataGrid's built-in row type-ahead; the character is redirected into the filter box
+  and focus moves there, so you can click a row and just start typing to search.
+- WPF view: the series filter now splits the query on whitespace and matches only
+  series that contain **all** terms (case-insensitive AND), e.g. `office us` matches
+  `The Office (US)`.
+- WPF view: the toolbar is now a real `ToolBar` with an icon per button (Segoe MDL2
+  Assets glyphs) and separators grouping folder / URL / Everything actions.
+- WPF view: the current zoom level is shown as a percentage in the top-right corner
+  and updates live with every zoom change.
+- WPF view: the window position, size and zoom level are remembered - saved to
   `Get-JellyfinMissing-WpfState.json` (next to the script, gitignored) on close and
-  restored on next start. A maximized window stores its restore bounds plus the
-  maximized flag; a bad/missing file just falls back to the defaults.
+  restored on next start. Position uses `RestoreBounds` and is discarded if it would
+  land off-screen; a maximized window stores the maximized flag; a bad/missing file
+  just falls back to the defaults.
 - WPF view: `Ctrl` + mouse wheel zooms as well (layout-independent, unlike the
   "+" key), same 0.5x-3.0x range.
 - WPF view: keyboard zoom - `Ctrl` + `+` / `Ctrl` + `-` scale the whole window
