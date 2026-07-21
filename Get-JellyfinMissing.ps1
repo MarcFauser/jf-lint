@@ -263,7 +263,7 @@ function Show-MissingWpf
                 </DockPanel>
             </TabItem>
             <!-- Tab 2: present files Jellyfin could not assign a season to. -->
-            <TabItem x:Name="TabUnknown" Header="Unbekannte Staffel">
+            <TabItem x:Name="TabUnknown" Header="Episoden ohne Staffel">
                 <DockPanel Margin="4">
                     <TextBlock DockPanel.Dock="Top" Margin="2,0,2,6" Foreground="Gray" TextWrapping="Wrap"
                                Text="Vorhandene Dateien ohne erkannte Staffel. Doppelklick öffnet den Ordner. In Jellyfin die Serie korrigieren (z. B. Anzeigereihenfolge oder Dateibenennung SxxExx)."/>
@@ -317,7 +317,7 @@ function Show-MissingWpf
         $tabUnknown  = $window.FindName('TabUnknown')
         # Tab headers carry the counts so you see the size of each list at a glance.
         $tabMissing.Header = 'Missing Episodes ({0})' -f @($Rows).Count
-        $tabUnknown.Header = 'Unbekannte Staffel ({0})' -f @($UnknownRows).Count
+        $tabUnknown.Header = 'Episoden ohne Staffel ({0})' -f @($UnknownRows).Count
         $filter = $window.FindName('Filter')
         # Restore the search term from before a refresh so the list stays filtered.
         if ($InitialFilter) { $filter.Text = $InitialFilter }
