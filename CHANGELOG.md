@@ -21,7 +21,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   persist and virtualization stays on, so it is fast on large libraries. `MinWidth`
   per column is kept as a safety net.
 
+### Fixed
+- WPF view: the toolbar buttons now act on the currently active tab. On the "Episoden
+  ohne Staffel" tab they previously operated on the (hidden) missing-episodes selection
+  and appeared to do nothing. They now use the selected file's own data: open/copy its
+  folder (via the real path), open/copy its **series** page URL (these files have no
+  season), and Everything-search its release folder / series name. `SeriesId` was added
+  to the tab's rows so the URL buttons work.
+
 ### Added
+- WPF view: the "Episoden ohne Staffel" tab header shows load progress as a percentage
+  while the background scan runs ("… (lädt… 42 %)"), then the final count. Progress is
+  reported from the scan through a thread-safe shared counter read by the poll timer.
 - WPF view: the "Episoden ohne Staffel" tab now loads in the background. The window
   opens immediately (no longer blocked by the full-library scan); the tab header shows
   "(lädt…)" and fills in once the scan - run in a separate runspace and polled by a

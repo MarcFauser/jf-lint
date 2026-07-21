@@ -629,17 +629,37 @@ function Show-MissingWpf
             Open-SeasonFolder $row
         })
 
-        # Tab 2: double-click an unassigned file opens its containing folder. These are
-        # real files, so the path is known directly (no season lookup needed).
+        # Open the folder that contains a file (tab 2 rows carry a real path directly,
+        # so no season lookup is needed). Shared by the double-click and the toolbar.
+        function Open-FileFolder($path)
+        {
+            if (-not $path) { Set-Status 'This item has no file path.'; return }
+            $dir = ConvertTo-LocalFolder $path
+            if (-not $dir) { Set-Status "No path mapping for: $path"; return }
+            if (Test-Path -LiteralPath $dir) { Set-Status "Opening: $dir"; Start-Process explorer.exe -ArgumentList "`"$dir`"" }
+            else { Set-Status "Folder does not exist / not reachable: $dir" }
+        }
+
+        # The Jellyfin web page for a tab 2 row's series (these episodes have no season,
+        # so the series page is the useful target - that is where you fix the ordering).
+        function Get-UnknownSeriesUrl($row)
+        {
+            if ($row -and $row.SeriesId) { "$ServerUrl/web/#/details?id=$($row.SeriesId)&serverId=$ServerId" } else { $null }
+        }
+
+        # The on-disk release folder name for a tab 2 row (for Everything searches).
+        function Get-UnknownReleaseFolder($row)
+        {
+            if ($row -and $row.Path) { $dir = ConvertTo-LocalFolder $row.Path; if ($dir) { return (Split-Path $dir -Leaf) } }
+            return $null
+        }
+
+        # Tab 2: double-click an unassigned file opens its containing folder.
         $grid2.Add_MouseDoubleClick({
             param($s, $e)
             $row = Get-RowFromEvent $e
             if (-not $row) { Set-Status 'Double-click was not on a file row.'; return }
-            if (-not $row.Path) { Set-Status 'This item has no file path.'; return }
-            $dir = ConvertTo-LocalFolder $row.Path
-            if (-not $dir) { Set-Status "No path mapping for: $($row.Path)"; return }
-            if (Test-Path -LiteralPath $dir) { Set-Status "Opening: $dir"; Start-Process explorer.exe -ArgumentList "`"$dir`"" }
-            else { Set-Status "Folder does not exist / not reachable: $dir" }
+            Open-FileFolder $row.Path
         })
 
         # Typing while the grid has focus should filter, not trigger the grid's built-in
@@ -668,18 +688,52 @@ function Show-MissingWpf
         # re-queries and reopens it (keeping the current filter text, size and zoom).
         $btnRefresh.Add_Click({ $script:RefreshRequested = $true; $window.Close() })
 
-        # Toolbar buttons act on the currently selected episode row.
-        $btnOpenFolder.Add_Click({ Open-SeasonFolder $grid.SelectedItem })
+        # Toolbar buttons act on the selected row of the ACTIVE tab. Tab 1 (missing
+        # episodes) uses the season-based helpers; tab 2 (files without a season) acts
+        # on the file's real path and the series page, since those rows have no season.
+        $btnOpenFolder.Add_Click({
+            if ($tabs.SelectedIndex -eq 1)
+            {
+                $row = $grid2.SelectedItem
+                if (-not $row) { Set-Status 'Select a file row first.'; return }
+                Open-FileFolder $row.Path
+                return
+            }
+            Open-SeasonFolder $grid.SelectedItem
+        })
         $btnCopyFolder.Add_Click({
+            if ($tabs.SelectedIndex -eq 1)
+            {
+                $row = $grid2.SelectedItem
+                if (-not $row) { Set-Status 'Select a file row first.'; return }
+                $dir = if ($row.Path) { ConvertTo-LocalFolder $row.Path } else { $null }
+                if ($dir -and (Set-Clipboard-Text $dir)) { Set-Status "Copied folder: $dir" }
+                elseif (-not $dir) { Set-Status 'No path mapping for this file.' }
+                return
+            }
             $dir = Resolve-SeasonFolder $grid.SelectedItem
             if ($dir -and (Set-Clipboard-Text $dir)) { Set-Status "Copied folder: $dir" }
         })
         $btnOpenUrl.Add_Click({
+            if ($tabs.SelectedIndex -eq 1)
+            {
+                $url = Get-UnknownSeriesUrl $grid2.SelectedItem
+                if ($url) { Set-Status "Opening: $url"; Start-Process $url }
+                else { Set-Status 'Select a file row first (no series URL).' }
+                return
+            }
             $url = Get-SeasonUrl $grid.SelectedItem
             if ($url) { Set-Status "Opening: $url"; Start-Process $url }
             else { Set-Status 'Select an episode row first (no season URL).' }
         })
         $btnCopyUrl.Add_Click({
+            if ($tabs.SelectedIndex -eq 1)
+            {
+                $url = Get-UnknownSeriesUrl $grid2.SelectedItem
+                if ($url -and (Set-Clipboard-Text $url)) { Set-Status "Copied URL: $url" }
+                elseif (-not $url) { Set-Status 'Select a file row first (no series URL).' }
+                return
+            }
             $url = Get-SeasonUrl $grid.SelectedItem
             if ($url -and (Set-Clipboard-Text $url)) { Set-Status "Copied URL: $url" }
             elseif (-not $url) { Set-Status 'Select an episode row first (no season URL).' }
@@ -687,13 +741,30 @@ function Show-MissingWpf
         # Everything always searches (a missing/virtual season has no local folder,
         # but you may still want to look it up). Series: the on-disk series name (from
         # any present season of the series, else the Jellyfin name). Season: the full
-        # season folder name if it exists locally, else "<series> Sxx".
+        # season folder name if it exists locally, else "<series> Sxx". On tab 2 both
+        # use the file's own release folder (there is no season there).
         $btnEvSeries.Add_Click({
+            if ($tabs.SelectedIndex -eq 1)
+            {
+                $row = $grid2.SelectedItem
+                if (-not $row) { Set-Status 'Select a file row first.'; return }
+                $rel = Get-UnknownReleaseFolder $row
+                Start-EverythingSearch $(if ($rel) { Get-SeriesSearchTerm $rel } else { $row.Series })
+                return
+            }
             $row = $grid.SelectedItem
             if (-not $row) { Set-Status 'Select an episode row first.'; return }
             Start-EverythingSearch (Get-SeriesTerm $row (Get-PresentEpisodes $row.SeriesId))
         })
         $btnEvSeason.Add_Click({
+            if ($tabs.SelectedIndex -eq 1)
+            {
+                $row = $grid2.SelectedItem
+                if (-not $row) { Set-Status 'Select a file row first.'; return }
+                $rel = Get-UnknownReleaseFolder $row
+                Start-EverythingSearch $(if ($rel) { $rel } else { $row.Series })
+                return
+            }
             $row = $grid.SelectedItem
             if (-not $row) { Set-Status 'Select an episode row first.'; return }
             $present = Get-PresentEpisodes $row.SeriesId
@@ -758,9 +829,9 @@ function Show-MissingWpf
         # opens immediately, and poll from the UI thread with a DispatcherTimer; when the
         # scan finishes, bind the results and update the tab header.
         $scanScript = {
-            param($ServerUrl, $ApiKey, $UserId)
+            param($ServerUrl, $ApiKey, $UserId, $State)
             $headers = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
-            $url = "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Episode&IsMissing=false&Fields=ParentIndexNumber,IndexNumber,Path&EnableImages=false"
+            $url = "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Episode&IsMissing=false&Fields=ParentIndexNumber,IndexNumber,Path,SeriesId&EnableImages=false"
             if ($UserId) { $url += "&userId=$UserId" }
             $pageSize = 1000; $startIndex = 0; $total = $null
             $items = [System.Collections.Generic.List[object]]::new()
@@ -768,9 +839,10 @@ function Show-MissingWpf
             {
                 try { $resp = Invoke-RestMethod -Uri "$url&StartIndex=$startIndex&Limit=$pageSize" -Headers $headers -ErrorAction Stop }
                 catch { break }
-                if ($null -eq $total) { $total = [int]$resp.TotalRecordCount }
+                if ($null -eq $total) { $total = [int]$resp.TotalRecordCount; $State.Total = $total }
                 foreach ($it in @($resp.Items)) { $items.Add($it) }
                 $startIndex = $items.Count
+                $State.Done = $items.Count   # progress for the tab header (thread-safe)
             }
             while ($items.Count -lt $total -and @($resp.Items).Count -gt 0)
 
@@ -782,6 +854,7 @@ function Show-MissingWpf
                 $epNo  = if ($null -ne $_.IndexNumber) { [int]$_.IndexNumber } else { $null }
                 [pscustomobject]@{
                     Series       = $sName
+                    SeriesId     = $_.SeriesId
                     EpisodeLabel = if ($null -ne $epNo) { 'E{0:D2}' -f $epNo } else { '—' }
                     Title        = $_.Name
                     File         = if ($_.Path) { Split-Path $_.Path -Leaf } else { '' }
@@ -791,18 +864,29 @@ function Show-MissingWpf
                 }
             } | Sort-Object Series, EpisodeLabel)
         }
+        # Shared, thread-safe progress the scan updates and the timer reads to show a
+        # percentage in the tab header while loading.
+        $scanState = [hashtable]::Synchronized(@{ Done = 0; Total = -1 })
         $bgRs = [runspacefactory]::CreateRunspace()
         $bgRs.ApartmentState = 'MTA'
         $bgRs.Open()
         $bgPs = [powershell]::Create()
         $bgPs.Runspace = $bgRs
-        $null = $bgPs.AddScript($scanScript).AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId)
+        $null = $bgPs.AddScript($scanScript).AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($scanState)
         $bgHandle = $bgPs.BeginInvoke()
 
         $scanTimer = [System.Windows.Threading.DispatcherTimer]::new()
         $scanTimer.Interval = [TimeSpan]::FromMilliseconds(200)
         $scanTimer.Add_Tick({
-            if (-not $bgHandle.IsCompleted) { return }
+            if (-not $bgHandle.IsCompleted)
+            {
+                # Reflect progress in the tab header ("… (lädt… 42 %)").
+                if ($scanState.Total -gt 0)
+                {
+                    $tabUnknown.Header = 'Episoden ohne Staffel (lädt… {0} %)' -f [int](100 * $scanState.Done / $scanState.Total)
+                }
+                return
+            }
             $scanTimer.Stop()
             $ukRows = @()
             try { $ukRows = @($bgPs.EndInvoke($bgHandle)) } catch { }
