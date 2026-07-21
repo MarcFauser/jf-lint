@@ -393,13 +393,15 @@ function Show-MissingWpf
         }
 
         # Open Everything (new window) with the given search term, mirroring the
-        # AutoHotkey call: Everything.exe -newwindow -search "<term>".
+        # AutoHotkey call: Everything.exe -newwindow -search "<term>". The "frfo:"
+        # filter is prepended so Everything scopes the search accordingly.
         function Start-EverythingSearch($term)
         {
             if ([string]::IsNullOrWhiteSpace($EverythingPath)) { Set-Status 'No EverythingPath configured in the config.'; return }
             if (-not (Test-Path -LiteralPath $EverythingPath)) { Set-Status "Everything not found: $EverythingPath"; return }
-            Set-Status "Everything search: $term"
-            Start-Process -FilePath $EverythingPath -ArgumentList "-newwindow -search `"$term`""
+            $query = "frfo:$term"
+            Set-Status "Everything search: $query"
+            Start-Process -FilePath $EverythingPath -ArgumentList "-newwindow -search `"$query`""
         }
 
         # On-disk series name for the Everything search: derived from any present
@@ -466,6 +468,8 @@ function Show-MissingWpf
             # counts appear directly in each group header.
             $view.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeriesLabel'))
             $view.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeasonLabel'))
+            # Start with the caret in the filter box so you can type immediately.
+            $null = $filter.Focus()
         }.GetNewClosure())
 
         # The row object under a double-click (walk up to the DataGridRow). A group

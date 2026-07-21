@@ -22,6 +22,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   per column is kept as a safety net.
 
 ### Added
+- WPF view: the two "Everything" searches now prepend the `frfo:` filter to the
+  search term (`-search "frfo:<term>"`), applied centrally in
+  `Start-EverythingSearch` so both the series and season buttons use it.
+- WPF view: the filter box gets keyboard focus when the window opens, so you can
+  start typing to search immediately (set once in `ContentRendered`).
 - WPF view: the sort dropdown now shows an icon per entry (Segoe MDL2 Assets: updown
   for A-Z, up/down chevron for ascending/descending). Items are bound from a small CLR
   type via an `ItemTemplate` (WPF data-binding to `PSCustomObject` is unreliable, and
