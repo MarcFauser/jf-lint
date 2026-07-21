@@ -278,6 +278,7 @@ function Show-MissingWpf
                                 </DataTemplate>
                             </ComboBox.ItemTemplate>
                         </ComboBox>
+                        <TextBox x:Name="Filter2" Margin="8,0,0,0" Padding="4"/>
                     </DockPanel>
                     <DataGrid x:Name="Grid2" AutoGenerateColumns="False" IsReadOnly="True"
                               HeadersVisibility="Column" CanUserAddRows="False"
@@ -325,6 +326,7 @@ function Show-MissingWpf
         $grid   = $window.FindName('Grid')
         $grid2  = $window.FindName('Grid2')
         $sort2  = $window.FindName('Sort2')
+        $filter2 = $window.FindName('Filter2')
         $tabs        = $window.FindName('Tabs')
         $tabMissing  = $window.FindName('TabMissing')
         $tabUnknown  = $window.FindName('TabUnknown')
@@ -577,6 +579,20 @@ function Show-MissingWpf
             }
         }
         $sort2.Add_SelectionChanged($applySort2)
+        # Live series filter for tab 2 (same AND-token search as tab 1). The predicate is
+        # attached to $view2 once the background scan builds it (see the scan handler);
+        # here we just re-run it on each keystroke, guarded until the view exists.
+        $unknownFilter = [Predicate[object]] {
+            param($item)
+            $q = $filter2.Text
+            if ([string]::IsNullOrWhiteSpace($q)) { return $true }
+            foreach ($term in ($q -split '\s+'))
+            {
+                if ($term -and ($item.Series -notlike "*$term*")) { return $false }
+            }
+            return $true
+        }
+        $filter2.Add_TextChanged({ if ($view2) { $view2.Refresh() } })
 
         $window.Add_ContentRendered({
             if ($view.GroupDescriptions.Count -gt 0) { return }   # run once
@@ -584,14 +600,14 @@ function Show-MissingWpf
             # counts appear directly in each group header.
             $view.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeriesLabel'))
             $view.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeasonLabel'))
-            # Put focus where you can act immediately: the filter box on the missing
-            # tab (caret after any restored search term), else the unknown-season grid.
+            # Put focus in the active tab's filter box so you can type immediately (caret
+            # after any restored search term on the missing tab).
             if ($tabs.SelectedIndex -eq 0)
             {
                 $filter.CaretIndex = $filter.Text.Length
                 $null = $filter.Focus()
             }
-            else { $null = $grid2.Focus() }
+            else { $null = $filter2.Focus() }
         }.GetNewClosure())
 
         # The row object under a double-click (walk up to the DataGridRow). A group
@@ -660,6 +676,24 @@ function Show-MissingWpf
             $row = Get-RowFromEvent $e
             if (-not $row) { Set-Status 'Double-click was not on a file row.'; return }
             Open-FileFolder $row.Path
+        })
+
+        # Tab 2: type-to-filter and Tab-to-filter, mirroring the missing-episodes grid.
+        $grid2.Add_PreviewTextInput({
+            param($s, $e)
+            if ([string]::IsNullOrEmpty($e.Text)) { return }
+            $filter2.Text += $e.Text
+            $null = $filter2.Focus()
+            $filter2.CaretIndex = $filter2.Text.Length
+            $e.Handled = $true
+        })
+        $grid2.Add_PreviewKeyDown({
+            param($s, $e)
+            if ($e.Key -eq 'Tab' -and [System.Windows.Input.Keyboard]::Modifiers -eq [System.Windows.Input.ModifierKeys]::None) {
+                $null = $filter2.Focus()
+                $filter2.CaretIndex = $filter2.Text.Length
+                $e.Handled = $true
+            }
         })
 
         # Typing while the grid has focus should filter, not trigger the grid's built-in
@@ -891,10 +925,11 @@ function Show-MissingWpf
             $ukRows = @()
             try { $ukRows = @($bgPs.EndInvoke($bgHandle)) } catch { }
             try { $bgPs.Dispose(); $bgRs.Close() } catch { }
-            # Bind on the UI thread (the timer ticks there). Group by series, then apply
-            # the current sort selection.
+            # Bind on the UI thread (the timer ticks there). Group by series, attach the
+            # filter, then apply the current sort selection.
             $script:view2 = [System.Windows.Data.CollectionViewSource]::GetDefaultView($ukRows)
             $view2.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeriesLabel'))
+            $view2.Filter = $unknownFilter
             & $applySort2
             $grid2.ItemsSource = $view2
             $tabUnknown.Header = 'Episoden ohne Staffel ({0})' -f $ukRows.Count

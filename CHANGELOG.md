@@ -30,6 +30,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   to the tab's rows so the URL buttons work.
 
 ### Added
+- WPF view: the "Episoden ohne Staffel" tab now has its own series filter box (same
+  whitespace-split AND search as the missing tab), plus type-to-filter and Tab-to-filter
+  on its grid. The filter is attached to the tab's view once the background scan builds
+  it, and the tab's filter box takes focus when the window opens on that tab.
 - WPF view: the "Episoden ohne Staffel" tab header shows load progress as a percentage
   while the background scan runs ("… (lädt… 42 %)"), then the final count. Progress is
   reported from the scan through a thread-safe shared counter read by the poll timer.
