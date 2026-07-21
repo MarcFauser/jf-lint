@@ -22,6 +22,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   per column is kept as a safety net.
 
 ### Added
+- WPF view: the "Episoden ohne Staffel" tab now loads in the background. The window
+  opens immediately (no longer blocked by the full-library scan); the tab header shows
+  "(lädt…)" and fills in once the scan - run in a separate runspace and polled by a
+  `DispatcherTimer` - completes. Cleaned up if the window is closed early.
+- WPF view: the "Episoden ohne Staffel" tab has its own sort dropdown - by series name
+  (A-Z) or by number of unassigned files (most / fewest first, the default being most
+  first). Sorting reorders the series groups while keeping each series' files together.
 - WPF view: a second tab "Episoden ohne Staffel" listing present episode files Jellyfin
   could not assign a season to (`ParentIndexNumber` is null) - the fixable cases where
   a release's numbering does not match the chosen episode order. Grouped by series with

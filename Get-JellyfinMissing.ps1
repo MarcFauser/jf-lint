@@ -88,12 +88,11 @@ function Show-MissingWpf
         [string]$StatePath,
         [string]$IconPath,
         [string]$InitialFilter,
-        [object[]]$UnknownRows,
         [int]$InitialTab
     )
 
     $sta = {
-        param($Rows, $Title, $ServerUrl, $ApiKey, $UserId, $ServerId, $PathMappings, $EverythingPath, $StatePath, $IconPath, $InitialFilter, $UnknownRows, $InitialTab)
+        param($Rows, $Title, $ServerUrl, $ApiKey, $UserId, $ServerId, $PathMappings, $EverythingPath, $StatePath, $IconPath, $InitialFilter, $InitialTab)
 
         # Set to $true by the "Aktualisieren" button so the caller re-queries and
         # reopens the window (with the current filter text preserved).
@@ -267,6 +266,19 @@ function Show-MissingWpf
                 <DockPanel Margin="4">
                     <TextBlock DockPanel.Dock="Top" Margin="2,0,2,6" Foreground="Gray" TextWrapping="Wrap"
                                Text="Vorhandene Dateien ohne erkannte Staffel. Doppelklick öffnet den Ordner. In Jellyfin die Serie korrigieren (z. B. Anzeigereihenfolge oder Dateibenennung SxxExx)."/>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <TextBlock Text="Sortieren:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <ComboBox x:Name="Sort2" Width="230" DockPanel.Dock="Left">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock FontFamily="Segoe MDL2 Assets" Text="{Binding Icon}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding Label}"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </DockPanel>
                     <DataGrid x:Name="Grid2" AutoGenerateColumns="False" IsReadOnly="True"
                               HeadersVisibility="Column" CanUserAddRows="False"
                               GridLinesVisibility="Horizontal">
@@ -312,12 +324,18 @@ function Show-MissingWpf
         }
         $grid   = $window.FindName('Grid')
         $grid2  = $window.FindName('Grid2')
+        $sort2  = $window.FindName('Sort2')
         $tabs        = $window.FindName('Tabs')
         $tabMissing  = $window.FindName('TabMissing')
         $tabUnknown  = $window.FindName('TabUnknown')
         # Tab headers carry the counts so you see the size of each list at a glance.
+        # Tab 2's data is scanned in the background after the window shows, so it starts
+        # as "(lädt…)" and gets its count once the scan completes (see below).
         $tabMissing.Header = 'Missing Episodes ({0})' -f @($Rows).Count
-        $tabUnknown.Header = 'Episoden ohne Staffel ({0})' -f @($UnknownRows).Count
+        $tabUnknown.Header = 'Episoden ohne Staffel (lädt…)'
+        # The collection view for tab 2 is created once the background scan returns; the
+        # sort handler below guards on it being $null until then.
+        $view2 = $null
         $filter = $window.FindName('Filter')
         # Restore the search term from before a refresh so the list stays filtered.
         if ($InitialFilter) { $filter.Text = $InitialFilter }
@@ -531,13 +549,34 @@ function Show-MissingWpf
         # widths persist. Virtualization stays on, so this is fast on large libraries.
         $grid.ItemsSource = $view
 
-        # Tab 2 (present files with no recognized season): one-level grouping by series.
-        # Grouped up front - unlike Grid, whose grouping is deferred to ContentRendered -
-        # because a non-selected tab is not realized then; the columns' MinWidth keeps
-        # them sized when the tab is first shown with groups collapsed.
-        $view2 = [System.Windows.Data.CollectionViewSource]::GetDefaultView(@($UnknownRows))
-        $view2.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeriesLabel'))
-        $grid2.ItemsSource = $view2
+        # Tab 2 (present files with no recognized season) is populated in the background
+        # after the window is shown - its scan over the whole library is slow - so its
+        # view and grid are bound later in the scan-completion handler. Here we only set
+        # up its sort bar. Icons: updown = A-Z, down/up chevron = many/few first.
+        $sort2.ItemsSource = @(
+            [WpfSortOption]@{ Icon = [string][char]0xE8CB; Label = 'Serie (A-Z)' }
+            [WpfSortOption]@{ Icon = [string][char]0xE70D; Label = 'Anzahl (viele zuerst)' }
+            [WpfSortOption]@{ Icon = [string][char]0xE70E; Label = 'Anzahl (wenige zuerst)' }
+        )
+        $sort2.SelectedIndex = 1
+        # Reorder the series groups by file count (a series-level value, so each series
+        # stays contiguous), Series/Episode as stable tie-breakers. Guarded because the
+        # view does not exist until the background scan returns. Plain scriptblock (no
+        # GetNewClosure) so it reads the later-assigned $view2 live.
+        $applySort2 = {
+            if (-not $view2) { return }
+            $view2.SortDescriptions.Clear()
+            switch ($sort2.SelectedIndex)
+            {
+                1 { $view2.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('SeriesCount', 'Descending')) }
+                2 { $view2.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('SeriesCount', 'Ascending')) }
+            }
+            foreach ($f in 'Series', 'EpisodeLabel')
+            {
+                $view2.SortDescriptions.Add([System.ComponentModel.SortDescription]::new($f, 'Ascending'))
+            }
+        }
+        $sort2.Add_SelectionChanged($applySort2)
 
         $window.Add_ContentRendered({
             if ($view.GroupDescriptions.Count -gt 0) { return }   # run once
@@ -713,6 +752,78 @@ function Show-MissingWpf
         # refresh). Guarded so an out-of-range value never throws.
         if ($InitialTab -ge 0 -and $InitialTab -lt $tabs.Items.Count) { $tabs.SelectedIndex = $InitialTab }
 
+        # ---- Background load for tab 2 ("Episoden ohne Staffel") ----
+        # Finding files with no season means scanning every present episode (there is no
+        # server-side filter), which is slow. Run it in a separate runspace so the window
+        # opens immediately, and poll from the UI thread with a DispatcherTimer; when the
+        # scan finishes, bind the results and update the tab header.
+        $scanScript = {
+            param($ServerUrl, $ApiKey, $UserId)
+            $headers = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
+            $url = "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Episode&IsMissing=false&Fields=ParentIndexNumber,IndexNumber,Path&EnableImages=false"
+            if ($UserId) { $url += "&userId=$UserId" }
+            $pageSize = 1000; $startIndex = 0; $total = $null
+            $items = [System.Collections.Generic.List[object]]::new()
+            do
+            {
+                try { $resp = Invoke-RestMethod -Uri "$url&StartIndex=$startIndex&Limit=$pageSize" -Headers $headers -ErrorAction Stop }
+                catch { break }
+                if ($null -eq $total) { $total = [int]$resp.TotalRecordCount }
+                foreach ($it in @($resp.Items)) { $items.Add($it) }
+                $startIndex = $items.Count
+            }
+            while ($items.Count -lt $total -and @($resp.Items).Count -gt 0)
+
+            $unknown = @($items | Where-Object { $null -eq $_.ParentIndexNumber })
+            $countBySeries = @{}
+            foreach ($u in $unknown) { $countBySeries[$u.SeriesName] = [int]$countBySeries[$u.SeriesName] + 1 }
+            @($unknown | ForEach-Object {
+                $sName = $_.SeriesName
+                $epNo  = if ($null -ne $_.IndexNumber) { [int]$_.IndexNumber } else { $null }
+                [pscustomobject]@{
+                    Series       = $sName
+                    EpisodeLabel = if ($null -ne $epNo) { 'E{0:D2}' -f $epNo } else { '—' }
+                    Title        = $_.Name
+                    File         = if ($_.Path) { Split-Path $_.Path -Leaf } else { '' }
+                    Path         = $_.Path
+                    SeriesCount  = [int]$countBySeries[$sName]
+                    SeriesLabel  = '{0}   {1} Dateien' -f $sName, $countBySeries[$sName]
+                }
+            } | Sort-Object Series, EpisodeLabel)
+        }
+        $bgRs = [runspacefactory]::CreateRunspace()
+        $bgRs.ApartmentState = 'MTA'
+        $bgRs.Open()
+        $bgPs = [powershell]::Create()
+        $bgPs.Runspace = $bgRs
+        $null = $bgPs.AddScript($scanScript).AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId)
+        $bgHandle = $bgPs.BeginInvoke()
+
+        $scanTimer = [System.Windows.Threading.DispatcherTimer]::new()
+        $scanTimer.Interval = [TimeSpan]::FromMilliseconds(200)
+        $scanTimer.Add_Tick({
+            if (-not $bgHandle.IsCompleted) { return }
+            $scanTimer.Stop()
+            $ukRows = @()
+            try { $ukRows = @($bgPs.EndInvoke($bgHandle)) } catch { }
+            try { $bgPs.Dispose(); $bgRs.Close() } catch { }
+            # Bind on the UI thread (the timer ticks there). Group by series, then apply
+            # the current sort selection.
+            $script:view2 = [System.Windows.Data.CollectionViewSource]::GetDefaultView($ukRows)
+            $view2.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeriesLabel'))
+            & $applySort2
+            $grid2.ItemsSource = $view2
+            $tabUnknown.Header = 'Episoden ohne Staffel ({0})' -f $ukRows.Count
+        })
+        $scanTimer.Start()
+
+        # Best-effort cleanup if the window is closed before the scan finishes.
+        $window.Add_Closing({
+            try { if ($scanTimer) { $scanTimer.Stop() } } catch { }
+            try { if ($bgPs -and -not $bgHandle.IsCompleted) { $bgPs.Stop() } } catch { }
+            try { $bgPs.Dispose(); $bgRs.Close() } catch { }
+        })
+
         $null = $window.ShowDialog()
 
         # Signal the caller whether to reload. Emitted as the runspace's only output so
@@ -731,7 +842,7 @@ function Show-MissingWpf
     $ps = [powershell]::Create()
     $ps.Runspace = $rs
     $null = $ps.AddScript($sta.ToString()).AddArgument($Rows).AddArgument($Title).
-        AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($ServerId).AddArgument($PathMappings).AddArgument($EverythingPath).AddArgument($StatePath).AddArgument($IconPath).AddArgument($InitialFilter).AddArgument($UnknownRows).AddArgument($InitialTab)
+        AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($ServerId).AddArgument($PathMappings).AddArgument($EverythingPath).AddArgument($StatePath).AddArgument($IconPath).AddArgument($InitialFilter).AddArgument($InitialTab)
     $out = $ps.Invoke()
     $ps.Dispose()
     $rs.Close()
@@ -980,64 +1091,6 @@ function Get-MissingData
     }
 }
 
-# Present episode files Jellyfin could not assign a season to (ParentIndexNumber is
-# null) - e.g. releases whose numbering does not match the chosen episode order. There
-# is no server-side filter for "null season", so all present episodes are scanned once
-# (paged) and filtered client-side. Used only by the WPF view's second tab.
-function Get-UnknownSeasonRows
-{
-    $url = "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Episode&IsMissing=false&Fields=ParentIndexNumber,IndexNumber,Path&EnableImages=false"
-    if ($jellyfinUserId) { $url += "&userId=$jellyfinUserId" }
-
-    $pageSize = 1000
-    $startIndex = 0
-    $total = $null
-    $items = [System.Collections.Generic.List[object]]::new()
-
-    do
-    {
-        try
-        {
-            $resp = Invoke-RestMethod -Uri "$url&StartIndex=$startIndex&Limit=$pageSize" -Headers $headers -Method Get -ErrorAction Stop
-        }
-        catch
-        {
-            Write-Progress -Activity 'Scanning for unknown-season files' -Completed
-            Write-Warning "Unknown-season scan failed: $_"
-            return @()
-        }
-
-        if ($null -eq $total) { $total = [int]$resp.TotalRecordCount }
-        foreach ($it in @($resp.Items)) { $items.Add($it) }
-        $startIndex = $items.Count
-
-        $pct = if ($total -gt 0) { [int](100 * $items.Count / $total) } else { 100 }
-        Write-Progress -Activity 'Scanning for unknown-season files' -Status "$($items.Count) / $total" -PercentComplete $pct
-    }
-    while ($items.Count -lt $total -and @($resp.Items).Count -gt 0)
-
-    Write-Progress -Activity 'Scanning for unknown-season files' -Completed
-
-    $unknown = @($items | Where-Object { $null -eq $_.ParentIndexNumber })
-
-    # Per-series count for the group header ("<series>   <n> Dateien").
-    $countBySeries = @{}
-    foreach ($u in $unknown) { $countBySeries[$u.SeriesName] = [int]$countBySeries[$u.SeriesName] + 1 }
-
-    @($unknown | ForEach-Object {
-        $sName = $_.SeriesName
-        $epNo  = if ($null -ne $_.IndexNumber) { [int]$_.IndexNumber } else { $null }
-        [pscustomobject]@{
-            Series       = $sName
-            EpisodeLabel = if ($null -ne $epNo) { 'E{0:D2}' -f $epNo } else { '—' }
-            Title        = $_.Name
-            File         = if ($_.Path) { Split-Path $_.Path -Leaf } else { '' }
-            Path         = $_.Path
-            SeriesLabel  = '{0}   {1} Dateien' -f $sName, $countBySeries[$sName]
-        }
-    } | Sort-Object Series, EpisodeLabel)
-}
-
 $data          = Get-MissingData
 $items         = $data.Items
 
@@ -1080,15 +1133,11 @@ if ($OutView -eq 'WPF')
         Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
         Select-Object -First 1
 
-    # Also gather the "unknown season" files for the window's second tab.
-    Write-Host '  Scanning for unknown-season files...' -ForegroundColor DarkGray
-    $unknownRows = @(Get-UnknownSeasonRows)
-    Write-Host "  Unknown-season files: $($unknownRows.Count)" -ForegroundColor DarkGray
-
     # Show the window; the "Aktualisieren" button closes it and requests a reload,
     # returning the current filter text and active tab so the reopened window restores
-    # both. The loop re-queries (missing + unknown) and reopens until the window is
-    # just closed. A fresh start always begins on tab 0 (Missing Episodes).
+    # both. The loop re-queries the missing episodes and reopens until the window is just
+    # closed. The "Episoden ohne Staffel" tab loads itself in the background each time
+    # the window opens. A fresh start always begins on tab 0 (Missing Episodes).
     $filterText = $null
     $tabIndex   = 0
     do
@@ -1100,21 +1149,14 @@ if ($OutView -eq 'WPF')
             -UserId $jellyfinUserId -ServerId $systemInfo.Id -PathMappings $pathMappings `
             -EverythingPath $config.EverythingPath `
             -StatePath (Join-Path $PSScriptRoot 'Get-JellyfinMissing-WpfState.json') `
-            -IconPath $iconPath -InitialFilter $filterText `
-            -UnknownRows $unknownRows -InitialTab $tabIndex
+            -IconPath $iconPath -InitialFilter $filterText -InitialTab $tabIndex
 
         if ($result -and $result.Refresh)
         {
             $filterText = $result.Filter
             $tabIndex   = [int]$result.TabIndex
             Write-Host '  Reloading from Jellyfin...' -ForegroundColor DarkGray
-            $data        = Get-MissingData
-            $unknownRows = @(Get-UnknownSeasonRows)
-            if ($data.Items.Count -eq 0 -and $unknownRows.Count -eq 0)
-            {
-                Write-Host 'Nothing left to show after refresh - closing.' -ForegroundColor Green
-                break
-            }
+            $data  = Get-MissingData
             $rows  = @($data.Rows)
             $title = $data.Title
         }
