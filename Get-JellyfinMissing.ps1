@@ -87,11 +87,13 @@ function Show-MissingWpf
         [string]$EverythingPath,
         [string]$StatePath,
         [string]$IconPath,
-        [string]$InitialFilter
+        [string]$InitialFilter,
+        [object[]]$UnknownRows,
+        [int]$InitialTab
     )
 
     $sta = {
-        param($Rows, $Title, $ServerUrl, $ApiKey, $UserId, $ServerId, $PathMappings, $EverythingPath, $StatePath, $IconPath, $InitialFilter)
+        param($Rows, $Title, $ServerUrl, $ApiKey, $UserId, $ServerId, $PathMappings, $EverythingPath, $StatePath, $IconPath, $InitialFilter, $UnknownRows, $InitialTab)
 
         # Set to $true by the "Aktualisieren" button so the caller re-queries and
         # reopens the window (with the current filter text preserved).
@@ -185,75 +187,119 @@ function Show-MissingWpf
                 </ToolBar>
             </ToolBarTray>
         </DockPanel>
-        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-            <TextBlock Text="Sortieren:" VerticalAlignment="Center" Margin="0,0,6,0"/>
-            <ComboBox x:Name="Sort" Width="230" DockPanel.Dock="Left">
-                <ComboBox.ItemTemplate>
-                    <DataTemplate>
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="{Binding Icon}" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                            <TextBlock Text="{Binding Label}"/>
-                        </StackPanel>
-                    </DataTemplate>
-                </ComboBox.ItemTemplate>
-            </ComboBox>
-            <TextBox x:Name="Filter" Margin="8,0,0,0" Padding="4"/>
-        </DockPanel>
         <TextBlock x:Name="Status" DockPanel.Dock="Bottom" Margin="2,4,2,0"
                    Foreground="Gray" TextTrimming="CharacterEllipsis"
                    Text="Double-click an episode to open its season folder."/>
-        <DataGrid x:Name="Grid" AutoGenerateColumns="False" IsReadOnly="True"
-                  HeadersVisibility="Column" CanUserAddRows="False"
-                  GridLinesVisibility="Horizontal">
-            <DataGrid.Columns>
-                <!-- MinWidth is required: with groups collapsed at load, the DataGrid
-                     realizes no rows and otherwise collapses every column to the 20px
-                     default minimum when expanded. MinWidth keeps the intended sizes. -->
-                <DataGridTextColumn Header="Episode" Binding="{Binding Code}" Width="100" MinWidth="100"/>
-                <DataGridTextColumn Header="Title" Binding="{Binding Title}" Width="*" MinWidth="300"/>
-                <DataGridTextColumn Header="Aired" Binding="{Binding Aired}" Width="100" MinWidth="100"/>
-            </DataGrid.Columns>
-            <DataGrid.GroupStyle>
-                <!-- Level 0: series. Expand to reveal its seasons. -->
-                <GroupStyle>
-                    <GroupStyle.ContainerStyle>
-                        <Style TargetType="{x:Type GroupItem}">
-                            <Setter Property="Template">
-                                <Setter.Value>
-                                    <ControlTemplate TargetType="{x:Type GroupItem}">
-                                        <Expander IsExpanded="False" Margin="0,1,0,0">
-                                            <Expander.Header>
-                                                <TextBlock Text="{Binding Name}" FontWeight="Bold"/>
-                                            </Expander.Header>
-                                            <ItemsPresenter/>
-                                        </Expander>
-                                    </ControlTemplate>
-                                </Setter.Value>
-                            </Setter>
-                        </Style>
-                    </GroupStyle.ContainerStyle>
-                </GroupStyle>
-                <!-- Level 1: season. Expand to reveal its episodes. -->
-                <GroupStyle>
-                    <GroupStyle.ContainerStyle>
-                        <Style TargetType="{x:Type GroupItem}">
-                            <Setter Property="Template">
-                                <Setter.Value>
-                                    <ControlTemplate TargetType="{x:Type GroupItem}">
-                                        <Expander IsExpanded="False" Margin="16,1,0,0">
-                                            <Expander.Header>
-                                                <TextBlock Text="{Binding Name}"/>
-                                            </Expander.Header>
-                                            <ItemsPresenter/>
-                                        </Expander>
-                                    </ControlTemplate>
-                                </Setter.Value>
-                            </Setter>
-                        </Style>
-                    </GroupStyle.ContainerStyle>
-                </GroupStyle>
-            </DataGrid.GroupStyle>
-        </DataGrid>
+        <TabControl x:Name="Tabs">
+            <!-- Tab 1: the virtual "missing" episodes (grouped series > season). -->
+            <TabItem x:Name="TabMissing" Header="Missing Episodes">
+                <DockPanel Margin="4">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <TextBlock Text="Sortieren:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <ComboBox x:Name="Sort" Width="230" DockPanel.Dock="Left">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock FontFamily="Segoe MDL2 Assets" Text="{Binding Icon}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding Label}"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBox x:Name="Filter" Margin="8,0,0,0" Padding="4"/>
+                    </DockPanel>
+                    <DataGrid x:Name="Grid" AutoGenerateColumns="False" IsReadOnly="True"
+                              HeadersVisibility="Column" CanUserAddRows="False"
+                              GridLinesVisibility="Horizontal">
+                        <DataGrid.Columns>
+                            <!-- MinWidth is required: with groups collapsed at load, the DataGrid
+                                 realizes no rows and otherwise collapses every column to the 20px
+                                 default minimum when expanded. MinWidth keeps the intended sizes. -->
+                            <DataGridTextColumn Header="Episode" Binding="{Binding Code}" Width="100" MinWidth="100"/>
+                            <DataGridTextColumn Header="Title" Binding="{Binding Title}" Width="*" MinWidth="300"/>
+                            <DataGridTextColumn Header="Aired" Binding="{Binding Aired}" Width="100" MinWidth="100"/>
+                        </DataGrid.Columns>
+                        <DataGrid.GroupStyle>
+                            <!-- Level 0: series. Expand to reveal its seasons. -->
+                            <GroupStyle>
+                                <GroupStyle.ContainerStyle>
+                                    <Style TargetType="{x:Type GroupItem}">
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="{x:Type GroupItem}">
+                                                    <Expander IsExpanded="False" Margin="0,1,0,0">
+                                                        <Expander.Header>
+                                                            <TextBlock Text="{Binding Name}" FontWeight="Bold"/>
+                                                        </Expander.Header>
+                                                        <ItemsPresenter/>
+                                                    </Expander>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </GroupStyle.ContainerStyle>
+                            </GroupStyle>
+                            <!-- Level 1: season. Expand to reveal its episodes. -->
+                            <GroupStyle>
+                                <GroupStyle.ContainerStyle>
+                                    <Style TargetType="{x:Type GroupItem}">
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="{x:Type GroupItem}">
+                                                    <Expander IsExpanded="False" Margin="16,1,0,0">
+                                                        <Expander.Header>
+                                                            <TextBlock Text="{Binding Name}"/>
+                                                        </Expander.Header>
+                                                        <ItemsPresenter/>
+                                                    </Expander>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </GroupStyle.ContainerStyle>
+                            </GroupStyle>
+                        </DataGrid.GroupStyle>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+            <!-- Tab 2: present files Jellyfin could not assign a season to. -->
+            <TabItem x:Name="TabUnknown" Header="Unbekannte Staffel">
+                <DockPanel Margin="4">
+                    <TextBlock DockPanel.Dock="Top" Margin="2,0,2,6" Foreground="Gray" TextWrapping="Wrap"
+                               Text="Vorhandene Dateien ohne erkannte Staffel. Doppelklick öffnet den Ordner. In Jellyfin die Serie korrigieren (z. B. Anzeigereihenfolge oder Dateibenennung SxxExx)."/>
+                    <DataGrid x:Name="Grid2" AutoGenerateColumns="False" IsReadOnly="True"
+                              HeadersVisibility="Column" CanUserAddRows="False"
+                              GridLinesVisibility="Horizontal">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Episode" Binding="{Binding EpisodeLabel}" Width="90" MinWidth="90"/>
+                            <DataGridTextColumn Header="Titel / Name" Binding="{Binding Title}" Width="*" MinWidth="250"/>
+                            <DataGridTextColumn Header="Datei" Binding="{Binding File}" Width="360" MinWidth="200"/>
+                        </DataGrid.Columns>
+                        <DataGrid.GroupStyle>
+                            <!-- One level: series. Expand to reveal its unassigned files. -->
+                            <GroupStyle>
+                                <GroupStyle.ContainerStyle>
+                                    <Style TargetType="{x:Type GroupItem}">
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="{x:Type GroupItem}">
+                                                    <Expander IsExpanded="False" Margin="0,1,0,0">
+                                                        <Expander.Header>
+                                                            <TextBlock Text="{Binding Name}" FontWeight="Bold"/>
+                                                        </Expander.Header>
+                                                        <ItemsPresenter/>
+                                                    </Expander>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </GroupStyle.ContainerStyle>
+                            </GroupStyle>
+                        </DataGrid.GroupStyle>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+        </TabControl>
     </DockPanel>
 </Window>
 '@
@@ -265,6 +311,13 @@ function Show-MissingWpf
             try { $window.Icon = [System.Windows.Media.Imaging.BitmapFrame]::Create([uri]::new($IconPath)) } catch { }
         }
         $grid   = $window.FindName('Grid')
+        $grid2  = $window.FindName('Grid2')
+        $tabs        = $window.FindName('Tabs')
+        $tabMissing  = $window.FindName('TabMissing')
+        $tabUnknown  = $window.FindName('TabUnknown')
+        # Tab headers carry the counts so you see the size of each list at a glance.
+        $tabMissing.Header = 'Missing Episodes ({0})' -f @($Rows).Count
+        $tabUnknown.Header = 'Unbekannte Staffel ({0})' -f @($UnknownRows).Count
         $filter = $window.FindName('Filter')
         # Restore the search term from before a refresh so the list stays filtered.
         if ($InitialFilter) { $filter.Text = $InitialFilter }
@@ -477,17 +530,29 @@ function Show-MissingWpf
         # then add the two grouping levels once the grid has rendered - the computed
         # widths persist. Virtualization stays on, so this is fast on large libraries.
         $grid.ItemsSource = $view
+
+        # Tab 2 (present files with no recognized season): one-level grouping by series.
+        # Grouped up front - unlike Grid, whose grouping is deferred to ContentRendered -
+        # because a non-selected tab is not realized then; the columns' MinWidth keeps
+        # them sized when the tab is first shown with groups collapsed.
+        $view2 = [System.Windows.Data.CollectionViewSource]::GetDefaultView(@($UnknownRows))
+        $view2.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeriesLabel'))
+        $grid2.ItemsSource = $view2
+
         $window.Add_ContentRendered({
             if ($view.GroupDescriptions.Count -gt 0) { return }   # run once
             # Group by the precomputed label strings so the "<missing> / <total>"
             # counts appear directly in each group header.
             $view.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeriesLabel'))
             $view.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeasonLabel'))
-            # Start with the caret in the filter box so you can type immediately.
-            # Place it after any restored search term (from a refresh) so you can
-            # keep editing the query.
-            $filter.CaretIndex = $filter.Text.Length
-            $null = $filter.Focus()
+            # Put focus where you can act immediately: the filter box on the missing
+            # tab (caret after any restored search term), else the unknown-season grid.
+            if ($tabs.SelectedIndex -eq 0)
+            {
+                $filter.CaretIndex = $filter.Text.Length
+                $null = $filter.Focus()
+            }
+            else { $null = $grid2.Focus() }
         }.GetNewClosure())
 
         # The row object under a double-click (walk up to the DataGridRow). A group
@@ -523,6 +588,19 @@ function Show-MissingWpf
             $row = Get-RowFromEvent $e
             if (-not $row) { Set-Status 'Double-click was not on an episode row (a group header does nothing).'; return }
             Open-SeasonFolder $row
+        })
+
+        # Tab 2: double-click an unassigned file opens its containing folder. These are
+        # real files, so the path is known directly (no season lookup needed).
+        $grid2.Add_MouseDoubleClick({
+            param($s, $e)
+            $row = Get-RowFromEvent $e
+            if (-not $row) { Set-Status 'Double-click was not on a file row.'; return }
+            if (-not $row.Path) { Set-Status 'This item has no file path.'; return }
+            $dir = ConvertTo-LocalFolder $row.Path
+            if (-not $dir) { Set-Status "No path mapping for: $($row.Path)"; return }
+            if (Test-Path -LiteralPath $dir) { Set-Status "Opening: $dir"; Start-Process explorer.exe -ArgumentList "`"$dir`"" }
+            else { Set-Status "Folder does not exist / not reachable: $dir" }
         })
 
         # Typing while the grid has focus should filter, not trigger the grid's built-in
@@ -631,13 +709,18 @@ function Show-MissingWpf
             })
         }
 
+        # Select the starting tab (0 on a fresh start; the previous tab after a
+        # refresh). Guarded so an out-of-range value never throws.
+        if ($InitialTab -ge 0 -and $InitialTab -lt $tabs.Items.Count) { $tabs.SelectedIndex = $InitialTab }
+
         $null = $window.ShowDialog()
 
-        # Signal the caller whether to reload. Emitted as the runspace's only output
-        # so Show-MissingWpf can return it (the filter text is read back for reuse).
+        # Signal the caller whether to reload. Emitted as the runspace's only output so
+        # Show-MissingWpf can return it (the filter text and active tab are read back so
+        # the reopened window restores both).
         if ($script:RefreshRequested)
         {
-            [pscustomobject]@{ Refresh = $true; Filter = $filter.Text }
+            [pscustomobject]@{ Refresh = $true; Filter = $filter.Text; TabIndex = $tabs.SelectedIndex }
         }
     }
 
@@ -648,7 +731,7 @@ function Show-MissingWpf
     $ps = [powershell]::Create()
     $ps.Runspace = $rs
     $null = $ps.AddScript($sta.ToString()).AddArgument($Rows).AddArgument($Title).
-        AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($ServerId).AddArgument($PathMappings).AddArgument($EverythingPath).AddArgument($StatePath).AddArgument($IconPath).AddArgument($InitialFilter)
+        AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($ServerId).AddArgument($PathMappings).AddArgument($EverythingPath).AddArgument($StatePath).AddArgument($IconPath).AddArgument($InitialFilter).AddArgument($UnknownRows).AddArgument($InitialTab)
     $out = $ps.Invoke()
     $ps.Dispose()
     $rs.Close()
@@ -897,6 +980,64 @@ function Get-MissingData
     }
 }
 
+# Present episode files Jellyfin could not assign a season to (ParentIndexNumber is
+# null) - e.g. releases whose numbering does not match the chosen episode order. There
+# is no server-side filter for "null season", so all present episodes are scanned once
+# (paged) and filtered client-side. Used only by the WPF view's second tab.
+function Get-UnknownSeasonRows
+{
+    $url = "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Episode&IsMissing=false&Fields=ParentIndexNumber,IndexNumber,Path&EnableImages=false"
+    if ($jellyfinUserId) { $url += "&userId=$jellyfinUserId" }
+
+    $pageSize = 1000
+    $startIndex = 0
+    $total = $null
+    $items = [System.Collections.Generic.List[object]]::new()
+
+    do
+    {
+        try
+        {
+            $resp = Invoke-RestMethod -Uri "$url&StartIndex=$startIndex&Limit=$pageSize" -Headers $headers -Method Get -ErrorAction Stop
+        }
+        catch
+        {
+            Write-Progress -Activity 'Scanning for unknown-season files' -Completed
+            Write-Warning "Unknown-season scan failed: $_"
+            return @()
+        }
+
+        if ($null -eq $total) { $total = [int]$resp.TotalRecordCount }
+        foreach ($it in @($resp.Items)) { $items.Add($it) }
+        $startIndex = $items.Count
+
+        $pct = if ($total -gt 0) { [int](100 * $items.Count / $total) } else { 100 }
+        Write-Progress -Activity 'Scanning for unknown-season files' -Status "$($items.Count) / $total" -PercentComplete $pct
+    }
+    while ($items.Count -lt $total -and @($resp.Items).Count -gt 0)
+
+    Write-Progress -Activity 'Scanning for unknown-season files' -Completed
+
+    $unknown = @($items | Where-Object { $null -eq $_.ParentIndexNumber })
+
+    # Per-series count for the group header ("<series>   <n> Dateien").
+    $countBySeries = @{}
+    foreach ($u in $unknown) { $countBySeries[$u.SeriesName] = [int]$countBySeries[$u.SeriesName] + 1 }
+
+    @($unknown | ForEach-Object {
+        $sName = $_.SeriesName
+        $epNo  = if ($null -ne $_.IndexNumber) { [int]$_.IndexNumber } else { $null }
+        [pscustomobject]@{
+            Series       = $sName
+            EpisodeLabel = if ($null -ne $epNo) { 'E{0:D2}' -f $epNo } else { '—' }
+            Title        = $_.Name
+            File         = if ($_.Path) { Split-Path $_.Path -Leaf } else { '' }
+            Path         = $_.Path
+            SeriesLabel  = '{0}   {1} Dateien' -f $sName, $countBySeries[$sName]
+        }
+    } | Sort-Object Series, EpisodeLabel)
+}
+
 $data          = Get-MissingData
 $items         = $data.Items
 
@@ -939,10 +1080,17 @@ if ($OutView -eq 'WPF')
         Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
         Select-Object -First 1
 
+    # Also gather the "unknown season" files for the window's second tab.
+    Write-Host '  Scanning for unknown-season files...' -ForegroundColor DarkGray
+    $unknownRows = @(Get-UnknownSeasonRows)
+    Write-Host "  Unknown-season files: $($unknownRows.Count)" -ForegroundColor DarkGray
+
     # Show the window; the "Aktualisieren" button closes it and requests a reload,
-    # returning the current filter text so the reopened window stays filtered. The
-    # loop re-queries via Get-MissingData and reopens until the window is just closed.
+    # returning the current filter text and active tab so the reopened window restores
+    # both. The loop re-queries (missing + unknown) and reopens until the window is
+    # just closed. A fresh start always begins on tab 0 (Missing Episodes).
     $filterText = $null
+    $tabIndex   = 0
     do
     {
         # The window build (grouping ~5k rows, loading WPF) runs silently in the STA
@@ -952,19 +1100,22 @@ if ($OutView -eq 'WPF')
             -UserId $jellyfinUserId -ServerId $systemInfo.Id -PathMappings $pathMappings `
             -EverythingPath $config.EverythingPath `
             -StatePath (Join-Path $PSScriptRoot 'Get-JellyfinMissing-WpfState.json') `
-            -IconPath $iconPath -InitialFilter $filterText
+            -IconPath $iconPath -InitialFilter $filterText `
+            -UnknownRows $unknownRows -InitialTab $tabIndex
 
         if ($result -and $result.Refresh)
         {
             $filterText = $result.Filter
+            $tabIndex   = [int]$result.TabIndex
             Write-Host '  Reloading from Jellyfin...' -ForegroundColor DarkGray
-            $data = Get-MissingData
-            if ($data.Items.Count -eq 0)
+            $data        = Get-MissingData
+            $unknownRows = @(Get-UnknownSeasonRows)
+            if ($data.Items.Count -eq 0 -and $unknownRows.Count -eq 0)
             {
-                Write-Host 'No missing episodes found after refresh - closing.' -ForegroundColor Green
+                Write-Host 'Nothing left to show after refresh - closing.' -ForegroundColor Green
                 break
             }
-            $rows  = $data.Rows
+            $rows  = @($data.Rows)
             $title = $data.Title
         }
     }

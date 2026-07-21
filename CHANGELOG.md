@@ -22,6 +22,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   per column is kept as a safety net.
 
 ### Added
+- WPF view: a second tab "Unbekannte Staffel" listing present episode files Jellyfin
+  could not assign a season to (`ParentIndexNumber` is null) - the fixable cases where
+  a release's numbering does not match the chosen episode order. Grouped by series with
+  the file name; double-click opens the containing folder. The window is now a
+  `TabControl` (tab 1 "Missing Episodes", tab 2 "Unbekannte Staffel"), each header
+  showing its count. There is no server-side filter for "null season", so all present
+  episodes are scanned once (paged) - this adds a few seconds to opening/refresh. The
+  active tab is preserved across a refresh (via the runspace return value); a fresh
+  start always opens on tab 1.
 - WPF view: an "Aktualisieren" toolbar button reloads the data from Jellyfin
   without restarting the script. It closes and reopens the window (position, size
   and zoom are restored from the state file) and re-applies the search term that
