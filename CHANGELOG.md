@@ -22,6 +22,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   per column is kept as a safety net.
 
 ### Added
+- WPF view: an "Aktualisieren" toolbar button reloads the data from Jellyfin
+  without restarting the script. It closes and reopens the window (position, size
+  and zoom are restored from the state file) and re-applies the search term that
+  was entered. Implemented by extracting the query/counts/row-building into a
+  reusable `Get-MissingData` function and looping the window launch: the button
+  signals a refresh via the runspace's return value (carrying the current filter
+  text) and the caller re-queries and reopens until the window is simply closed.
 - WPF view: the two "Everything" searches now prepend the `frfo:` filter to the
   search term (`-search "frfo:<term>"`), applied centrally in
   `Start-EverythingSearch` so both the series and season buttons use it.

@@ -86,11 +86,16 @@ function Show-MissingWpf
         [object[]]$PathMappings,
         [string]$EverythingPath,
         [string]$StatePath,
-        [string]$IconPath
+        [string]$IconPath,
+        [string]$InitialFilter
     )
 
     $sta = {
-        param($Rows, $Title, $ServerUrl, $ApiKey, $UserId, $ServerId, $PathMappings, $EverythingPath, $StatePath, $IconPath)
+        param($Rows, $Title, $ServerUrl, $ApiKey, $UserId, $ServerId, $PathMappings, $EverythingPath, $StatePath, $IconPath, $InitialFilter)
+
+        # Set to $true by the "Aktualisieren" button so the caller re-queries and
+        # reopens the window (with the current filter text preserved).
+        $script:RefreshRequested = $false
 
         Add-Type -AssemblyName PresentationFramework
         # A real CLR type for the sort ComboBox items: WPF data-binding to
@@ -132,6 +137,13 @@ function Show-MissingWpf
                        VerticalAlignment="Center" Margin="8,0,4,0" Foreground="Gray"/>
             <ToolBarTray IsLocked="True">
                 <ToolBar>
+                    <Button x:Name="BtnRefresh" ToolTip="Daten neu von Jellyfin laden (Fenster wird neu geöffnet)">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE72C;" Margin="0,0,4,0"/>
+                            <TextBlock Text="Aktualisieren"/>
+                        </StackPanel>
+                    </Button>
+                    <Separator/>
                     <Button x:Name="BtnOpenFolder" ToolTip="Ordner öffnen">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE838;" Margin="0,0,4,0"/>
@@ -254,8 +266,11 @@ function Show-MissingWpf
         }
         $grid   = $window.FindName('Grid')
         $filter = $window.FindName('Filter')
+        # Restore the search term from before a refresh so the list stays filtered.
+        if ($InitialFilter) { $filter.Text = $InitialFilter }
         $sort   = $window.FindName('Sort')
         $status = $window.FindName('Status')
+        $btnRefresh    = $window.FindName('BtnRefresh')
         $btnOpenFolder = $window.FindName('BtnOpenFolder')
         $btnCopyFolder = $window.FindName('BtnCopyFolder')
         $btnOpenUrl    = $window.FindName('BtnOpenUrl')
@@ -469,6 +484,9 @@ function Show-MissingWpf
             $view.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeriesLabel'))
             $view.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeasonLabel'))
             # Start with the caret in the filter box so you can type immediately.
+            # Place it after any restored search term (from a refresh) so you can
+            # keep editing the query.
+            $filter.CaretIndex = $filter.Text.Length
             $null = $filter.Focus()
         }.GetNewClosure())
 
@@ -528,6 +546,10 @@ function Show-MissingWpf
                 $e.Handled = $true
             }
         })
+
+        # Reload from Jellyfin: flag a refresh and close the window; the caller
+        # re-queries and reopens it (keeping the current filter text, size and zoom).
+        $btnRefresh.Add_Click({ $script:RefreshRequested = $true; $window.Close() })
 
         # Toolbar buttons act on the currently selected episode row.
         $btnOpenFolder.Add_Click({ Open-SeasonFolder $grid.SelectedItem })
@@ -610,6 +632,13 @@ function Show-MissingWpf
         }
 
         $null = $window.ShowDialog()
+
+        # Signal the caller whether to reload. Emitted as the runspace's only output
+        # so Show-MissingWpf can return it (the filter text is read back for reuse).
+        if ($script:RefreshRequested)
+        {
+            [pscustomobject]@{ Refresh = $true; Filter = $filter.Text }
+        }
     }
 
     $rs = [runspacefactory]::CreateRunspace()
@@ -619,10 +648,12 @@ function Show-MissingWpf
     $ps = [powershell]::Create()
     $ps.Runspace = $rs
     $null = $ps.AddScript($sta.ToString()).AddArgument($Rows).AddArgument($Title).
-        AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($ServerId).AddArgument($PathMappings).AddArgument($EverythingPath).AddArgument($StatePath).AddArgument($IconPath)
-    $ps.Invoke()
+        AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($ServerId).AddArgument($PathMappings).AddArgument($EverythingPath).AddArgument($StatePath).AddArgument($IconPath).AddArgument($InitialFilter)
+    $out = $ps.Invoke()
     $ps.Dispose()
     $rs.Close()
+    # The only object the runspace emits is the refresh signal (or nothing).
+    $out | Where-Object { $_ -and $_.PSObject.Properties.Name -contains 'Refresh' } | Select-Object -Last 1
 }
 
 # ----------------------------------------------------------------------
@@ -714,55 +745,160 @@ else
 # Read in pages so a progress bar can show how far the read has got: the first
 # response carries TotalRecordCount, and each page advances StartIndex.
 # ----------------------------------------------------------------------
-$base = "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Episode&IsMissing=true" +
-        '&Fields=PremiereDate,SeriesId,SeasonId&SortBy=SeriesSortName,ParentIndexNumber,IndexNumber&SortOrder=Ascending'
-if ($jellyfinUserId) { $base += "&userId=$jellyfinUserId" }
-
-$pageSize = 500
-$startIndex = 0
-$total = $null
-$items = [System.Collections.Generic.List[object]]::new()
-
-do
+# Formats a "<missing> / <total>" suffix, or just "<missing>" when the total is
+# unknown (series whose totals lookup failed, or GridView where it is skipped).
+function Format-MissingCount([int]$missing, $total)
 {
-    try
-    {
-        $response = Invoke-RestMethod -Uri "$base&StartIndex=$startIndex&Limit=$pageSize" -Headers $headers -Method Get -ErrorAction Stop
-    }
-    catch
-    {
-        Write-Progress -Activity 'Reading missing episodes' -Completed
-        Write-Error "Missing-episode query failed: $_"
-        exit 1
-    }
-
-    if ($null -eq $total) { $total = [int]$response.TotalRecordCount }
-    foreach ($it in @($response.Items)) { $items.Add($it) }
-    $startIndex = $items.Count
-
-    $pct = if ($total -gt 0) { [int](100 * $items.Count / $total) } else { 100 }
-    Write-Progress -Activity 'Reading missing episodes' -Status "$($items.Count) / $total" -PercentComplete $pct
-}
-while ($items.Count -lt $total -and @($response.Items).Count -gt 0)
-
-Write-Progress -Activity 'Reading missing episodes' -Completed
-
-$items = @($items)
-
-# Exclude specials (season 0) unless asked for. ParentIndexNumber is the season.
-if (-not $IncludeSpecials)
-{
-    $items = @($items | Where-Object { $_.ParentIndexNumber -ne 0 })
+    if ($null -ne $total -and [int]$total -gt 0) { "$missing / $([int]$total)" } else { "$missing" }
 }
 
-# Keep only episodes that have actually aired: a real air date, today or earlier.
-# Despite IsMissing=true, Jellyfin still returns some future-dated episodes and
-# some with no date at all (TBA). You cannot obtain those yet, so they are dropped
-# (same spirit as excluding specials: list only episodes you could have but don't).
-$today = (Get-Date).Date
-$items = @($items | Where-Object {
-    $_.PremiereDate -and ([datetime]$_.PremiereDate).Date -le $today
-})
+# Reads the missing episodes (paged), filters to aired non-specials, computes the
+# per-series/season counts and (except GridView) the "<missing> / <total>" totals,
+# and builds one flat row per episode. Returned as a single object so the WPF view
+# can call it again on refresh without restarting the whole script.
+function Get-MissingData
+{
+    $base = "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Episode&IsMissing=true" +
+            '&Fields=PremiereDate,SeriesId,SeasonId&SortBy=SeriesSortName,ParentIndexNumber,IndexNumber&SortOrder=Ascending'
+    if ($jellyfinUserId) { $base += "&userId=$jellyfinUserId" }
+
+    $pageSize = 500
+    $startIndex = 0
+    $total = $null
+    $items = [System.Collections.Generic.List[object]]::new()
+
+    do
+    {
+        try
+        {
+            $response = Invoke-RestMethod -Uri "$base&StartIndex=$startIndex&Limit=$pageSize" -Headers $headers -Method Get -ErrorAction Stop
+        }
+        catch
+        {
+            Write-Progress -Activity 'Reading missing episodes' -Completed
+            Write-Error "Missing-episode query failed: $_"
+            exit 1
+        }
+
+        if ($null -eq $total) { $total = [int]$response.TotalRecordCount }
+        foreach ($it in @($response.Items)) { $items.Add($it) }
+        $startIndex = $items.Count
+
+        $pct = if ($total -gt 0) { [int](100 * $items.Count / $total) } else { 100 }
+        Write-Progress -Activity 'Reading missing episodes' -Status "$($items.Count) / $total" -PercentComplete $pct
+    }
+    while ($items.Count -lt $total -and @($response.Items).Count -gt 0)
+
+    Write-Progress -Activity 'Reading missing episodes' -Completed
+
+    $items = @($items)
+
+    # Exclude specials (season 0) unless asked for. ParentIndexNumber is the season.
+    if (-not $IncludeSpecials)
+    {
+        $items = @($items | Where-Object { $_.ParentIndexNumber -ne 0 })
+    }
+
+    # Keep only episodes that have actually aired: a real air date, today or earlier.
+    # Despite IsMissing=true, Jellyfin still returns some future-dated episodes and
+    # some with no date at all (TBA). You cannot obtain those yet, so they are dropped
+    # (same spirit as excluding specials: list only episodes you could have but don't).
+    $today = (Get-Date).Date
+    $items = @($items | Where-Object {
+        $_.PremiereDate -and ([datetime]$_.PremiereDate).Date -le $today
+    })
+
+    $missBySeries  = @{}
+    $missByKey     = @{}
+    $totalBySeries = @{}
+    $totalByKey    = @{}   # intentionally empty: per-season totals are too slow here
+    $rows          = $null
+    $title         = "Missing episodes ($($items.Count))"
+
+    if ($items.Count -gt 0)
+    {
+        # Persistent status line (unlike the progress bars, which clear when done) so
+        # the work after the read never looks like a silent hang.
+        Write-Host "  Missing episodes (aired): $($items.Count)" -ForegroundColor DarkGray
+
+        # Missing counts per series / per season (keyed by series name, matching how
+        # the output groups). Group headers show "<missing> / <total>".
+        foreach ($it in $items)
+        {
+            $n = $it.SeriesName
+            $k = "$n|$([int]$it.ParentIndexNumber)"
+            $missBySeries[$n] = [int]$missBySeries[$n] + 1
+            $missByKey[$k]    = [int]$missByKey[$k] + 1
+        }
+
+        # Total episode count per series (present + missing), so series headers can
+        # show "<missing> / <total>". Present episodes per series come from ONE bulk
+        # query over the Series items (RecursiveItemCount); total = present + missing.
+        # Per-SEASON totals are deliberately NOT fetched (no cheap bulk source here);
+        # season headers show the missing count alone. Skipped for -OutView GridView.
+        if ($OutView -ne 'GridView')
+        {
+            Write-Host '  Reading series totals...' -ForegroundColor DarkGray
+            $seriesUrl = "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Series&Fields=RecursiveItemCount&EnableImages=false"
+            if ($jellyfinUserId) { $seriesUrl += "&userId=$jellyfinUserId" }
+            try
+            {
+                $seriesItems = @((Invoke-RestMethod -Uri $seriesUrl -Headers $headers -Method Get -TimeoutSec 60 -ErrorAction Stop).Items)
+                $presentBySeries = @{}
+                foreach ($s in $seriesItems) { $presentBySeries[$s.Name] = [int]$presentBySeries[$s.Name] + [int]$s.RecursiveItemCount }
+                foreach ($n in $missBySeries.Keys) { $totalBySeries[$n] = [int]$presentBySeries[$n] + [int]$missBySeries[$n] }
+            }
+            catch
+            {
+                # totals unavailable -> series headers fall back to the missing count
+            }
+        }
+
+        # GridView / WPF both work off one flat row per missing episode. (Console
+        # uses $items directly, so the rows are built only when needed.)
+        if ($OutView -ne 'Console')
+        {
+            $rows = @($items | ForEach-Object {
+                $seasonNo = if ($null -ne $_.ParentIndexNumber) { [int]$_.ParentIndexNumber } else { 0 }
+                $epNo     = if ($null -ne $_.IndexNumber) { [int]$_.IndexNumber } else { $null }
+                $epLabel  = if ($null -ne $epNo) { '{0:D2}' -f $epNo } else { '??' }
+                $sName    = $_.SeriesName
+                # Group headers carry the counts: the WPF view groups by these label
+                # strings, so "<name>  <missing> / <total> missing" shows in the header.
+                $seriesLabel = '{0}   {1} missing' -f $sName, (Format-MissingCount $missBySeries[$sName] $totalBySeries[$sName])
+                $seasonLabel = 'Staffel {0}   {1} missing' -f $seasonNo, (Format-MissingCount $missByKey["$sName|$seasonNo"] $totalByKey["$sName|$seasonNo"])
+                [pscustomobject]@{
+                    Series      = $sName
+                    SeriesId    = $_.SeriesId
+                    SeasonId    = $_.SeasonId
+                    Season      = $seasonNo
+                    Episode     = $epNo
+                    Code        = 'S{0:D2}E{1}' -f $seasonNo, $epLabel
+                    Title       = $_.Name
+                    Aired       = if ($_.PremiereDate) { ([datetime]$_.PremiereDate).ToString('yyyy-MM-dd') } else { '' }
+                    SeriesLabel = $seriesLabel
+                    SeasonLabel = $seasonLabel
+                    # Series-level numbers the WPF sort bar orders the series groups by.
+                    # Same on every row of a series, so a primary sort on them keeps each
+                    # series contiguous (the tree stays intact) and only reorders series.
+                    SeriesMissing = [int]$missBySeries[$sName]
+                    SeriesTotal   = if ($null -ne $totalBySeries[$sName]) { [int]$totalBySeries[$sName] } else { [int]$missBySeries[$sName] }
+                }
+            })
+        }
+    }
+
+    [pscustomobject]@{
+        Items         = $items
+        Rows          = $rows
+        Title         = $title
+        TotalBySeries = $totalBySeries
+        TotalByKey    = $totalByKey
+    }
+}
+
+$data          = Get-MissingData
+$items         = $data.Items
 
 if ($items.Count -eq 0)
 {
@@ -772,98 +908,10 @@ if ($items.Count -eq 0)
     exit 0
 }
 
-# Persistent status lines (unlike the progress bars, which clear when done) so the
-# multi-second work after the read - totals query and building the window - never
-# looks like a silent hang.
-Write-Host "  Missing episodes (aired): $($items.Count)" -ForegroundColor DarkGray
-
-# ----------------------------------------------------------------------
-# Missing counts per series / per season (keyed by series name, matching how the
-# output groups). Group headers show "<missing> / <total>".
-# ----------------------------------------------------------------------
-$missBySeries = @{}
-$missByKey    = @{}
-foreach ($it in $items)
-{
-    $n = $it.SeriesName
-    $k = "$n|$([int]$it.ParentIndexNumber)"
-    $missBySeries[$n] = [int]$missBySeries[$n] + 1
-    $missByKey[$k]    = [int]$missByKey[$k] + 1
-}
-
-# ----------------------------------------------------------------------
-# Total episode count per series (present + missing), so series headers can show
-# "<missing> / <total>". Present episodes per series come from ONE bulk query
-# over the Series items (RecursiveItemCount = the series' present episodes);
-# total = present + missing. This is fast and reliable.
-#
-# Per-SEASON totals are deliberately NOT fetched: there is no cheap bulk source
-# for them on this server (enumerating all seasons times out), and one request
-# per affected series takes minutes on a large library. Season headers therefore
-# show the missing count alone. Skipped entirely for -OutView GridView.
-# ----------------------------------------------------------------------
-$totalBySeries = @{}
-$totalByKey    = @{}   # intentionally empty: per-season totals are too slow here
-if ($OutView -ne 'GridView')
-{
-    Write-Host '  Reading series totals...' -ForegroundColor DarkGray
-    $seriesUrl = "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Series&Fields=RecursiveItemCount&EnableImages=false"
-    if ($jellyfinUserId) { $seriesUrl += "&userId=$jellyfinUserId" }
-    try
-    {
-        $seriesItems = @((Invoke-RestMethod -Uri $seriesUrl -Headers $headers -Method Get -TimeoutSec 60 -ErrorAction Stop).Items)
-        $presentBySeries = @{}
-        foreach ($s in $seriesItems) { $presentBySeries[$s.Name] = [int]$presentBySeries[$s.Name] + [int]$s.RecursiveItemCount }
-        foreach ($n in $missBySeries.Keys) { $totalBySeries[$n] = [int]$presentBySeries[$n] + [int]$missBySeries[$n] }
-    }
-    catch
-    {
-        # totals unavailable -> series headers fall back to the missing count only
-    }
-}
-
-# Formats a "<missing> / <total>" suffix, or just "<missing>" when the total is
-# unknown (series whose totals lookup failed, or GridView where it is skipped).
-function Format-MissingCount([int]$missing, $total)
-{
-    if ($null -ne $total -and [int]$total -gt 0) { "$missing / $([int]$total)" } else { "$missing" }
-}
-
-# ----------------------------------------------------------------------
-# GridView / WPF both work off one flat row per missing episode. (The default
-# Console output below uses $items directly, so it is built only when needed.)
-# ----------------------------------------------------------------------
-if ($OutView -ne 'Console')
-{
-    $rows = @($items | ForEach-Object {
-        $seasonNo = if ($null -ne $_.ParentIndexNumber) { [int]$_.ParentIndexNumber } else { 0 }
-        $epNo     = if ($null -ne $_.IndexNumber) { [int]$_.IndexNumber } else { $null }
-        $epLabel  = if ($null -ne $epNo) { '{0:D2}' -f $epNo } else { '??' }
-        $sName    = $_.SeriesName
-        # Group headers carry the counts: the WPF view groups by these label
-        # strings, so "<name>  <missing> / <total> missing" shows in the header.
-        $seriesLabel = '{0}   {1} missing' -f $sName, (Format-MissingCount $missBySeries[$sName] $totalBySeries[$sName])
-        $seasonLabel = 'Staffel {0}   {1} missing' -f $seasonNo, (Format-MissingCount $missByKey["$sName|$seasonNo"] $totalByKey["$sName|$seasonNo"])
-        [pscustomobject]@{
-            Series      = $sName
-            SeriesId    = $_.SeriesId
-            SeasonId    = $_.SeasonId
-            Season      = $seasonNo
-            Episode     = $epNo
-            Code        = 'S{0:D2}E{1}' -f $seasonNo, $epLabel
-            Title       = $_.Name
-            Aired       = if ($_.PremiereDate) { ([datetime]$_.PremiereDate).ToString('yyyy-MM-dd') } else { '' }
-            SeriesLabel = $seriesLabel
-            SeasonLabel = $seasonLabel
-            # Series-level numbers the WPF sort bar orders the series groups by.
-            # Same on every row of a series, so a primary sort on them keeps each
-            # series contiguous (the tree stays intact) and only reorders series.
-            SeriesMissing = [int]$missBySeries[$sName]
-            SeriesTotal   = if ($null -ne $totalBySeries[$sName]) { [int]$totalBySeries[$sName] } else { [int]$missBySeries[$sName] }
-        }
-    })
-    $title = "Missing episodes ($($items.Count))"
-}
+$totalBySeries = $data.TotalBySeries
+$totalByKey    = $data.TotalByKey
+$rows          = $data.Rows
+$title         = $data.Title
 
 if ($OutView -eq 'GridView')
 {
@@ -885,19 +933,42 @@ if ($OutView -eq 'WPF')
         try { $pathMappings = @(GetPathMappings) }
         catch { Write-Warning "Path mappings unavailable, double-click to open folder disabled: $_" }
     }
-    # The window build (grouping ~5k rows, loading WPF) runs silently in the STA
-    # runspace and takes a couple of seconds, so announce it first.
-    Write-Host '  Opening window...' -ForegroundColor DarkGray
     # First existing icon candidate becomes the window icon (.ico preferred).
     $iconPath = @('logo\jellyfin.ico', 'logo\jellyfin.png', 'jellyfin.ico', 'jellyfin.png') |
         ForEach-Object { Join-Path $PSScriptRoot $_ } |
         Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
         Select-Object -First 1
-    Show-MissingWpf -Rows $rows -Title $title -ServerUrl $ServerUrl -ApiKey $ApiKey `
-        -UserId $jellyfinUserId -ServerId $systemInfo.Id -PathMappings $pathMappings `
-        -EverythingPath $config.EverythingPath `
-        -StatePath (Join-Path $PSScriptRoot 'Get-JellyfinMissing-WpfState.json') `
-        -IconPath $iconPath
+
+    # Show the window; the "Aktualisieren" button closes it and requests a reload,
+    # returning the current filter text so the reopened window stays filtered. The
+    # loop re-queries via Get-MissingData and reopens until the window is just closed.
+    $filterText = $null
+    do
+    {
+        # The window build (grouping ~5k rows, loading WPF) runs silently in the STA
+        # runspace and takes a couple of seconds, so announce it first.
+        Write-Host '  Opening window...' -ForegroundColor DarkGray
+        $result = Show-MissingWpf -Rows $rows -Title $title -ServerUrl $ServerUrl -ApiKey $ApiKey `
+            -UserId $jellyfinUserId -ServerId $systemInfo.Id -PathMappings $pathMappings `
+            -EverythingPath $config.EverythingPath `
+            -StatePath (Join-Path $PSScriptRoot 'Get-JellyfinMissing-WpfState.json') `
+            -IconPath $iconPath -InitialFilter $filterText
+
+        if ($result -and $result.Refresh)
+        {
+            $filterText = $result.Filter
+            Write-Host '  Reloading from Jellyfin...' -ForegroundColor DarkGray
+            $data = Get-MissingData
+            if ($data.Items.Count -eq 0)
+            {
+                Write-Host 'No missing episodes found after refresh - closing.' -ForegroundColor Green
+                break
+            }
+            $rows  = $data.Rows
+            $title = $data.Title
+        }
+    }
+    while ($result -and $result.Refresh)
     exit 0
 }
 
