@@ -7,7 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- WPF view: a warning banner "⚠ Library-Scan läuft…" appears top-right, next to the tabs,
+  while a Jellyfin library scan is running. During a scan the item counts can be
+  incomplete (Video/Episode items are briefly de-indexed), so a count of e.g. 0 orphaned
+  extras mid-scan is misleading. The scheduled task (`RefreshLibrary`) is polled every 5s
+  in its own runspace so the call never blocks the UI; a `DispatcherTimer` toggles the
+  banner's visibility. Both are cleaned up when the window closes.
+- WPF view: a third tab "Verwaiste Extras" listing extra/special-feature videos that
+  Jellyfin scanned but never attached to a series (`Video` items with no `SeriesId`,
+  e.g. an `extras` folder whose files hang unowned). It loads from its own background
+  scan (`IncludeItemTypes=Video`), independent of the "Episoden ohne Staffel" scan
+  (`IncludeItemTypes=Episode`), so each tab shows its own load percentage and binds as
+  soon as its own scan returns - the extras scan is tiny and finishes almost at once
+  while the episode scan of the whole library takes longer. Both run in their own
+  runspace and are polled by one `DispatcherTimer`. Orphans are de-duplicated by path
+  (the library returns each twice), theme videos are excluded, and rows are grouped by
+  the release folder derived from the path. The tab has its own sort dropdown and search
+  box (same design as the other tabs), shares the toolbar (open/copy folder and Everything
+  act on the file's path; there is no series URL for an orphan), and its search term is
+  preserved across a refresh (`-InitialFilter3`). This is why such files showed up under
+  neither "Missing Episodes" nor "Episoden ohne Staffel": both only query `Episode`
+  items, and extras are `Video` items.
+
 ### Fixed
+- WPF view: the "Episoden ohne Staffel" tab's filter text was lost on refresh. The
+  refresh return value only carried tab 1's search term; it now also carries tab 2's
+  (`Filter2`), which is restored into the tab's filter box on reopen (threaded through
+  `Show-MissingWpf` as `-InitialFilter2`, same as `-InitialFilter` for tab 1). The
+  caret is placed at the end of the restored text when the window opens on tab 2.
 - Unaired episodes are no longer listed. Despite `IsMissing=true`, Jellyfin still
   returned episodes with a future air date and ones with no date at all (TBA);
   these are now filtered out by `PremiereDate` (kept only if it is a real date,
