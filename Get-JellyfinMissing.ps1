@@ -645,7 +645,7 @@ function Show-MissingWpf
                 1 { $view2.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('SeriesCount', 'Descending')) }
                 2 { $view2.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('SeriesCount', 'Ascending')) }
             }
-            foreach ($f in 'Series', 'EpisodeLabel')
+            foreach ($f in 'Series', 'EpisodeNo')
             {
                 $view2.SortDescriptions.Add([System.ComponentModel.SortDescription]::new($f, 'Ascending'))
             }
@@ -1039,13 +1039,14 @@ function Show-MissingWpf
                     Series       = $sName
                     SeriesId     = $_.SeriesId
                     EpisodeLabel = if ($null -ne $epNo) { 'E{0:D2}' -f $epNo } else { '—' }
+                    EpisodeNo    = if ($null -ne $epNo) { $epNo } else { [int]::MaxValue }
                     Title        = $_.Name
                     File         = if ($_.Path) { Split-Path $_.Path -Leaf } else { '' }
                     Path         = $_.Path
                     SeriesCount  = [int]$countBySeries[$sName]
                     SeriesLabel  = '{0}   {1} Dateien' -f $sName, $countBySeries[$sName]
                 }
-            } | Sort-Object Series, EpisodeLabel)
+            } | Sort-Object Series, EpisodeNo)
         }
 
         # Tab 3: extra/special-feature videos that never got attached to a series (no

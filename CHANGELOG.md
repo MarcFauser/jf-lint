@@ -33,6 +33,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   items, and extras are `Video` items.
 
 ### Fixed
+- WPF view: the "Episoden ohne Staffel" tab sorted episodes lexicographically by the
+  `EpisodeLabel` string, so e.g. "E146" came before "E40" within a series. Rows now also
+  carry a numeric `EpisodeNo` field, and both the initial sort and the sort dropdown's
+  secondary key use it, so episodes within a series are ordered numerically. Rows with no
+  episode number sort last.
 - WPF view: the "Verwaiste Extras" tab no longer lists extras that are actually attached
   special features. When a series is spread across multiple folders, Jellyfin's broken
   merge (10.11) de-attaches such extras so they surface in the flat `Video` query with an
