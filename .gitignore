@@ -11,3 +11,6 @@ Get-JellyfinMissing-WpfState.json
 # Optional local window icon (loaded at runtime if present, like logo/).
 jellyfin.ico
 jellyfin.png
+
+# Scratch/working dir (downloaded ffmpeg/ffprobe, extracted frames, etc.).
+tmp/
