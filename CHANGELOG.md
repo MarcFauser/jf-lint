@@ -33,6 +33,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   items, and extras are `Video` items.
 
 ### Fixed
+- WPF view: the "Verwaiste Extras" tab no longer lists extras that are actually attached
+  special features. When a series is spread across multiple folders, Jellyfin's broken
+  merge (10.11) de-attaches such extras so they surface in the flat `Video` query with an
+  empty `SeriesId` even though they are still owned by a folder item and listed in its
+  `/SpecialFeatures`. The scan now cross-references each candidate against its owning
+  series/movie (found by longest path prefix, queried WITHOUT a userId so non-survivor
+  folder items are included) and drops any that are that owner's special feature. The
+  cross-reference only runs when candidates exist, so healthy libraries pay nothing;
+  genuinely loose extras (no owning folder) stay listed.
 - WPF view: the "Episoden ohne Staffel" tab's filter text was lost on refresh. The
   refresh return value only carried tab 1's search term; it now also carries tab 2's
   (`Filter2`), which is restored into the tab's filter box on reopen (threaded through

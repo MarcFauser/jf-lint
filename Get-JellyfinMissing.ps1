@@ -1079,9 +1079,48 @@ function Show-MissingWpf
                 elseif ($parts.Count -ge 2) { $parts[$parts.Count - 2] }
                 else { $p }
             }
-            $extras = @($items |
+            $candidates = @($items |
                 Where-Object { [string]::IsNullOrEmpty($_.SeriesId) -and -not [string]::IsNullOrEmpty($_.ExtraType) -and $_.ExtraType -ne 'ThemeVideo' } |
                 Group-Object Path | ForEach-Object { $_.Group[0] })
+
+            # A candidate with an empty SeriesId can still be a real, attached special
+            # feature: when a series is split across folders the merge de-attaches it, so it
+            # leaks into the flat query above, yet it is still owned by a series/movie and
+            # listed in that owner's /SpecialFeatures. Those are NOT orphaned - drop them.
+            # Only pay for this when candidates exist. Owners are queried WITHOUT a userId so
+            # the ungrouped, non-survivor folder items (which actually hold the extras) are
+            # included; each candidate's owner is found by longest path prefix, then its
+            # special-feature IDs are checked. Truly loose extras (no owning folder, or a
+            # folder that doesn't list them) stay in the result.
+            $extras = $candidates
+            if ($candidates.Count -gt 0)
+            {
+                $owners = @()
+                try {
+                    $owners = @((Invoke-RestMethod -Uri "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Series,Movie&Fields=Path&EnableImages=false&Limit=100000" -Headers $headers -ErrorAction Stop).Items | Where-Object { $_.Path })
+                } catch { }
+                $sfCache  = @{}
+                $attached = [System.Collections.Generic.HashSet[string]]::new()
+                foreach ($cand in $candidates)
+                {
+                    if (-not $cand.Path) { continue }
+                    $owner = $owners |
+                        Where-Object { $cand.Path.StartsWith(($_.Path.TrimEnd('/','\') + '/')) -or $cand.Path.StartsWith(($_.Path.TrimEnd('/','\') + '\')) } |
+                        Sort-Object { $_.Path.Length } -Descending | Select-Object -First 1
+                    if (-not $owner) { continue }
+                    if (-not $sfCache.ContainsKey($owner.Id))
+                    {
+                        $ids = [System.Collections.Generic.HashSet[string]]::new()
+                        try {
+                            $sfUrl = if ($UserId) { "$ServerUrl/Users/$UserId/Items/$($owner.Id)/SpecialFeatures" } else { "$ServerUrl/Items/$($owner.Id)/SpecialFeatures" }
+                            foreach ($sf in @(Invoke-RestMethod -Uri $sfUrl -Headers $headers -ErrorAction Stop)) { [void]$ids.Add("$($sf.Id)") }
+                        } catch { }
+                        $sfCache[$owner.Id] = $ids
+                    }
+                    if ($sfCache[$owner.Id].Contains("$($cand.Id)")) { [void]$attached.Add("$($cand.Id)") }
+                }
+                $extras = @($candidates | Where-Object { -not $attached.Contains("$($_.Id)") })
+            }
             $countByFolder = @{}
             foreach ($x in $extras) { $f = & $folderOf $x.Path; $countByFolder[$f] = [int]$countByFolder[$f] + 1 }
             @($extras | ForEach-Object {
