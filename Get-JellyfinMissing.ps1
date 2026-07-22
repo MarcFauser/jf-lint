@@ -1175,7 +1175,7 @@ function Show-MissingWpf
         # Episode items are briefly de-indexed), which is confusing. Poll the scheduled
         # task in the background (its own runspace, so the slow-ish call never blocks the
         # UI) and show a warning while the "RefreshLibrary" task is not Idle.
-        $scanWatchState = [hashtable]::Synchronized(@{ Running = $false })
+        $scanWatchState = [hashtable]::Synchronized(@{ Running = $false; Percent = -1 })
         $watchScript = {
             param($ServerUrl, $ApiKey, $State)
             $headers = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
@@ -1185,6 +1185,8 @@ function Show-MissingWpf
                     $tasks = Invoke-RestMethod -Uri "$ServerUrl/ScheduledTasks" -Headers $headers -ErrorAction Stop
                     $scan  = $tasks | Where-Object { $_.Key -eq 'RefreshLibrary' } | Select-Object -First 1
                     $State.Running = [bool]($scan -and $scan.State -ne 'Idle')
+                    # CurrentProgressPercentage is a double while running, null otherwise.
+                    $State.Percent = if ($scan -and $null -ne $scan.CurrentProgressPercentage) { [int]$scan.CurrentProgressPercentage } else { -1 }
                 } catch { }
                 Start-Sleep -Seconds 5
             }
@@ -1195,7 +1197,15 @@ function Show-MissingWpf
         $null = $watchPs.BeginInvoke()
         $warnTimer = [System.Windows.Threading.DispatcherTimer]::new()
         $warnTimer.Interval = [TimeSpan]::FromMilliseconds(1000)
-        $warnTimer.Add_Tick({ $warnScan.Visibility = if ($scanWatchState.Running) { 'Visible' } else { 'Collapsed' } })
+        $warnTimer.Add_Tick({
+            if ($scanWatchState.Running)
+            {
+                $pct = [int]$scanWatchState.Percent
+                $warnScan.Text = if ($pct -ge 0) { '⚠ Library-Scan läuft… {0} %' -f $pct } else { '⚠ Library-Scan läuft…' }
+                $warnScan.Visibility = 'Visible'
+            }
+            else { $warnScan.Visibility = 'Collapsed' }
+        })
         $warnTimer.Start()
         $window.Add_Closing({
             try { if ($warnTimer) { $warnTimer.Stop() } } catch { }

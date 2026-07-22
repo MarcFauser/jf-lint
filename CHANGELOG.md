@@ -8,12 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
-- WPF view: a warning banner "⚠ Library-Scan läuft…" appears top-right, next to the tabs,
-  while a Jellyfin library scan is running. During a scan the item counts can be
-  incomplete (Video/Episode items are briefly de-indexed), so a count of e.g. 0 orphaned
-  extras mid-scan is misleading. The scheduled task (`RefreshLibrary`) is polled every 5s
-  in its own runspace so the call never blocks the UI; a `DispatcherTimer` toggles the
-  banner's visibility. Both are cleaned up when the window closes.
+- WPF view: a warning banner "⚠ Library-Scan läuft… NN %" appears top-right, next to the
+  tabs, while a Jellyfin library scan is running, and shows the scan's live progress
+  percentage. During a scan the item counts can be incomplete (Video/Episode items are
+  briefly de-indexed), so a count of e.g. 0 orphaned extras mid-scan is misleading. The
+  scheduled task (`RefreshLibrary`) is polled every 5s in its own runspace so the call
+  never blocks the UI (progress comes from the same response, `CurrentProgressPercentage`);
+  a `DispatcherTimer` updates the banner text/visibility. Both are cleaned up when the
+  window closes.
 - WPF view: a third tab "Verwaiste Extras" listing extra/special-feature videos that
   Jellyfin scanned but never attached to a series (`Video` items with no `SeriesId`,
   e.g. an `extras` folder whose files hang unowned). It loads from its own background
