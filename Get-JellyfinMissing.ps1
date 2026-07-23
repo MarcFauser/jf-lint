@@ -389,10 +389,11 @@ function Show-MissingWpf
                               HeadersVisibility="Column" CanUserAddRows="False"
                               GridLinesVisibility="Horizontal">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Overlap" Binding="{Binding Overlap}" Width="80" MinWidth="70"/>
-                            <DataGridTextColumn Header="Typ" Binding="{Binding Kind}" Width="70" MinWidth="60"/>
-                            <DataGridTextColumn Header="Jellyfin-Name" Binding="{Binding JellyfinName}" Width="*" MinWidth="220"/>
-                            <DataGridTextColumn Header="Ordner" Binding="{Binding Folder}" Width="*" MinWidth="220"/>
+                            <DataGridTextColumn Header="Overlap" Binding="{Binding Overlap}" Width="70" MinWidth="60"/>
+                            <DataGridTextColumn Header="Typ" Binding="{Binding Kind}" Width="60" MinWidth="50"/>
+                            <DataGridTextColumn Header="Name (o. User)" Binding="{Binding JellyfinName}" Width="*" MinWidth="170"/>
+                            <DataGridTextColumn Header="Name (User)" Binding="{Binding JellyfinNameUser}" Width="*" MinWidth="170"/>
+                            <DataGridTextColumn Header="Ordner" Binding="{Binding Folder}" Width="*" MinWidth="170"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </DockPanel>
@@ -767,7 +768,7 @@ function Show-MissingWpf
             if ([string]::IsNullOrWhiteSpace($q)) { return $true }
             foreach ($term in ($q -split '\s+'))
             {
-                if ($term -and ($item.JellyfinName -notlike "*$term*") -and ($item.Folder -notlike "*$term*")) { return $false }
+                if ($term -and ($item.JellyfinName -notlike "*$term*") -and ($item.JellyfinNameUser -notlike "*$term*") -and ($item.Folder -notlike "*$term*")) { return $false }
             }
             return $true
         }
@@ -1241,14 +1242,16 @@ function Show-MissingWpf
         }
 
         # Tab 4: items whose on-disk folder name doesn't match the recognized (Jellyfin)
-        # name - a cheap signal for mis-identification (wrong provider match). ONE bulk
-        # query over Series+Movie. It is user-scoped: the no-userId item DTO can be STALE
-        # after an in-place fix (Jellyfin doesn't invalidate it - a freshly re-identified
-        # item still reports its old name there), so the scan would keep flagging an
-        # already-fixed item; the userId view matches what the UI shows. For each, the
-        # folder leaf's title part (everything before the year/Sxx token) is tokenised and
-        # compared to the Jellyfin name via Jaccard overlap on content words; everything
-        # BELOW the threshold is listed, worst (lowest overlap) first.
+        # name - a cheap signal for mis-identification (wrong provider match). Two bulk
+        # queries over Series+Movie: the PRIMARY one is NOT user-scoped (deliberately
+        # aggressive - it also surfaces non-survivor folders of merged series and items
+        # whose flat DTO is still stale after an in-place fix, i.e. "more broken data").
+        # A second, user-scoped query builds an id -> UI-name map shown in its own column,
+        # so you can tell a genuinely wrong item from one that is already fixed (UI name
+        # matches the folder) but not yet re-cached in the flat list. Flagging uses the
+        # flat name. For each item the folder leaf's title part (everything before the
+        # year/Sxx token) is tokenised and compared to the flat Jellyfin name via Jaccard
+        # overlap on content words; everything BELOW the threshold is listed, worst first.
         $scanMismatchScript = {
             param($ServerUrl, $ApiKey, $UserId, $State)
             $headers = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
@@ -1314,11 +1317,19 @@ function Show-MissingWpf
             }
 
             $items = @()
-            $url = "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Series,Movie&Fields=Path,OriginalTitle&EnableImages=false&Limit=100000"
-            if ($UserId) { $url += "&userId=$UserId" }
             try {
-                $items = @((Invoke-RestMethod -Uri $url -Headers $headers -ErrorAction Stop).Items | Where-Object { $_.Path -and $_.Name })
+                $items = @((Invoke-RestMethod -Uri "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Series,Movie&Fields=Path,OriginalTitle&EnableImages=false&Limit=100000" -Headers $headers -ErrorAction Stop).Items | Where-Object { $_.Path -and $_.Name })
             } catch { }
+            # id -> user-scoped (UI) name, for the comparison column. Merged series collapse
+            # under a userId, so only survivors/movies get an entry; others stay blank.
+            $userName = @{}
+            if ($UserId) {
+                try {
+                    foreach ($u in @((Invoke-RestMethod -Uri "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Series,Movie&Fields=Path&EnableImages=false&Limit=100000&userId=$UserId" -Headers $headers -ErrorAction Stop).Items)) {
+                        if ($u.Id) { $userName[$u.Id] = $u.Name }
+                    }
+                } catch { }
+            }
 
             @($items | ForEach-Object {
                 $it = $_
@@ -1348,7 +1359,8 @@ function Show-MissingWpf
                 # Path is synthesised so the shared "open folder" helper (which opens the
                 # PARENT of Path) lands on the item's OWN folder for both movies and series.
                 [pscustomobject]@{
-                    JellyfinName = $it.Name
+                    JellyfinName     = $it.Name
+                    JellyfinNameUser = if ($userName.ContainsKey($it.Id)) { $userName[$it.Id] } else { '' }
                     Folder       = $leaf
                     Kind         = if ($it.Type -eq 'Movie') { 'Film' } else { 'Serie' }
                     Overlap      = '{0} %' -f [int][Math]::Round($overlap * 100)
