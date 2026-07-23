@@ -386,7 +386,7 @@ function Show-MissingWpf
                         <TextBox x:Name="Filter4" Margin="8,0,0,0" Padding="4"/>
                     </DockPanel>
                     <DataGrid x:Name="Grid4" AutoGenerateColumns="False" IsReadOnly="True"
-                              HeadersVisibility="Column" CanUserAddRows="False"
+                              HeadersVisibility="All" RowHeaderWidth="40" CanUserAddRows="False"
                               GridLinesVisibility="Horizontal">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Overlap" Binding="{Binding Overlap}" Width="70" MinWidth="60"/>
@@ -938,6 +938,10 @@ function Show-MissingWpf
                 $e.Handled = $true
             }
         })
+        # Number the rows in the row-header gutter (1-based, in the current sort/filter
+        # order) so a row can be located quickly by its position. GetIndex() is the row's
+        # index in the (sorted, filtered) view, so it renumbers on re-sort automatically.
+        $grid4.Add_LoadingRow({ param($s, $e) $e.Row.Header = [string]($e.Row.GetIndex() + 1) })
 
         # Typing while the grid has focus should filter, not trigger the grid's built-in
         # type-ahead. Redirect the character into the filter box and move focus there.
