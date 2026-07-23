@@ -94,7 +94,7 @@ function Show-MissingWpf
     )
 
     $sta = {
-        param($Rows, $Title, $ServerUrl, $ApiKey, $UserId, $ServerId, $PathMappings, $EverythingPath, $StatePath, $IconPath, $InitialFilter, $InitialTab, $InitialFilter2, $InitialFilter3)
+        param($Rows, $Title, $ServerUrl, $ApiKey, $UserId, $ServerId, $PathMappings, $EverythingPath, $StatePath, $IconPath, $InitialFilter, $InitialTab, $InitialFilter2, $InitialFilter3, $InitialFilter4)
 
         # Set to $true by the "Aktualisieren" button so the caller re-queries and
         # reopens the window (with the current filter text preserved).
@@ -366,6 +366,37 @@ function Show-MissingWpf
                     </DataGrid>
                 </DockPanel>
             </TabItem>
+            <!-- Tab 4: items whose on-disk folder name doesn't match the recognized name. -->
+            <TabItem x:Name="TabMismatch" Header="Name ≠ Ordner">
+                <DockPanel Margin="4">
+                    <TextBlock DockPanel.Dock="Top" Margin="2,0,2,6" Foreground="Gray" TextWrapping="Wrap"
+                               Text="Filme/Serien, deren erkannter Name kaum zum Ordnernamen passt (mögliche Fehl-Identifikation). Overlap = Anteil gemeinsamer Titel-Wörter. Doppelklick öffnet den Ordner; „URL öffnen“ führt zur Jellyfin-Seite zum Korrigieren."/>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <TextBlock Text="Sortieren:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <ComboBox x:Name="Sort4" Width="230" DockPanel.Dock="Left">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock FontFamily="Segoe MDL2 Assets" Text="{Binding Icon}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding Label}"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBox x:Name="Filter4" Margin="8,0,0,0" Padding="4"/>
+                    </DockPanel>
+                    <DataGrid x:Name="Grid4" AutoGenerateColumns="False" IsReadOnly="True"
+                              HeadersVisibility="Column" CanUserAddRows="False"
+                              GridLinesVisibility="Horizontal">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Overlap" Binding="{Binding Overlap}" Width="80" MinWidth="70"/>
+                            <DataGridTextColumn Header="Typ" Binding="{Binding Kind}" Width="70" MinWidth="60"/>
+                            <DataGridTextColumn Header="Jellyfin-Name" Binding="{Binding JellyfinName}" Width="*" MinWidth="220"/>
+                            <DataGridTextColumn Header="Ordner" Binding="{Binding Folder}" Width="*" MinWidth="220"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
         </TabControl>
         <!-- Warning banner shown (top-right, over the empty part of the tab strip) while
              a Jellyfin library scan runs, because the numbers can be incomplete then. -->
@@ -391,10 +422,14 @@ function Show-MissingWpf
         $grid3  = $window.FindName('Grid3')
         $sort3  = $window.FindName('Sort3')
         $filter3 = $window.FindName('Filter3')
+        $grid4  = $window.FindName('Grid4')
+        $sort4  = $window.FindName('Sort4')
+        $filter4 = $window.FindName('Filter4')
         $tabs        = $window.FindName('Tabs')
         $tabMissing  = $window.FindName('TabMissing')
         $tabUnknown  = $window.FindName('TabUnknown')
         $tabExtras   = $window.FindName('TabExtras')
+        $tabMismatch = $window.FindName('TabMismatch')
         $warnScan    = $window.FindName('WarnScan')
         # Tab headers carry the counts so you see the size of each list at a glance.
         # Tab 2's data is scanned in the background after the window shows, so it starts
@@ -402,10 +437,12 @@ function Show-MissingWpf
         $tabMissing.Header = 'Missing Episodes ({0})' -f @($Rows).Count
         $tabUnknown.Header = 'Episoden ohne Staffel (lädt…)'
         $tabExtras.Header  = 'Verwaiste Extras (lädt…)'
-        # The collection views for tabs 2 and 3 are created once the background scan
+        $tabMismatch.Header = 'Name ≠ Ordner (lädt…)'
+        # The collection views for tabs 2, 3 and 4 are created once the background scan
         # returns; the sort handlers below guard on them being $null until then.
         $view2 = $null
         $view3 = $null
+        $view4 = $null
         $filter = $window.FindName('Filter')
         # Restore the search terms from before a refresh so all lists stay filtered.
         # Tabs 2/3 views are built later by the background scan; setting the text boxes
@@ -413,6 +450,7 @@ function Show-MissingWpf
         if ($InitialFilter) { $filter.Text = $InitialFilter }
         if ($InitialFilter2) { $filter2.Text = $InitialFilter2 }
         if ($InitialFilter3) { $filter3.Text = $InitialFilter3 }
+        if ($InitialFilter4) { $filter4.Text = $InitialFilter4 }
         $sort   = $window.FindName('Sort')
         $status = $window.FindName('Status')
         $btnRefresh    = $window.FindName('BtnRefresh')
@@ -701,6 +739,40 @@ function Show-MissingWpf
         }
         $filter3.Add_TextChanged({ if ($view3) { $view3.Refresh() } })
 
+        # Tab 4 (name-vs-folder mismatch) sort bar. Flat list (no grouping); sort by the
+        # overlap score (low first = most suspicious). Guarded until the scan builds $view4.
+        $sort4.ItemsSource = @(
+            [WpfSortOption]@{ Icon = [string][char]0xE70E; Label = 'Overlap (niedrig zuerst)' }
+            [WpfSortOption]@{ Icon = [string][char]0xE70D; Label = 'Overlap (hoch zuerst)' }
+            [WpfSortOption]@{ Icon = [string][char]0xE8CB; Label = 'Name (A-Z)' }
+        )
+        $sort4.SelectedIndex = 0
+        $applySort4 = {
+            if (-not $view4) { return }
+            $view4.SortDescriptions.Clear()
+            switch ($sort4.SelectedIndex)
+            {
+                0 { $view4.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('OverlapVal', 'Ascending')) }
+                1 { $view4.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('OverlapVal', 'Descending')) }
+                2 { $view4.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('JellyfinName', 'Ascending')) }
+            }
+            $view4.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('JellyfinName', 'Ascending'))
+        }
+        $sort4.Add_SelectionChanged($applySort4)
+        # Live filter for tab 4: AND-token search matched against the Jellyfin name OR the
+        # folder name (so a row is findable by either side).
+        $mismatchFilter = [Predicate[object]] {
+            param($item)
+            $q = $filter4.Text
+            if ([string]::IsNullOrWhiteSpace($q)) { return $true }
+            foreach ($term in ($q -split '\s+'))
+            {
+                if ($term -and ($item.JellyfinName -notlike "*$term*") -and ($item.Folder -notlike "*$term*")) { return $false }
+            }
+            return $true
+        }
+        $filter4.Add_TextChanged({ if ($view4) { $view4.Refresh() } })
+
         $window.Add_ContentRendered({
             if ($view.GroupDescriptions.Count -gt 0) { return }   # run once
             # Group by the precomputed label strings so the "<missing> / <total>"
@@ -718,6 +790,11 @@ function Show-MissingWpf
             {
                 $filter3.CaretIndex = $filter3.Text.Length
                 $null = $filter3.Focus()
+            }
+            elseif ($tabs.SelectedIndex -eq 3)
+            {
+                $filter4.CaretIndex = $filter4.Text.Length
+                $null = $filter4.Focus()
             }
             else
             {
@@ -836,6 +913,31 @@ function Show-MissingWpf
             }
         })
 
+        # Tab 4: double-click opens the item's folder (rows carry a synthesised path whose
+        # parent is the item's own folder); type/Tab to filter.
+        $grid4.Add_MouseDoubleClick({
+            param($s, $e)
+            $row = Get-RowFromEvent $e
+            if (-not $row) { Set-Status 'Double-click was not on a row.'; return }
+            Open-FileFolder $row.Path
+        })
+        $grid4.Add_PreviewTextInput({
+            param($s, $e)
+            if ([string]::IsNullOrEmpty($e.Text)) { return }
+            $filter4.Text += $e.Text
+            $null = $filter4.Focus()
+            $filter4.CaretIndex = $filter4.Text.Length
+            $e.Handled = $true
+        })
+        $grid4.Add_PreviewKeyDown({
+            param($s, $e)
+            if ($e.Key -eq 'Tab' -and [System.Windows.Input.Keyboard]::Modifiers -eq [System.Windows.Input.ModifierKeys]::None) {
+                $null = $filter4.Focus()
+                $filter4.CaretIndex = $filter4.Text.Length
+                $e.Handled = $true
+            }
+        })
+
         # Typing while the grid has focus should filter, not trigger the grid's built-in
         # type-ahead. Redirect the character into the filter box and move focus there.
         $grid.Add_PreviewTextInput({
@@ -866,7 +968,7 @@ function Show-MissingWpf
         # episodes) uses the season-based helpers; tabs 2 and 3 (files without a season /
         # orphaned extras) act on the file's real path, since those rows carry it directly.
         # This picks the selected row of whichever file-based tab is active.
-        $fileTabRow = { if ($tabs.SelectedIndex -eq 2) { $grid3.SelectedItem } else { $grid2.SelectedItem } }
+        $fileTabRow = { if ($tabs.SelectedIndex -eq 2) { $grid3.SelectedItem } elseif ($tabs.SelectedIndex -eq 3) { $grid4.SelectedItem } else { $grid2.SelectedItem } }
         $btnOpenFolder.Add_Click({
             if ($tabs.SelectedIndex -ge 1)
             {
@@ -1138,9 +1240,126 @@ function Show-MissingWpf
             } | Sort-Object Series, File)
         }
 
+        # Tab 4: items whose on-disk folder name doesn't match the recognized (Jellyfin)
+        # name - a cheap signal for mis-identification (wrong provider match). ONE bulk
+        # query over Series+Movie folder-items (no userId, so non-survivor folders of a
+        # merged series are included WITH their own recognized name). For each, the folder
+        # leaf's title part (everything before the year/Sxx token) is tokenised and compared
+        # to the Jellyfin name via Jaccard overlap on content words; everything BELOW the
+        # threshold is listed, worst (lowest overlap) first.
+        $scanMismatchScript = {
+            param($ServerUrl, $ApiKey, $UserId, $State)
+            $headers = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
+            $MismatchThreshold = 0.5   # list a row when < 50 % of the title words overlap
+
+            # Words that carry no identity: articles/prepositions (en/de/es/fr/it) and
+            # common scene-release tags. Dropped from both sides before comparing.
+            $stop = @{}
+            foreach ($w in @(
+                'the','a','an','of','and','or','to','in','on','at','for',
+                'der','die','das','ein','eine','und','von','im','zu','den','dem',
+                'le','la','les','el','los','las','il','lo',
+                'german','english','dubbed','uncut','remastered','ws','complete','anime',
+                'dl','ml','dvdrip','bdrip','bluray','webrip','web','hdtv','hdrip','dvd',
+                'x264','x265','h264','h265','hevc','avc','ac3','ac3d','aac','dts','dtsd','dd','ddp','eac3',
+                '720p','1080p','2160p','480p','uhd','hd','sd','nf','repack','proper','internal','extended'
+            )) { $stop[$w] = $true }
+
+            # Lower-case, transliterate German umlauts (so "Auslöschung" == "Ausloeschung"),
+            # split on separators, drop stop words / pure numbers / single letters.
+            $tokenize = {
+                param($text)
+                if ([string]::IsNullOrWhiteSpace($text)) { return @() }
+                $t = $text.ToLowerInvariant() -replace 'ä','ae' -replace 'ö','oe' -replace 'ü','ue' -replace 'ß','ss'
+                # Strip any remaining diacritics (é->e, à->a, …) so an accent can't split a
+                # token; German umlauts are already transliterated above (ü->ue, not u).
+                $t = -join ($t.Normalize([Text.NormalizationForm]::FormD).ToCharArray() |
+                    Where-Object { [Globalization.CharUnicodeInfo]::GetUnicodeCategory($_) -ne [Globalization.UnicodeCategory]::NonSpacingMark })
+                $t = $t -replace '[._\-]', ' ' -replace '[^a-z0-9 ]', ' '
+                @($t -split '\s+' | Where-Object { $_.Length -ge 2 -and -not $stop[$_] -and $_ -notmatch '^\d+$' })
+            }
+            # Folder title = leaf name up to the first year or Sxx / SxxExx token.
+            $folderTitle = {
+                param($leaf)
+                if ($leaf -match '^(.+?)[.\s_-]+((?:19|20)\d{2}|[Ss]\d{1,2}(?:[Ee]\d+)?)(?=[.\s_-]|$)') { $matches[1] } else { $leaf }
+            }
+            # Jaccard overlap of two token lists (|intersection| / |union|); -1 if either is empty.
+            $jaccard = {
+                param($aTok, $bTok)
+                if ($aTok.Count -eq 0 -or $bTok.Count -eq 0) { return -1 }
+                $set = @{}; foreach ($w in $aTok) { $set[$w] = $true }
+                $inter = @($bTok | Where-Object { $set[$_] } | Select-Object -Unique).Count
+                $union = @(@($aTok) + @($bTok) | Select-Object -Unique).Count
+                if ($union -gt 0) { $inter / $union } else { 0 }
+            }
+            # Space-insensitive form of a title: lower-cased, umlauts/diacritics folded,
+            # every non-alphanumeric removed ("Dragon Ball Z" -> "dragonballz"). Used for a
+            # substring safety net so word-splitting differences don't look like a mismatch.
+            $squish = {
+                param($text)
+                if ([string]::IsNullOrWhiteSpace($text)) { return '' }
+                $s = $text.ToLowerInvariant() -replace 'ä','ae' -replace 'ö','oe' -replace 'ü','ue' -replace 'ß','ss'
+                $s = -join ($s.Normalize([Text.NormalizationForm]::FormD).ToCharArray() |
+                    Where-Object { [Globalization.CharUnicodeInfo]::GetUnicodeCategory($_) -ne [Globalization.UnicodeCategory]::NonSpacingMark })
+                $s -replace '[^a-z0-9]', ''
+            }
+            # True when the shorter of the two squished titles (>= 5 chars) is a substring of
+            # the longer - i.e. the same title written differently ("Dragonball" / "Dragon Ball").
+            $substringMatch = {
+                param($a, $b)
+                if ($a.Length -lt 5 -or $b.Length -lt 5) { return $false }
+                if ($a.Length -ge $b.Length) { $a.Contains($b) } else { $b.Contains($a) }
+            }
+
+            $items = @()
+            try {
+                $items = @((Invoke-RestMethod -Uri "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Series,Movie&Fields=Path,OriginalTitle&EnableImages=false&Limit=100000" -Headers $headers -ErrorAction Stop).Items | Where-Object { $_.Path -and $_.Name })
+            } catch { }
+
+            @($items | ForEach-Object {
+                $it = $_
+                $rawLeaf = ($it.Path -replace '[\\/]+$','') -split '[\\/]' | Select-Object -Last 1
+                # Movie paths are usually the video file: use its parent folder as the leaf.
+                $isFile = $rawLeaf -match '\.(mkv|mp4|avi|m4v|ts|m2ts|mts|vob|mov|wmv|flv|webm|mpg|mpeg|iso)$'
+                $folderServerPath = if ($isFile) { ($it.Path -replace '[\\/]+$','') -replace '[\\/][^\\/]+$','' } else { $it.Path -replace '[\\/]+$','' }
+                $leaf = if ($isFile) { $folderServerPath -split '[\\/]' | Select-Object -Last 1 } else { $rawLeaf }
+
+                # Compare the folder against BOTH the localized name AND the original title,
+                # taking the better match - this clears the common "German name vs English
+                # release folder" (or vice-versa) case, which is not a real mis-match.
+                $ftok = @(& $tokenize (& $folderTitle $leaf))
+                if ($ftok.Count -eq 0) { return }
+                $ovName = & $jaccard $ftok @(& $tokenize $it.Name)
+                $ovOrig = if ($it.OriginalTitle) { & $jaccard $ftok @(& $tokenize $it.OriginalTitle) } else { -1 }
+                $overlap = [Math]::Max($ovName, $ovOrig)
+                if ($overlap -lt 0) { return }   # no comparable tokens on either side
+                if ($overlap -ge $MismatchThreshold) { return }
+                # Safety net for word-splitting/spelling ("Dragon Ball" vs "Dragonball"):
+                # if the squished folder title contains the name or original (or vice versa),
+                # it is the same title written differently - not a real mismatch.
+                $fsq = & $squish (& $folderTitle $leaf)
+                if ((& $substringMatch $fsq (& $squish $it.Name)) -or
+                    ($it.OriginalTitle -and (& $substringMatch $fsq (& $squish $it.OriginalTitle)))) { return }
+
+                # Path is synthesised so the shared "open folder" helper (which opens the
+                # PARENT of Path) lands on the item's OWN folder for both movies and series.
+                [pscustomobject]@{
+                    JellyfinName = $it.Name
+                    Folder       = $leaf
+                    Kind         = if ($it.Type -eq 'Movie') { 'Film' } else { 'Serie' }
+                    Overlap      = '{0} %' -f [int][Math]::Round($overlap * 100)
+                    OverlapVal   = [double]$overlap
+                    Path         = ($folderServerPath.TrimEnd('/','\') + '/' + $leaf)
+                    Series       = $leaf
+                    SeriesId     = $it.Id
+                }
+            } | Sort-Object OverlapVal, JellyfinName)
+        }
+
         # Thread-safe progress each scan updates and the timer reads for its tab header.
         $episodeState = [hashtable]::Synchronized(@{ Done = 0; Total = -1 })
         $extrasState  = [hashtable]::Synchronized(@{ Done = 0; Total = -1 })
+        $mismatchState = [hashtable]::Synchronized(@{ Done = 0; Total = -1 })
         $epRs = [runspacefactory]::CreateRunspace(); $epRs.ApartmentState = 'MTA'; $epRs.Open()
         $epPs = [powershell]::Create(); $epPs.Runspace = $epRs
         $null = $epPs.AddScript($scanEpisodesScript).AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($episodeState)
@@ -1149,11 +1368,16 @@ function Show-MissingWpf
         $exPs = [powershell]::Create(); $exPs.Runspace = $exRs
         $null = $exPs.AddScript($scanExtrasScript).AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($extrasState)
         $exHandle = $exPs.BeginInvoke()
+        $mmRs = [runspacefactory]::CreateRunspace(); $mmRs.ApartmentState = 'MTA'; $mmRs.Open()
+        $mmPs = [powershell]::Create(); $mmPs.Runspace = $mmRs
+        $null = $mmPs.AddScript($scanMismatchScript).AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($mismatchState)
+        $mmHandle = $mmPs.BeginInvoke()
 
         # One timer polls both scans; each tab shows its own percentage and binds as soon
         # as its own scan returns (the bound flags guard so each binds exactly once).
         $script:epBound = $false
         $script:exBound = $false
+        $script:mmBound = $false
         $scanTimer = [System.Windows.Threading.DispatcherTimer]::new()
         $scanTimer.Interval = [TimeSpan]::FromMilliseconds(200)
         $scanTimer.Add_Tick({
@@ -1197,7 +1421,23 @@ function Show-MissingWpf
                     $tabExtras.Header = 'Verwaiste Extras (lädt… {0} %)' -f [int](100 * $extrasState.Done / $extrasState.Total)
                 }
             }
-            if ($script:epBound -and $script:exBound) { $scanTimer.Stop() }
+            if (-not $script:mmBound)
+            {
+                if ($mmHandle.IsCompleted)
+                {
+                    $mmRows = @()
+                    try { $mmRows = @($mmPs.EndInvoke($mmHandle)) } catch { }
+                    try { $mmPs.Dispose(); $mmRs.Close() } catch { }
+                    # Flat list (no grouping) - just sorted by the overlap score.
+                    $script:view4 = [System.Windows.Data.CollectionViewSource]::GetDefaultView($mmRows)
+                    $view4.Filter = $mismatchFilter
+                    & $applySort4
+                    $grid4.ItemsSource = $view4
+                    $tabMismatch.Header = 'Name ≠ Ordner ({0})' -f $mmRows.Count
+                    $script:mmBound = $true
+                }
+            }
+            if ($script:epBound -and $script:exBound -and $script:mmBound) { $scanTimer.Stop() }
         })
         $scanTimer.Start()
 
@@ -1206,8 +1446,10 @@ function Show-MissingWpf
             try { if ($scanTimer) { $scanTimer.Stop() } } catch { }
             try { if ($epPs -and -not $epHandle.IsCompleted) { $epPs.Stop() } } catch { }
             try { if ($exPs -and -not $exHandle.IsCompleted) { $exPs.Stop() } } catch { }
+            try { if ($mmPs -and -not $mmHandle.IsCompleted) { $mmPs.Stop() } } catch { }
             try { $epPs.Dispose(); $epRs.Close() } catch { }
             try { $exPs.Dispose(); $exRs.Close() } catch { }
+            try { $mmPs.Dispose(); $mmRs.Close() } catch { }
         })
 
         # ---- Library-scan warning banner ----
@@ -1260,7 +1502,7 @@ function Show-MissingWpf
         # the reopened window restores both).
         if ($script:RefreshRequested)
         {
-            [pscustomobject]@{ Refresh = $true; Filter = $filter.Text; TabIndex = $tabs.SelectedIndex; Filter2 = $filter2.Text; Filter3 = $filter3.Text }
+            [pscustomobject]@{ Refresh = $true; Filter = $filter.Text; TabIndex = $tabs.SelectedIndex; Filter2 = $filter2.Text; Filter3 = $filter3.Text; Filter4 = $filter4.Text }
         }
     }
 
@@ -1271,7 +1513,7 @@ function Show-MissingWpf
     $ps = [powershell]::Create()
     $ps.Runspace = $rs
     $null = $ps.AddScript($sta.ToString()).AddArgument($Rows).AddArgument($Title).
-        AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($ServerId).AddArgument($PathMappings).AddArgument($EverythingPath).AddArgument($StatePath).AddArgument($IconPath).AddArgument($InitialFilter).AddArgument($InitialTab).AddArgument($InitialFilter2).AddArgument($InitialFilter3)
+        AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($ServerId).AddArgument($PathMappings).AddArgument($EverythingPath).AddArgument($StatePath).AddArgument($IconPath).AddArgument($InitialFilter).AddArgument($InitialTab).AddArgument($InitialFilter2).AddArgument($InitialFilter3).AddArgument($InitialFilter4)
     $out = $ps.Invoke()
     $ps.Dispose()
     $rs.Close()
@@ -1570,6 +1812,7 @@ if ($OutView -eq 'WPF')
     $filterText  = $null
     $filter2Text = $null
     $filter3Text = $null
+    $filter4Text = $null
     $tabIndex    = 0
     do
     {
@@ -1581,13 +1824,14 @@ if ($OutView -eq 'WPF')
             -EverythingPath $config.EverythingPath `
             -StatePath (Join-Path $PSScriptRoot 'Get-JellyfinMissing-WpfState.json') `
             -IconPath $iconPath -InitialFilter $filterText -InitialTab $tabIndex `
-            -InitialFilter2 $filter2Text -InitialFilter3 $filter3Text
+            -InitialFilter2 $filter2Text -InitialFilter3 $filter3Text -InitialFilter4 $filter4Text
 
         if ($result -and $result.Refresh)
         {
             $filterText  = $result.Filter
             $filter2Text = $result.Filter2
             $filter3Text = $result.Filter3
+            $filter4Text = $result.Filter4
             $tabIndex    = [int]$result.TabIndex
             Write-Host '  Reloading from Jellyfin...' -ForegroundColor DarkGray
             $data  = Get-MissingData
