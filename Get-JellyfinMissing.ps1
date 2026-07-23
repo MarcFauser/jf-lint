@@ -1242,11 +1242,13 @@ function Show-MissingWpf
 
         # Tab 4: items whose on-disk folder name doesn't match the recognized (Jellyfin)
         # name - a cheap signal for mis-identification (wrong provider match). ONE bulk
-        # query over Series+Movie folder-items (no userId, so non-survivor folders of a
-        # merged series are included WITH their own recognized name). For each, the folder
-        # leaf's title part (everything before the year/Sxx token) is tokenised and compared
-        # to the Jellyfin name via Jaccard overlap on content words; everything BELOW the
-        # threshold is listed, worst (lowest overlap) first.
+        # query over Series+Movie. It is user-scoped: the no-userId item DTO can be STALE
+        # after an in-place fix (Jellyfin doesn't invalidate it - a freshly re-identified
+        # item still reports its old name there), so the scan would keep flagging an
+        # already-fixed item; the userId view matches what the UI shows. For each, the
+        # folder leaf's title part (everything before the year/Sxx token) is tokenised and
+        # compared to the Jellyfin name via Jaccard overlap on content words; everything
+        # BELOW the threshold is listed, worst (lowest overlap) first.
         $scanMismatchScript = {
             param($ServerUrl, $ApiKey, $UserId, $State)
             $headers = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
@@ -1312,8 +1314,10 @@ function Show-MissingWpf
             }
 
             $items = @()
+            $url = "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Series,Movie&Fields=Path,OriginalTitle&EnableImages=false&Limit=100000"
+            if ($UserId) { $url += "&userId=$UserId" }
             try {
-                $items = @((Invoke-RestMethod -Uri "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Series,Movie&Fields=Path,OriginalTitle&EnableImages=false&Limit=100000" -Headers $headers -ErrorAction Stop).Items | Where-Object { $_.Path -and $_.Name })
+                $items = @((Invoke-RestMethod -Uri $url -Headers $headers -ErrorAction Stop).Items | Where-Object { $_.Path -and $_.Name })
             } catch { }
 
             @($items | ForEach-Object {
