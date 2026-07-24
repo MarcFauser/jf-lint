@@ -8,6 +8,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- WPF view, "Name ≠ Ordner" tab: a second grid below the first for mismatches that were
+  checked and are actually correct, so the upper list can be worked down to zero. Some
+  rows are unavoidable false positives - e.g. the folder `Earthkiller.2011...` whose German
+  distributor title really is "Die Entscheidung - Blade Runner 2" - and came back on every
+  scan. Selected rows move down via "▼ Als OK markieren" together with a free-text reason,
+  and "▲ Zurück nach oben" undoes it. The decision is stored in
+  `Get-JellyfinMissing-MismatchOk.json` next to the script (gitignored), keyed by the item's
+  own folder path (new `FolderPath` field on the scan rows) so it survives a reload: the
+  scan result is split on bind into "still to check" (upper grid, drives the tab header
+  count) and "marked OK" (lower grid, showing reason and date). Entries the scan no longer
+  returns stay in the file but are not displayed, so a row that reappears stays suppressed.
+  A `GridSplitter` between the grids sets how they share the height; the ratio is saved in
+  the existing WPF state file and restored on open. Both grids share the tab's search box
+  and the toolbar actions.
 - WPF view: a warning banner "⚠ Library-Scan läuft… NN %" appears top-right, next to the
   tabs, while a Jellyfin library scan is running, and shows the scan's live progress
   percentage. During a scan the item counts can be incomplete (Video/Episode items are

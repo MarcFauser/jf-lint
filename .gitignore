@@ -8,6 +8,9 @@ logo/
 # Per-machine WPF window state (size + zoom), written on close.
 Get-JellyfinMissing-WpfState.json
 
+# Personal "checked, this mismatch is fine" list of tab 4 (written by the tool).
+Get-JellyfinMissing-MismatchOk.json
+
 # Optional local window icon (loaded at runtime if present, like logo/).
 jellyfin.ico
 jellyfin.png

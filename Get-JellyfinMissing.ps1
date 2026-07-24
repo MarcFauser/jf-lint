@@ -86,6 +86,7 @@ function Show-MissingWpf
         [object[]]$PathMappings,
         [string]$EverythingPath,
         [string]$StatePath,
+        [string]$OkListPath,
         [string]$IconPath,
         [string]$InitialFilter,
         [int]$InitialTab,
@@ -94,7 +95,7 @@ function Show-MissingWpf
     )
 
     $sta = {
-        param($Rows, $Title, $ServerUrl, $ApiKey, $UserId, $ServerId, $PathMappings, $EverythingPath, $StatePath, $IconPath, $InitialFilter, $InitialTab, $InitialFilter2, $InitialFilter3, $InitialFilter4, $InitialSort4Path, $InitialSort4Dir)
+        param($Rows, $Title, $ServerUrl, $ApiKey, $UserId, $ServerId, $PathMappings, $EverythingPath, $StatePath, $IconPath, $InitialFilter, $InitialTab, $InitialFilter2, $InitialFilter3, $InitialFilter4, $InitialSort4Path, $InitialSort4Dir, $OkListPath)
 
         # Set to $true by the "Aktualisieren" button so the caller re-queries and
         # reopens the window (with the current filter text preserved).
@@ -376,22 +377,55 @@ function Show-MissingWpf
             <TabItem x:Name="TabMismatch" Header="Name ≠ Ordner">
                 <DockPanel Margin="4">
                     <TextBlock DockPanel.Dock="Top" Margin="2,0,2,6" Foreground="Gray" TextWrapping="Wrap"
-                               Text="Filme/Serien, deren erkannter Name kaum zum Ordnernamen passt (mögliche Fehl-Identifikation). Overlap = Anteil gemeinsamer Titel-Wörter. Doppelklick öffnet den Ordner; „URL öffnen“ führt zur Jellyfin-Seite zum Korrigieren."/>
+                               Text="Filme/Serien, deren erkannter Name kaum zum Ordnernamen passt (mögliche Fehl-Identifikation). Overlap = Anteil gemeinsamer Titel-Wörter. Doppelklick öffnet den Ordner; „URL öffnen“ führt zur Jellyfin-Seite zum Korrigieren. Geprüfte Treffer, die in Ordnung sind (z. B. deutscher Verleihtitel), wandern per „Als OK markieren“ in die untere Liste und bleiben dort gespeichert."/>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                         <TextBlock Text="Suche:" VerticalAlignment="Center" Margin="0,0,6,0"/>
                         <TextBox x:Name="Filter4" Padding="4"/>
                     </DockPanel>
-                    <DataGrid x:Name="Grid4" AutoGenerateColumns="False" IsReadOnly="True"
-                              HeadersVisibility="All" RowHeaderWidth="40" CanUserAddRows="False"
-                              GridLinesVisibility="Horizontal">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="Overlap" Binding="{Binding Overlap}" SortMemberPath="OverlapVal" Width="70" MinWidth="60"/>
-                            <DataGridTextColumn Header="Typ" Binding="{Binding Kind}" Width="60" MinWidth="50"/>
-                            <DataGridTextColumn Header="Name (o. User)" Binding="{Binding JellyfinName}" Width="*" MinWidth="170"/>
-                            <DataGridTextColumn Header="Name (User)" Binding="{Binding JellyfinNameUser}" Width="*" MinWidth="170"/>
-                            <DataGridTextColumn Header="Ordner" Binding="{Binding Folder}" Width="*" MinWidth="170"/>
-                        </DataGrid.Columns>
-                    </DataGrid>
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition x:Name="Row4Top" Height="2*" MinHeight="60"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition x:Name="Row4Bottom" Height="1*" MinHeight="60"/>
+                        </Grid.RowDefinitions>
+                        <DataGrid Grid.Row="0" x:Name="Grid4" AutoGenerateColumns="False" IsReadOnly="True"
+                                  HeadersVisibility="All" RowHeaderWidth="40" CanUserAddRows="False"
+                                  GridLinesVisibility="Horizontal">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Overlap" Binding="{Binding Overlap}" SortMemberPath="OverlapVal" Width="70" MinWidth="60"/>
+                                <DataGridTextColumn Header="Typ" Binding="{Binding Kind}" Width="60" MinWidth="50"/>
+                                <DataGridTextColumn Header="Name (o. User)" Binding="{Binding JellyfinName}" Width="*" MinWidth="170"/>
+                                <DataGridTextColumn Header="Name (User)" Binding="{Binding JellyfinNameUser}" Width="*" MinWidth="170"/>
+                                <DataGridTextColumn Header="Ordner" Binding="{Binding Folder}" Width="*" MinWidth="170"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <!-- Drag to change how the two lists share the height; the ratio is saved on close. -->
+                        <GridSplitter Grid.Row="1" Height="5" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                                      ResizeBehavior="PreviousAndNext" ResizeDirection="Rows" Background="#FFD0D0D0"
+                                      ToolTip="Ziehen, um die Höhe der beiden Listen anzupassen"/>
+                        <DockPanel Grid.Row="2">
+                            <DockPanel DockPanel.Dock="Top" Margin="0,6,0,4">
+                                <Button x:Name="BtnMismatchOk" DockPanel.Dock="Left" Content="▼ Als OK markieren" Padding="8,3" Margin="0,0,8,0"
+                                        ToolTip="Ausgewählte Zeile(n) der oberen Liste als geprüft/korrekt in die untere Liste verschieben"/>
+                                <Button x:Name="BtnMismatchUndo" DockPanel.Dock="Right" Content="▲ Zurück nach oben" Padding="8,3" Margin="8,0,0,0"
+                                        ToolTip="Ausgewählte Zeile(n) der unteren Liste wieder als ungeprüft behandeln"/>
+                                <TextBlock x:Name="OkLabel" DockPanel.Dock="Right" Text="Geprüft &amp; OK (0)" FontWeight="Bold" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                <TextBlock Text="Begründung:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <TextBox x:Name="OkReason" Padding="4" ToolTip="Warum ist dieser Treffer in Ordnung? Wird mitgespeichert."/>
+                            </DockPanel>
+                            <DataGrid x:Name="Grid4Ok" AutoGenerateColumns="False" IsReadOnly="True"
+                                      HeadersVisibility="Column" CanUserAddRows="False"
+                                      GridLinesVisibility="Horizontal">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Typ" Binding="{Binding Kind}" Width="60" MinWidth="50"/>
+                                    <DataGridTextColumn Header="Name" Binding="{Binding JellyfinName}" Width="*" MinWidth="150"/>
+                                    <DataGridTextColumn Header="Ordner" Binding="{Binding Folder}" Width="*" MinWidth="150"/>
+                                    <DataGridTextColumn Header="Begründung" Binding="{Binding Reason}" Width="*" MinWidth="150"/>
+                                    <DataGridTextColumn Header="Seit" Binding="{Binding Added}" Width="90" MinWidth="80"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </DockPanel>
+                    </Grid>
                 </DockPanel>
             </TabItem>
         </TabControl>
@@ -421,6 +455,13 @@ function Show-MissingWpf
         $filter3 = $window.FindName('Filter3')
         $grid4  = $window.FindName('Grid4')
         $filter4 = $window.FindName('Filter4')
+        $grid4ok     = $window.FindName('Grid4Ok')
+        $okReason    = $window.FindName('OkReason')
+        $okLabel     = $window.FindName('OkLabel')
+        $btnMmOk     = $window.FindName('BtnMismatchOk')
+        $btnMmUndo   = $window.FindName('BtnMismatchUndo')
+        $row4Top     = $window.FindName('Row4Top')
+        $row4Bottom  = $window.FindName('Row4Bottom')
         $tabs        = $window.FindName('Tabs')
         $tabMissing  = $window.FindName('TabMissing')
         $tabUnknown  = $window.FindName('TabUnknown')
@@ -502,6 +543,13 @@ function Show-MissingWpf
                 }
                 if ($st.Zoom -ge 0.5 -and $st.Zoom -le 3.0) { $zoom.ScaleX = [double]$st.Zoom; $zoom.ScaleY = $zoom.ScaleX }
                 if ($st.Maximized) { $window.WindowState = 'Maximized' }
+                # Tab 4's splitter position, stored as the two star weights so the ratio
+                # survives a different window height.
+                if ($st.Split4Top -gt 0 -and $st.Split4Bottom -gt 0)
+                {
+                    $row4Top.Height    = [System.Windows.GridLength]::new([double]$st.Split4Top, [System.Windows.GridUnitType]::Star)
+                    $row4Bottom.Height = [System.Windows.GridLength]::new([double]$st.Split4Bottom, [System.Windows.GridUnitType]::Star)
+                }
             }
             catch { }
         }
@@ -768,7 +816,97 @@ function Show-MissingWpf
             }
             return $true
         }
-        $filter4.Add_TextChanged({ if ($view4) { $view4.Refresh() } })
+        $filter4.Add_TextChanged({ if ($view4) { $view4.Refresh() }; if ($view4ok) { $view4ok.Refresh() } })
+
+        # ---- Tab 4: "geprüft & OK" list ----
+        # Rows that are flagged as a mismatch but are actually correct (e.g. a German
+        # distributor title like "Die Entscheidung - Blade Runner 2" for the folder
+        # "Earthkiller.2011") would come back on every scan. Marking such a row moves it to
+        # the lower grid and records it - keyed by the item's own folder path - in a JSON
+        # file next to the script, so the upper list can be worked down to zero and stays
+        # that way. The scan itself is untouched: the split happens here on bind.
+        $script:mmAll = $null                      # all rows of the last mismatch scan
+        $script:okMap = @{}                        # folder path (lower-case) -> stored entry
+        $script:view4ok = $null
+        if ($OkListPath -and (Test-Path -LiteralPath $OkListPath -PathType Leaf))
+        {
+            try
+            {
+                foreach ($e in @(Get-Content -LiteralPath $OkListPath -Raw | ConvertFrom-Json))
+                {
+                    if ($e.FolderPath) { $script:okMap[$e.FolderPath.ToLowerInvariant()] = $e }
+                }
+            }
+            catch { }
+        }
+        $saveOkList = {
+            if (-not $OkListPath) { return }
+            try { @($script:okMap.Values | Sort-Object Folder) | ConvertTo-Json -Depth 3 -AsArray | Set-Content -LiteralPath $OkListPath -Encoding UTF8 }
+            catch { Set-Status "Konnte die OK-Liste nicht speichern: $($_.Exception.Message)" }
+        }
+        # Split the scanned rows into "still to check" (upper grid) and "marked OK" (lower
+        # grid) and rebind both. Entries in the JSON that the scan no longer returns simply
+        # don't show up - they stay in the file, so the row stays suppressed if it returns.
+        $rebuildMismatch = {
+            if ($null -eq $script:mmAll) { return }
+            $pending = [System.Collections.Generic.List[object]]::new()
+            $okRows  = [System.Collections.Generic.List[object]]::new()
+            foreach ($r in $script:mmAll)
+            {
+                $key = if ($r.FolderPath) { $r.FolderPath.ToLowerInvariant() } else { '' }
+                if ($script:okMap.ContainsKey($key))
+                {
+                    $entry = $script:okMap[$key]
+                    $r | Add-Member -NotePropertyName Reason -NotePropertyValue ([string]$entry.Reason) -Force
+                    $r | Add-Member -NotePropertyName Added  -NotePropertyValue ([string]$entry.Added)  -Force
+                    $okRows.Add($r)
+                }
+                else { $pending.Add($r) }
+            }
+            $script:view4 = [System.Windows.Data.CollectionViewSource]::GetDefaultView($pending.ToArray())
+            $view4.Filter = $mismatchFilter
+            $grid4.ItemsSource = $view4
+            & $applySort4 $script:sort4Path $script:sort4Dir
+            $script:view4ok = [System.Windows.Data.CollectionViewSource]::GetDefaultView($okRows.ToArray())
+            $view4ok.Filter = $mismatchFilter
+            $view4ok.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('Folder', [System.ComponentModel.ListSortDirection]::Ascending))
+            $grid4ok.ItemsSource = $view4ok
+            $tabMismatch.Header = 'Name ≠ Ordner ({0})' -f $pending.Count
+            $okLabel.Text = 'Geprüft & OK ({0})' -f $okRows.Count
+        }
+        $btnMmOk.Add_Click({
+            $sel = @($grid4.SelectedItems)
+            if ($sel.Count -eq 0) { Set-Status 'Erst eine Zeile in der oberen Liste auswählen.'; return }
+            $reason = $okReason.Text.Trim()
+            $today  = (Get-Date).ToString('yyyy-MM-dd')
+            foreach ($r in $sel)
+            {
+                if (-not $r.FolderPath) { continue }
+                $script:okMap[$r.FolderPath.ToLowerInvariant()] = [pscustomobject]@{
+                    FolderPath = $r.FolderPath
+                    Name       = $r.JellyfinName
+                    Folder     = $r.Folder
+                    Kind       = $r.Kind
+                    Reason     = $reason
+                    Added      = $today
+                }
+            }
+            & $saveOkList
+            $okReason.Text = ''
+            & $rebuildMismatch
+            Set-Status ('{0} Eintrag/Einträge als OK markiert.' -f $sel.Count)
+        })
+        $btnMmUndo.Add_Click({
+            $sel = @($grid4ok.SelectedItems)
+            if ($sel.Count -eq 0) { Set-Status 'Erst eine Zeile in der unteren Liste auswählen.'; return }
+            foreach ($r in $sel)
+            {
+                if ($r.FolderPath) { $script:okMap.Remove($r.FolderPath.ToLowerInvariant()) }
+            }
+            & $saveOkList
+            & $rebuildMismatch
+            Set-Status ('{0} Eintrag/Einträge zurück in die obere Liste.' -f $sel.Count)
+        })
 
         $window.Add_ContentRendered({
             if ($view.GroupDescriptions.Count -gt 0) { return }   # run once
@@ -918,6 +1056,13 @@ function Show-MissingWpf
             if (-not $row) { Set-Status 'Double-click was not on a row.'; return }
             Open-FileFolder $row.Path
         })
+        # Same double-click behaviour for the "geprüft & OK" list below it.
+        $grid4ok.Add_MouseDoubleClick({
+            param($s, $e)
+            $row = Get-RowFromEvent $e
+            if (-not $row) { Set-Status 'Double-click was not on a row.'; return }
+            Open-FileFolder $row.Path
+        })
         $grid4.Add_PreviewTextInput({
             param($s, $e)
             if ([string]::IsNullOrEmpty($e.Text)) { return }
@@ -1019,11 +1164,8 @@ function Show-MissingWpf
                         $tabExtras.Header = 'Verwaiste Extras ({0})' -f $rows.Count
                     }
                     3 {
-                        $script:view4 = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)
-                        $view4.Filter = $mismatchFilter
-                        $grid4.ItemsSource = $view4
-                        & $applySort4 $script:sort4Path $script:sort4Dir
-                        $tabMismatch.Header = 'Name ≠ Ordner ({0})' -f $rows.Count
+                        $script:mmAll = $rows
+                        & $rebuildMismatch
                     }
                 }
                 Set-Status 'Tab aktualisiert.'
@@ -1035,7 +1177,8 @@ function Show-MissingWpf
         # episodes) uses the season-based helpers; tabs 2 and 3 (files without a season /
         # orphaned extras) act on the file's real path, since those rows carry it directly.
         # This picks the selected row of whichever file-based tab is active.
-        $fileTabRow = { if ($tabs.SelectedIndex -eq 2) { $grid3.SelectedItem } elseif ($tabs.SelectedIndex -eq 3) { $grid4.SelectedItem } else { $grid2.SelectedItem } }
+        # On tab 4 either grid can hold the selection, so fall back to the lower ("OK") one.
+        $fileTabRow = { if ($tabs.SelectedIndex -eq 2) { $grid3.SelectedItem } elseif ($tabs.SelectedIndex -eq 3) { if ($grid4.SelectedItem) { $grid4.SelectedItem } else { $grid4ok.SelectedItem } } else { $grid2.SelectedItem } }
         $btnOpenFolder.Add_Click({
             if ($tabs.SelectedIndex -ge 1)
             {
@@ -1161,6 +1304,9 @@ function Show-MissingWpf
                         Height    = [math]::Round($rb.Height)
                         Zoom      = $zoom.ScaleX
                         Maximized = ($window.WindowState -eq 'Maximized')
+                        # Tab 4 splitter: the two rows' star weights (ratio, not pixels).
+                        Split4Top    = $row4Top.Height.Value
+                        Split4Bottom = $row4Bottom.Height.Value
                     }
                     $st | ConvertTo-Json | Set-Content -LiteralPath $StatePath -Encoding UTF8
                 }
@@ -1432,6 +1578,8 @@ function Show-MissingWpf
                     Overlap      = '{0} %' -f [int][Math]::Round($overlap * 100)
                     OverlapVal   = [double]$overlap
                     Path         = ($folderServerPath.TrimEnd('/','\') + '/' + $leaf)
+                    # The item's real folder - stable key for the "geprüft & OK" list.
+                    FolderPath   = $folderServerPath.TrimEnd('/','\')
                     Series       = $leaf
                     SeriesId     = $it.Id
                 }
@@ -1510,12 +1658,9 @@ function Show-MissingWpf
                     $mmRows = @()
                     try { $mmRows = @($mmPs.EndInvoke($mmHandle)) } catch { }
                     try { $mmPs.Dispose(); $mmRs.Close() } catch { }
-                    # Flat list (no grouping) - just sorted by the overlap score.
-                    $script:view4 = [System.Windows.Data.CollectionViewSource]::GetDefaultView($mmRows)
-                    $view4.Filter = $mismatchFilter
-                    $grid4.ItemsSource = $view4
-                    & $applySort4 $script:sort4Path $script:sort4Dir
-                    $tabMismatch.Header = 'Name ≠ Ordner ({0})' -f $mmRows.Count
+                    # Flat lists (no grouping) - split into "to check" / "OK" and bound there.
+                    $script:mmAll = $mmRows
+                    & $rebuildMismatch
                     $script:mmBound = $true
                 }
             }
@@ -1595,7 +1740,7 @@ function Show-MissingWpf
     $ps = [powershell]::Create()
     $ps.Runspace = $rs
     $null = $ps.AddScript($sta.ToString()).AddArgument($Rows).AddArgument($Title).
-        AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($ServerId).AddArgument($PathMappings).AddArgument($EverythingPath).AddArgument($StatePath).AddArgument($IconPath).AddArgument($InitialFilter).AddArgument($InitialTab).AddArgument($InitialFilter2).AddArgument($InitialFilter3).AddArgument($InitialFilter4).AddArgument($InitialSort4Path).AddArgument($InitialSort4Dir)
+        AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($ServerId).AddArgument($PathMappings).AddArgument($EverythingPath).AddArgument($StatePath).AddArgument($IconPath).AddArgument($InitialFilter).AddArgument($InitialTab).AddArgument($InitialFilter2).AddArgument($InitialFilter3).AddArgument($InitialFilter4).AddArgument($InitialSort4Path).AddArgument($InitialSort4Dir).AddArgument($OkListPath)
     $out = $ps.Invoke()
     $ps.Dispose()
     $rs.Close()
@@ -1907,6 +2052,7 @@ if ($OutView -eq 'WPF')
             -UserId $jellyfinUserId -ServerId $systemInfo.Id -PathMappings $pathMappings `
             -EverythingPath $config.EverythingPath `
             -StatePath (Join-Path $PSScriptRoot 'Get-JellyfinMissing-WpfState.json') `
+            -OkListPath (Join-Path $PSScriptRoot 'Get-JellyfinMissing-MismatchOk.json') `
             -IconPath $iconPath -InitialFilter $filterText -InitialTab $tabIndex `
             -InitialFilter2 $filter2Text -InitialFilter3 $filter3Text -InitialFilter4 $filter4Text `
             -InitialSort4Path $sort4PathText -InitialSort4Dir $sort4DirText
