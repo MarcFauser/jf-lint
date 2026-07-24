@@ -372,24 +372,14 @@ function Show-MissingWpf
                     <TextBlock DockPanel.Dock="Top" Margin="2,0,2,6" Foreground="Gray" TextWrapping="Wrap"
                                Text="Filme/Serien, deren erkannter Name kaum zum Ordnernamen passt (mögliche Fehl-Identifikation). Overlap = Anteil gemeinsamer Titel-Wörter. Doppelklick öffnet den Ordner; „URL öffnen“ führt zur Jellyfin-Seite zum Korrigieren."/>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                        <TextBlock Text="Sortieren:" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                        <ComboBox x:Name="Sort4" Width="230" DockPanel.Dock="Left">
-                            <ComboBox.ItemTemplate>
-                                <DataTemplate>
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock FontFamily="Segoe MDL2 Assets" Text="{Binding Icon}" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                        <TextBlock Text="{Binding Label}"/>
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ComboBox.ItemTemplate>
-                        </ComboBox>
-                        <TextBox x:Name="Filter4" Margin="8,0,0,0" Padding="4"/>
+                        <TextBlock Text="Suche:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBox x:Name="Filter4" Padding="4"/>
                     </DockPanel>
                     <DataGrid x:Name="Grid4" AutoGenerateColumns="False" IsReadOnly="True"
                               HeadersVisibility="All" RowHeaderWidth="40" CanUserAddRows="False"
                               GridLinesVisibility="Horizontal">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Overlap" Binding="{Binding Overlap}" Width="70" MinWidth="60"/>
+                            <DataGridTextColumn Header="Overlap" Binding="{Binding Overlap}" SortMemberPath="OverlapVal" Width="70" MinWidth="60"/>
                             <DataGridTextColumn Header="Typ" Binding="{Binding Kind}" Width="60" MinWidth="50"/>
                             <DataGridTextColumn Header="Name (o. User)" Binding="{Binding JellyfinName}" Width="*" MinWidth="170"/>
                             <DataGridTextColumn Header="Name (User)" Binding="{Binding JellyfinNameUser}" Width="*" MinWidth="170"/>
@@ -424,7 +414,6 @@ function Show-MissingWpf
         $sort3  = $window.FindName('Sort3')
         $filter3 = $window.FindName('Filter3')
         $grid4  = $window.FindName('Grid4')
-        $sort4  = $window.FindName('Sort4')
         $filter4 = $window.FindName('Filter4')
         $tabs        = $window.FindName('Tabs')
         $tabMissing  = $window.FindName('TabMissing')
@@ -740,26 +729,17 @@ function Show-MissingWpf
         }
         $filter3.Add_TextChanged({ if ($view3) { $view3.Refresh() } })
 
-        # Tab 4 (name-vs-folder mismatch) sort bar. Flat list (no grouping); sort by the
-        # overlap score (low first = most suspicious). Guarded until the scan builds $view4.
-        $sort4.ItemsSource = @(
-            [WpfSortOption]@{ Icon = [string][char]0xE70E; Label = 'Overlap (niedrig zuerst)' }
-            [WpfSortOption]@{ Icon = [string][char]0xE70D; Label = 'Overlap (hoch zuerst)' }
-            [WpfSortOption]@{ Icon = [string][char]0xE8CB; Label = 'Name (A-Z)' }
-        )
-        $sort4.SelectedIndex = 0
-        $applySort4 = {
+        # Tab 4 (name-vs-folder mismatch): no sort combobox - the DataGrid's own column-header
+        # sorting drives it (see the Sorting handler further down). This only sets the INITIAL
+        # order once the scan builds $view4: overlap ascending, then name, then folder as a
+        # stable secondary key.
+        $applySort4Initial = {
             if (-not $view4) { return }
             $view4.SortDescriptions.Clear()
-            switch ($sort4.SelectedIndex)
-            {
-                0 { $view4.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('OverlapVal', 'Ascending')) }
-                1 { $view4.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('OverlapVal', 'Descending')) }
-                2 { $view4.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('JellyfinName', 'Ascending')) }
-            }
+            $view4.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('OverlapVal', 'Ascending'))
             $view4.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('JellyfinName', 'Ascending'))
+            $view4.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('Folder', 'Ascending'))
         }
-        $sort4.Add_SelectionChanged($applySort4)
         # Live filter for tab 4: AND-token search matched against the Jellyfin name OR the
         # folder name (so a row is findable by either side).
         $mismatchFilter = [Predicate[object]] {
@@ -942,6 +922,21 @@ function Show-MissingWpf
         # order) so a row can be located quickly by its position. GetIndex() is the row's
         # index in the (sorted, filtered) view, so it renumbers on re-sort automatically.
         $grid4.Add_LoadingRow({ param($s, $e) $e.Row.Header = [string]($e.Row.GetIndex() + 1) })
+        # Column-header sorting: sort by the clicked column, then ALWAYS by folder as a stable
+        # secondary key (so e.g. Archer's seasons come out S01..S14, not shuffled). Overlap
+        # sorts by its numeric value (SortMemberPath=OverlapVal), not the "0 %" text.
+        $grid4.Add_Sorting({
+            param($s, $e)
+            if (-not $view4) { return }
+            $path = $e.Column.SortMemberPath
+            $dir = if ($e.Column.SortDirection -eq [System.ComponentModel.ListSortDirection]::Ascending) { [System.ComponentModel.ListSortDirection]::Descending } else { [System.ComponentModel.ListSortDirection]::Ascending }
+            foreach ($c in $grid4.Columns) { $c.SortDirection = $null }
+            $e.Column.SortDirection = $dir
+            $view4.SortDescriptions.Clear()
+            $view4.SortDescriptions.Add([System.ComponentModel.SortDescription]::new($path, $dir))
+            if ($path -ne 'Folder') { $view4.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('Folder', [System.ComponentModel.ListSortDirection]::Ascending)) }
+            $e.Handled = $true
+        })
 
         # Typing while the grid has focus should filter, not trigger the grid's built-in
         # type-ahead. Redirect the character into the filter box and move focus there.
@@ -1451,8 +1446,9 @@ function Show-MissingWpf
                     # Flat list (no grouping) - just sorted by the overlap score.
                     $script:view4 = [System.Windows.Data.CollectionViewSource]::GetDefaultView($mmRows)
                     $view4.Filter = $mismatchFilter
-                    & $applySort4
+                    & $applySort4Initial
                     $grid4.ItemsSource = $view4
+                    $grid4.Columns[0].SortDirection = [System.ComponentModel.ListSortDirection]::Ascending
                     $tabMismatch.Header = 'Name ≠ Ordner ({0})' -f $mmRows.Count
                     $script:mmBound = $true
                 }
