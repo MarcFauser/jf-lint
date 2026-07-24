@@ -28,6 +28,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   "▲ Zurück nach oben" instead of piling up unseen in the file. Nothing is pruned
   automatically: an incomplete scan or an unreachable disk must never silently drop
   decisions.
+- WPF view, "Name ≠ Ordner" tab: "Diagnose kopieren" (Ctrl+D or right-click, on either
+  grid) copies everything needed to judge a mis-identification into the clipboard as one
+  block: the FRESH item record (a direct `Items?Ids=` lookup - the bulk enumeration can
+  serve stale names), original title/year, folder name, Windows and Jellyfin path, all
+  provider ids, the owning library with its ENABLED metadata fetcher order (whichever
+  provider is first won the match, so it shows whether an AniList/AniDB sentinel is needed)
+  and the `.nfo` files in the folder with size, XML-vs-scene-text and any IMDb id found in
+  them (a scene `.nfo` carrying a wrong IMDb link poisons the identification). The block is
+  also written to the console.
 - WPF view: a warning banner "⚠ Library-Scan läuft… NN %" appears top-right, next to the
   tabs, while a Jellyfin library scan is running, and shows the scan's live progress
   percentage. During a scan the item counts can be incomplete (Video/Episode items are

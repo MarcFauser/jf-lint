@@ -377,7 +377,7 @@ function Show-MissingWpf
             <TabItem x:Name="TabMismatch" Header="Name ≠ Ordner">
                 <DockPanel Margin="4">
                     <TextBlock DockPanel.Dock="Top" Margin="2,0,2,6" Foreground="Gray" TextWrapping="Wrap"
-                               Text="Filme/Serien, deren erkannter Name kaum zum Ordnernamen passt (mögliche Fehl-Identifikation). Overlap = Anteil gemeinsamer Titel-Wörter. Doppelklick öffnet den Ordner; „URL öffnen“ führt zur Jellyfin-Seite zum Korrigieren. Geprüfte Treffer, die in Ordnung sind (z. B. deutscher Verleihtitel), wandern per „Als OK markieren“ in die untere Liste und bleiben dort gespeichert."/>
+                               Text="Filme/Serien, deren erkannter Name kaum zum Ordnernamen passt (mögliche Fehl-Identifikation). Overlap = Anteil gemeinsamer Titel-Wörter. Doppelklick öffnet den Ordner; „URL öffnen“ führt zur Jellyfin-Seite zum Korrigieren; Strg+D (oder Rechtsklick) kopiert eine Diagnose der Zeile (IDs, Fetcher-Reihenfolge, NFOs) in die Zwischenablage. Geprüfte Treffer, die in Ordnung sind (z. B. deutscher Verleihtitel), wandern per „Als OK markieren“ in die untere Liste und bleiben dort gespeichert."/>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                         <TextBlock Text="Suche:" VerticalAlignment="Center" Margin="0,0,6,0"/>
                         <TextBox x:Name="Filter4" Padding="4"/>
@@ -391,6 +391,11 @@ function Show-MissingWpf
                         <DataGrid Grid.Row="0" x:Name="Grid4" AutoGenerateColumns="False" IsReadOnly="True"
                                   HeadersVisibility="All" RowHeaderWidth="40" CanUserAddRows="False"
                                   GridLinesVisibility="Horizontal">
+                            <DataGrid.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="Diagnose kopieren" InputGestureText="Strg+D"/>
+                                </ContextMenu>
+                            </DataGrid.ContextMenu>
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Overlap" Binding="{Binding Overlap}" SortMemberPath="OverlapVal" Width="70" MinWidth="60"/>
                                 <DataGridTextColumn Header="Typ" Binding="{Binding Kind}" Width="60" MinWidth="50"/>
@@ -416,6 +421,11 @@ function Show-MissingWpf
                             <DataGrid x:Name="Grid4Ok" AutoGenerateColumns="False" IsReadOnly="True"
                                       HeadersVisibility="Column" CanUserAddRows="False"
                                       GridLinesVisibility="Horizontal">
+                                <DataGrid.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="Diagnose kopieren" InputGestureText="Strg+D"/>
+                                    </ContextMenu>
+                                </DataGrid.ContextMenu>
                                 <!-- Entries whose folder the scan no longer returns: greyed out. -->
                                 <DataGrid.RowStyle>
                                     <Style TargetType="DataGridRow">
@@ -921,6 +931,93 @@ function Show-MissingWpf
             $tabMismatch.Header = 'Name ≠ Ordner ({0})' -f $pending.Count
             $okLabel.Text = 'Geprüft & OK ({0})' -f $okRows.Count
         }
+        # Everything needed to judge a mis-identification, as one block for the clipboard:
+        # the FRESH item record (a direct Ids= lookup - the bulk enumeration can serve stale
+        # names), the library's metadata fetcher order (whichever provider is first won the
+        # match, so it says whether an AniList/AniDB sentinel is needed) and the .nfo files
+        # in the folder (a scene .nfo carrying an IMDb link poisons the identification).
+        function Get-MismatchDiagnosis($row)
+        {
+            if (-not $row) { return $null }
+            $item = $null
+            if ($row.SeriesId)
+            {
+                try { $item = @((Invoke-RestMethod -Uri "$ServerUrl/Items?Ids=$($row.SeriesId)&Fields=Path,ProviderIds,OriginalTitle,ProductionYear" -Headers $headers -TimeoutSec 30 -ErrorAction Stop).Items)[0] }
+                catch { }
+            }
+            $lines = [System.Collections.Generic.List[string]]::new()
+            $lines.Add(('[{0}] Name (o. User): {1} | Name (User): {2}' -f $row.Kind, $(if ($item) { $item.Name } else { $row.JellyfinName }), $row.JellyfinNameUser))
+            if ($item -and $item.OriginalTitle) { $lines.Add(('Original : {0} ({1})' -f $item.OriginalTitle, $item.ProductionYear)) }
+            $lines.Add(('Ordner   : {0}' -f $row.Folder))
+            $win = if ($row.FolderPath) { ConvertTo-LocalPath $row.FolderPath $PathMappings } else { $null }
+            $lines.Add(('Windows  : {0}' -f $(if ($win) { $win } else { '(kein Path-Mapping)' })))
+            $lines.Add(('Jellyfin : {0}' -f $row.FolderPath))
+            $lines.Add(('IDs      : {0}' -f $(
+                if ($item -and $item.ProviderIds) { (($item.ProviderIds.PSObject.Properties | ForEach-Object { '{0}={1}' -f $_.Name, $_.Value }) -join ', ') } else { '(keine)' })))
+            # Library whose location is a prefix of the item path, plus its fetcher order.
+            # MetadataFetchers is the ENABLED order (MetadataFetcherOrder also lists disabled ones).
+            $libLine = '(nicht ermittelbar)'
+            try
+            {
+                $p = ($row.FolderPath -replace '\\', '/')
+                $lib = $null
+                # NB assign first: this endpoint's JSON array comes back as ONE object[], so
+                # @(Invoke-RestMethod ...) inline would iterate all libraries at once.
+                $libs = Invoke-RestMethod -Uri "$ServerUrl/Library/VirtualFolders" -Headers $headers -TimeoutSec 30 -ErrorAction Stop
+                foreach ($v in @($libs))
+                {
+                    foreach ($loc in @($v.Locations))
+                    {
+                        $l = ($loc -replace '\\', '/').TrimEnd('/')
+                        if ($p -ieq $l -or $p.StartsWith("$l/", [System.StringComparison]::OrdinalIgnoreCase)) { $lib = $v; break }
+                    }
+                    if ($lib) { break }
+                }
+                if ($lib)
+                {
+                    $type = if ($row.Kind -like 'Film*') { 'Movie' } else { 'Series' }
+                    $to = @($lib.LibraryOptions.TypeOptions | Where-Object { $_.Type -eq $type })[0]
+                    $libLine = '{0} - {1}-Fetcher: {2}' -f $lib.Name, $type, (@($to.MetadataFetchers) -join ' > ')
+                }
+            }
+            catch { }
+            $lines.Add(('Library  : {0}' -f $libLine))
+            # .nfo files next to the media: size, XML vs. scene text, and any IMDb id in them.
+            $nfoLine = '(kein Windows-Pfad)'
+            if ($win -and (Test-Path -LiteralPath $win))
+            {
+                $nfos = @(Get-ChildItem -LiteralPath $win -File -Filter '*.nfo' -ErrorAction SilentlyContinue)
+                if ($nfos.Count -eq 0) { $nfoLine = '(keine)' }
+                else
+                {
+                    $nfoLine = (@($nfos | ForEach-Object {
+                        $c = ''
+                        try { $c = Get-Content -LiteralPath $_.FullName -Raw -ErrorAction Stop } catch { }
+                        $kind = if ($c -match '</(movie|tvshow|episodedetails)>') { 'XML' } else { 'Text' }
+                        $tt = if ($c) { (@([regex]::Matches($c, 'tt\d{7,8}') | ForEach-Object { $_.Value }) | Select-Object -Unique) -join ',' } else { '' }
+                        '{0} ({1:N0} B, {2}{3})' -f $_.Name, $_.Length, $kind, $(if ($tt) { ", enthält $tt" } else { '' })
+                    })) -join ' | '
+                }
+            }
+            elseif ($win) { $nfoLine = '(Ordner nicht erreichbar)' }
+            $lines.Add(('NFOs     : {0}' -f $nfoLine))
+            $url = Get-UnknownSeriesUrl $row
+            if ($url) { $lines.Add(('URL      : {0}' -f $url)) }
+            $lines -join [Environment]::NewLine
+        }
+        # Ctrl+D / context menu on either tab-4 grid: collect and copy the block.
+        $copyDiag = {
+            param($row)
+            if (-not $row) { Set-Status 'Erst eine Zeile auswählen.'; return }
+            $window.Cursor = [System.Windows.Input.Cursors]::Wait
+            try { $text = Get-MismatchDiagnosis $row } finally { $window.Cursor = $null }
+            if (-not $text) { Set-Status 'Keine Diagnose möglich.'; return }
+            try { [Console]::WriteLine("[missing] Diagnose:`n$text") } catch { }
+            if (Set-Clipboard-Text $text) { Set-Status ('Diagnose kopiert: {0}' -f $row.Folder) }
+        }
+        $grid4.ContextMenu.Items[0].Add_Click({ & $copyDiag $grid4.SelectedItem })
+        $grid4ok.ContextMenu.Items[0].Add_Click({ & $copyDiag $grid4ok.SelectedItem })
+
         $btnMmOk.Add_Click({
             $sel = @($grid4.SelectedItems)
             if ($sel.Count -eq 0) { Set-Status 'Erst eine Zeile in der oberen Liste auswählen.'; return }
@@ -1120,9 +1217,21 @@ function Show-MissingWpf
         })
         $grid4.Add_PreviewKeyDown({
             param($s, $e)
+            if ($e.Key -eq 'D' -and [System.Windows.Input.Keyboard]::Modifiers -eq [System.Windows.Input.ModifierKeys]::Control) {
+                & $copyDiag $grid4.SelectedItem
+                $e.Handled = $true
+                return
+            }
             if ($e.Key -eq 'Tab' -and [System.Windows.Input.Keyboard]::Modifiers -eq [System.Windows.Input.ModifierKeys]::None) {
                 $null = $filter4.Focus()
                 $filter4.CaretIndex = $filter4.Text.Length
+                $e.Handled = $true
+            }
+        })
+        $grid4ok.Add_PreviewKeyDown({
+            param($s, $e)
+            if ($e.Key -eq 'D' -and [System.Windows.Input.Keyboard]::Modifiers -eq [System.Windows.Input.ModifierKeys]::Control) {
+                & $copyDiag $grid4ok.SelectedItem
                 $e.Handled = $true
             }
         })
