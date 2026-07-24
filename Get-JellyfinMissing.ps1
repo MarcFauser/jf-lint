@@ -936,7 +936,9 @@ function Show-MissingWpf
         # names), the library's metadata fetcher order (whichever provider is first won the
         # match, so it says whether an AniList/AniDB sentinel is needed) and the .nfo files
         # in the folder (a scene .nfo carrying an IMDb link poisons the identification).
-        function Get-MismatchDiagnosis($row)
+        # $libs (the /Library/VirtualFolders response) is passed in when several rows are
+        # diagnosed at once, so that call is made once instead of per row.
+        function Get-MismatchDiagnosis($row, $libs)
         {
             if (-not $row) { return $null }
             $item = $null
@@ -963,7 +965,7 @@ function Show-MissingWpf
                 $lib = $null
                 # NB assign first: this endpoint's JSON array comes back as ONE object[], so
                 # @(Invoke-RestMethod ...) inline would iterate all libraries at once.
-                $libs = Invoke-RestMethod -Uri "$ServerUrl/Library/VirtualFolders" -Headers $headers -TimeoutSec 30 -ErrorAction Stop
+                if (-not $libs) { $libs = Invoke-RestMethod -Uri "$ServerUrl/Library/VirtualFolders" -Headers $headers -TimeoutSec 30 -ErrorAction Stop }
                 foreach ($v in @($libs))
                 {
                     foreach ($loc in @($v.Locations))
@@ -1005,18 +1007,31 @@ function Show-MissingWpf
             if ($url) { $lines.Add(('URL      : {0}' -f $url)) }
             $lines -join [Environment]::NewLine
         }
-        # Ctrl+D / context menu on either tab-4 grid: collect and copy the block.
+        # Ctrl+D / context menu on either tab-4 grid: collect and copy the block(s). Several
+        # selected rows are copied as one text, separated by a blank line and a rule.
         $copyDiag = {
-            param($row)
-            if (-not $row) { Set-Status 'Erst eine Zeile auswählen.'; return }
+            param($rows)
+            $sel = @($rows)
+            if ($sel.Count -eq 0) { Set-Status 'Erst eine Zeile auswählen.'; return }
             $window.Cursor = [System.Windows.Input.Cursors]::Wait
-            try { $text = Get-MismatchDiagnosis $row } finally { $window.Cursor = $null }
-            if (-not $text) { Set-Status 'Keine Diagnose möglich.'; return }
+            try
+            {
+                $libs = $null
+                try { $libs = Invoke-RestMethod -Uri "$ServerUrl/Library/VirtualFolders" -Headers $headers -TimeoutSec 30 -ErrorAction Stop } catch { }
+                $blocks = @($sel | ForEach-Object { Get-MismatchDiagnosis $_ $libs } | Where-Object { $_ })
+            }
+            finally { $window.Cursor = $null }
+            if ($blocks.Count -eq 0) { Set-Status 'Keine Diagnose möglich.'; return }
+            $text = $blocks -join ([Environment]::NewLine + [Environment]::NewLine + ('-' * 60) + [Environment]::NewLine + [Environment]::NewLine)
             try { [Console]::WriteLine("[missing] Diagnose:`n$text") } catch { }
-            if (Set-Clipboard-Text $text) { Set-Status ('Diagnose kopiert: {0}' -f $row.Folder) }
+            if (Set-Clipboard-Text $text)
+            {
+                if ($blocks.Count -eq 1) { Set-Status ('Diagnose kopiert: {0}' -f $sel[0].Folder) }
+                else { Set-Status ('{0} Diagnosen kopiert.' -f $blocks.Count) }
+            }
         }
-        $grid4.ContextMenu.Items[0].Add_Click({ & $copyDiag $grid4.SelectedItem })
-        $grid4ok.ContextMenu.Items[0].Add_Click({ & $copyDiag $grid4ok.SelectedItem })
+        $grid4.ContextMenu.Items[0].Add_Click({ & $copyDiag $grid4.SelectedItems })
+        $grid4ok.ContextMenu.Items[0].Add_Click({ & $copyDiag $grid4ok.SelectedItems })
 
         $btnMmOk.Add_Click({
             $sel = @($grid4.SelectedItems)
@@ -1218,7 +1233,7 @@ function Show-MissingWpf
         $grid4.Add_PreviewKeyDown({
             param($s, $e)
             if ($e.Key -eq 'D' -and [System.Windows.Input.Keyboard]::Modifiers -eq [System.Windows.Input.ModifierKeys]::Control) {
-                & $copyDiag $grid4.SelectedItem
+                & $copyDiag $grid4.SelectedItems
                 $e.Handled = $true
                 return
             }
@@ -1231,7 +1246,7 @@ function Show-MissingWpf
         $grid4ok.Add_PreviewKeyDown({
             param($s, $e)
             if ($e.Key -eq 'D' -and [System.Windows.Input.Keyboard]::Modifiers -eq [System.Windows.Input.ModifierKeys]::Control) {
-                & $copyDiag $grid4ok.SelectedItem
+                & $copyDiag $grid4ok.SelectedItems
                 $e.Handled = $true
             }
         })

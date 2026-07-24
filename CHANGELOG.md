@@ -36,7 +36,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   provider is first won the match, so it shows whether an AniList/AniDB sentinel is needed)
   and the `.nfo` files in the folder with size, XML-vs-scene-text and any IMDb id found in
   them (a scene `.nfo` carrying a wrong IMDb link poisons the identification). The block is
-  also written to the console.
+  also written to the console. Several selected rows are copied at once, separated by a
+  blank line and a rule; `/Library/VirtualFolders` is then fetched once for the whole
+  selection instead of per row.
 - WPF view: a warning banner "⚠ Library-Scan läuft… NN %" appears top-right, next to the
   tabs, while a Jellyfin library scan is running, and shows the scan's live progress
   percentage. During a scan the item counts can be incomplete (Video/Episode items are
