@@ -94,7 +94,7 @@ function Show-MissingWpf
     )
 
     $sta = {
-        param($Rows, $Title, $ServerUrl, $ApiKey, $UserId, $ServerId, $PathMappings, $EverythingPath, $StatePath, $IconPath, $InitialFilter, $InitialTab, $InitialFilter2, $InitialFilter3, $InitialFilter4)
+        param($Rows, $Title, $ServerUrl, $ApiKey, $UserId, $ServerId, $PathMappings, $EverythingPath, $StatePath, $IconPath, $InitialFilter, $InitialTab, $InitialFilter2, $InitialFilter3, $InitialFilter4, $InitialSort4Path, $InitialSort4Dir)
 
         # Set to $true by the "Aktualisieren" button so the caller re-queries and
         # reopens the window (with the current filter text preserved).
@@ -211,7 +211,7 @@ function Show-MissingWpf
                         <TextBox x:Name="Filter" Margin="8,0,0,0" Padding="4"/>
                     </DockPanel>
                     <DataGrid x:Name="Grid" AutoGenerateColumns="False" IsReadOnly="True"
-                              HeadersVisibility="Column" CanUserAddRows="False"
+                              HeadersVisibility="Column" CanUserSortColumns="False" CanUserAddRows="False"
                               GridLinesVisibility="Horizontal">
                         <DataGrid.Columns>
                             <!-- MinWidth is required: with groups collapsed at load, the DataGrid
@@ -284,7 +284,7 @@ function Show-MissingWpf
                         <TextBox x:Name="Filter2" Margin="8,0,0,0" Padding="4"/>
                     </DockPanel>
                     <DataGrid x:Name="Grid2" AutoGenerateColumns="False" IsReadOnly="True"
-                              HeadersVisibility="Column" CanUserAddRows="False"
+                              HeadersVisibility="Column" CanUserSortColumns="False" CanUserAddRows="False"
                               GridLinesVisibility="Horizontal">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Episode" Binding="{Binding EpisodeLabel}" Width="90" MinWidth="90"/>
@@ -335,7 +335,7 @@ function Show-MissingWpf
                         <TextBox x:Name="Filter3" Margin="8,0,0,0" Padding="4"/>
                     </DockPanel>
                     <DataGrid x:Name="Grid3" AutoGenerateColumns="False" IsReadOnly="True"
-                              HeadersVisibility="Column" CanUserAddRows="False"
+                              HeadersVisibility="Column" CanUserSortColumns="False" CanUserAddRows="False"
                               GridLinesVisibility="Horizontal">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Typ" Binding="{Binding ExtraType}" Width="110" MinWidth="90"/>
@@ -673,7 +673,7 @@ function Show-MissingWpf
                 1 { $view2.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('SeriesCount', 'Descending')) }
                 2 { $view2.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('SeriesCount', 'Ascending')) }
             }
-            foreach ($f in 'Series', 'EpisodeNo')
+            foreach ($f in 'Series', 'EpisodeNo', 'File')
             {
                 $view2.SortDescriptions.Add([System.ComponentModel.SortDescription]::new($f, 'Ascending'))
             }
@@ -730,15 +730,24 @@ function Show-MissingWpf
         $filter3.Add_TextChanged({ if ($view3) { $view3.Refresh() } })
 
         # Tab 4 (name-vs-folder mismatch): no sort combobox - the DataGrid's own column-header
-        # sorting drives it (see the Sorting handler further down). This only sets the INITIAL
-        # order once the scan builds $view4: overlap ascending, then name, then folder as a
-        # stable secondary key.
-        $applySort4Initial = {
+        # sorting drives it (see the Sorting handler below). $applySort4 applies a sort by any
+        # column and ALWAYS appends name + folder as stable secondary keys; it also records the
+        # current sort in $script:sort4Path/Dir so a refresh can restore it. Defaults to overlap
+        # ascending, or whatever was active before a refresh.
+        $script:sort4Path = if ($InitialSort4Path) { $InitialSort4Path } else { 'OverlapVal' }
+        $script:sort4Dir  = if ($InitialSort4Dir -eq 'Descending') { [System.ComponentModel.ListSortDirection]::Descending } else { [System.ComponentModel.ListSortDirection]::Ascending }
+        $applySort4 = {
+            param($path, $dir)
             if (-not $view4) { return }
+            $script:sort4Path = $path
+            $script:sort4Dir  = $dir
             $view4.SortDescriptions.Clear()
-            $view4.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('OverlapVal', 'Ascending'))
-            $view4.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('JellyfinName', 'Ascending'))
-            $view4.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('Folder', 'Ascending'))
+            $view4.SortDescriptions.Add([System.ComponentModel.SortDescription]::new($path, $dir))
+            if ($path -ne 'JellyfinName') { $view4.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('JellyfinName', [System.ComponentModel.ListSortDirection]::Ascending)) }
+            if ($path -ne 'Folder')       { $view4.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('Folder', [System.ComponentModel.ListSortDirection]::Ascending)) }
+            foreach ($c in $grid4.Columns) { $c.SortDirection = $null }
+            $col = @($grid4.Columns | Where-Object { $_.SortMemberPath -eq $path })[0]
+            if ($col) { $col.SortDirection = $dir }
         }
         # Live filter for tab 4: AND-token search matched against the Jellyfin name OR the
         # folder name (so a row is findable by either side).
@@ -930,11 +939,7 @@ function Show-MissingWpf
             if (-not $view4) { return }
             $path = $e.Column.SortMemberPath
             $dir = if ($e.Column.SortDirection -eq [System.ComponentModel.ListSortDirection]::Ascending) { [System.ComponentModel.ListSortDirection]::Descending } else { [System.ComponentModel.ListSortDirection]::Ascending }
-            foreach ($c in $grid4.Columns) { $c.SortDirection = $null }
-            $e.Column.SortDirection = $dir
-            $view4.SortDescriptions.Clear()
-            $view4.SortDescriptions.Add([System.ComponentModel.SortDescription]::new($path, $dir))
-            if ($path -ne 'Folder') { $view4.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('Folder', [System.ComponentModel.ListSortDirection]::Ascending)) }
+            & $applySort4 $path $dir
             $e.Handled = $true
         })
 
@@ -1446,9 +1451,8 @@ function Show-MissingWpf
                     # Flat list (no grouping) - just sorted by the overlap score.
                     $script:view4 = [System.Windows.Data.CollectionViewSource]::GetDefaultView($mmRows)
                     $view4.Filter = $mismatchFilter
-                    & $applySort4Initial
                     $grid4.ItemsSource = $view4
-                    $grid4.Columns[0].SortDirection = [System.ComponentModel.ListSortDirection]::Ascending
+                    & $applySort4 $script:sort4Path $script:sort4Dir
                     $tabMismatch.Header = 'Name ≠ Ordner ({0})' -f $mmRows.Count
                     $script:mmBound = $true
                 }
@@ -1518,7 +1522,7 @@ function Show-MissingWpf
         # the reopened window restores both).
         if ($script:RefreshRequested)
         {
-            [pscustomobject]@{ Refresh = $true; Filter = $filter.Text; TabIndex = $tabs.SelectedIndex; Filter2 = $filter2.Text; Filter3 = $filter3.Text; Filter4 = $filter4.Text }
+            [pscustomobject]@{ Refresh = $true; Filter = $filter.Text; TabIndex = $tabs.SelectedIndex; Filter2 = $filter2.Text; Filter3 = $filter3.Text; Filter4 = $filter4.Text; Sort4Path = $script:sort4Path; Sort4Dir = "$($script:sort4Dir)" }
         }
     }
 
@@ -1529,7 +1533,7 @@ function Show-MissingWpf
     $ps = [powershell]::Create()
     $ps.Runspace = $rs
     $null = $ps.AddScript($sta.ToString()).AddArgument($Rows).AddArgument($Title).
-        AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($ServerId).AddArgument($PathMappings).AddArgument($EverythingPath).AddArgument($StatePath).AddArgument($IconPath).AddArgument($InitialFilter).AddArgument($InitialTab).AddArgument($InitialFilter2).AddArgument($InitialFilter3).AddArgument($InitialFilter4)
+        AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($ServerId).AddArgument($PathMappings).AddArgument($EverythingPath).AddArgument($StatePath).AddArgument($IconPath).AddArgument($InitialFilter).AddArgument($InitialTab).AddArgument($InitialFilter2).AddArgument($InitialFilter3).AddArgument($InitialFilter4).AddArgument($InitialSort4Path).AddArgument($InitialSort4Dir)
     $out = $ps.Invoke()
     $ps.Dispose()
     $rs.Close()
@@ -1829,6 +1833,8 @@ if ($OutView -eq 'WPF')
     $filter2Text = $null
     $filter3Text = $null
     $filter4Text = $null
+    $sort4PathText = $null
+    $sort4DirText  = $null
     $tabIndex    = 0
     do
     {
@@ -1840,7 +1846,8 @@ if ($OutView -eq 'WPF')
             -EverythingPath $config.EverythingPath `
             -StatePath (Join-Path $PSScriptRoot 'Get-JellyfinMissing-WpfState.json') `
             -IconPath $iconPath -InitialFilter $filterText -InitialTab $tabIndex `
-            -InitialFilter2 $filter2Text -InitialFilter3 $filter3Text -InitialFilter4 $filter4Text
+            -InitialFilter2 $filter2Text -InitialFilter3 $filter3Text -InitialFilter4 $filter4Text `
+            -InitialSort4Path $sort4PathText -InitialSort4Dir $sort4DirText
 
         if ($result -and $result.Refresh)
         {
@@ -1848,6 +1855,8 @@ if ($OutView -eq 'WPF')
             $filter2Text = $result.Filter2
             $filter3Text = $result.Filter3
             $filter4Text = $result.Filter4
+            $sort4PathText = $result.Sort4Path
+            $sort4DirText  = $result.Sort4Dir
             $tabIndex    = [int]$result.TabIndex
             Write-Host '  Reloading from Jellyfin...' -ForegroundColor DarkGray
             $data  = Get-MissingData
