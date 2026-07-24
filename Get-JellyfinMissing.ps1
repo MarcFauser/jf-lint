@@ -416,8 +416,19 @@ function Show-MissingWpf
                             <DataGrid x:Name="Grid4Ok" AutoGenerateColumns="False" IsReadOnly="True"
                                       HeadersVisibility="Column" CanUserAddRows="False"
                                       GridLinesVisibility="Horizontal">
+                                <!-- Entries whose folder the scan no longer returns: greyed out. -->
+                                <DataGrid.RowStyle>
+                                    <Style TargetType="DataGridRow">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsMissing}" Value="True">
+                                                <Setter Property="Foreground" Value="Gray"/>
+                                                <Setter Property="FontStyle" Value="Italic"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </DataGrid.RowStyle>
                                 <DataGrid.Columns>
-                                    <DataGridTextColumn Header="Typ" Binding="{Binding Kind}" Width="60" MinWidth="50"/>
+                                    <DataGridTextColumn Header="Typ" Binding="{Binding Kind}" Width="90" MinWidth="70"/>
                                     <DataGridTextColumn Header="Name" Binding="{Binding JellyfinName}" Width="*" MinWidth="150"/>
                                     <DataGridTextColumn Header="Ordner" Binding="{Binding Folder}" Width="*" MinWidth="150"/>
                                     <DataGridTextColumn Header="Begründung" Binding="{Binding Reason}" Width="*" MinWidth="150"/>
@@ -845,24 +856,60 @@ function Show-MissingWpf
             catch { Set-Status "Konnte die OK-Liste nicht speichern: $($_.Exception.Message)" }
         }
         # Split the scanned rows into "still to check" (upper grid) and "marked OK" (lower
-        # grid) and rebind both. Entries in the JSON that the scan no longer returns simply
-        # don't show up - they stay in the file, so the row stays suppressed if it returns.
+        # grid) and rebind both. Matching is by folder path, with the bare folder NAME as a
+        # fallback so a release folder moved to another disk keeps its mark (its stored path
+        # is then rewritten). Stored entries the scan no longer returns are still listed -
+        # greyed out and marked "(fehlt)" - so they are visible and can be removed instead
+        # of piling up unseen in the file.
         $rebuildMismatch = {
             if ($null -eq $script:mmAll) { return }
-            $pending = [System.Collections.Generic.List[object]]::new()
-            $okRows  = [System.Collections.Generic.List[object]]::new()
+            $leafMap = @{}
+            foreach ($e in $script:okMap.Values) { if ($e.Folder) { $leafMap[$e.Folder.ToLowerInvariant()] = $e } }
+            $pending  = [System.Collections.Generic.List[object]]::new()
+            $okRows   = [System.Collections.Generic.List[object]]::new()
+            $seen     = @{}          # stored entries the current scan actually matched
+            $migrated = $false
             foreach ($r in $script:mmAll)
             {
                 $key = if ($r.FolderPath) { $r.FolderPath.ToLowerInvariant() } else { '' }
-                if ($script:okMap.ContainsKey($key))
+                $entry = $null
+                if ($script:okMap.ContainsKey($key)) { $entry = $script:okMap[$key] }
+                elseif ($r.Folder -and $leafMap.ContainsKey($r.Folder.ToLowerInvariant()))
                 {
-                    $entry = $script:okMap[$key]
-                    $r | Add-Member -NotePropertyName Reason -NotePropertyValue ([string]$entry.Reason) -Force
-                    $r | Add-Member -NotePropertyName Added  -NotePropertyValue ([string]$entry.Added)  -Force
+                    # Same release folder under a new path (moved between disks / renamed
+                    # parent): keep the decision and re-key it to the current path.
+                    $entry = $leafMap[$r.Folder.ToLowerInvariant()]
+                    if ($entry.FolderPath) { $null = $script:okMap.Remove($entry.FolderPath.ToLowerInvariant()) }
+                    $entry.FolderPath = $r.FolderPath
+                    $script:okMap[$key] = $entry
+                    $migrated = $true
+                }
+                if ($entry)
+                {
+                    $r | Add-Member -NotePropertyName Reason    -NotePropertyValue ([string]$entry.Reason) -Force
+                    $r | Add-Member -NotePropertyName Added     -NotePropertyValue ([string]$entry.Added)  -Force
+                    $r | Add-Member -NotePropertyName IsMissing -NotePropertyValue $false -Force
                     $okRows.Add($r)
+                    if ($entry.FolderPath) { $seen[$entry.FolderPath.ToLowerInvariant()] = $true }
                 }
                 else { $pending.Add($r) }
             }
+            foreach ($e in @($script:okMap.Values))
+            {
+                if ($e.FolderPath -and $seen.ContainsKey($e.FolderPath.ToLowerInvariant())) { continue }
+                $okRows.Add([pscustomobject]@{
+                    Kind             = '{0} (fehlt)' -f $e.Kind
+                    JellyfinName     = [string]$e.Name
+                    JellyfinNameUser = [string]$e.Name
+                    Folder           = [string]$e.Folder
+                    Reason           = [string]$e.Reason
+                    Added            = [string]$e.Added
+                    FolderPath       = [string]$e.FolderPath
+                    Path             = $null
+                    IsMissing        = $true
+                })
+            }
+            if ($migrated) { & $saveOkList }
             $script:view4 = [System.Windows.Data.CollectionViewSource]::GetDefaultView($pending.ToArray())
             $view4.Filter = $mismatchFilter
             $grid4.ItemsSource = $view4

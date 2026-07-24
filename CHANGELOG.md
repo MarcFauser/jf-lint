@@ -21,7 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   returns stay in the file but are not displayed, so a row that reappears stays suppressed.
   A `GridSplitter` between the grids sets how they share the height; the ratio is saved in
   the existing WPF state file and restored on open. Both grids share the tab's search box
-  and the toolbar actions.
+  and the toolbar actions. Matching falls back to the bare folder NAME when the path does
+  not match, so a release folder moved to another disk keeps its mark (its stored path is
+  rewritten and saved); and stored entries the scan no longer returns are still listed -
+  greyed out with "(fehlt)" in the type column - so they are visible and can be removed via
+  "▲ Zurück nach oben" instead of piling up unseen in the file. Nothing is pruned
+  automatically: an incomplete scan or an unreachable disk must never silently drop
+  decisions.
 - WPF view: a warning banner "⚠ Library-Scan läuft… NN %" appears top-right, next to the
   tabs, while a Jellyfin library scan is running, and shows the scan's live progress
   percentage. During a scan the item counts can be incomplete (Video/Episode items are
