@@ -140,10 +140,16 @@ function Show-MissingWpf
                        VerticalAlignment="Center" Margin="8,0,4,0" Foreground="Gray"/>
             <ToolBarTray IsLocked="True">
                 <ToolBar>
-                    <Button x:Name="BtnRefresh" ToolTip="Daten neu von Jellyfin laden (Fenster wird neu geöffnet)">
+                    <Button x:Name="BtnRefresh" ToolTip="Alle Daten neu von Jellyfin laden (Fenster wird neu geöffnet)">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE72C;" Margin="0,0,4,0"/>
                             <TextBlock Text="Aktualisieren"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="BtnRefreshTab" ToolTip="Nur den aktiven Tab neu laden (ohne alles neu einzulesen)">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE895;" Margin="0,0,4,0"/>
+                            <TextBlock Text="Tab aktualisieren"/>
                         </StackPanel>
                     </Button>
                     <Separator/>
@@ -444,6 +450,7 @@ function Show-MissingWpf
         $sort   = $window.FindName('Sort')
         $status = $window.FindName('Status')
         $btnRefresh    = $window.FindName('BtnRefresh')
+        $btnRefreshTab = $window.FindName('BtnRefreshTab')
         $btnOpenFolder = $window.FindName('BtnOpenFolder')
         $btnCopyFolder = $window.FindName('BtnCopyFolder')
         $btnOpenUrl    = $window.FindName('BtnOpenUrl')
@@ -968,6 +975,61 @@ function Show-MissingWpf
         # Reload from Jellyfin: flag a refresh and close the window; the caller
         # re-queries and reopens it (keeping the current filter text, size and zoom).
         $btnRefresh.Add_Click({ $script:RefreshRequested = $true; $window.Close() })
+
+        # "Tab aktualisieren": reload ONLY the active tab's data in place (no window reload).
+        # Tabs 2-4 each have a self-contained background scan - re-run it in a fresh runspace
+        # and rebind, mirroring the initial-load bind. Tab 1 (missing episodes) only loads via
+        # the full "Aktualisieren", so fall back to that there.
+        $btnRefreshTab.Add_Click({
+            $idx = $tabs.SelectedIndex
+            if ($idx -eq 0) { $script:RefreshRequested = $true; $window.Close(); return }
+            $sb = switch ($idx) { 1 { $scanEpisodesScript } 2 { $scanExtrasScript } 3 { $scanMismatchScript } }
+            $st = switch ($idx) { 1 { $episodeState } 2 { $extrasState } 3 { $mismatchState } }
+            switch ($idx) {
+                1 { $tabUnknown.Header  = 'Episoden ohne Staffel (lädt…)' }
+                2 { $tabExtras.Header   = 'Verwaiste Extras (lädt…)' }
+                3 { $tabMismatch.Header = 'Name ≠ Ordner (lädt…)' }
+            }
+            $rsX = [runspacefactory]::CreateRunspace(); $rsX.ApartmentState = 'MTA'; $rsX.Open()
+            $psX = [powershell]::Create(); $psX.Runspace = $rsX
+            $null = $psX.AddScript($sb.ToString()).AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($st)
+            $hX = $psX.BeginInvoke()
+            $tmr = [System.Windows.Threading.DispatcherTimer]::new()
+            $tmr.Interval = [TimeSpan]::FromMilliseconds(200)
+            $tmr.Add_Tick({
+                if (-not $hX.IsCompleted) { return }
+                $tmr.Stop()
+                $rows = @(); try { $rows = @($psX.EndInvoke($hX)) } catch { }
+                try { $psX.Dispose(); $rsX.Close() } catch { }
+                switch ($idx) {
+                    1 {
+                        $script:view2 = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)
+                        $view2.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeriesLabel'))
+                        $view2.Filter = $unknownFilter
+                        & $applySort2
+                        $grid2.ItemsSource = $view2
+                        $tabUnknown.Header = 'Episoden ohne Staffel ({0})' -f $rows.Count
+                    }
+                    2 {
+                        $script:view3 = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)
+                        $view3.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeriesLabel'))
+                        $view3.Filter = $extrasFilter
+                        & $applySort3
+                        $grid3.ItemsSource = $view3
+                        $tabExtras.Header = 'Verwaiste Extras ({0})' -f $rows.Count
+                    }
+                    3 {
+                        $script:view4 = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)
+                        $view4.Filter = $mismatchFilter
+                        $grid4.ItemsSource = $view4
+                        & $applySort4 $script:sort4Path $script:sort4Dir
+                        $tabMismatch.Header = 'Name ≠ Ordner ({0})' -f $rows.Count
+                    }
+                }
+                Set-Status 'Tab aktualisiert.'
+            }.GetNewClosure())
+            $tmr.Start()
+        })
 
         # Toolbar buttons act on the selected row of the ACTIVE tab. Tab 1 (missing
         # episodes) uses the season-based helpers; tabs 2 and 3 (files without a season /
