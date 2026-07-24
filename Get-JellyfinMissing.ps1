@@ -275,7 +275,7 @@ function Show-MissingWpf
             <TabItem x:Name="TabUnknown" Header="Episoden ohne Staffel">
                 <DockPanel Margin="4">
                     <TextBlock DockPanel.Dock="Top" Margin="2,0,2,6" Foreground="Gray" TextWrapping="Wrap"
-                               Text="Vorhandene Dateien ohne erkannte Staffel. Doppelklick öffnet den Ordner. In Jellyfin die Serie korrigieren (z. B. Anzeigereihenfolge oder Dateibenennung SxxExx)."/>
+                               Text="Vorhandene Dateien ohne erkannte Staffel. Doppelklick öffnet den Ordner; Strg+D (oder Rechtsklick) kopiert eine Diagnose der Zeile (Dateibenennung, Serien-IDs, Fetcher-Reihenfolge). In Jellyfin die Serie korrigieren (z. B. Anzeigereihenfolge oder Dateibenennung SxxExx)."/>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                         <TextBlock Text="Sortieren:" VerticalAlignment="Center" Margin="0,0,6,0"/>
                         <ComboBox x:Name="Sort2" Width="230" DockPanel.Dock="Left">
@@ -293,6 +293,11 @@ function Show-MissingWpf
                     <DataGrid x:Name="Grid2" AutoGenerateColumns="False" IsReadOnly="True"
                               HeadersVisibility="Column" CanUserSortColumns="False" CanUserAddRows="False"
                               GridLinesVisibility="Horizontal">
+                        <DataGrid.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Diagnose kopieren" InputGestureText="Strg+D"/>
+                            </ContextMenu>
+                        </DataGrid.ContextMenu>
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Episode" Binding="{Binding EpisodeLabel}" Width="90" MinWidth="90"/>
                             <DataGridTextColumn Header="Titel / Name" Binding="{Binding Title}" Width="*" MinWidth="250"/>
@@ -936,6 +941,50 @@ function Show-MissingWpf
         # names), the library's metadata fetcher order (whichever provider is first won the
         # match, so it says whether an AniList/AniDB sentinel is needed) and the .nfo files
         # in the folder (a scene .nfo carrying an IMDb link poisons the identification).
+        # The library owning a server-side path plus its ENABLED metadata fetcher order for
+        # that item type (MetadataFetcherOrder would also list disabled ones). The first
+        # fetcher wins a match, which is what makes a wrong name explainable.
+        function Get-LibraryFetcherLine($serverPath, $type, $libs)
+        {
+            if (-not $serverPath) { return '(kein Pfad)' }
+            try
+            {
+                # NB assign first: this endpoint's JSON array comes back as ONE object[], so
+                # @(Invoke-RestMethod ...) inline would iterate all libraries at once.
+                if (-not $libs) { $libs = Invoke-RestMethod -Uri "$ServerUrl/Library/VirtualFolders" -Headers $headers -TimeoutSec 30 -ErrorAction Stop }
+                $p = ($serverPath -replace '\\', '/')
+                $lib = $null
+                foreach ($v in @($libs))
+                {
+                    foreach ($loc in @($v.Locations))
+                    {
+                        $l = ($loc -replace '\\', '/').TrimEnd('/')
+                        if ($p -ieq $l -or $p.StartsWith("$l/", [System.StringComparison]::OrdinalIgnoreCase)) { $lib = $v; break }
+                    }
+                    if ($lib) { break }
+                }
+                if (-not $lib) { return '(keine Bibliothek gefunden)' }
+                $to = @($lib.LibraryOptions.TypeOptions | Where-Object { $_.Type -eq $type })[0]
+                return '{0} - {1}-Fetcher: {2}' -f $lib.Name, $type, (@($to.MetadataFetchers) -join ' > ')
+            }
+            catch { return '(nicht ermittelbar)' }
+        }
+        # The .nfo files in a Windows folder: size, XML vs. scene text, and any IMDb id in
+        # them (a scene .nfo with a wrong IMDb link poisons the identification).
+        function Get-NfoLine($winFolder)
+        {
+            if (-not $winFolder) { return '(kein Windows-Pfad)' }
+            if (-not (Test-Path -LiteralPath $winFolder)) { return '(Ordner nicht erreichbar)' }
+            $nfos = @(Get-ChildItem -LiteralPath $winFolder -File -Filter '*.nfo' -ErrorAction SilentlyContinue)
+            if ($nfos.Count -eq 0) { return '(keine)' }
+            (@($nfos | ForEach-Object {
+                $c = ''
+                try { $c = Get-Content -LiteralPath $_.FullName -Raw -ErrorAction Stop } catch { }
+                $kind = if ($c -match '</(movie|tvshow|episodedetails)>') { 'XML' } else { 'Text' }
+                $tt = if ($c) { (@([regex]::Matches($c, 'tt\d{7,8}') | ForEach-Object { $_.Value }) | Select-Object -Unique) -join ',' } else { '' }
+                '{0} ({1:N0} B, {2}{3})' -f $_.Name, $_.Length, $kind, $(if ($tt) { ", enthält $tt" } else { '' })
+            })) -join ' | '
+        }
         # $libs (the /Library/VirtualFolders response) is passed in when several rows are
         # diagnosed at once, so that call is made once instead of per row.
         function Get-MismatchDiagnosis($row, $libs)
@@ -956,59 +1005,50 @@ function Show-MissingWpf
             $lines.Add(('Jellyfin : {0}' -f $row.FolderPath))
             $lines.Add(('IDs      : {0}' -f $(
                 if ($item -and $item.ProviderIds) { (($item.ProviderIds.PSObject.Properties | ForEach-Object { '{0}={1}' -f $_.Name, $_.Value }) -join ', ') } else { '(keine)' })))
-            # Library whose location is a prefix of the item path, plus its fetcher order.
-            # MetadataFetchers is the ENABLED order (MetadataFetcherOrder also lists disabled ones).
-            $libLine = '(nicht ermittelbar)'
-            try
-            {
-                $p = ($row.FolderPath -replace '\\', '/')
-                $lib = $null
-                # NB assign first: this endpoint's JSON array comes back as ONE object[], so
-                # @(Invoke-RestMethod ...) inline would iterate all libraries at once.
-                if (-not $libs) { $libs = Invoke-RestMethod -Uri "$ServerUrl/Library/VirtualFolders" -Headers $headers -TimeoutSec 30 -ErrorAction Stop }
-                foreach ($v in @($libs))
-                {
-                    foreach ($loc in @($v.Locations))
-                    {
-                        $l = ($loc -replace '\\', '/').TrimEnd('/')
-                        if ($p -ieq $l -or $p.StartsWith("$l/", [System.StringComparison]::OrdinalIgnoreCase)) { $lib = $v; break }
-                    }
-                    if ($lib) { break }
-                }
-                if ($lib)
-                {
-                    $type = if ($row.Kind -like 'Film*') { 'Movie' } else { 'Series' }
-                    $to = @($lib.LibraryOptions.TypeOptions | Where-Object { $_.Type -eq $type })[0]
-                    $libLine = '{0} - {1}-Fetcher: {2}' -f $lib.Name, $type, (@($to.MetadataFetchers) -join ' > ')
-                }
-            }
-            catch { }
-            $lines.Add(('Library  : {0}' -f $libLine))
-            # .nfo files next to the media: size, XML vs. scene text, and any IMDb id in them.
-            $nfoLine = '(kein Windows-Pfad)'
-            if ($win -and (Test-Path -LiteralPath $win))
-            {
-                $nfos = @(Get-ChildItem -LiteralPath $win -File -Filter '*.nfo' -ErrorAction SilentlyContinue)
-                if ($nfos.Count -eq 0) { $nfoLine = '(keine)' }
-                else
-                {
-                    $nfoLine = (@($nfos | ForEach-Object {
-                        $c = ''
-                        try { $c = Get-Content -LiteralPath $_.FullName -Raw -ErrorAction Stop } catch { }
-                        $kind = if ($c -match '</(movie|tvshow|episodedetails)>') { 'XML' } else { 'Text' }
-                        $tt = if ($c) { (@([regex]::Matches($c, 'tt\d{7,8}') | ForEach-Object { $_.Value }) | Select-Object -Unique) -join ',' } else { '' }
-                        '{0} ({1:N0} B, {2}{3})' -f $_.Name, $_.Length, $kind, $(if ($tt) { ", enthält $tt" } else { '' })
-                    })) -join ' | '
-                }
-            }
-            elseif ($win) { $nfoLine = '(Ordner nicht erreichbar)' }
-            $lines.Add(('NFOs     : {0}' -f $nfoLine))
+            $lines.Add(('Library  : {0}' -f (Get-LibraryFetcherLine $row.FolderPath $(if ($row.Kind -like 'Film*') { 'Movie' } else { 'Series' }) $libs)))
+            $lines.Add(('NFOs     : {0}' -f (Get-NfoLine $win)))
             $url = Get-UnknownSeriesUrl $row
             if ($url) { $lines.Add(('URL      : {0}' -f $url)) }
             $lines -join [Environment]::NewLine
         }
-        # Ctrl+D / context menu on either tab-4 grid: collect and copy the block(s). Several
-        # selected rows are copied as one text, separated by a blank line and a rule.
+        # Tab 2 rows: a present episode Jellyfin could not put in a season. Jellyfin derives
+        # season/episode from the FILE NAME, so what matters here is how the files are named -
+        # hence the file, the parsed numbers (both empty is the whole problem), how many files
+        # of the series are affected and a few sibling names to show the naming pattern.
+        function Get-EpisodeDiagnosis($row, $libs)
+        {
+            if (-not $row) { return $null }
+            $series = $null
+            if ($row.SeriesId)
+            {
+                try { $series = @((Invoke-RestMethod -Uri "$ServerUrl/Items?Ids=$($row.SeriesId)&Fields=Path,ProviderIds" -Headers $headers -TimeoutSec 30 -ErrorAction Stop).Items)[0] }
+                catch { }
+            }
+            $serverFolder = if ($row.Path) { ($row.Path -replace '[\\/]+$', '') -replace '[\\/][^\\/]+$', '' } else { $null }
+            $win = if ($row.Path) { ConvertTo-LocalFolder $row.Path } else { $null }
+            $lines = [System.Collections.Generic.List[string]]::new()
+            $lines.Add(('[Episode ohne Staffel] Serie: {0} ({1} Datei(en) betroffen)' -f $row.Series, $row.SeriesCount))
+            $lines.Add(('Datei    : {0}' -f $row.File))
+            $lines.Add(('Titel    : {0}' -f $row.Title))
+            $lines.Add(('Nummern  : Staffel=(keine)  Episode={0}' -f $row.EpisodeLabel))
+            $lines.Add(('Windows  : {0}' -f $(if ($win) { $win } else { '(kein Path-Mapping)' })))
+            $lines.Add(('Jellyfin : {0}' -f $serverFolder))
+            $lines.Add(('Serie-IDs: {0}' -f $(
+                if ($series -and $series.ProviderIds) { (($series.ProviderIds.PSObject.Properties | ForEach-Object { '{0}={1}' -f $_.Name, $_.Value }) -join ', ') } else { '(keine)' })))
+            $lines.Add(('Library  : {0}' -f (Get-LibraryFetcherLine $serverFolder 'Series' $libs)))
+            if ($win -and (Test-Path -LiteralPath $win))
+            {
+                $vids = @(Get-ChildItem -LiteralPath $win -File -ErrorAction SilentlyContinue |
+                          Where-Object { $_.Extension -match '^\.(mkv|mp4|avi|m4v|ts|m2ts|mts|vob|mov|wmv|flv|webm|mpg|mpeg)$' })
+                $lines.Add(('Dateien  : {0} Video(s), z. B. {1}' -f $vids.Count, ((@($vids | Select-Object -First 3 | ForEach-Object { $_.Name })) -join ' | ')))
+            }
+            $lines.Add(('NFOs     : {0}' -f (Get-NfoLine $win)))
+            $url = Get-UnknownSeriesUrl $row
+            if ($url) { $lines.Add(('URL      : {0}' -f $url)) }
+            $lines -join [Environment]::NewLine
+        }
+        # Ctrl+D / context menu on the tab-2 grid and both tab-4 grids: collect and copy the
+        # block(s). Several selected rows are copied as one text, separated by a rule.
         $copyDiag = {
             param($rows)
             $sel = @($rows)
@@ -1018,7 +1058,11 @@ function Show-MissingWpf
             {
                 $libs = $null
                 try { $libs = Invoke-RestMethod -Uri "$ServerUrl/Library/VirtualFolders" -Headers $headers -TimeoutSec 30 -ErrorAction Stop } catch { }
-                $blocks = @($sel | ForEach-Object { Get-MismatchDiagnosis $_ $libs } | Where-Object { $_ })
+                # Tab 4 rows carry FolderPath (an item), tab 2 rows an episode file.
+                $blocks = @($sel | ForEach-Object {
+                    if ($_.PSObject.Properties.Name -contains 'FolderPath') { Get-MismatchDiagnosis $_ $libs }
+                    else { Get-EpisodeDiagnosis $_ $libs }
+                } | Where-Object { $_ })
             }
             finally { $window.Cursor = $null }
             if ($blocks.Count -eq 0) { Set-Status 'Keine Diagnose möglich.'; return }
@@ -1032,6 +1076,7 @@ function Show-MissingWpf
         }
         $grid4.ContextMenu.Items[0].Add_Click({ & $copyDiag $grid4.SelectedItems })
         $grid4ok.ContextMenu.Items[0].Add_Click({ & $copyDiag $grid4ok.SelectedItems })
+        $grid2.ContextMenu.Items[0].Add_Click({ & $copyDiag $grid2.SelectedItems })
 
         $btnMmOk.Add_Click({
             $sel = @($grid4.SelectedItems)
@@ -1176,6 +1221,11 @@ function Show-MissingWpf
         })
         $grid2.Add_PreviewKeyDown({
             param($s, $e)
+            if ($e.Key -eq 'D' -and [System.Windows.Input.Keyboard]::Modifiers -eq [System.Windows.Input.ModifierKeys]::Control) {
+                & $copyDiag $grid2.SelectedItems
+                $e.Handled = $true
+                return
+            }
             if ($e.Key -eq 'Tab' -and [System.Windows.Input.Keyboard]::Modifiers -eq [System.Windows.Input.ModifierKeys]::None) {
                 $null = $filter2.Focus()
                 $filter2.CaretIndex = $filter2.Text.Length

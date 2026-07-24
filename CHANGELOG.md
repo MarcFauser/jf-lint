@@ -39,6 +39,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   also written to the console. Several selected rows are copied at once, separated by a
   blank line and a rule; `/Library/VirtualFolders` is then fetched once for the whole
   selection instead of per row.
+- WPF view, "Episoden ohne Staffel" tab: the same "Diagnose kopieren" (Ctrl+D / right-click).
+  Jellyfin derives season and episode from the FILE NAME, so this variant of the block
+  centres on naming: the file, the parsed numbers (both empty is the whole problem), how
+  many files of that series are affected, the video count with a few sibling names to show
+  the pattern, plus series provider ids, library fetcher order, `.nfo` files and paths. The
+  library lookup and the `.nfo` summary are shared with the mismatch tab's diagnosis.
 - WPF view: a warning banner "⚠ Library-Scan läuft… NN %" appears top-right, next to the
   tabs, while a Jellyfin library scan is running, and shows the scan's live progress
   percentage. During a scan the item counts can be incomplete (Video/Episode items are
