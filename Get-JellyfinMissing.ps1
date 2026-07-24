@@ -576,6 +576,21 @@ function Show-MissingWpf
                     $row4Top.Height    = [System.Windows.GridLength]::new([double]$st.Split4Top, [System.Windows.GridUnitType]::Star)
                     $row4Bottom.Height = [System.Windows.GridLength]::new([double]$st.Split4Bottom, [System.Windows.GridUnitType]::Star)
                 }
+                # Column widths per grid. Extra/missing entries are ignored, so a changed
+                # column set in a newer version simply falls back to the XAML defaults.
+                if ($st.Columns)
+                {
+                    foreach ($pair in @(@('Grid', $grid), @('Grid2', $grid2), @('Grid3', $grid3), @('Grid4', $grid4), @('Grid4Ok', $grid4ok)))
+                    {
+                        $widths = @($st.Columns.($pair[0]))
+                        $cols = $pair[1].Columns
+                        for ($i = 0; $i -lt [Math]::Min($widths.Count, $cols.Count); $i++)
+                        {
+                            $w = [double]$widths[$i]
+                            if ($w -ge 20) { $cols[$i].Width = [System.Windows.Controls.DataGridLength]::new($w) }
+                        }
+                    }
+                }
             }
             catch { }
         }
@@ -1368,20 +1383,24 @@ function Show-MissingWpf
                 $rows = @(); try { $rows = @($psX.EndInvoke($hX)) } catch { }
                 try { $psX.Dispose(); $rsX.Close() } catch { }
                 switch ($idx) {
+                    # NB always $script:view2/3 here - this handler is a GetNewClosure(), so an
+                    # unqualified $view2 would read the closure's captured OLD view: the filter and
+                    # grouping would be applied to it, the stale view would get bound to the grid,
+                    # and $applySort2 (running outside) would sort the new, unbound one.
                     1 {
                         $script:view2 = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)
-                        $view2.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeriesLabel'))
-                        $view2.Filter = $unknownFilter
+                        $script:view2.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeriesLabel'))
+                        $script:view2.Filter = $unknownFilter
                         & $applySort2
-                        $grid2.ItemsSource = $view2
+                        $grid2.ItemsSource = $script:view2
                         $tabUnknown.Header = 'Episoden ohne Staffel ({0})' -f $rows.Count
                     }
                     2 {
                         $script:view3 = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)
-                        $view3.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeriesLabel'))
-                        $view3.Filter = $extrasFilter
+                        $script:view3.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeriesLabel'))
+                        $script:view3.Filter = $extrasFilter
                         & $applySort3
-                        $grid3.ItemsSource = $view3
+                        $grid3.ItemsSource = $script:view3
                         $tabExtras.Header = 'Verwaiste Extras ({0})' -f $rows.Count
                     }
                     3 {
@@ -1528,8 +1547,20 @@ function Show-MissingWpf
                         # Tab 4 splitter: the two rows' star weights (ratio, not pixels).
                         Split4Top    = $row4Top.Height.Value
                         Split4Bottom = $row4Bottom.Height.Value
+                        # Column widths per grid. Dragging a column header turns that column's
+                        # Width into an absolute length, so only those are stored (as pixels);
+                        # untouched star columns are written as 0 and keep stretching with the
+                        # window instead of being frozen at their current size.
+                        Columns      = [PSCustomObject]@{
+                            Grid    = @($grid.Columns    | ForEach-Object { if ($_.Width.IsStar) { 0 } else { [math]::Round($_.ActualWidth) } })
+                            Grid2   = @($grid2.Columns   | ForEach-Object { if ($_.Width.IsStar) { 0 } else { [math]::Round($_.ActualWidth) } })
+                            Grid3   = @($grid3.Columns   | ForEach-Object { if ($_.Width.IsStar) { 0 } else { [math]::Round($_.ActualWidth) } })
+                            Grid4   = @($grid4.Columns   | ForEach-Object { if ($_.Width.IsStar) { 0 } else { [math]::Round($_.ActualWidth) } })
+                            Grid4Ok = @($grid4ok.Columns | ForEach-Object { if ($_.Width.IsStar) { 0 } else { [math]::Round($_.ActualWidth) } })
+                        }
                     }
-                    $st | ConvertTo-Json | Set-Content -LiteralPath $StatePath -Encoding UTF8
+                    # Depth 4: the nested Columns object holds one array per grid.
+                    $st | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $StatePath -Encoding UTF8
                 }
                 catch { }
             })

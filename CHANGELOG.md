@@ -70,6 +70,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   items, and extras are `Video` items.
 
 ### Fixed
+- WPF view: "Tab aktualisieren" on the "Episoden ohne Staffel" and "Verwaiste Extras" tabs
+  showed wrong content and lost the sort order. The tick handler is created with
+  `GetNewClosure()`, so although it assigned `$script:view2`, the following *unqualified*
+  `$view2` read the closure's captured OLD view: filter and grouping were applied to that
+  one, the stale view was bound to the grid, and `applySort2` (running in the outer scope)
+  sorted the new view that was never displayed. Tab 4 was unaffected because it delegates
+  to `rebuildMismatch` outside the closure. All accesses inside the handler are now
+  `$script:`-qualified.
+
+### Changed
+- WPF view: column widths are remembered per grid (all four tabs) in the existing WPF state
+  file and restored when the window opens. Only columns whose `Width` is absolute are
+  stored - dragging a column header makes that column absolute, so hand-adjusted columns
+  come back while untouched star columns keep stretching with the window. The state file is
+  written with `-Depth 4` for the nested `Columns` object; unknown or missing entries fall
+  back to the XAML defaults, so a changed column set in a newer version is harmless.
+
+### Fixed
 - WPF view: the "Episoden ohne Staffel" tab sorted episodes lexicographically by the
   `EpisodeLabel` string, so e.g. "E146" came before "E40" within a series. Rows now also
   carry a numeric `EpisodeNo` field, and both the initial sort and the sort dropdown's
