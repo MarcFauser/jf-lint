@@ -466,6 +466,11 @@ function Show-MissingWpf
                     <DataGrid x:Name="Grid5" AutoGenerateColumns="False" IsReadOnly="True"
                               HeadersVisibility="Column" CanUserAddRows="False"
                               GridLinesVisibility="Horizontal">
+                        <DataGrid.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Diagnose kopieren" InputGestureText="Strg+D"/>
+                            </ContextMenu>
+                        </DataGrid.ContextMenu>
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Typ" Binding="{Binding Kind}" Width="60" MinWidth="50"/>
                             <DataGridTextColumn Header="Name" Binding="{Binding JellyfinName}" Width="*" MinWidth="200"/>
@@ -1152,8 +1157,9 @@ function Show-MissingWpf
             if ($url) { $lines.Add(('URL      : {0}' -f $url)) }
             $lines -join [Environment]::NewLine
         }
-        # Ctrl+D / context menu on the tab-2 grid and both tab-4 grids: collect and copy the
-        # block(s). Several selected rows are copied as one text, separated by a rule.
+        # Ctrl+D / context menu on the tab-2 grid, both tab-4 grids and the tab-5 grid:
+        # collect and copy the block(s). Several selected rows are copied as one text,
+        # separated by a rule.
         $copyDiag = {
             param($rows)
             $sel = @($rows)
@@ -1163,7 +1169,9 @@ function Show-MissingWpf
             {
                 $libs = $null
                 try { $libs = Invoke-RestMethod -Uri "$ServerUrl/Library/VirtualFolders" -Headers $headers -TimeoutSec 30 -ErrorAction Stop } catch { }
-                # Tab 4 rows carry FolderPath (an item), tab 2 rows an episode file.
+                # Tab 4 AND tab 5 rows carry FolderPath (an item), tab 2 rows an episode file.
+                # The item diagnosis fits both: it reports ids, fetcher order and NFOs - which
+                # is exactly what a row without any provider id needs.
                 $blocks = @($sel | ForEach-Object {
                     if ($_.PSObject.Properties.Name -contains 'FolderPath') { Get-MismatchDiagnosis $_ $libs }
                     else { Get-EpisodeDiagnosis $_ $libs }
@@ -1182,6 +1190,7 @@ function Show-MissingWpf
         $grid4.ContextMenu.Items[0].Add_Click({ & $copyDiag $grid4.SelectedItems })
         $grid4ok.ContextMenu.Items[0].Add_Click({ & $copyDiag $grid4ok.SelectedItems })
         $grid2.ContextMenu.Items[0].Add_Click({ & $copyDiag $grid2.SelectedItems })
+        $grid5.ContextMenu.Items[0].Add_Click({ & $copyDiag $grid5.SelectedItems })
 
         $btnMmOk.Add_Click({
             $sel = @($grid4.SelectedItems)
@@ -1379,6 +1388,11 @@ function Show-MissingWpf
         })
         $grid5.Add_PreviewKeyDown({
             param($s, $e)
+            if ($e.Key -eq 'D' -and [System.Windows.Input.Keyboard]::Modifiers -eq [System.Windows.Input.ModifierKeys]::Control) {
+                & $copyDiag $grid5.SelectedItems
+                $e.Handled = $true
+                return
+            }
             if ($e.Key -eq 'Tab' -and [System.Windows.Input.Keyboard]::Modifiers -eq [System.Windows.Input.ModifierKeys]::None) {
                 $null = $filter5.Focus()
                 $filter5.CaretIndex = $filter5.Text.Length
@@ -2044,12 +2058,17 @@ function Show-MissingWpf
                 [pscustomobject]@{
                     Kind         = if ($it.Type -eq 'Movie') { 'Film' } else { 'Serie' }
                     JellyfinName = $it.Name
+                    # Empty on purpose: an unidentified item is never merged, so there is no
+                    # separate user-scoped name. The shared item diagnosis prints the field.
+                    JellyfinNameUser = ''
                     Year         = $it.ProductionYear
                     Content      = if ($it.Type -eq 'Movie') { '' } elseif ($it.ChildCount) { '{0} Staffeln' -f $it.ChildCount } else { '' }
                     Folder       = $leaf
                     # Same trick as tab 4: "open folder" opens the PARENT of Path, so append
                     # the leaf once more to land on the item's own folder.
                     Path         = ($folderServerPath.TrimEnd('/','\') + '/' + $leaf)
+                    # Presence of FolderPath is what routes Ctrl+D to the item diagnosis.
+                    FolderPath   = $folderServerPath.TrimEnd('/','\')
                     Series       = $leaf
                     SeriesId     = $it.Id
                 }

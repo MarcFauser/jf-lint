@@ -19,8 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   and finds nothing under it; the mismatch tab scores that at exactly 50 % overlap and its
   threshold excludes it. Measured against the live library: **190 entries** (147 movies,
   43 series). Flat list, sorted by the grid's own column headers, search over name and
-  folder, double-click opens the folder. Queried without `userId`, like the mismatch scan, so
-  merged and orphaned entries stay visible.
+  folder, double-click opens the folder, **Ctrl+D / context menu copies the diagnosis** (the
+  same item diagnosis tab 4 uses - name, folder, Windows and Jellyfin path, ids, the
+  library's active fetcher order and the NFOs found, which is exactly what an entry without
+  any id needs). Queried without `userId`, like the mismatch scan, so merged and orphaned
+  entries stay visible.
 
 ### Fixed
 - WPF view: **restored column widths never reached the screen.** Saving was correct (the
