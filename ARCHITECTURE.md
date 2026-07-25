@@ -98,10 +98,16 @@ Episode, Code, Title, Aired`); `Console` nutzt die Roh-Items direkt.
   Seriennamen filtert. Spaltenbreiten (Episode 100, Titel `*`, Aired 100) berechnet
   das DataGrid erst, wenn Datenzeilen realisiert sind – bei eingeklappten Gruppen
   gibt es keine, dann kollabieren alle Spalten aufs Minimum. Deshalb wird zuerst
-  FLACH gebunden (Zeilen realisieren, Spalten messen) und die Gruppierung erst
-  danach per `Dispatcher.BeginInvoke` mit Priorität `ContextIdle` nachgezogen;
-  die Breiten bleiben erhalten, Virtualisierung bleibt an (schnell).
-  `MinWidth` pro Spalte als zusätzliche Absicherung. Oben eine Sortier-Auswahl
+  FLACH gebunden, dann **ein synchroner `UpdateLayout()`** erzwungen (Zeilen
+  realisieren, Spalten messen) und erst danach gruppiert – so bleiben die Breiten
+  erhalten und der Zeitpunkt ist deterministisch (eine frühere Variante hängte die
+  Gruppierung an einen `ContextIdle`-Callback; wann der drankommt, entscheidet der
+  Dispatcher, und ein still ungruppierter Tab ist schlimmer als schmale Spalten).
+  `MinWidth` pro Spalte als zusätzliche Absicherung.
+  **`VirtualizingPanel.IsVirtualizingWhenGrouping="True"` ist auf allen gruppierten
+  Grids Pflicht**: WPF schaltet die UI-Virtualisierung für ein gruppiertes
+  `ItemsControl` per Default AB. Ohne das Attribut dauerte das Gruppieren der ~5k
+  Zeilen **9,2 s statt 1,2 s** (gemessen, Fenster 1795×1188 bei 140 % Zoom). Oben eine Sortier-Auswahl
   (ComboBox), die NUR die Serien-Gruppen umordnet: nach Fehlend oder nach
   Episoden-Gesamtzahl, je auf-/absteigend. Umgesetzt über die `SortDescriptions`
   der View mit einem serien-weiten Wert (`SeriesMissing`/`SeriesTotal`, auf jeder

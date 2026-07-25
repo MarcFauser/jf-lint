@@ -7,7 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- WPF view, "Missing Episodes" tab: grouping was applied from a
+  `Dispatcher.BeginInvoke(..., ContextIdle)` callback, i.e. at the *lowest* dispatcher
+  priority, so whether the tab ended up grouped at all depended on when the dispatcher
+  happened to go idle. It is now applied synchronously right after a forced
+  `$grid.UpdateLayout()`, which realizes the rows and measures the columns just as well
+  but at a deterministic point. (The reported "no longer grouped" case could not be
+  reproduced here - the offscreen render was correctly grouped both ways - but a
+  mechanism whose outcome depends on dispatcher scheduling is not worth keeping.)
+
 ### Performance
+- WPF view: **`VirtualizingPanel.IsVirtualizingWhenGrouping="True"` on the three grouped
+  grids.** WPF disables UI virtualization for a grouped `ItemsControl` by default, so
+  grouping the ~4900 rows realized everything. Measured with a realistic window
+  (1795x1188 at 140 % zoom): grouping alone took **9.150 ms**, and the whole stretch from
+  "100 %" to visible data **11.227 ms**. With the attribute set: grouping **1.199 ms**,
+  total **2.729 ms**. This was the actual cause of the 8-10 s wait, not the scan.
+  - Note for future measurements: an earlier probe put grouping at ~530 ms because it ran
+    in a small window at 100 % zoom. The cost scales with how many rows fit on screen -
+    measure at the size the tool is actually used at.
 - WPF view: the pause between "100 %" and the count appearing on the "Missing Episodes"
   tab is roughly halved - measured on the live library (4912 rows), from **5.669 ms down
   to 2.872 ms**. Three changes:

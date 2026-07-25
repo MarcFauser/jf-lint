@@ -209,8 +209,12 @@ function Show-MissingWpf
                         </ComboBox>
                         <TextBox x:Name="Filter" Margin="8,0,0,0" Padding="4"/>
                     </DockPanel>
+                    <!-- IsVirtualizingWhenGrouping is REQUIRED here: WPF turns UI virtualization
+                         OFF for a grouped ItemsControl by default, and grouping these ~5k rows
+                         then took 9.2 s instead of 1.2 s. Same on the other grouped grids. -->
                     <DataGrid x:Name="Grid" AutoGenerateColumns="False" IsReadOnly="True"
                               HeadersVisibility="Column" CanUserSortColumns="False" CanUserAddRows="False"
+                              VirtualizingPanel.IsVirtualizingWhenGrouping="True"
                               GridLinesVisibility="Horizontal">
                         <DataGrid.Columns>
                             <!-- MinWidth is required: with groups collapsed at load, the DataGrid
@@ -284,6 +288,7 @@ function Show-MissingWpf
                     </DockPanel>
                     <DataGrid x:Name="Grid2" AutoGenerateColumns="False" IsReadOnly="True"
                               HeadersVisibility="Column" CanUserSortColumns="False" CanUserAddRows="False"
+                              VirtualizingPanel.IsVirtualizingWhenGrouping="True"
                               GridLinesVisibility="Horizontal">
                         <DataGrid.ContextMenu>
                             <ContextMenu>
@@ -340,6 +345,7 @@ function Show-MissingWpf
                     </DockPanel>
                     <DataGrid x:Name="Grid3" AutoGenerateColumns="False" IsReadOnly="True"
                               HeadersVisibility="Column" CanUserSortColumns="False" CanUserAddRows="False"
+                              VirtualizingPanel.IsVirtualizingWhenGrouping="True"
                               GridLinesVisibility="Horizontal">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Typ" Binding="{Binding ExtraType}" Width="110" MinWidth="90"/>
@@ -1911,19 +1917,21 @@ function Show-MissingWpf
                     & $applySort
                     $tabMissing.Header = 'Missing Episodes ({0})' -f $rows.Count
                     $window.Title = 'Missing episodes ({0})' -f $rows.Count
-                    # Column widths only compute once the DataGrid has realized data rows.
-                    # With the groups collapsed no rows exist, so every column would collapse
-                    # to its minimum. Hence: bind FLAT above, let the grid render, and add the
-                    # two grouping levels afterwards at idle priority - the widths persist.
-                    $null = $window.Dispatcher.BeginInvoke(
-                        [System.Windows.Threading.DispatcherPriority]::ContextIdle,
-                        [action]{
-                            if ($script:view -and $script:view.GroupDescriptions.Count -eq 0)
-                            {
-                                $script:view.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeriesLabel'))
-                                $script:view.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeasonLabel'))
-                            }
-                        })
+                    # Column widths only compute once the DataGrid has realized data rows, and
+                    # with the groups collapsed there are none - every column would collapse to
+                    # its minimum. So bind FLAT above, force ONE synchronous layout pass to
+                    # realize the rows and measure the columns, and only then group.
+                    # UpdateLayout is deterministic; deferring the grouping to a ContextIdle
+                    # callback left it at the mercy of dispatcher priorities, and a tab that
+                    # silently stays ungrouped is far worse than columns at their MinWidth.
+                    $grid.UpdateLayout()
+                    $defer = $script:view.DeferRefresh()
+                    try
+                    {
+                        $script:view.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeriesLabel'))
+                        $script:view.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeasonLabel'))
+                    }
+                    finally { $defer.Dispose() }
                 }
                 1 {
                     $script:view2 = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)
