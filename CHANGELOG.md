@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Performance
+- WPF view: the pause between "100 %" and the count appearing on the "Missing Episodes"
+  tab is roughly halved - measured on the live library (4912 rows), from **5.669 ms down
+  to 2.872 ms**. Three changes:
+  - All four `applySort*` blocks now wrap their `SortDescriptions` rewrite in
+    `DeferRefresh()`. Each individual `.Add()` on a bound view re-sorts and re-renders
+    every row, so the four keys meant four full sorts; measured 1364 ms versus 416 ms
+    deferred (3 runs each). This also makes every use of the sort dropdown ~3x faster.
+    Sorting itself dropped from 3.318 ms to 1.341 ms in the first-load path.
+  - The series-totals query (`RecursiveItemCount` over all 530 series, ~740 ms) does not
+    depend on the episode query, so it now runs in its own runspace CONCURRENTLY with the
+    paging loop instead of after it. By the time it is collected it is usually already
+    done. Scan tail after 100 %: 2.045 ms down to 1.107 ms.
+  - The progress percentage only ever tracked the paging loop and then sat at 100 % while
+    filtering, totals and row building continued. Scans can now report a named phase via
+    `$State.Phase`, which the tab header shows instead: `(filtern…)`,
+    `(Serien-Gesamtzahlen…)`, `(Zeilen aufbauen…)`.
+  - Verified end-to-end afterwards: 4912 rows, 2 grouping levels, 4 sort keys, sort order
+    correct (`SeriesMissing` monotonic, season/episode ascending within each series), and
+    the sort dropdown still acts on the bound view after a refresh.
+
 ### Changed
 - WPF view: **every** tab now loads in the background, including "Missing Episodes". The
   window opens immediately and each tab header shows its own progress until its scan
