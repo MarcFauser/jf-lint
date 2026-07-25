@@ -474,7 +474,6 @@ function Show-MissingWpf
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Typ" Binding="{Binding Kind}" Width="60" MinWidth="50"/>
                             <DataGridTextColumn Header="Name" Binding="{Binding JellyfinName}" Width="*" MinWidth="200"/>
-                            <DataGridTextColumn Header="Inhalt" Binding="{Binding Content}" Width="90" MinWidth="70"/>
                             <DataGridTextColumn Header="Ordner" Binding="{Binding Folder}" Width="*" MinWidth="200"/>
                         </DataGrid.Columns>
                     </DataGrid>
@@ -1107,7 +1106,19 @@ function Show-MissingWpf
                 catch { }
             }
             $lines = [System.Collections.Generic.List[string]]::new()
-            $lines.Add(('[{0}] Name (o. User): {1} | Name (User): {2}' -f $row.Kind, $(if ($item) { $item.Name } else { $row.JellyfinName }), $row.JellyfinNameUser))
+            # The user-scoped name only says something where merging can happen (tab 4): blank
+            # there means "merged non-survivor". Tab 5 rows have no provider id, so they are
+            # never merged - those rows omit the property entirely and the line is left out,
+            # rather than printing a field that can only ever be empty.
+            $name = if ($item) { $item.Name } else { $row.JellyfinName }
+            if ($row.PSObject.Properties.Name -contains 'JellyfinNameUser')
+            {
+                $lines.Add(('[{0}] Name (o. User): {1} | Name (User): {2}' -f $row.Kind, $name, $row.JellyfinNameUser))
+            }
+            else
+            {
+                $lines.Add(('[{0}] Name: {1}' -f $row.Kind, $name))
+            }
             if ($item -and $item.OriginalTitle) { $lines.Add(('Original : {0} ({1})' -f $item.OriginalTitle, $item.ProductionYear)) }
             $lines.Add(('Ordner   : {0}' -f $row.Folder))
             $win = if ($row.FolderPath) { ConvertTo-LocalPath $row.FolderPath $PathMappings } else { $null }
@@ -2037,7 +2048,7 @@ function Show-MissingWpf
             # entries stay visible that way, and those are the ones worth seeing here.
             $items = @()
             try {
-                $items = @((Invoke-RestMethod -Uri "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Series,Movie&Fields=Path,ProviderIds,ProductionYear,ChildCount&EnableImages=false&Limit=100000" -Headers $headers -ErrorAction Stop).Items | Where-Object { $_.Path -and $_.Name })
+                $items = @((Invoke-RestMethod -Uri "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Series,Movie&Fields=Path,ProviderIds,ProductionYear&EnableImages=false&Limit=100000" -Headers $headers -ErrorAction Stop).Items | Where-Object { $_.Path -and $_.Name })
             } catch { }
             $State.Total = [Math]::Max($items.Count, 1)
             $State.Done = 0
@@ -2058,11 +2069,10 @@ function Show-MissingWpf
                 [pscustomobject]@{
                     Kind         = if ($it.Type -eq 'Movie') { 'Film' } else { 'Serie' }
                     JellyfinName = $it.Name
-                    # Empty on purpose: an unidentified item is never merged, so there is no
-                    # separate user-scoped name. The shared item diagnosis prints the field.
-                    JellyfinNameUser = ''
+                    # No JellyfinNameUser on purpose: an item without a provider id is never
+                    # merged, so a user-scoped name says nothing here. Its absence makes the
+                    # shared diagnosis drop that field instead of printing an empty one.
                     Year         = $it.ProductionYear
-                    Content      = if ($it.Type -eq 'Movie') { '' } elseif ($it.ChildCount) { '{0} Staffeln' -f $it.ChildCount } else { '' }
                     Folder       = $leaf
                     # Same trick as tab 4: "open folder" opens the PARENT of Path, so append
                     # the leaf once more to land on the item's own folder.

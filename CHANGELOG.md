@@ -25,6 +25,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   any id needs). Queried without `userId`, like the mismatch scan, so merged and orphaned
   entries stay visible.
 
+### Changed
+- WPF view: the item diagnosis (Ctrl+D) no longer prints **"Name (User)"** for rows that
+  cannot have one. The field only carries meaning where merging can happen: on a tab-4 row a
+  blank value means "merged non-survivor". An item without any provider id is never merged,
+  so the value could only ever be empty - those rows omit the property and the diagnosis
+  leaves the field out. Absence now means "not applicable", blank keeps meaning "no
+  user-scoped entry". Verified both ways: tab 5 prints `[Serie] Name: …`, tab 4 still prints
+  `[Film] Name (o. User): … | Name (User): …`.
+  - Dropped the "Inhalt" column from the new tab in the same pass. It was meant to show a
+    series' season count from `ChildCount`, but that field comes back empty on this query -
+    checked across all 43 unidentified series, **0 populated** - so the column was blank in
+    all 190 rows. Deriving the counts works but costs **62 s** for 10358 seasons and 30817
+    episodes, which would stall a tab that otherwise binds in seconds.
+
 ### Fixed
 - WPF view: **restored column widths never reached the screen.** Saving was correct (the
   state file held the dragged width), but a `DataGridColumn` only accepts a new `Width`
