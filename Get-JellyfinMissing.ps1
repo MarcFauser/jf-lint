@@ -452,6 +452,29 @@ function Show-MissingWpf
                     </Grid>
                 </DockPanel>
             </TabItem>
+            <!-- Tab 5: items Jellyfin could not identify at all - no provider id whatsoever.
+                 The quietest failure of the lot: such an entry has no description, no images
+                 and no episode titles, and nothing else in this tool flags it. -->
+            <TabItem x:Name="TabNoId" Header="Ohne Provider-ID">
+                <DockPanel Margin="4">
+                    <TextBlock DockPanel.Dock="Top" Margin="2,0,2,6" Foreground="Gray" TextWrapping="Wrap"
+                               Text="Serien und Filme ohne jede Provider-ID (TMDB/TVDB/IMDb/AniList/AniDB) - Jellyfin hat sie bei keinem Anbieter gefunden, meist wegen des Ordnernamens. Sie haben keine Beschreibung, keine Bilder und keine Folgentitel. Doppelklick öffnet den Ordner; Spaltenköpfe sortieren. Korrigieren: Ordner sinnvoll benennen oder eine tvshow.nfo/movie.nfo mit der ID hinterlegen."/>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <TextBlock Text="Suche:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBox x:Name="Filter5" Padding="4"/>
+                    </DockPanel>
+                    <DataGrid x:Name="Grid5" AutoGenerateColumns="False" IsReadOnly="True"
+                              HeadersVisibility="Column" CanUserAddRows="False"
+                              GridLinesVisibility="Horizontal">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Typ" Binding="{Binding Kind}" Width="60" MinWidth="50"/>
+                            <DataGridTextColumn Header="Name" Binding="{Binding JellyfinName}" Width="*" MinWidth="200"/>
+                            <DataGridTextColumn Header="Inhalt" Binding="{Binding Content}" Width="90" MinWidth="70"/>
+                            <DataGridTextColumn Header="Ordner" Binding="{Binding Folder}" Width="*" MinWidth="200"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
         </TabControl>
         <!-- Warning banner shown (top-right, over the empty part of the tab strip) while
              a Jellyfin library scan runs, because the numbers can be incomplete then. -->
@@ -480,6 +503,8 @@ function Show-MissingWpf
         $grid4  = $window.FindName('Grid4')
         $filter4 = $window.FindName('Filter4')
         $grid4ok     = $window.FindName('Grid4Ok')
+        $grid5       = $window.FindName('Grid5')
+        $filter5     = $window.FindName('Filter5')
         $okReason    = $window.FindName('OkReason')
         $okLabel     = $window.FindName('OkLabel')
         $btnMmOk     = $window.FindName('BtnMismatchOk')
@@ -491,19 +516,22 @@ function Show-MissingWpf
         $tabUnknown  = $window.FindName('TabUnknown')
         $tabExtras   = $window.FindName('TabExtras')
         $tabMismatch = $window.FindName('TabMismatch')
+        $tabNoId     = $window.FindName('TabNoId')
         $warnScan    = $window.FindName('WarnScan')
         # Tab headers carry the counts so you see the size of each list at a glance. Every
-        # tab's data is scanned in the background after the window shows, so all four start
-        # as "(lädt…)" and get their count once their own scan completes (see below).
+        # tab's data is scanned in the background after the window shows, so all of them
+        # start as "(lädt…)" and get their count once their own scan completes (see below).
         $tabMissing.Header = 'Missing Episodes (lädt…)'
         $tabUnknown.Header = 'Episoden ohne Staffel (lädt…)'
         $tabExtras.Header  = 'Verwaiste Extras (lädt…)'
         $tabMismatch.Header = 'Name ≠ Ordner (lädt…)'
-        # All four collection views are created once the matching background scan returns;
+        $tabNoId.Header    = 'Ohne Provider-ID (lädt…)'
+        # The collection views are created once the matching background scan returns;
         # the sort and filter handlers below guard on them being $null until then.
         $view2 = $null
         $view3 = $null
         $view4 = $null
+        $view5 = $null
         $filter = $window.FindName('Filter')
         $sort   = $window.FindName('Sort')
         $status = $window.FindName('Status')
@@ -581,7 +609,7 @@ function Show-MissingWpf
                 # re-applies them the moment the first row is realized.
                 if ($st.Columns)
                 {
-                    foreach ($pair in @(@('Grid', $grid), @('Grid2', $grid2), @('Grid3', $grid3), @('Grid4', $grid4), @('Grid4Ok', $grid4ok)))
+                    foreach ($pair in @(@('Grid', $grid), @('Grid2', $grid2), @('Grid3', $grid3), @('Grid4', $grid4), @('Grid4Ok', $grid4ok), @('Grid5', $grid5)))
                     {
                         $widths = @($st.Columns.($pair[0]))
                         $cols = $pair[1].Columns
@@ -616,7 +644,7 @@ function Show-MissingWpf
                 if ($w -ge 20) { $g.Columns[$i].Width = [System.Windows.Controls.DataGridLength]::new($w) }
             }
         }
-        foreach ($g in @($grid, $grid2, $grid3, $grid4, $grid4ok))
+        foreach ($g in @($grid, $grid2, $grid3, $grid4, $grid4ok, $grid5))
         {
             $g.Add_LoadingRow({ param($s, $e) & $applyStoredWidths $s })
         }
@@ -865,6 +893,20 @@ function Show-MissingWpf
             return $true
         }
         $filter3.Add_TextChanged({ if ($view3) { $view3.Refresh() } })
+
+        # Tab 5 (no provider id): flat list, sorted by the DataGrid's own column headers.
+        # The search matches the Jellyfin name OR the folder, so a row is findable by either.
+        $noIdFilter = [Predicate[object]] {
+            param($item)
+            $q = $filter5.Text
+            if ([string]::IsNullOrWhiteSpace($q)) { return $true }
+            foreach ($term in ($q -split '\s+'))
+            {
+                if ($term -and ($item.JellyfinName -notlike "*$term*") -and ($item.Folder -notlike "*$term*")) { return $false }
+            }
+            return $true
+        }
+        $filter5.Add_TextChanged({ if ($view5) { $view5.Refresh() } })
 
         # Tab 4 (name-vs-folder mismatch): no sort combobox - the DataGrid's own column-header
         # sorting drives it (see the Sorting handler below). $applySort4 applies a sort by any
@@ -1193,6 +1235,11 @@ function Show-MissingWpf
                 $filter4.CaretIndex = $filter4.Text.Length
                 $null = $filter4.Focus()
             }
+            elseif ($tabs.SelectedIndex -eq 4)
+            {
+                $filter5.CaretIndex = $filter5.Text.Length
+                $null = $filter5.Focus()
+            }
             else
             {
                 $filter2.CaretIndex = $filter2.Text.Length
@@ -1315,6 +1362,30 @@ function Show-MissingWpf
             }
         })
 
+        # Tab 5: double-click opens the item's folder; type/Tab to filter, same as the others.
+        $grid5.Add_MouseDoubleClick({
+            param($s, $e)
+            $row = Get-RowFromEvent $e
+            if (-not $row) { Set-Status 'Double-click was not on a row.'; return }
+            Open-FileFolder $row.Path
+        })
+        $grid5.Add_PreviewTextInput({
+            param($s, $e)
+            if ([string]::IsNullOrEmpty($e.Text)) { return }
+            $filter5.Text += $e.Text
+            $null = $filter5.Focus()
+            $filter5.CaretIndex = $filter5.Text.Length
+            $e.Handled = $true
+        })
+        $grid5.Add_PreviewKeyDown({
+            param($s, $e)
+            if ($e.Key -eq 'Tab' -and [System.Windows.Input.Keyboard]::Modifiers -eq [System.Windows.Input.ModifierKeys]::None) {
+                $null = $filter5.Focus()
+                $filter5.CaretIndex = $filter5.Text.Length
+                $e.Handled = $true
+            }
+        })
+
         # Tab 4: double-click opens the item's folder (rows carry a synthesised path whose
         # parent is the item's own folder); type/Tab to filter.
         $grid4.Add_MouseDoubleClick({
@@ -1401,7 +1472,7 @@ function Show-MissingWpf
         # $startScans, so there is exactly ONE load path: whatever the initial load does,
         # a refresh does identically, and filter text, sorting, column widths, the splitter
         # position and the selected tab simply stay as they are.
-        $btnRefresh.Add_Click({ & $startScans 0, 1, 2, 3; Set-Status 'Aktualisiere alle Tabs…' })
+        $btnRefresh.Add_Click({ & $startScans 0, 1, 2, 3, 4; Set-Status 'Aktualisiere alle Tabs…' })
         $btnRefreshTab.Add_Click({ & $startScans $tabs.SelectedIndex; Set-Status 'Aktualisiere Tab…' })
 
         # Toolbar buttons act on the selected row of the ACTIVE tab. Tab 1 (missing
@@ -1409,7 +1480,7 @@ function Show-MissingWpf
         # orphaned extras) act on the file's real path, since those rows carry it directly.
         # This picks the selected row of whichever file-based tab is active.
         # On tab 4 either grid can hold the selection, so fall back to the lower ("OK") one.
-        $fileTabRow = { if ($tabs.SelectedIndex -eq 2) { $grid3.SelectedItem } elseif ($tabs.SelectedIndex -eq 3) { if ($grid4.SelectedItem) { $grid4.SelectedItem } else { $grid4ok.SelectedItem } } else { $grid2.SelectedItem } }
+        $fileTabRow = { if ($tabs.SelectedIndex -eq 2) { $grid3.SelectedItem } elseif ($tabs.SelectedIndex -eq 3) { if ($grid4.SelectedItem) { $grid4.SelectedItem } else { $grid4ok.SelectedItem } } elseif ($tabs.SelectedIndex -eq 4) { $grid5.SelectedItem } else { $grid2.SelectedItem } }
         $btnOpenFolder.Add_Click({
             if ($tabs.SelectedIndex -ge 1)
             {
@@ -1556,6 +1627,7 @@ function Show-MissingWpf
                             Grid3   = @($grid3.Columns   | ForEach-Object { & $colWidth $_ })
                             Grid4   = @($grid4.Columns   | ForEach-Object { & $colWidth $_ })
                             Grid4Ok = @($grid4ok.Columns | ForEach-Object { & $colWidth $_ })
+                            Grid5   = @($grid5.Columns   | ForEach-Object { & $colWidth $_ })
                         }
                     }
                     # Depth 4: the nested Columns object holds one array per grid.
@@ -1933,7 +2005,58 @@ function Show-MissingWpf
             } | Sort-Object OverlapVal, JellyfinName)
         }
 
-        # ---- One scan pipeline for all four tabs ----
+        # Tab 5: everything Jellyfin failed to identify - not a single provider id. Without
+        # one there is no metadata at all, and no other tab notices: nothing is "missing"
+        # (there is no episode list to compare against), the files sit in proper seasons, and
+        # the folder name usually MATCHES the derived name - that is exactly why the lookup
+        # failed. Case in point: "Batman.S01.1966...", from which Jellyfin derives the series
+        # name "Batman S01" and finds nothing under it.
+        $scanNoIdScript = {
+            param($ServerUrl, $ApiKey, $UserId, $State)
+            $headers = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
+            # Ids that establish identity. TvdbCollection/TvdbSlug/TmdbCollection come along
+            # for the ride with a real id and say nothing on their own.
+            $real = @{}
+            foreach ($k in @('Tmdb','Tvdb','Imdb','AniList','AniDb','AniSearch','TvRage','Zap2It')) { $real[$k] = $true }
+
+            # No userId - deliberately, exactly like the mismatch scan: merged and orphaned
+            # entries stay visible that way, and those are the ones worth seeing here.
+            $items = @()
+            try {
+                $items = @((Invoke-RestMethod -Uri "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Series,Movie&Fields=Path,ProviderIds,ProductionYear,ChildCount&EnableImages=false&Limit=100000" -Headers $headers -ErrorAction Stop).Items | Where-Object { $_.Path -and $_.Name })
+            } catch { }
+            $State.Total = [Math]::Max($items.Count, 1)
+            $State.Done = 0
+
+            @($items | ForEach-Object {
+                $it = $_
+                $State.Done++
+                $ids = @()
+                if ($it.ProviderIds) { $ids = @($it.ProviderIds.PSObject.Properties.Name | Where-Object { $real[$_] }) }
+                if ($ids.Count -gt 0) { return }
+
+                $rawLeaf = ($it.Path -replace '[\\/]+$','') -split '[\\/]' | Select-Object -Last 1
+                # A movie's path is usually the video file itself; its folder is the useful one.
+                $isFile = $rawLeaf -match '\.(mkv|mp4|avi|m4v|ts|m2ts|mts|vob|mov|wmv|flv|webm|mpg|mpeg|iso)$'
+                $folderServerPath = if ($isFile) { ($it.Path -replace '[\\/]+$','') -replace '[\\/][^\\/]+$','' } else { $it.Path -replace '[\\/]+$','' }
+                $leaf = if ($isFile) { $folderServerPath -split '[\\/]' | Select-Object -Last 1 } else { $rawLeaf }
+
+                [pscustomobject]@{
+                    Kind         = if ($it.Type -eq 'Movie') { 'Film' } else { 'Serie' }
+                    JellyfinName = $it.Name
+                    Year         = $it.ProductionYear
+                    Content      = if ($it.Type -eq 'Movie') { '' } elseif ($it.ChildCount) { '{0} Staffeln' -f $it.ChildCount } else { '' }
+                    Folder       = $leaf
+                    # Same trick as tab 4: "open folder" opens the PARENT of Path, so append
+                    # the leaf once more to land on the item's own folder.
+                    Path         = ($folderServerPath.TrimEnd('/','\') + '/' + $leaf)
+                    Series       = $leaf
+                    SeriesId     = $it.Id
+                }
+            } | Sort-Object Kind, JellyfinName)
+        }
+
+        # ---- One scan pipeline for all five tabs ----
         # Per tab: its scan scriptblock, its thread-safe progress state, the tab header to
         # label, and - while a scan runs - its runspace and handle. Driving all four from
         # one table is what makes the initial load, "Aktualisieren" and "Tab aktualisieren"
@@ -1943,6 +2066,7 @@ function Show-MissingWpf
             @{ Script = $scanEpisodesScript; State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabUnknown;  Label = 'Episoden ohne Staffel' }
             @{ Script = $scanExtrasScript;   State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabExtras;   Label = 'Verwaiste Extras' }
             @{ Script = $scanMismatchScript; State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabMismatch; Label = 'Name ≠ Ordner' }
+            @{ Script = $scanNoIdScript;     State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabNoId;     Label = 'Ohne Provider-ID' }
         )
 
         # Bind one finished scan's rows. ALWAYS assign ItemsSource BEFORE sorting: replacing
@@ -1995,6 +2119,13 @@ function Show-MissingWpf
                     # Flat lists (no grouping) - split into "to check" / "OK" and bound there.
                     $script:mmAll = $rows
                     & $rebuildMismatch
+                }
+                4 {
+                    # Flat list, no grouping: the DataGrid's own column headers sort it.
+                    $script:view5 = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)
+                    $script:view5.Filter = $noIdFilter
+                    $grid5.ItemsSource = $script:view5
+                    $tabNoId.Header = 'Ohne Provider-ID ({0})' -f $rows.Count
                 }
             }
         }
@@ -2065,7 +2196,7 @@ function Show-MissingWpf
                 Set-Status ('Aktualisierung fertig ({0}).' -f (Get-Date -Format 'HH:mm:ss'))
             }
         })
-        & $startScans 0, 1, 2, 3
+        & $startScans 0, 1, 2, 3, 4
 
         # Best-effort cleanup if the window is closed while scans are still running.
         $window.Add_Closing({

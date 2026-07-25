@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- WPF view: **fifth tab "Ohne Provider-ID"** - series and movies Jellyfin could not identify
+  at all, i.e. carrying none of `Tmdb/Tvdb/Imdb/AniList/AniDb/AniSearch/TvRage/Zap2It`
+  (`TvdbCollection`/`TvdbSlug`/`TmdbCollection` do not count - they only ever come along with
+  a real id). Such an entry has no description, no images and no episode titles, and **no
+  other tab notices it**: nothing is "missing" because without a provider there is no episode
+  list to compare against, the files sit in proper seasons, and the folder name usually
+  *matches* the derived name - which is precisely why the lookup failed. Found by the
+  reported case `Batman.S01.1966…`, from which Jellyfin derives the series name "Batman S01"
+  and finds nothing under it; the mismatch tab scores that at exactly 50 % overlap and its
+  threshold excludes it. Measured against the live library: **190 entries** (147 movies,
+  43 series). Flat list, sorted by the grid's own column headers, search over name and
+  folder, double-click opens the folder. Queried without `userId`, like the mismatch scan, so
+  merged and orphaned entries stay visible.
+
 ### Fixed
 - WPF view: **restored column widths never reached the screen.** Saving was correct (the
   state file held the dragged width), but a `DataGridColumn` only accepts a new `Width`

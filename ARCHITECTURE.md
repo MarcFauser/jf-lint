@@ -120,7 +120,17 @@ Episode, Code, Title, Aired`); `Console` nutzt die Roh-Items direkt.
 
 ## Laden & Aktualisieren (nur WPF)
 
-**Alle vier Tabs laden im Hintergrund** – auch Tab 1. Das Fenster geht sofort auf, jeder
+Fünf Tabs: **Missing Episodes**, **Episoden ohne Staffel**, **Verwaiste Extras**,
+**Name ≠ Ordner** und **Ohne Provider-ID**. Der letzte listet Serien und Filme, die
+Jellyfin bei keinem Anbieter gefunden hat (keine der IDs `Tmdb/Tvdb/Imdb/AniList/AniDb/
+AniSearch/TvRage/Zap2It`; `TvdbCollection`/`TvdbSlug`/`TmdbCollection` zählen nicht, die
+kommen nur zusammen mit einer echten ID). Diese Einträge fallen durch alle anderen Raster:
+ohne Anbieter gibt es keine Soll-Liste, also fehlt nie etwas; die Dateien liegen in
+ordentlichen Staffeln; und der Ordnername passt meist zum abgeleiteten Namen – genau
+deshalb hat die Suche ja versagt. Wie der Mismatch-Scan fragt er **ohne `userId`** ab,
+damit zusammengeführte und verwaiste Einträge sichtbar bleiben.
+
+**Alle fünf Tabs laden im Hintergrund** – auch Tab 1. Das Fenster geht sofort auf, jeder
 Tab-Header zeigt seinen eigenen Fortschritt (`… (lädt… 42 %)`) und bindet, sobald *sein*
 Scan zurückkommt; ein langsamer Tab hält keinen schnellen auf. Getrieben wird das von der
 Tabelle `$script:scans` (pro Tab: Scriptblock, synchronisiertes Fortschritts-Hashtable,
