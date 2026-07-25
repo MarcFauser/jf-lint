@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- WPF view: **every** tab now loads in the background, including "Missing Episodes". The
+  window opens immediately and each tab header shows its own progress until its scan
+  returns. All four tabs are driven by one table (`$script:scans`) plus `$startScans` /
+  `$bindScan` / one polling `DispatcherTimer`, so the initial load, "Aktualisieren" (all
+  tabs) and "Tab aktualisieren" (the active one) are the SAME code path and the window
+  never closes to reload. Filter text, sort order, column widths, splitter position and
+  the selected tab therefore survive a refresh by simply staying put, which also removes
+  the machinery that used to shuttle them across the reload: the `-Rows`, `-InitialFilter`,
+  `-InitialTab`, `-InitialFilter2/3/4`, `-InitialSort4Path` and `-InitialSort4Dir`
+  parameters, the `Refresh`/`Filter`/`TabIndex`/… return object and the caller's
+  reopen loop are gone. Net effect is less code than before.
+  - Fixes a latent bug this deletes on the way: `Show-MissingWpf` is a *simple* function,
+    so the undeclared `-InitialFilter4`, `-InitialSort4Path` and `-InitialSort4Dir`
+    arguments the caller passed silently landed in `$args` instead of binding. Tab 4's
+    search text and sort order were never actually restored across "Aktualisieren".
+  - `-OutView Console` and `-OutView GridView` are unchanged and still use
+    `Get-MissingData`; only the WPF path skips it. The background scan reports progress
+    solely through its synchronized state hashtable - a background runspace has no console,
+    so no `Write-Progress`/`Write-Host`, and no `exit` (which would kill the runspace and
+    leave the tab stuck on "lädt…").
+  - Verified against the live server: the new background scan returns byte-identical rows
+    to the previous `Get-MissingData` (4912 rows, all labels and counters equal), and an
+    offscreen end-to-end run of the real window confirms all four tabs bind, then a tab-1
+    refresh keeps the grouping (2 levels), the sort (4 descriptions) and a working sort
+    dropdown.
+
 ### Added
 - WPF view, "Name ≠ Ordner" tab: a second grid below the first for mismatches that were
   checked and are actually correct, so the upper list can be worked down to zero. Some

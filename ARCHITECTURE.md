@@ -98,8 +98,9 @@ Episode, Code, Title, Aired`); `Console` nutzt die Roh-Items direkt.
   Seriennamen filtert. Spaltenbreiten (Episode 100, Titel `*`, Aired 100) berechnet
   das DataGrid erst, wenn Datenzeilen realisiert sind – bei eingeklappten Gruppen
   gibt es keine, dann kollabieren alle Spalten aufs Minimum. Deshalb wird zuerst
-  FLACH gebunden (Zeilen realisieren, Spalten messen) und erst in `ContentRendered`
-  gruppiert; die Breiten bleiben erhalten, Virtualisierung bleibt an (schnell).
+  FLACH gebunden (Zeilen realisieren, Spalten messen) und die Gruppierung erst
+  danach per `Dispatcher.BeginInvoke` mit Priorität `ContextIdle` nachgezogen;
+  die Breiten bleiben erhalten, Virtualisierung bleibt an (schnell).
   `MinWidth` pro Spalte als zusätzliche Absicherung. Oben eine Sortier-Auswahl
   (ComboBox), die NUR die Serien-Gruppen umordnet: nach Fehlend oder nach
   Episoden-Gesamtzahl, je auf-/absteigend. Umgesetzt über die `SortDescriptions`
@@ -110,6 +111,32 @@ Episode, Code, Title, Aired`); `Console` nutzt die Roh-Items direkt.
   pwsh läuft per Default MTA, daher wird das Fenster in einem eigenen STA-Runspace
   gebaut und angezeigt (`Show-MissingWpf`). Binding funktioniert direkt gegen die
   `PSCustomObject`-Zeilen (PSObject implementiert `ICustomTypeDescriptor`).
+
+## Laden & Aktualisieren (nur WPF)
+
+**Alle vier Tabs laden im Hintergrund** – auch Tab 1. Das Fenster geht sofort auf, jeder
+Tab-Header zeigt seinen eigenen Fortschritt (`… (lädt… 42 %)`) und bindet, sobald *sein*
+Scan zurückkommt; ein langsamer Tab hält keinen schnellen auf. Getrieben wird das von der
+Tabelle `$script:scans` (pro Tab: Scriptblock, synchronisiertes Fortschritts-Hashtable,
+Tab-Header, plus Runspace/Handle solange er läuft) und drei Scriptblocks: `$startScans`
+(startet Scans für die angegebenen Tab-Indizes, stoppt vorher eine noch laufende Runde
+desselben Tabs), ein `DispatcherTimer`, der alle laufenden Scans pollt, und `$bindScan`,
+das die fertigen Zeilen bindet. Initialer Load, **Aktualisieren** (alle Tabs) und
+**Tab aktualisieren** (nur der aktive) gehen alle durch `$startScans` – es gibt genau
+einen Ladepfad, und das Fenster schliesst nie zum Neuladen. Filtertext, Sortierung,
+Spaltenbreiten, Splitter-Position und der aktive Tab bleiben dadurch von allein erhalten.
+
+Zwei Fallen, die dabei zwingend zu beachten sind:
+
+- **Erst binden, dann sortieren.** Wird eine bereits gebundene `ItemsSource` ersetzt,
+  verwirft die `DataGrid` die `SortDescriptions` der neuen View. Beim allerersten Bind
+  passiert das nicht – ein Fehler hier fällt darum erst beim ersten Refresh auf.
+- **Kein `GetNewClosure()` in Handlern, die Views zuweisen.** Eine Closure bekommt eine
+  eigene private Modul-Scope; selbst `$script:view2 = …` darin erreicht die echte
+  Script-Scope nicht, und `$applySort2`/die Filter-Handler arbeiten weiter auf der alten
+  View. Die Scan-Scriptblocks laufen in eigenen MTA-Runspaces und dürfen deshalb weder
+  `Write-Progress`/`Write-Host` noch `exit` benutzen – Fortschritt läuft ausschliesslich
+  über das `$State`-Hashtable.
 
 ## Toolbar & Doppelklick (nur WPF)
 

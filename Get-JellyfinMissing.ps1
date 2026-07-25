@@ -77,7 +77,6 @@ param(
 function Show-MissingWpf
 {
     param(
-        [object[]]$Rows,
         [string]$Title,
         [string]$ServerUrl,
         [string]$ApiKey,
@@ -88,18 +87,11 @@ function Show-MissingWpf
         [string]$StatePath,
         [string]$OkListPath,
         [string]$IconPath,
-        [string]$InitialFilter,
-        [int]$InitialTab,
-        [string]$InitialFilter2,
-        [string]$InitialFilter3
+        [switch]$IncludeSpecials
     )
 
     $sta = {
-        param($Rows, $Title, $ServerUrl, $ApiKey, $UserId, $ServerId, $PathMappings, $EverythingPath, $StatePath, $IconPath, $InitialFilter, $InitialTab, $InitialFilter2, $InitialFilter3, $InitialFilter4, $InitialSort4Path, $InitialSort4Dir, $OkListPath)
-
-        # Set to $true by the "Aktualisieren" button so the caller re-queries and
-        # reopens the window (with the current filter text preserved).
-        $script:RefreshRequested = $false
+        param($Title, $ServerUrl, $ApiKey, $UserId, $ServerId, $PathMappings, $EverythingPath, $StatePath, $IconPath, $OkListPath, $IncludeSpecials)
 
         Add-Type -AssemblyName PresentationFramework
         # A real CLR type for the sort ComboBox items: WPF data-binding to
@@ -494,26 +486,19 @@ function Show-MissingWpf
         $tabExtras   = $window.FindName('TabExtras')
         $tabMismatch = $window.FindName('TabMismatch')
         $warnScan    = $window.FindName('WarnScan')
-        # Tab headers carry the counts so you see the size of each list at a glance.
-        # Tab 2's data is scanned in the background after the window shows, so it starts
-        # as "(lädt…)" and gets its count once the scan completes (see below).
-        $tabMissing.Header = 'Missing Episodes ({0})' -f @($Rows).Count
+        # Tab headers carry the counts so you see the size of each list at a glance. Every
+        # tab's data is scanned in the background after the window shows, so all four start
+        # as "(lädt…)" and get their count once their own scan completes (see below).
+        $tabMissing.Header = 'Missing Episodes (lädt…)'
         $tabUnknown.Header = 'Episoden ohne Staffel (lädt…)'
         $tabExtras.Header  = 'Verwaiste Extras (lädt…)'
         $tabMismatch.Header = 'Name ≠ Ordner (lädt…)'
-        # The collection views for tabs 2, 3 and 4 are created once the background scan
-        # returns; the sort handlers below guard on them being $null until then.
+        # All four collection views are created once the matching background scan returns;
+        # the sort and filter handlers below guard on them being $null until then.
         $view2 = $null
         $view3 = $null
         $view4 = $null
         $filter = $window.FindName('Filter')
-        # Restore the search terms from before a refresh so all lists stay filtered.
-        # Tabs 2/3 views are built later by the background scan; setting the text boxes
-        # now is enough - the filter predicates read the box text live when the views bind.
-        if ($InitialFilter) { $filter.Text = $InitialFilter }
-        if ($InitialFilter2) { $filter2.Text = $InitialFilter2 }
-        if ($InitialFilter3) { $filter3.Text = $InitialFilter3 }
-        if ($InitialFilter4) { $filter4.Text = $InitialFilter4 }
         $sort   = $window.FindName('Sort')
         $status = $window.FindName('Status')
         $btnRefresh    = $window.FindName('BtnRefresh')
@@ -702,14 +687,19 @@ function Show-MissingWpf
             return $row.Series
         }
 
-        $view = [System.Windows.Data.CollectionViewSource]::GetDefaultView($Rows)
+        # Tab 1's view is built by its background scan just like tabs 2-4, so it does not
+        # exist yet; every handler below is guarded until the bind handler creates it.
+        $view = $null
 
         # Reorder only the series groups (per the sort bar), keeping seasons and
         # episodes in their natural order within each series. The primary sort is a
         # series-level value (same on every row of a series), so the series stay
         # contiguous and the grouping/tree is preserved; Series/Season/Episode are
         # always appended as tie-breakers to keep the within-series order stable.
+        # Plain scriptblock (NOT GetNewClosure) so it reads the current $view: a closure
+        # would keep sorting the view from the first load after every refresh.
         $applySort = {
+            if (-not $view) { return }
             $view.SortDescriptions.Clear()
             switch ($sort.SelectedIndex)
             {
@@ -722,13 +712,13 @@ function Show-MissingWpf
             {
                 $view.SortDescriptions.Add([System.ComponentModel.SortDescription]::new($f, 'Ascending'))
             }
-        }.GetNewClosure()
-        & $applySort
+        }
         $sort.Add_SelectionChanged($applySort)
         # Live filter on the series name; re-evaluated on each keystroke via Refresh.
         # The query is split on whitespace and a series matches only if it contains
         # ALL terms (case-insensitive AND), so "office us" matches "The Office (US)".
-        $view.Filter = [Predicate[object]] {
+        # Attached to the view by the bind handler, like the other tabs' predicates.
+        $missingFilter = [Predicate[object]] {
             param($item)
             $q = $filter.Text
             if ([string]::IsNullOrWhiteSpace($q)) { return $true }
@@ -738,14 +728,7 @@ function Show-MissingWpf
             }
             return $true
         }
-        $filter.Add_TextChanged({ $view.Refresh() })
-
-        # Column widths only compute once the DataGrid has realized data rows. With
-        # groups collapsed at load no rows exist, so every column would collapse to
-        # its minimum. The fix: bind the data FLAT first (rows realize, columns size),
-        # then add the two grouping levels once the grid has rendered - the computed
-        # widths persist. Virtualization stays on, so this is fast on large libraries.
-        $grid.ItemsSource = $view
+        $filter.Add_TextChanged({ if ($view) { $view.Refresh() } })
 
         # Tab 2 (present files with no recognized season) is populated in the background
         # after the window is shown - its scan over the whole library is slow - so its
@@ -830,8 +813,8 @@ function Show-MissingWpf
         # column and ALWAYS appends name + folder as stable secondary keys; it also records the
         # current sort in $script:sort4Path/Dir so a refresh can restore it. Defaults to overlap
         # ascending, or whatever was active before a refresh.
-        $script:sort4Path = if ($InitialSort4Path) { $InitialSort4Path } else { 'OverlapVal' }
-        $script:sort4Dir  = if ($InitialSort4Dir -eq 'Descending') { [System.ComponentModel.ListSortDirection]::Descending } else { [System.ComponentModel.ListSortDirection]::Ascending }
+        $script:sort4Path = 'OverlapVal'
+        $script:sort4Dir  = [System.ComponentModel.ListSortDirection]::Ascending
         $applySort4 = {
             param($path, $dir)
             if (-not $view4) { return }
@@ -1130,11 +1113,6 @@ function Show-MissingWpf
         })
 
         $window.Add_ContentRendered({
-            if ($view.GroupDescriptions.Count -gt 0) { return }   # run once
-            # Group by the precomputed label strings so the "<missing> / <total>"
-            # counts appear directly in each group header.
-            $view.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeriesLabel'))
-            $view.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeasonLabel'))
             # Put focus in the active tab's filter box so you can type immediately (caret
             # after any restored search term on the missing tab).
             if ($tabs.SelectedIndex -eq 0)
@@ -1157,7 +1135,7 @@ function Show-MissingWpf
                 $filter2.CaretIndex = $filter2.Text.Length
                 $null = $filter2.Focus()
             }
-        }.GetNewClosure())
+        })
 
         # The row object under a double-click (walk up to the DataGridRow). A group
         # header hits no DataGridRow, so headers return $null and thus do nothing.
@@ -1355,71 +1333,13 @@ function Show-MissingWpf
             }
         })
 
-        # Reload from Jellyfin: flag a refresh and close the window; the caller
-        # re-queries and reopens it (keeping the current filter text, size and zoom).
-        $btnRefresh.Add_Click({ $script:RefreshRequested = $true; $window.Close() })
-
-        # "Tab aktualisieren": reload ONLY the active tab's data in place (no window reload).
-        # Tabs 2-4 each have a self-contained background scan - re-run it in a fresh runspace
-        # and rebind, mirroring the initial-load bind. Tab 1 (missing episodes) only loads via
-        # the full "Aktualisieren", so fall back to that there.
-        $btnRefreshTab.Add_Click({
-            $idx = $tabs.SelectedIndex
-            if ($idx -eq 0) { $script:RefreshRequested = $true; $window.Close(); return }
-            $sb = switch ($idx) { 1 { $scanEpisodesScript } 2 { $scanExtrasScript } 3 { $scanMismatchScript } }
-            $st = switch ($idx) { 1 { $episodeState } 2 { $extrasState } 3 { $mismatchState } }
-            switch ($idx) {
-                1 { $tabUnknown.Header  = 'Episoden ohne Staffel (lädt…)' }
-                2 { $tabExtras.Header   = 'Verwaiste Extras (lädt…)' }
-                3 { $tabMismatch.Header = 'Name ≠ Ordner (lädt…)' }
-            }
-            # The per-refresh state lives at SCRIPT scope and the tick handler below is a PLAIN
-            # scriptblock on purpose - do NOT re-add .GetNewClosure() here. A closure gets its own
-            # private module scope, so even "$script:view2 = ..." inside it stays invisible out
-            # here: $applySort2 and the filter handler would keep acting on the OLD view, leaving
-            # the freshly bound grid unsorted and the sort combobox looking dead after a refresh.
-            $script:tabIdx = $idx
-            $script:tabRs = [runspacefactory]::CreateRunspace(); $script:tabRs.ApartmentState = 'MTA'; $script:tabRs.Open()
-            $script:tabPs = [powershell]::Create(); $script:tabPs.Runspace = $script:tabRs
-            $null = $script:tabPs.AddScript($sb.ToString()).AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($st)
-            $script:tabHandle = $script:tabPs.BeginInvoke()
-            $script:tabTimer = [System.Windows.Threading.DispatcherTimer]::new()
-            $script:tabTimer.Interval = [TimeSpan]::FromMilliseconds(200)
-            $script:tabTimer.Add_Tick({
-                if (-not $script:tabHandle.IsCompleted) { return }
-                $script:tabTimer.Stop()
-                $rows = @(); try { $rows = @($script:tabPs.EndInvoke($script:tabHandle)) } catch { }
-                try { $script:tabPs.Dispose(); $script:tabRs.Close() } catch { }
-                switch ($script:tabIdx) {
-                    # Sort AFTER assigning ItemsSource: replacing an already-bound ItemsSource
-                    # makes the DataGrid drop the incoming view's SortDescriptions, so sorting
-                    # first would silently lose the order (only on a rebind - the initial bind
-                    # keeps them, which is why this looked fine until the first tab refresh).
-                    1 {
-                        $script:view2 = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)
-                        $script:view2.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeriesLabel'))
-                        $script:view2.Filter = $unknownFilter
-                        $grid2.ItemsSource = $script:view2
-                        & $applySort2
-                        $tabUnknown.Header = 'Episoden ohne Staffel ({0})' -f $rows.Count
-                    }
-                    2 {
-                        $script:view3 = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)
-                        $script:view3.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeriesLabel'))
-                        $script:view3.Filter = $extrasFilter
-                        $grid3.ItemsSource = $script:view3
-                        & $applySort3
-                        $tabExtras.Header = 'Verwaiste Extras ({0})' -f $rows.Count
-                    }
-                    3 {
-                        $script:mmAll = $rows
-                        & $rebuildMismatch
-                    }
-                }
-                Set-Status 'Tab aktualisiert.'
-            })
-            $script:tabTimer.Start()
-        })
+        # Reload from Jellyfin, in place - the window never closes. "Aktualisieren" re-runs
+        # every tab's scan, "Tab aktualisieren" only the active one. Both go through
+        # $startScans, so there is exactly ONE load path: whatever the initial load does,
+        # a refresh does identically, and filter text, sorting, column widths, the splitter
+        # position and the selected tab simply stay as they are.
+        $btnRefresh.Add_Click({ & $startScans 0, 1, 2, 3; Set-Status 'Aktualisiere alle Tabs…' })
+        $btnRefreshTab.Add_Click({ & $startScans $tabs.SelectedIndex; Set-Status 'Aktualisiere Tab…' })
 
         # Toolbar buttons act on the selected row of the ACTIVE tab. Tab 1 (missing
         # episodes) uses the season-based helpers; tabs 2 and 3 (files without a season /
@@ -1574,16 +1494,96 @@ function Show-MissingWpf
             })
         }
 
-        # Select the starting tab (0 on a fresh start; the previous tab after a
-        # refresh). Guarded so an out-of-range value never throws.
-        if ($InitialTab -ge 0 -and $InitialTab -lt $tabs.Items.Count) { $tabs.SelectedIndex = $InitialTab }
-
-        # ---- Background load for tabs 2 and 3 ----
-        # Both lists need a full scan with no server-side filter, so each runs in its own
+        # ---- Background load for ALL four tabs ----
+        # Every list needs a full scan with no server-side filter, so each runs in its own
         # runspace and the window opens immediately. They are INDEPENDENT: the extras scan
         # (Video items) is tiny and returns almost at once, while the episode scan (every
         # episode) takes longer - so each tab shows its own progress and binds as soon as
-        # its own scan returns. One DispatcherTimer polls both.
+        # its own scan returns. One DispatcherTimer polls them all, and the very same code
+        # path serves the initial load, "Aktualisieren" and "Tab aktualisieren".
+
+        # Tab 1: the missing episodes. Progress is reported through $State only - a
+        # background runspace has no console, so no Write-Progress/Write-Host here, and no
+        # "exit" either: that would kill the runspace and leave the tab stuck on "lädt…".
+        $scanMissingScript = {
+            param($ServerUrl, $ApiKey, $UserId, $State, $IncludeSpecials)
+            $headers = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
+            $base = "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Episode&IsMissing=true" +
+                    '&Fields=PremiereDate,SeriesId,SeasonId&SortBy=SeriesSortName,ParentIndexNumber,IndexNumber&SortOrder=Ascending'
+            if ($UserId) { $base += "&userId=$UserId" }
+            $pageSize = 500; $startIndex = 0; $total = $null
+            $items = [System.Collections.Generic.List[object]]::new()
+            do
+            {
+                try { $resp = Invoke-RestMethod -Uri "$base&StartIndex=$startIndex&Limit=$pageSize" -Headers $headers -ErrorAction Stop }
+                catch { break }
+                if ($null -eq $total) { $total = [int]$resp.TotalRecordCount; $State.Total = $total }
+                foreach ($it in @($resp.Items)) { $items.Add($it) }
+                $startIndex = $items.Count
+                $State.Done = $items.Count
+            }
+            while ($items.Count -lt $total -and @($resp.Items).Count -gt 0)
+
+            $items = @($items)
+            # Specials (season 0) only when asked for, and only episodes that have actually
+            # aired: despite IsMissing=true Jellyfin still returns future-dated episodes and
+            # some with no date at all (TBA). You cannot obtain those yet.
+            if (-not $IncludeSpecials) { $items = @($items | Where-Object { $_.ParentIndexNumber -ne 0 }) }
+            $today = (Get-Date).Date
+            $items = @($items | Where-Object { $_.PremiereDate -and ([datetime]$_.PremiereDate).Date -le $today })
+
+            $missBySeries = @{}; $missByKey = @{}
+            $totalBySeries = @{}
+            $totalByKey    = @{}   # intentionally empty: per-season totals are too slow here
+            foreach ($it in $items)
+            {
+                $n = $it.SeriesName
+                $k = "$n|$([int]$it.ParentIndexNumber)"
+                $missBySeries[$n] = [int]$missBySeries[$n] + 1
+                $missByKey[$k]    = [int]$missByKey[$k] + 1
+            }
+            # Total episodes per series (present + missing) so series headers can show
+            # "<missing> / <total>". Present counts come from ONE bulk query over the Series
+            # items (RecursiveItemCount). Failure is non-fatal: headers then show the
+            # missing count alone.
+            try
+            {
+                $seriesUrl = "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Series&Fields=RecursiveItemCount&EnableImages=false"
+                if ($UserId) { $seriesUrl += "&userId=$UserId" }
+                $seriesItems = @((Invoke-RestMethod -Uri $seriesUrl -Headers $headers -TimeoutSec 60 -ErrorAction Stop).Items)
+                $presentBySeries = @{}
+                foreach ($s in $seriesItems) { $presentBySeries[$s.Name] = [int]$presentBySeries[$s.Name] + [int]$s.RecursiveItemCount }
+                foreach ($n in $missBySeries.Keys) { $totalBySeries[$n] = [int]$presentBySeries[$n] + [int]$missBySeries[$n] }
+            }
+            catch { }
+
+            # Local copy of Format-MissingCount: file-level functions do not exist in here.
+            $fmt = { param($missing, $tot) if ($null -ne $tot -and [int]$tot -gt 0) { "$missing / $([int]$tot)" } else { "$missing" } }
+            @($items | ForEach-Object {
+                $seasonNo = if ($null -ne $_.ParentIndexNumber) { [int]$_.ParentIndexNumber } else { 0 }
+                $epNo     = if ($null -ne $_.IndexNumber) { [int]$_.IndexNumber } else { $null }
+                $epLabel  = if ($null -ne $epNo) { '{0:D2}' -f $epNo } else { '??' }
+                $sName    = $_.SeriesName
+                [pscustomobject]@{
+                    Series      = $sName
+                    SeriesId    = $_.SeriesId
+                    SeasonId    = $_.SeasonId
+                    Season      = $seasonNo
+                    Episode     = $epNo
+                    Code        = 'S{0:D2}E{1}' -f $seasonNo, $epLabel
+                    Title       = $_.Name
+                    Aired       = if ($_.PremiereDate) { ([datetime]$_.PremiereDate).ToString('yyyy-MM-dd') } else { '' }
+                    # Group headers carry the counts: the view groups by these label strings.
+                    SeriesLabel = '{0}   {1} missing' -f $sName, (& $fmt $missBySeries[$sName] $totalBySeries[$sName])
+                    SeasonLabel = 'Staffel {0}   {1} missing' -f $seasonNo, (& $fmt $missByKey["$sName|$seasonNo"] $totalByKey["$sName|$seasonNo"])
+                    # Series-level numbers the sort bar orders the series groups by. Same on
+                    # every row of a series, so a primary sort on them keeps each series
+                    # contiguous (the tree stays intact) and only reorders series.
+                    SeriesMissing = [int]$missBySeries[$sName]
+                    SeriesTotal   = if ($null -ne $totalBySeries[$sName]) { [int]$totalBySeries[$sName] } else { [int]$missBySeries[$sName] }
+                }
+            })
+        }
 
         # Tab 2: present episodes Jellyfin could not assign a season to (null season).
         $scanEpisodesScript = {
@@ -1846,97 +1846,133 @@ function Show-MissingWpf
             } | Sort-Object OverlapVal, JellyfinName)
         }
 
-        # Thread-safe progress each scan updates and the timer reads for its tab header.
-        $episodeState = [hashtable]::Synchronized(@{ Done = 0; Total = -1 })
-        $extrasState  = [hashtable]::Synchronized(@{ Done = 0; Total = -1 })
-        $mismatchState = [hashtable]::Synchronized(@{ Done = 0; Total = -1 })
-        $epRs = [runspacefactory]::CreateRunspace(); $epRs.ApartmentState = 'MTA'; $epRs.Open()
-        $epPs = [powershell]::Create(); $epPs.Runspace = $epRs
-        $null = $epPs.AddScript($scanEpisodesScript).AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($episodeState)
-        $epHandle = $epPs.BeginInvoke()
-        $exRs = [runspacefactory]::CreateRunspace(); $exRs.ApartmentState = 'MTA'; $exRs.Open()
-        $exPs = [powershell]::Create(); $exPs.Runspace = $exRs
-        $null = $exPs.AddScript($scanExtrasScript).AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($extrasState)
-        $exHandle = $exPs.BeginInvoke()
-        $mmRs = [runspacefactory]::CreateRunspace(); $mmRs.ApartmentState = 'MTA'; $mmRs.Open()
-        $mmPs = [powershell]::Create(); $mmPs.Runspace = $mmRs
-        $null = $mmPs.AddScript($scanMismatchScript).AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($mismatchState)
-        $mmHandle = $mmPs.BeginInvoke()
+        # ---- One scan pipeline for all four tabs ----
+        # Per tab: its scan scriptblock, its thread-safe progress state, the tab header to
+        # label, and - while a scan runs - its runspace and handle. Driving all four from
+        # one table is what makes the initial load, "Aktualisieren" and "Tab aktualisieren"
+        # the SAME code path; the window never closes to reload.
+        $script:scans = @(
+            @{ Script = $scanMissingScript;  State = [hashtable]::Synchronized(@{ Done = 0; Total = -1 }); Extra = $IncludeSpecials; Tab = $tabMissing;  Label = 'Missing Episodes' }
+            @{ Script = $scanEpisodesScript; State = [hashtable]::Synchronized(@{ Done = 0; Total = -1 }); Extra = $null;            Tab = $tabUnknown;  Label = 'Episoden ohne Staffel' }
+            @{ Script = $scanExtrasScript;   State = [hashtable]::Synchronized(@{ Done = 0; Total = -1 }); Extra = $null;            Tab = $tabExtras;   Label = 'Verwaiste Extras' }
+            @{ Script = $scanMismatchScript; State = [hashtable]::Synchronized(@{ Done = 0; Total = -1 }); Extra = $null;            Tab = $tabMismatch; Label = 'Name ≠ Ordner' }
+        )
 
-        # One timer polls both scans; each tab shows its own percentage and binds as soon
-        # as its own scan returns (the bound flags guard so each binds exactly once).
-        $script:epBound = $false
-        $script:exBound = $false
-        $script:mmBound = $false
+        # Bind one finished scan's rows. ALWAYS assign ItemsSource BEFORE sorting: replacing
+        # an already-bound ItemsSource makes the DataGrid discard the incoming view's
+        # SortDescriptions, so sorting first silently loses the order on every refresh.
+        $bindScan = {
+            param($i, $rows)
+            switch ($i)
+            {
+                0 {
+                    $script:view = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)
+                    $script:view.Filter = $missingFilter
+                    $grid.ItemsSource = $script:view
+                    & $applySort
+                    $tabMissing.Header = 'Missing Episodes ({0})' -f $rows.Count
+                    $window.Title = 'Missing episodes ({0})' -f $rows.Count
+                    # Column widths only compute once the DataGrid has realized data rows.
+                    # With the groups collapsed no rows exist, so every column would collapse
+                    # to its minimum. Hence: bind FLAT above, let the grid render, and add the
+                    # two grouping levels afterwards at idle priority - the widths persist.
+                    $null = $window.Dispatcher.BeginInvoke(
+                        [System.Windows.Threading.DispatcherPriority]::ContextIdle,
+                        [action]{
+                            if ($script:view -and $script:view.GroupDescriptions.Count -eq 0)
+                            {
+                                $script:view.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeriesLabel'))
+                                $script:view.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeasonLabel'))
+                            }
+                        })
+                }
+                1 {
+                    $script:view2 = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)
+                    $script:view2.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeriesLabel'))
+                    $script:view2.Filter = $unknownFilter
+                    $grid2.ItemsSource = $script:view2
+                    & $applySort2
+                    $tabUnknown.Header = 'Episoden ohne Staffel ({0})' -f $rows.Count
+                }
+                2 {
+                    $script:view3 = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)
+                    $script:view3.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeriesLabel'))
+                    $script:view3.Filter = $extrasFilter
+                    $grid3.ItemsSource = $script:view3
+                    & $applySort3
+                    $tabExtras.Header = 'Verwaiste Extras ({0})' -f $rows.Count
+                }
+                3 {
+                    # Flat lists (no grouping) - split into "to check" / "OK" and bound there.
+                    $script:mmAll = $rows
+                    & $rebuildMismatch
+                }
+            }
+        }
+
+        # (Re)start the scans for the given tab indexes. A run still in flight for that tab
+        # is stopped first, so hammering the refresh button cannot leave two runspaces
+        # racing to bind the same grid.
+        $startScans = {
+            param([int[]]$indexes)
+            foreach ($i in $indexes)
+            {
+                $s = $script:scans[$i]
+                try { if ($s.Ps) { $s.Ps.Stop(); $s.Ps.Dispose(); $s.Rs.Close() } } catch { }
+                $s.State.Done = 0
+                $s.State.Total = -1
+                $s.Bound = $false
+                $s.Tab.Header = '{0} (lädt…)' -f $s.Label
+                $rs = [runspacefactory]::CreateRunspace(); $rs.ApartmentState = 'MTA'; $rs.Open()
+                $ps = [powershell]::Create(); $ps.Runspace = $rs
+                $null = $ps.AddScript($s.Script).AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($s.State).AddArgument($s.Extra)
+                $s.Rs = $rs
+                $s.Ps = $ps
+                $s.Handle = $ps.BeginInvoke()
+            }
+            $scanTimer.Start()
+        }
+
+        # One timer polls every running scan; each tab shows its own percentage and binds as
+        # soon as its own scan returns, so a slow tab never holds up a fast one.
         $scanTimer = [System.Windows.Threading.DispatcherTimer]::new()
         $scanTimer.Interval = [TimeSpan]::FromMilliseconds(200)
         $scanTimer.Add_Tick({
-            if (-not $script:epBound)
+            $running = $false
+            for ($i = 0; $i -lt $script:scans.Count; $i++)
             {
-                if ($epHandle.IsCompleted)
+                $s = $script:scans[$i]
+                if (-not $s.Handle -or $s.Bound) { continue }
+                if ($s.Handle.IsCompleted)
                 {
-                    $ukRows = @()
-                    try { $ukRows = @($epPs.EndInvoke($epHandle)) } catch { }
-                    try { $epPs.Dispose(); $epRs.Close() } catch { }
-                    $script:view2 = [System.Windows.Data.CollectionViewSource]::GetDefaultView($ukRows)
-                    $view2.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeriesLabel'))
-                    $view2.Filter = $unknownFilter
-                    & $applySort2
-                    $grid2.ItemsSource = $view2
-                    $tabUnknown.Header = 'Episoden ohne Staffel ({0})' -f $ukRows.Count
-                    $script:epBound = $true
+                    $rows = @()
+                    try { $rows = @($s.Ps.EndInvoke($s.Handle)) } catch { }
+                    try { $s.Ps.Dispose(); $s.Rs.Close() } catch { }
+                    $s.Ps = $null; $s.Rs = $null; $s.Handle = $null
+                    $s.Bound = $true
+                    & $bindScan $i $rows
                 }
-                elseif ($episodeState.Total -gt 0)
+                else
                 {
-                    $tabUnknown.Header = 'Episoden ohne Staffel (lädt… {0} %)' -f [int](100 * $episodeState.Done / $episodeState.Total)
+                    $running = $true
+                    if ($s.State.Total -gt 0)
+                    {
+                        $s.Tab.Header = '{0} (lädt… {1} %)' -f $s.Label, [int](100 * $s.State.Done / $s.State.Total)
+                    }
                 }
             }
-            if (-not $script:exBound)
-            {
-                if ($exHandle.IsCompleted)
-                {
-                    $exRows = @()
-                    try { $exRows = @($exPs.EndInvoke($exHandle)) } catch { }
-                    try { $exPs.Dispose(); $exRs.Close() } catch { }
-                    $script:view3 = [System.Windows.Data.CollectionViewSource]::GetDefaultView($exRows)
-                    $view3.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeriesLabel'))
-                    $view3.Filter = $extrasFilter
-                    & $applySort3
-                    $grid3.ItemsSource = $view3
-                    $tabExtras.Header = 'Verwaiste Extras ({0})' -f $exRows.Count
-                    $script:exBound = $true
-                }
-                elseif ($extrasState.Total -gt 0)
-                {
-                    $tabExtras.Header = 'Verwaiste Extras (lädt… {0} %)' -f [int](100 * $extrasState.Done / $extrasState.Total)
-                }
-            }
-            if (-not $script:mmBound)
-            {
-                if ($mmHandle.IsCompleted)
-                {
-                    $mmRows = @()
-                    try { $mmRows = @($mmPs.EndInvoke($mmHandle)) } catch { }
-                    try { $mmPs.Dispose(); $mmRs.Close() } catch { }
-                    # Flat lists (no grouping) - split into "to check" / "OK" and bound there.
-                    $script:mmAll = $mmRows
-                    & $rebuildMismatch
-                    $script:mmBound = $true
-                }
-            }
-            if ($script:epBound -and $script:exBound -and $script:mmBound) { $scanTimer.Stop() }
+            if (-not $running) { $scanTimer.Stop() }
         })
-        $scanTimer.Start()
+        & $startScans 0, 1, 2, 3
 
-        # Best-effort cleanup if the window is closed before the scans finish.
+        # Best-effort cleanup if the window is closed while scans are still running.
         $window.Add_Closing({
             try { if ($scanTimer) { $scanTimer.Stop() } } catch { }
-            try { if ($epPs -and -not $epHandle.IsCompleted) { $epPs.Stop() } } catch { }
-            try { if ($exPs -and -not $exHandle.IsCompleted) { $exPs.Stop() } } catch { }
-            try { if ($mmPs -and -not $mmHandle.IsCompleted) { $mmPs.Stop() } } catch { }
-            try { $epPs.Dispose(); $epRs.Close() } catch { }
-            try { $exPs.Dispose(); $exRs.Close() } catch { }
-            try { $mmPs.Dispose(); $mmRs.Close() } catch { }
+            foreach ($s in $script:scans)
+            {
+                try { if ($s.Ps -and $s.Handle -and -not $s.Handle.IsCompleted) { $s.Ps.Stop() } } catch { }
+                try { if ($s.Ps) { $s.Ps.Dispose(); $s.Rs.Close() } } catch { }
+            }
         })
 
         # ---- Library-scan warning banner ----
@@ -1983,14 +2019,6 @@ function Show-MissingWpf
         })
 
         $null = $window.ShowDialog()
-
-        # Signal the caller whether to reload. Emitted as the runspace's only output so
-        # Show-MissingWpf can return it (the filter text and active tab are read back so
-        # the reopened window restores both).
-        if ($script:RefreshRequested)
-        {
-            [pscustomobject]@{ Refresh = $true; Filter = $filter.Text; TabIndex = $tabs.SelectedIndex; Filter2 = $filter2.Text; Filter3 = $filter3.Text; Filter4 = $filter4.Text; Sort4Path = $script:sort4Path; Sort4Dir = "$($script:sort4Dir)" }
-        }
     }
 
     $rs = [runspacefactory]::CreateRunspace()
@@ -1999,13 +2027,11 @@ function Show-MissingWpf
     $rs.Open()
     $ps = [powershell]::Create()
     $ps.Runspace = $rs
-    $null = $ps.AddScript($sta.ToString()).AddArgument($Rows).AddArgument($Title).
-        AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($ServerId).AddArgument($PathMappings).AddArgument($EverythingPath).AddArgument($StatePath).AddArgument($IconPath).AddArgument($InitialFilter).AddArgument($InitialTab).AddArgument($InitialFilter2).AddArgument($InitialFilter3).AddArgument($InitialFilter4).AddArgument($InitialSort4Path).AddArgument($InitialSort4Dir).AddArgument($OkListPath)
-    $out = $ps.Invoke()
+    $null = $ps.AddScript($sta.ToString()).AddArgument($Title).
+        AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($ServerId).AddArgument($PathMappings).AddArgument($EverythingPath).AddArgument($StatePath).AddArgument($IconPath).AddArgument($OkListPath).AddArgument([bool]$IncludeSpecials)
+    $null = $ps.Invoke()
     $ps.Dispose()
     $rs.Close()
-    # The only object the runspace emits is the refresh signal (or nothing).
-    $out | Where-Object { $_ -and $_.PSObject.Properties.Name -contains 'Refresh' } | Select-Object -Last 1
 }
 
 # ----------------------------------------------------------------------
@@ -2249,6 +2275,36 @@ function Get-MissingData
     }
 }
 
+# WPF loads every tab - including the missing episodes - in its own background runspace
+# and shows its progress in the tab headers, so the window opens at once and there is
+# nothing to query out here. Handled before Get-MissingData for exactly that reason.
+if ($OutView -eq 'WPF')
+{
+    # Build the Jellyfin->Windows folder mappings only here: they are only used to
+    # open an episode's folder on double-click, they need SMB reachability, and the
+    # scan would be wasted cost (and could hang if the NAS is offline) in other modes.
+    $pathMappings = @()
+    if (Get-Command GetPathMappings -ErrorAction SilentlyContinue)
+    {
+        try { $pathMappings = @(GetPathMappings) }
+        catch { Write-Warning "Path mappings unavailable, double-click to open folder disabled: $_" }
+    }
+    # First existing icon candidate becomes the window icon (.ico preferred).
+    $iconPath = @('logo\jellyfin.ico', 'logo\jellyfin.png', 'jellyfin.ico', 'jellyfin.png') |
+        ForEach-Object { Join-Path $PSScriptRoot $_ } |
+        Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
+        Select-Object -First 1
+
+    Write-Host '  Opening window...' -ForegroundColor DarkGray
+    Show-MissingWpf -Title 'Missing episodes' -ServerUrl $ServerUrl -ApiKey $ApiKey `
+        -UserId $jellyfinUserId -ServerId $systemInfo.Id -PathMappings $pathMappings `
+        -EverythingPath $config.EverythingPath `
+        -StatePath (Join-Path $PSScriptRoot 'Get-JellyfinMissing-WpfState.json') `
+        -OkListPath (Join-Path $PSScriptRoot 'Get-JellyfinMissing-MismatchOk.json') `
+        -IconPath $iconPath -IncludeSpecials:$IncludeSpecials
+    exit 0
+}
+
 $data          = Get-MissingData
 $items         = $data.Items
 
@@ -2271,68 +2327,6 @@ if ($OutView -eq 'GridView')
     $rows | Sort-Object Series, Season, Episode |
         Select-Object Series, Season, Episode, Code, Title, Aired |
         Out-GridView -Title $title
-    exit 0
-}
-
-if ($OutView -eq 'WPF')
-{
-    # Build the Jellyfin->Windows folder mappings only here: they are only used to
-    # open an episode's folder on double-click, they need SMB reachability, and the
-    # scan would be wasted cost (and could hang if the NAS is offline) in other modes.
-    $pathMappings = @()
-    if (Get-Command GetPathMappings -ErrorAction SilentlyContinue)
-    {
-        try { $pathMappings = @(GetPathMappings) }
-        catch { Write-Warning "Path mappings unavailable, double-click to open folder disabled: $_" }
-    }
-    # First existing icon candidate becomes the window icon (.ico preferred).
-    $iconPath = @('logo\jellyfin.ico', 'logo\jellyfin.png', 'jellyfin.ico', 'jellyfin.png') |
-        ForEach-Object { Join-Path $PSScriptRoot $_ } |
-        Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
-        Select-Object -First 1
-
-    # Show the window; the "Aktualisieren" button closes it and requests a reload,
-    # returning the current filter text and active tab so the reopened window restores
-    # both. The loop re-queries the missing episodes and reopens until the window is just
-    # closed. The "Episoden ohne Staffel" tab loads itself in the background each time
-    # the window opens. A fresh start always begins on tab 0 (Missing Episodes).
-    $filterText  = $null
-    $filter2Text = $null
-    $filter3Text = $null
-    $filter4Text = $null
-    $sort4PathText = $null
-    $sort4DirText  = $null
-    $tabIndex    = 0
-    do
-    {
-        # The window build (grouping ~5k rows, loading WPF) runs silently in the STA
-        # runspace and takes a couple of seconds, so announce it first.
-        Write-Host '  Opening window...' -ForegroundColor DarkGray
-        $result = Show-MissingWpf -Rows $rows -Title $title -ServerUrl $ServerUrl -ApiKey $ApiKey `
-            -UserId $jellyfinUserId -ServerId $systemInfo.Id -PathMappings $pathMappings `
-            -EverythingPath $config.EverythingPath `
-            -StatePath (Join-Path $PSScriptRoot 'Get-JellyfinMissing-WpfState.json') `
-            -OkListPath (Join-Path $PSScriptRoot 'Get-JellyfinMissing-MismatchOk.json') `
-            -IconPath $iconPath -InitialFilter $filterText -InitialTab $tabIndex `
-            -InitialFilter2 $filter2Text -InitialFilter3 $filter3Text -InitialFilter4 $filter4Text `
-            -InitialSort4Path $sort4PathText -InitialSort4Dir $sort4DirText
-
-        if ($result -and $result.Refresh)
-        {
-            $filterText  = $result.Filter
-            $filter2Text = $result.Filter2
-            $filter3Text = $result.Filter3
-            $filter4Text = $result.Filter4
-            $sort4PathText = $result.Sort4Path
-            $sort4DirText  = $result.Sort4Dir
-            $tabIndex    = [int]$result.TabIndex
-            Write-Host '  Reloading from Jellyfin...' -ForegroundColor DarkGray
-            $data  = Get-MissingData
-            $rows  = @($data.Rows)
-            $title = $data.Title
-        }
-    }
-    while ($result -and $result.Refresh)
     exit 0
 }
 
