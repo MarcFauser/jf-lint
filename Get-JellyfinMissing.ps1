@@ -946,8 +946,10 @@ function Show-MissingWpf
             & $applySort4 $script:sort4Path $script:sort4Dir
             $script:view4ok = [System.Windows.Data.CollectionViewSource]::GetDefaultView($okRows.ToArray())
             $view4ok.Filter = $mismatchFilter
-            $view4ok.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('Folder', [System.ComponentModel.ListSortDirection]::Ascending))
+            # Bind before sorting - see the note in the tab-refresh handler: a rebind clears
+            # the view's SortDescriptions, so sorting first loses the order on every refresh.
             $grid4ok.ItemsSource = $view4ok
+            $view4ok.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('Folder', [System.ComponentModel.ListSortDirection]::Ascending))
             $tabMismatch.Header = 'Name ≠ Ordner ({0})' -f $pending.Count
             $okLabel.Text = 'Geprüft & OK ({0})' -f $okRows.Count
         }
@@ -1371,36 +1373,42 @@ function Show-MissingWpf
                 2 { $tabExtras.Header   = 'Verwaiste Extras (lädt…)' }
                 3 { $tabMismatch.Header = 'Name ≠ Ordner (lädt…)' }
             }
-            $rsX = [runspacefactory]::CreateRunspace(); $rsX.ApartmentState = 'MTA'; $rsX.Open()
-            $psX = [powershell]::Create(); $psX.Runspace = $rsX
-            $null = $psX.AddScript($sb.ToString()).AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($st)
-            $hX = $psX.BeginInvoke()
-            $tmr = [System.Windows.Threading.DispatcherTimer]::new()
-            $tmr.Interval = [TimeSpan]::FromMilliseconds(200)
-            $tmr.Add_Tick({
-                if (-not $hX.IsCompleted) { return }
-                $tmr.Stop()
-                $rows = @(); try { $rows = @($psX.EndInvoke($hX)) } catch { }
-                try { $psX.Dispose(); $rsX.Close() } catch { }
-                switch ($idx) {
-                    # NB always $script:view2/3 here - this handler is a GetNewClosure(), so an
-                    # unqualified $view2 would read the closure's captured OLD view: the filter and
-                    # grouping would be applied to it, the stale view would get bound to the grid,
-                    # and $applySort2 (running outside) would sort the new, unbound one.
+            # The per-refresh state lives at SCRIPT scope and the tick handler below is a PLAIN
+            # scriptblock on purpose - do NOT re-add .GetNewClosure() here. A closure gets its own
+            # private module scope, so even "$script:view2 = ..." inside it stays invisible out
+            # here: $applySort2 and the filter handler would keep acting on the OLD view, leaving
+            # the freshly bound grid unsorted and the sort combobox looking dead after a refresh.
+            $script:tabIdx = $idx
+            $script:tabRs = [runspacefactory]::CreateRunspace(); $script:tabRs.ApartmentState = 'MTA'; $script:tabRs.Open()
+            $script:tabPs = [powershell]::Create(); $script:tabPs.Runspace = $script:tabRs
+            $null = $script:tabPs.AddScript($sb.ToString()).AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($st)
+            $script:tabHandle = $script:tabPs.BeginInvoke()
+            $script:tabTimer = [System.Windows.Threading.DispatcherTimer]::new()
+            $script:tabTimer.Interval = [TimeSpan]::FromMilliseconds(200)
+            $script:tabTimer.Add_Tick({
+                if (-not $script:tabHandle.IsCompleted) { return }
+                $script:tabTimer.Stop()
+                $rows = @(); try { $rows = @($script:tabPs.EndInvoke($script:tabHandle)) } catch { }
+                try { $script:tabPs.Dispose(); $script:tabRs.Close() } catch { }
+                switch ($script:tabIdx) {
+                    # Sort AFTER assigning ItemsSource: replacing an already-bound ItemsSource
+                    # makes the DataGrid drop the incoming view's SortDescriptions, so sorting
+                    # first would silently lose the order (only on a rebind - the initial bind
+                    # keeps them, which is why this looked fine until the first tab refresh).
                     1 {
                         $script:view2 = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)
                         $script:view2.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeriesLabel'))
                         $script:view2.Filter = $unknownFilter
-                        & $applySort2
                         $grid2.ItemsSource = $script:view2
+                        & $applySort2
                         $tabUnknown.Header = 'Episoden ohne Staffel ({0})' -f $rows.Count
                     }
                     2 {
                         $script:view3 = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)
                         $script:view3.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeriesLabel'))
                         $script:view3.Filter = $extrasFilter
-                        & $applySort3
                         $grid3.ItemsSource = $script:view3
+                        & $applySort3
                         $tabExtras.Header = 'Verwaiste Extras ({0})' -f $rows.Count
                     }
                     3 {
@@ -1409,8 +1417,8 @@ function Show-MissingWpf
                     }
                 }
                 Set-Status 'Tab aktualisiert.'
-            }.GetNewClosure())
-            $tmr.Start()
+            })
+            $script:tabTimer.Start()
         })
 
         # Toolbar buttons act on the selected row of the ACTIVE tab. Tab 1 (missing

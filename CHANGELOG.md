@@ -71,13 +71,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - WPF view: "Tab aktualisieren" on the "Episoden ohne Staffel" and "Verwaiste Extras" tabs
-  showed wrong content and lost the sort order. The tick handler is created with
-  `GetNewClosure()`, so although it assigned `$script:view2`, the following *unqualified*
-  `$view2` read the closure's captured OLD view: filter and grouping were applied to that
-  one, the stale view was bound to the grid, and `applySort2` (running in the outer scope)
-  sorted the new view that was never displayed. Tab 4 was unaffected because it delegates
-  to `rebuildMismatch` outside the closure. All accesses inside the handler are now
-  `$script:`-qualified.
+  showed wrong content, lost the sort order, and left the sort dropdown and the search box
+  dead until the window was reloaded. Two independent causes:
+  1. The tick handler was created with `GetNewClosure()`. A closure gets its own private
+     module scope, so *even* `$script:view2 = ...` inside it never reached the real script
+     scope - `applySort2` and the `Filter2` text handler, which live out there and read
+     `$view2`, kept acting on the previous view forever. (Verified: assigning `$script:x`
+     inside a `GetNewClosure()` block leaves the outer `$x` untouched, while the same
+     assignment from a plain scriptblock updates it.) The handler is now a plain
+     scriptblock and its per-refresh state (`tabIdx`/`tabRs`/`tabPs`/`tabHandle`/`tabTimer`)
+     is script-scoped instead of captured.
+  2. Sorting happened *before* `ItemsSource` was assigned. Replacing an already-bound
+     `ItemsSource` makes the DataGrid drop the incoming view's `SortDescriptions`; the very
+     first bind keeps them, which is why the order was right at startup and wrong after
+     every refresh. Both tabs now bind first and sort afterwards.
+  The same bind-then-sort mistake in the lower "Geprüft & OK" grid of tab 4 is fixed too -
+  it lost its folder sort on each refresh of that tab. Tab 4's upper grid was already
+  correct, which is why only tabs 2 and 3 were visibly affected.
 
 ### Changed
 - WPF view: column widths are remembered per grid (all four tabs) in the existing WPF state
