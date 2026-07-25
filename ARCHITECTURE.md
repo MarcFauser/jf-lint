@@ -132,8 +132,17 @@ das die fertigen Zeilen bindet. Initialer Load, **Aktualisieren** (alle Tabs) un
 einen Ladepfad, und das Fenster schliesst nie zum Neuladen. Filtertext, Sortierung,
 Spaltenbreiten, Splitter-Position und der aktive Tab bleiben dadurch von allein erhalten.
 
-Zwei Fallen, die dabei zwingend zu beachten sind:
+Drei Fallen, die dabei zwingend zu beachten sind:
 
+- **Gespeicherte Spaltenbreiten erst beim `LoadingRow` setzen.** Eine `DataGridColumn`
+  übernimmt eine neue `Width` erst, wenn das Gitter echte Zellen ausgelegt hat; vorher
+  zeigt sie ihre `MinWidth`, und die Zuweisung ist verloren. Beim Start sind alle Gruppen
+  eingeklappt, es existiert also keine einzige Zelle – die beim Öffnen aus dem State-File
+  gesetzten Breiten wären damit wirkungslos. `$applyStoredWidths` setzt sie deshalb im
+  `LoadingRow`-Ereignis erneut, genau einmal pro Gitter (sonst würde ein seither vom
+  Nutzer gezogener Rand beim nächsten Refresh zurückspringen). Tab 1 ist nicht betroffen,
+  weil dort flach gebunden und erst danach gruppiert wird – dabei entstehen kurz echte
+  Zeilen.
 - **Erst binden, dann sortieren.** Wird eine bereits gebundene `ItemsSource` ersetzt,
   verwirft die `DataGrid` die `SortDescriptions` der neuen View. Beim allerersten Bind
   passiert das nicht – ein Fehler hier fällt darum erst beim ersten Refresh auf.

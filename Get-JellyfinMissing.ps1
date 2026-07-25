@@ -533,6 +533,11 @@ function Show-MissingWpf
         # Reflect the current zoom in the top-right label.
         function Update-ZoomLabel { $zoomLabel.Text = '{0} %' -f [int][Math]::Round($zoom.ScaleX * 100) }
 
+        # Column widths read from the state file, keyed by the grid's x:Name, plus the
+        # "already re-applied" marker per grid. Filled by the restore block below.
+        $script:storedWidths = @{}
+        $script:widthsDone   = @{}
+
         # Restore the last window position, size and zoom level (saved on close below).
         # Set before ShowDialog so it overrides the XAML defaults. Bad/partial files are
         # ignored - the defaults simply stand. Off-screen positions are discarded so the
@@ -569,6 +574,11 @@ function Show-MissingWpf
                 }
                 # Column widths per grid. Extra/missing entries are ignored, so a changed
                 # column set in a newer version simply falls back to the XAML defaults.
+                # Setting Width here is NOT enough: until a grid has laid out real cells, the
+                # column keeps showing its MinWidth and the assignment is silently lost (the
+                # grouped tabs start with every group collapsed, so no cell exists at all).
+                # The widths are therefore also kept for $applyStoredWidths below, which
+                # re-applies them the moment the first row is realized.
                 if ($st.Columns)
                 {
                     foreach ($pair in @(@('Grid', $grid), @('Grid2', $grid2), @('Grid3', $grid3), @('Grid4', $grid4), @('Grid4Ok', $grid4ok)))
@@ -580,12 +590,36 @@ function Show-MissingWpf
                             $w = [double]$widths[$i]
                             if ($w -ge 20) { $cols[$i].Width = [System.Windows.Controls.DataGridLength]::new($w) }
                         }
+                        $script:storedWidths[$pair[0]] = $widths
                     }
                 }
             }
             catch { }
         }
         Update-ZoomLabel
+
+        # A DataGridColumn only accepts a new Width once the grid has laid out real cells;
+        # before that it keeps showing its MinWidth and the assignment is lost. LoadingRow
+        # fires exactly when the first row - and with it the cells panel - is created, so the
+        # stored widths are re-applied there. Once per grid: a column the user has dragged
+        # since must never snap back on the next refresh.
+        # No .GetNewClosure() and no captured loop variable here: the grid comes in as the
+        # event's sender, and the widths are looked up by its name.
+        $applyStoredWidths = {
+            param($g)
+            if (-not $g -or -not $g.Name -or $script:widthsDone[$g.Name]) { return }
+            $script:widthsDone[$g.Name] = $true
+            $widths = @($script:storedWidths[$g.Name])
+            for ($i = 0; $i -lt [Math]::Min($widths.Count, $g.Columns.Count); $i++)
+            {
+                $w = [double]$widths[$i]
+                if ($w -ge 20) { $g.Columns[$i].Width = [System.Windows.Controls.DataGridLength]::new($w) }
+            }
+        }
+        foreach ($g in @($grid, $grid2, $grid3, $grid4, $grid4ok))
+        {
+            $g.Add_LoadingRow({ param($s, $e) & $applyStoredWidths $s })
+        }
 
         # Report to the status line AND the console. The console line surfaces even
         # while the window is up (same process stdout), so the toolbar/double-click
@@ -2023,7 +2057,13 @@ function Show-MissingWpf
                     }
                 }
             }
-            if (-not $running) { $scanTimer.Stop() }
+            # Report the end explicitly. Without this the status line keeps saying
+            # "Aktualisiere Tab…" forever, which reads like a run that never finished.
+            if (-not $running)
+            {
+                $scanTimer.Stop()
+                Set-Status ('Aktualisierung fertig ({0}).' -f (Get-Date -Format 'HH:mm:ss'))
+            }
         })
         & $startScans 0, 1, 2, 3
 

@@ -8,6 +8,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- WPF view: **restored column widths never reached the screen.** Saving was correct (the
+  state file held the dragged width), but a `DataGridColumn` only accepts a new `Width`
+  once the grid has laid out real cells - before that it keeps showing its `MinWidth` and
+  the assignment is silently lost. The grouped tabs start with every group collapsed, so
+  no cell exists at startup and the width was gone by the time one did. The stored widths
+  are now re-applied from `LoadingRow`, which fires exactly when the first row and its
+  cells are created; once per grid, so a column dragged since is never reset. Measured
+  offscreen with the real state file (`Grid2` = 90 / \* / 700): before the fix the column
+  sat at its `MinWidth` of 200 through binding, tab switch and expanding; after the fix it
+  is 700 as soon as the first group is expanded.
+  - Same root cause as the "horizontal scrollbar in tab 2" report: with the columns stuck
+    at their minimums nothing overflowed, so the scrollbar disappeared - which looked like
+    the scrollbar was fixed when in fact the widths were being lost.
+- WPF view: the status line kept saying "Aktualisiere Tab…" after the run had long
+  finished - the scan timer stopped without ever reporting the end. It now writes
+  "Aktualisierung fertig (HH:mm:ss)" when the last scan binds.
 - WPF view: column widths were saved from `ActualWidth`, which is only computed once a grid
   has actually been laid out. A tab not opened during the session therefore reported its
   `MinWidth`, and closing the window **overwrote the stored widths with the minimums** -
