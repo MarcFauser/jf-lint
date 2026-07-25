@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- WPF view: column widths were saved from `ActualWidth`, which is only computed once a grid
+  has actually been laid out. A tab not opened during the session therefore reported its
+  `MinWidth`, and closing the window **overwrote the stored widths with the minimums** -
+  most visible on tabs 2 and 3, which are easy to never visit. The widths now come from
+  `Width.Value`, which is what dragging a column header sets and is correct whether or not
+  the tab was ever shown. Verified by round-trip against the real window: widths set to
+  111/222 (tab 2) and 133/244 (tab 3) are saved and restored exactly, while untouched star
+  columns stay star.
 - WPF view, "Missing Episodes" tab: grouping was applied from a
   `Dispatcher.BeginInvoke(..., ContextIdle)` callback, i.e. at the *lowest* dispatcher
   priority, so whether the tab ended up grouped at all depended on when the dispatcher

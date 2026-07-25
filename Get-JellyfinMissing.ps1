@@ -1489,6 +1489,9 @@ function Show-MissingWpf
         # maximized flag is stored so a maximized window comes back maximized.
         if ($StatePath)
         {
+            # Star columns are stored as 0 so they keep stretching with the window instead of
+            # being frozen; absolute columns are stored as their pixel width.
+            $colWidth = { param($c) if ($c.Width.IsStar) { 0 } else { [math]::Round($c.Width.Value) } }
             $window.Add_Closing({
                 param($s, $e)
                 try
@@ -1508,12 +1511,17 @@ function Show-MissingWpf
                         # Width into an absolute length, so only those are stored (as pixels);
                         # untouched star columns are written as 0 and keep stretching with the
                         # window instead of being frozen at their current size.
+                        # Read Width.Value, NOT ActualWidth: ActualWidth is only computed once the
+                        # grid has actually been laid out, so a tab never opened in this session
+                        # would report its MinWidth and overwrite the stored widths with the
+                        # minimums. Width.Value is set directly by dragging a column header and is
+                        # correct whether or not the tab was ever shown.
                         Columns      = [PSCustomObject]@{
-                            Grid    = @($grid.Columns    | ForEach-Object { if ($_.Width.IsStar) { 0 } else { [math]::Round($_.ActualWidth) } })
-                            Grid2   = @($grid2.Columns   | ForEach-Object { if ($_.Width.IsStar) { 0 } else { [math]::Round($_.ActualWidth) } })
-                            Grid3   = @($grid3.Columns   | ForEach-Object { if ($_.Width.IsStar) { 0 } else { [math]::Round($_.ActualWidth) } })
-                            Grid4   = @($grid4.Columns   | ForEach-Object { if ($_.Width.IsStar) { 0 } else { [math]::Round($_.ActualWidth) } })
-                            Grid4Ok = @($grid4ok.Columns | ForEach-Object { if ($_.Width.IsStar) { 0 } else { [math]::Round($_.ActualWidth) } })
+                            Grid    = @($grid.Columns    | ForEach-Object { & $colWidth $_ })
+                            Grid2   = @($grid2.Columns   | ForEach-Object { & $colWidth $_ })
+                            Grid3   = @($grid3.Columns   | ForEach-Object { & $colWidth $_ })
+                            Grid4   = @($grid4.Columns   | ForEach-Object { & $colWidth $_ })
+                            Grid4Ok = @($grid4ok.Columns | ForEach-Object { & $colWidth $_ })
                         }
                     }
                     # Depth 4: the nested Columns object holds one array per grid.
