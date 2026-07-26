@@ -1,4 +1,4 @@
-# Architektur: Get-JellyfinMissing
+# Architektur: jf-lint (Jellyfin Lint)
 
 PowerShell 7+ Tooling, das die Episoden auflistet, die Jellyfin selbst als
 "fehlend" kennt - ausgelesen über die Jellyfin-API, gruppiert nach Serie und
@@ -6,15 +6,15 @@ Staffel oder alternativ in einem interaktiven `Out-GridView`-Fenster.
 
 ## Dateien
 
-- `Get-JellyfinMissing.ps1` – Hauptscript
-- `Get-JellyfinMissing-Config.template.ps1` – Vorlage für die Config (stellt `GetConfig()` bereit)
-- `Get-JellyfinMissing-Config.ps1` – die echte Config, per Dot-Sourcing geladen.
+- `jf-lint.ps1` – Hauptscript
+- `jf-lint-config.template.ps1` – Vorlage für die Config (stellt `GetConfig()` bereit)
+- `jf-lint-config.ps1` – die echte Config, per Dot-Sourcing geladen.
   NICHT im Repo (steht in `.gitignore`) – Template dorthin kopieren und Werte eintragen.
-- `list-missing.cmd` – Doppelklick-Launcher, ruft das Script mit `-GridView` auf.
+- `jf-lint.cmd` – Doppelklick-Launcher, ruft das Script mit `-GridView` auf.
 - `CHANGELOG.md` – Änderungshistorie (Keep a Changelog); die Version steht zusätzlich
   im `.NOTES`-Block des Hauptscripts
 - `_git_hooks/pre-commit` – versionierte Hook-Vorlage; bricht den Commit ab, wenn
-  `Get-JellyfinMissing.ps1` ohne `CHANGELOG.md`-Eintrag committet wird (`git commit --no-verify` umgeht das)
+  `jf-lint.ps1` ohne `CHANGELOG.md`-Eintrag committet wird (`git commit --no-verify` umgeht das)
 - `install-git-hooks.ps1` – kopiert `_git_hooks/*` nach `.git/hooks/`
   (einmal nach Klon/Kopie ausführen, da `.git/hooks` nicht versioniert ist)
 

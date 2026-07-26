@@ -1,14 +1,18 @@
 # Local Jellyfin config with real server URL / API key.
-# Copy Get-JellyfinMissing-Config.template.ps1 to this file and fill in your values.
+# Copy jf-lint-config.template.ps1 to this file and fill in your values.
+jf-lint-config.ps1
+# Former name, kept so an old working copy cannot leak its key.
 Get-JellyfinMissing-Config.ps1
 
 # Local image assets (launcher icons etc.)
 logo/
 
 # Per-machine WPF window state (size + zoom), written on close.
+jf-lint-state.json
 Get-JellyfinMissing-WpfState.json
 
 # Personal "checked, this mismatch is fine" list of tab 4 (written by the tool).
+jf-lint-mismatch-ok.json
 Get-JellyfinMissing-MismatchOk.json
 
 # Optional local window icon (loaded at runtime if present, like logo/).

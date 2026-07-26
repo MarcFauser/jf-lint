@@ -26,6 +26,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   entries stay visible.
 
 ### Changed
+- **Renamed to `jf-lint` (Jellyfin Lint).** The tool checks a library against what the
+  metadata providers say and reports what does not line up - it never changes anything by
+  itself, which is exactly what a linter does. "Missing" only ever described the first of
+  five tabs. Renamed with `git mv` so the history follows:
+  `Get-JellyfinMissing.ps1` → `jf-lint.ps1`, `-Config.ps1` → `jf-lint-config.ps1`,
+  `-Config.template.ps1` → `jf-lint-config.template.ps1`,
+  `-WpfState.json` → `jf-lint-state.json`, `-MismatchOk.json` → `jf-lint-mismatch-ok.json`,
+  `list-missing.cmd` → `jf-lint.cmd`. All internal references, the launcher, the pre-commit
+  hook and the docs follow.
+  - `.gitignore` was updated **before** the rename and still lists the old names as well, so
+    an older working copy cannot leak its API key.
 - Console lines are prefixed **`[jelly-tool]`** instead of `[missing]`. The tag marks the
   tool's own output; it dates from when the script did nothing but list missing episodes.
   With five tabs it was simply wrong - "[missing] Verwaiste Extras" reads like a

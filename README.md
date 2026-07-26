@@ -1,4 +1,4 @@
-# Get-JellyfinMissing
+# jf-lint (Jellyfin Lint)
 
 Lists the episodes Jellyfin knows are **missing** from your collection - the ones
 Jellyfin greys out in the UI when "Display missing episodes within seasons" is
@@ -23,7 +23,7 @@ Specials (season 0) are excluded by default.
 1. Copy the config template and fill in your values:
 
    ```powershell
-   Copy-Item Get-JellyfinMissing-Config.template.ps1 Get-JellyfinMissing-Config.ps1
+   Copy-Item jf-lint-config.template.ps1 jf-lint-config.ps1
    ```
 
    Set `ServerUrl` and `ApiKey`. Optionally pin a `UserId`/`UserName`; otherwise the
@@ -43,23 +43,23 @@ Specials (season 0) are excluded by default.
 
 ```powershell
 # Grouped console output, without specials
-./Get-JellyfinMissing.ps1
+./jf-lint.ps1
 
 # Window with collapsible per-series groups
-./Get-JellyfinMissing.ps1 -OutView WPF
+./jf-lint.ps1 -OutView WPF
 
 # Flat, sortable/filterable Out-GridView window
-./Get-JellyfinMissing.ps1 -OutView GridView
+./jf-lint.ps1 -OutView GridView
 
 # Include specials (season 0)
-./Get-JellyfinMissing.ps1 -OutView WPF -IncludeSpecials
+./jf-lint.ps1 -OutView WPF -IncludeSpecials
 ```
 
 In the WPF view, a toolbar acts on the selected episode: open/copy its season
 folder, and open/copy the Jellyfin season URL. Double-clicking a row opens the
 folder too.
 
-Double-click launcher: `list-missing.cmd` opens the WPF view.
+Double-click launcher: `jf-lint.cmd` opens the WPF view.
 
 ## Why only episodes, not movies
 
@@ -75,7 +75,7 @@ needs an external tool (TMDB collections, i.e. what Radarr does).
 See the script's help for the full list:
 
 ```powershell
-Get-Help ./Get-JellyfinMissing.ps1 -Detailed
+Get-Help ./jf-lint.ps1 -Detailed
 ```
 
 Key ones: `-OutView Console|GridView|WPF`, `-IncludeSpecials`,

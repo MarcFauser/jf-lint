@@ -20,7 +20,7 @@
     Finding missing sequels needs an external source (TMDB collections, i.e. what
     Radarr does) and is out of scope here.
 
-    ServerUrl and ApiKey are read from Get-JellyfinMissing-Config.ps1 (or -ConfigPath)
+    ServerUrl and ApiKey are read from jf-lint-config.ps1 (or -ConfigPath)
     and can be overridden per parameter.
 
 .PARAMETER ServerUrl
@@ -30,7 +30,7 @@
     Jellyfin API key. Overrides the value from the config.
 
 .PARAMETER ConfigPath
-    Path to the config PS1. Default: Get-JellyfinMissing-Config.ps1 next to the script.
+    Path to the config PS1. Default: jf-lint-config.ps1 next to the script.
 
 .PARAMETER IncludeSpecials
     Also list missing specials (season 0). Off by default.
@@ -42,16 +42,16 @@
       WPF       - a window with per-series groups you can expand/collapse.
 
 .EXAMPLE
-    ./Get-JellyfinMissing.ps1
+    ./jf-lint.ps1
 
 .EXAMPLE
-    ./Get-JellyfinMissing.ps1 -IncludeSpecials
+    ./jf-lint.ps1 -IncludeSpecials
 
 .EXAMPLE
-    ./Get-JellyfinMissing.ps1 -OutView GridView
+    ./jf-lint.ps1 -OutView GridView
 
 .EXAMPLE
-    ./Get-JellyfinMissing.ps1 -OutView WPF
+    ./jf-lint.ps1 -OutView WPF
 
 .NOTES
     Version: 1.0.0
@@ -2302,12 +2302,12 @@ function Show-MissingWpf
 # ----------------------------------------------------------------------
 if ([string]::IsNullOrWhiteSpace($ConfigPath))
 {
-    $ConfigPath = Join-Path $PSScriptRoot 'Get-JellyfinMissing-Config.ps1'
+    $ConfigPath = Join-Path $PSScriptRoot 'jf-lint-config.ps1'
 }
 
 if (-not (Test-Path -LiteralPath $ConfigPath -PathType Leaf))
 {
-    Write-Error "Config not found: $ConfigPath. Copy Get-JellyfinMissing-Config.template.ps1 and fill in your values."
+    Write-Error "Config not found: $ConfigPath. Copy jf-lint-config.template.ps1 and fill in your values."
     exit 1
 }
 
@@ -2561,8 +2561,8 @@ if ($OutView -eq 'WPF')
     Show-MissingWpf -Title 'Missing episodes' -ServerUrl $ServerUrl -ApiKey $ApiKey `
         -UserId $jellyfinUserId -ServerId $systemInfo.Id -PathMappings $pathMappings `
         -EverythingPath $config.EverythingPath `
-        -StatePath (Join-Path $PSScriptRoot 'Get-JellyfinMissing-WpfState.json') `
-        -OkListPath (Join-Path $PSScriptRoot 'Get-JellyfinMissing-MismatchOk.json') `
+        -StatePath (Join-Path $PSScriptRoot 'jf-lint-state.json') `
+        -OkListPath (Join-Path $PSScriptRoot 'jf-lint-mismatch-ok.json') `
         -IconPath $iconPath -IncludeSpecials:$IncludeSpecials
     exit 0
 }
