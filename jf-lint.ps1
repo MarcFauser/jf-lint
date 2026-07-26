@@ -589,6 +589,30 @@ function Show-MissingWpf
         # Reflect the current zoom in the top-right label.
         function Update-ZoomLabel { $zoomLabel.Text = '{0} %' -f [int][Math]::Round($zoom.ScaleX * 100) }
 
+        # A ContextMenu is hosted in its OWN popup window, so it is not a visual child of
+        # the DockPanel that carries the zoom transform and stays at 100 % however far the
+        # window is zoomed. Each menu therefore gets its own ScaleTransform, kept in step
+        # with the window's by Set-Zoom below.
+        $menuZooms = @(
+            foreach ($g in @($grid, $grid2, $grid3, $grid4, $grid4ok, $grid5))
+            {
+                if ($g -and $g.ContextMenu)
+                {
+                    $t = [System.Windows.Media.ScaleTransform]::new(1.0, 1.0)
+                    $g.ContextMenu.LayoutTransform = $t
+                    $t
+                }
+            }
+        )
+        # The single place that changes the zoom - window, context menus and label together.
+        function Set-Zoom([double]$factor)
+        {
+            $zoom.ScaleX = $factor
+            $zoom.ScaleY = $factor
+            foreach ($t in $menuZooms) { $t.ScaleX = $factor; $t.ScaleY = $factor }
+            Update-ZoomLabel
+        }
+
         # Column widths read from the state file, keyed by the grid's x:Name, plus the
         # "already re-applied" marker per grid. Filled by the restore block below.
         $script:storedWidths = @{}
@@ -623,7 +647,7 @@ function Show-MissingWpf
                         $window.Top  = [double]$st.Top
                     }
                 }
-                if ($st.Zoom -ge 0.5 -and $st.Zoom -le 3.0) { $zoom.ScaleX = [double]$st.Zoom; $zoom.ScaleY = $zoom.ScaleX }
+                if ($st.Zoom -ge 0.5 -and $st.Zoom -le 3.0) { Set-Zoom ([double]$st.Zoom) }
                 if ($st.Maximized) { $window.WindowState = 'Maximized' }
                 # Tab 4's splitter position, stored as the two star weights so the ratio
                 # survives a different window height.
@@ -1650,9 +1674,9 @@ function Show-MissingWpf
             param($s, $e)
             if ([System.Windows.Input.Keyboard]::Modifiers -ne [System.Windows.Input.ModifierKeys]::Control) { return }
             switch ($e.Key) {
-                { $_ -eq 'OemPlus'  -or $_ -eq 'Add' }      { $zoom.ScaleX = [Math]::Round([Math]::Min(3.0, $zoom.ScaleX + 0.1), 2); $zoom.ScaleY = $zoom.ScaleX; Update-ZoomLabel; $e.Handled = $true }
-                { $_ -eq 'OemMinus' -or $_ -eq 'Subtract' } { $zoom.ScaleX = [Math]::Round([Math]::Max(0.5, $zoom.ScaleX - 0.1), 2); $zoom.ScaleY = $zoom.ScaleX; Update-ZoomLabel; $e.Handled = $true }
-                { $_ -eq 'D0'       -or $_ -eq 'NumPad0' }  { $zoom.ScaleX = 1.0; $zoom.ScaleY = 1.0; Update-ZoomLabel; $e.Handled = $true }
+                { $_ -eq 'OemPlus'  -or $_ -eq 'Add' }      { Set-Zoom ([Math]::Round([Math]::Min(3.0, $zoom.ScaleX + 0.1), 2)); $e.Handled = $true }
+                { $_ -eq 'OemMinus' -or $_ -eq 'Subtract' } { Set-Zoom ([Math]::Round([Math]::Max(0.5, $zoom.ScaleX - 0.1), 2)); $e.Handled = $true }
+                { $_ -eq 'D0'       -or $_ -eq 'NumPad0' }  { Set-Zoom 1.0; $e.Handled = $true }
             }
         })
 
@@ -1662,7 +1686,7 @@ function Show-MissingWpf
             if ([System.Windows.Input.Keyboard]::Modifiers -ne [System.Windows.Input.ModifierKeys]::Control) { return }
             $step = if ($e.Delta -gt 0) { 0.1 } else { -0.1 }
             $new  = [Math]::Round([Math]::Min(3.0, [Math]::Max(0.5, $zoom.ScaleX + $step)), 2)
-            $zoom.ScaleX = $new; $zoom.ScaleY = $new; Update-ZoomLabel; $e.Handled = $true
+            Set-Zoom $new; $e.Handled = $true
         })
 
         # Persist window position, size and zoom on close. RestoreBounds gives the

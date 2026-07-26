@@ -106,6 +106,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     episodes, which would stall a tab that otherwise binds in seconds.
 
 ### Fixed
+- WPF view: **the context menu ignored the zoom** and stayed at 100 % however far the window
+  was zoomed. Not a Windows quirk: the zoom is a `ScaleTransform` on the root `DockPanel`,
+  and a `ContextMenu` is hosted in its own popup window, so it is not a visual child of that
+  panel and the transform never reaches it. Each menu now carries its own `ScaleTransform`,
+  and one `Set-Zoom` function keeps window, menus and the percentage label in step (the three
+  call sites - Ctrl +/-/0, Ctrl+wheel, and the restore from the state file - go through it).
+  Measured offscreen: at 100 % the menu asks for 213.9 × 33.0, at 140 % for 299.4 × 46.2 -
+  a factor of 1.40 in both directions - and returns to 213.9 × 33.0 on reset.
 - WPF view: **tab 5's folder column could not be resized any more**, and the cause was a
   regression from dropping the dead "Inhalt" column. Column widths were stored as a
   positional list, so removing the third of four columns handed its 90 px to "Ordner" -
