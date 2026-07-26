@@ -34,8 +34,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   - The XAML carries `{{Key}}` placeholders, filled at load time and XML-escaped on the way
     in - an `&` in a translation cannot break the markup. A missing key leaves its own name
     visible, so the gap shows itself instead of hiding.
-  - 64 keys: 71 substitutions in the XAML plus 38 in code (tab headers, loading text, the
-    three sort drop-downs, the group labels). Labels used in several places share one key.
+  - **105 keys**, every one of them used and present in both files (checked mechanically:
+    references in the XAML, in `$Lang.*` and in `Set-Status '<key>'` against the two JSON
+    files, plus the `{0}`-placeholder sets per key). Labels used in several places share one
+    key.
   - Verified offscreen against the live library in both languages: `Missing Episodes
     (lädt… 10 %)` / `Missing episodes (loading… 10 %)`, `Episode | Titel | Ausgestrahlt` /
     `Episode | Title | Aired`, `Geprüft & OK (0)` / `Checked & OK (0)`.
@@ -43,10 +45,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     language" would have produced an English window - hence the config setting. And three
     labels in tab 1 were English inside an otherwise German window (the hint, "Title",
     "Aired"); they are German now.
-  - Still hard-coded, to follow: the status-line messages, the Ctrl+D diagnosis block and
-    the Console/GridView output.
 
 ### Changed
+- **Everything meant for passing on is English now, whatever the window language is.**
+  The console output, the Ctrl+D diagnosis block and the `Console`/`GridView` output no
+  longer follow the UI language: a pasted log or diagnosis reads the same for everyone.
+  - `Set-Status` takes a **key** plus format arguments instead of a finished string, looks
+    the localised text up for the status line and the English one for the console mirror,
+    and prints the latter as `[jf-lint] …` (the prefix was still `[jelly-tool]` from before
+    the rename). For that, the plain English table is passed into the STA runspace next to
+    the translated one - `Get-UiLanguage <dir> 'en'` returns exactly `en.json`.
+  - 37 status messages moved into the language files; the 12 German ones among them
+    (`Aktualisiere Tab…`, `Diagnose kopiert: …`, `Erst eine Zeile auswählen.` …) had never
+    been translated. The diagnosis block's own labels stay hard-coded in English on purpose -
+    they are not UI text, they are a report format.
+  - The type column now carries two values: `Kind` is the translated label ("Film"/"Serie"),
+    `Type` the language-independent `Movie`/`Series` the diagnosis and the library-fetcher
+    lookup work with. Before, the diagnosis matched on `Kind -like 'Film*'`, so an English
+    window would have looked up the wrong item type.
+  - Verified against the live library: both diagnosis blocks (tab 4/5 item, tab 2 episode)
+    come out fully English while the window runs in German, with the fetcher line resolved
+    for both types (`Movies - Movie-Fetcher: TheMovieDb`, `Anime Series - Series-Fetcher:
+    AniList > AniSearch > AniDB > …`), and `Set-Status` shows German in the window while the
+    console says `[jf-lint] Refresh finished (12:34:56).`
 - **Renamed to `jf-lint` (Jellyfin Lint).** The tool checks a library against what the
   metadata providers say and reports what does not line up - it never changes anything by
   itself, which is exactly what a linter does. "Missing" only ever described the first of

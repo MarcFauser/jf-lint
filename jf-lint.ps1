@@ -91,11 +91,12 @@ function Show-MissingWpf
         [string]$OkListPath,
         [string]$IconPath,
         [hashtable]$Lang,
+        [hashtable]$LangEn,
         [switch]$IncludeSpecials
     )
 
     $sta = {
-        param($Title, $ServerUrl, $ApiKey, $UserId, $ServerId, $PathMappings, $EverythingPath, $StatePath, $IconPath, $OkListPath, $IncludeSpecials, $Lang)
+        param($Title, $ServerUrl, $ApiKey, $UserId, $ServerId, $PathMappings, $EverythingPath, $StatePath, $IconPath, $OkListPath, $IncludeSpecials, $Lang, $LangEn)
 
         Add-Type -AssemblyName PresentationFramework
         # A real CLR type for the sort ComboBox items: WPF data-binding to
@@ -423,7 +424,7 @@ function Show-MissingWpf
                                         ToolTip="{{Tab4BtnMarkOkTip}}"/>
                                 <Button x:Name="BtnMismatchUndo" DockPanel.Dock="Right" Content="{{Tab4BtnUndo}}" Padding="8,3" Margin="8,0,0,0"
                                         ToolTip="{{Tab4BtnUndoTip}}"/>
-                                <TextBlock x:Name="OkLabel" DockPanel.Dock="Right" Text="{{Tab4OkLabel}}" FontWeight="Bold" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                <TextBlock x:Name="OkLabel" DockPanel.Dock="Right" Text="{{Tab4OkLabel}} (0)" FontWeight="Bold" VerticalAlignment="Center" Margin="8,0,0,0"/>
                                 <TextBlock Text="{{Tab4ReasonLabel}}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                 <TextBox x:Name="OkReason" Padding="4" ToolTip="{{Tab4ReasonTip}}"/>
                             </DockPanel>
@@ -497,9 +498,9 @@ function Show-MissingWpf
 </Window>
 '@
 
-        # Platzhalter fuellen. Die Werte werden XML-maskiert: ein & oder < in einer
-        # Uebersetzung wuerde die XAML sonst unlesbar machen. Fehlt ein Schluessel, bleibt der
-        # Schluesselname stehen - dann sieht man sofort, was in der Sprachdatei fehlt.
+        # Fill the placeholders. The values are XML-escaped: an & or < in a translation
+        # would otherwise break the XAML. A key with no translation is left standing as
+        # its own name, so a gap in the language file is obvious at a glance.
         $xamlText = [regex]::Replace($xamlText, '\{\{(\w+)\}\}', {
             param($m)
             $k = $m.Groups[1].Value
@@ -541,7 +542,7 @@ function Show-MissingWpf
         $warnScan    = $window.FindName('WarnScan')
         # Tab headers carry the counts so you see the size of each list at a glance. Every
         # tab's data is scanned in the background after the window shows, so all of them
-        # start as "(lädt…)" and get their count once their own scan completes (see below).
+        # start as "(loading…)" and get their count once their own scan completes (see below).
         $tabMissing.Header  = '{0} ({1})' -f $Lang.Tab1Header, $Lang.Loading
         $tabUnknown.Header  = '{0} ({1})' -f $Lang.Tab2Header, $Lang.Loading
         $tabExtras.Header   = '{0} ({1})' -f $Lang.Tab3Header, $Lang.Loading
@@ -673,10 +674,13 @@ function Show-MissingWpf
         # Report to the status line AND the console. The console line surfaces even
         # while the window is up (same process stdout), so the toolbar/double-click
         # actions are traceable - which folder/URL is used, or why nothing happens.
-        function Set-Status($msg)
+        function Set-Status([string]$Key, [object[]]$Fmt)
         {
-            $status.Text = $msg
-            try { [Console]::WriteLine("[jelly-tool] $msg") } catch { }
+            $en = if ($LangEn -and $LangEn.ContainsKey($Key)) { [string]$LangEn[$Key] } else { $Key }
+            $ui = if ($Lang -and $Lang.ContainsKey($Key)) { [string]$Lang[$Key] } else { $en }
+            if ($Fmt) { $en = $en -f $Fmt; $ui = $ui -f $Fmt }
+            $status.Text = $ui
+            try { [Console]::WriteLine("[jf-lint] $en") } catch { }
         }
 
         # The Jellyfin web link to the row's season, or $null.
@@ -697,7 +701,7 @@ function Show-MissingWpf
                        "&IncludeItemTypes=Episode&IsMissing=false&Fields=Path&userId=$UserId"
                 return @((Invoke-RestMethod -Uri $uri -Headers $headers -TimeoutSec 30 -ErrorAction Stop).Items)
             }
-            catch { Set-Status "Error: $($_.Exception.Message)"; return @() }
+            catch { Set-Status 'StError' $_.Exception.Message; return @() }
         }
 
         # Windows folder for a present file path, or $null. ($winFile is a file; the
@@ -713,10 +717,10 @@ function Show-MissingWpf
         # which genuinely need a local folder.
         function Resolve-SeasonFolder($row)
         {
-            if (-not $row -or -not $row.SeriesId) { Set-Status 'Select an episode row first.'; return $null }
+            if (-not $row -or -not $row.SeriesId) { Set-Status 'StSelectEpisode'; return $null }
             if (-not $PathMappings -or $PathMappings.Count -eq 0)
             {
-                Set-Status 'No path mappings configured (GetPathMappings) - cannot map to a Windows path.'
+                Set-Status 'StNoMappings'
                 return $null
             }
             $window.Cursor = [System.Windows.Input.Cursors]::Wait
@@ -725,11 +729,11 @@ function Show-MissingWpf
                 $ep = Get-PresentEpisodes $row.SeriesId | Where-Object { $_.ParentIndexNumber -eq $row.Season -and $_.Path } | Select-Object -First 1
                 if (-not $ep)
                 {
-                    Set-Status "No present episode in $($row.Series) season $($row.Season) - that season has no folder yet."
+                    Set-Status 'StNoPresentEpisode' $row.Series, $row.Season
                     return $null
                 }
                 $dir = ConvertTo-LocalFolder $ep.Path
-                if (-not $dir) { Set-Status "No path mapping matched this path: $($ep.Path)"; return $null }
+                if (-not $dir) { Set-Status 'StNoMappingMatched' $ep.Path; return $null }
                 return $dir
             }
             finally { $window.Cursor = $null }
@@ -738,7 +742,7 @@ function Show-MissingWpf
         function Set-Clipboard-Text($text)
         {
             try { [System.Windows.Clipboard]::SetText($text); return $true }
-            catch { Set-Status "Clipboard error: $($_.Exception.Message)"; return $false }
+            catch { Set-Status 'StClipboardError' $_.Exception.Message; return $false }
         }
 
         # Series name from a release folder name: everything before the first year or
@@ -755,10 +759,10 @@ function Show-MissingWpf
         # filter is prepended so Everything scopes the search accordingly.
         function Start-EverythingSearch($term)
         {
-            if ([string]::IsNullOrWhiteSpace($EverythingPath)) { Set-Status 'No EverythingPath configured in the config.'; return }
-            if (-not (Test-Path -LiteralPath $EverythingPath)) { Set-Status "Everything not found: $EverythingPath"; return }
+            if ([string]::IsNullOrWhiteSpace($EverythingPath)) { Set-Status 'StNoEverythingPath'; return }
+            if (-not (Test-Path -LiteralPath $EverythingPath)) { Set-Status 'StEverythingMissing' $EverythingPath; return }
             $query = "frfo:$term"
-            Set-Status "Everything search: $query"
+            Set-Status 'StEverythingSearch' $query
             Start-Process -FilePath $EverythingPath -ArgumentList "-newwindow -search `"$query`""
         }
 
@@ -968,7 +972,7 @@ function Show-MissingWpf
         }
         $filter4.Add_TextChanged({ if ($view4) { $view4.Refresh() }; if ($view4ok) { $view4ok.Refresh() } })
 
-        # ---- Tab 4: "geprüft & OK" list ----
+        # ---- Tab 4: "checked & OK" list ----
         # Rows that are flagged as a mismatch but are actually correct (e.g. a German
         # distributor title like "Die Entscheidung - Blade Runner 2" for the folder
         # "Earthkiller.2011") would come back on every scan. Marking such a row moves it to
@@ -992,13 +996,13 @@ function Show-MissingWpf
         $saveOkList = {
             if (-not $OkListPath) { return }
             try { @($script:okMap.Values | Sort-Object Folder) | ConvertTo-Json -Depth 3 -AsArray | Set-Content -LiteralPath $OkListPath -Encoding UTF8 }
-            catch { Set-Status "Konnte die OK-Liste nicht speichern: $($_.Exception.Message)" }
+            catch { Set-Status 'StOkListSaveFailed' $_.Exception.Message }
         }
         # Split the scanned rows into "still to check" (upper grid) and "marked OK" (lower
         # grid) and rebind both. Matching is by folder path, with the bare folder NAME as a
         # fallback so a release folder moved to another disk keeps its mark (its stored path
         # is then rewritten). Stored entries the scan no longer returns are still listed -
-        # greyed out and marked "(fehlt)" - so they are visible and can be removed instead
+        # greyed out and marked "(missing)" - so they are visible and can be removed instead
         # of piling up unseen in the file.
         $rebuildMismatch = {
             if ($null -eq $script:mmAll) { return }
@@ -1037,7 +1041,8 @@ function Show-MissingWpf
             {
                 if ($e.FolderPath -and $seen.ContainsKey($e.FolderPath.ToLowerInvariant())) { continue }
                 $okRows.Add([pscustomobject]@{
-                    Kind             = '{0} (fehlt)' -f $e.Kind
+                    Kind             = ('{0} ({1})' -f $e.Kind, $Lang.Missing)
+                    Type             = [string]$e.Type
                     JellyfinName     = [string]$e.Name
                     JellyfinNameUser = [string]$e.Name
                     Folder           = [string]$e.Folder
@@ -1060,7 +1065,7 @@ function Show-MissingWpf
             $grid4ok.ItemsSource = $view4ok
             $view4ok.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('Folder', [System.ComponentModel.ListSortDirection]::Ascending))
             $tabMismatch.Header = '{0} ({1})' -f $Lang.Tab4Header, $pending.Count
-            $okLabel.Text = 'Geprüft & OK ({0})' -f $okRows.Count
+            $okLabel.Text = '{0} ({1})' -f $Lang.Tab4OkLabel, $okRows.Count
         }
         # Everything needed to judge a mis-identification, as one block for the clipboard:
         # the FRESH item record (a direct Ids= lookup - the bulk enumeration can serve stale
@@ -1072,7 +1077,7 @@ function Show-MissingWpf
         # fetcher wins a match, which is what makes a wrong name explainable.
         function Get-LibraryFetcherLine($serverPath, $type, $libs)
         {
-            if (-not $serverPath) { return '(kein Pfad)' }
+            if (-not $serverPath) { return '(no path)' }
             try
             {
                 # NB assign first: this endpoint's JSON array comes back as ONE object[], so
@@ -1089,26 +1094,26 @@ function Show-MissingWpf
                     }
                     if ($lib) { break }
                 }
-                if (-not $lib) { return '(keine Bibliothek gefunden)' }
+                if (-not $lib) { return '(no library found)' }
                 $to = @($lib.LibraryOptions.TypeOptions | Where-Object { $_.Type -eq $type })[0]
                 return '{0} - {1}-Fetcher: {2}' -f $lib.Name, $type, (@($to.MetadataFetchers) -join ' > ')
             }
-            catch { return '(nicht ermittelbar)' }
+            catch { return '(not determinable)' }
         }
         # The .nfo files in a Windows folder: size, XML vs. scene text, and any IMDb id in
         # them (a scene .nfo with a wrong IMDb link poisons the identification).
         function Get-NfoLine($winFolder)
         {
-            if (-not $winFolder) { return '(kein Windows-Pfad)' }
-            if (-not (Test-Path -LiteralPath $winFolder)) { return '(Ordner nicht erreichbar)' }
+            if (-not $winFolder) { return '(no Windows path)' }
+            if (-not (Test-Path -LiteralPath $winFolder)) { return '(folder not reachable)' }
             $nfos = @(Get-ChildItem -LiteralPath $winFolder -File -Filter '*.nfo' -ErrorAction SilentlyContinue)
-            if ($nfos.Count -eq 0) { return '(keine)' }
+            if ($nfos.Count -eq 0) { return '(none)' }
             (@($nfos | ForEach-Object {
                 $c = ''
                 try { $c = Get-Content -LiteralPath $_.FullName -Raw -ErrorAction Stop } catch { }
                 $kind = if ($c -match '</(movie|tvshow|episodedetails)>') { 'XML' } else { 'Text' }
                 $tt = if ($c) { (@([regex]::Matches($c, 'tt\d{7,8}') | ForEach-Object { $_.Value }) | Select-Object -Unique) -join ',' } else { '' }
-                '{0} ({1:N0} B, {2}{3})' -f $_.Name, $_.Length, $kind, $(if ($tt) { ", enthält $tt" } else { '' })
+                '{0} ({1:N0} B, {2}{3})' -f $_.Name, $_.Length, $kind, $(if ($tt) { ", contains $tt" } else { '' })
             })) -join ' | '
         }
         # $libs (the /Library/VirtualFolders response) is passed in when several rows are
@@ -1130,20 +1135,20 @@ function Show-MissingWpf
             $name = if ($item) { $item.Name } else { $row.JellyfinName }
             if ($row.PSObject.Properties.Name -contains 'JellyfinNameUser')
             {
-                $lines.Add(('[{0}] Name (o. User): {1} | Name (User): {2}' -f $row.Kind, $name, $row.JellyfinNameUser))
+                $lines.Add(('[{0}] Name (no user): {1} | Name (user): {2}' -f $row.Type, $name, $row.JellyfinNameUser))
             }
             else
             {
-                $lines.Add(('[{0}] Name: {1}' -f $row.Kind, $name))
+                $lines.Add(('[{0}] Name: {1}' -f $row.Type, $name))
             }
             if ($item -and $item.OriginalTitle) { $lines.Add(('Original : {0} ({1})' -f $item.OriginalTitle, $item.ProductionYear)) }
-            $lines.Add(('Ordner   : {0}' -f $row.Folder))
+            $lines.Add(('Folder   : {0}' -f $row.Folder))
             $win = if ($row.FolderPath) { ConvertTo-LocalPath $row.FolderPath $PathMappings } else { $null }
-            $lines.Add(('Windows  : {0}' -f $(if ($win) { $win } else { '(kein Path-Mapping)' })))
+            $lines.Add(('Windows  : {0}' -f $(if ($win) { $win } else { '(no path mapping)' })))
             $lines.Add(('Jellyfin : {0}' -f $row.FolderPath))
             $lines.Add(('IDs      : {0}' -f $(
-                if ($item -and $item.ProviderIds) { (($item.ProviderIds.PSObject.Properties | ForEach-Object { '{0}={1}' -f $_.Name, $_.Value }) -join ', ') } else { '(keine)' })))
-            $lines.Add(('Library  : {0}' -f (Get-LibraryFetcherLine $row.FolderPath $(if ($row.Kind -like 'Film*') { 'Movie' } else { 'Series' }) $libs)))
+                if ($item -and $item.ProviderIds) { (($item.ProviderIds.PSObject.Properties | ForEach-Object { '{0}={1}' -f $_.Name, $_.Value }) -join ', ') } else { '(none)' })))
+            $lines.Add(('Library  : {0}' -f (Get-LibraryFetcherLine $row.FolderPath $row.Type $libs)))
             $lines.Add(('NFOs     : {0}' -f (Get-NfoLine $win)))
             $url = Get-UnknownSeriesUrl $row
             if ($url) { $lines.Add(('URL      : {0}' -f $url)) }
@@ -1165,20 +1170,20 @@ function Show-MissingWpf
             $serverFolder = if ($row.Path) { ($row.Path -replace '[\\/]+$', '') -replace '[\\/][^\\/]+$', '' } else { $null }
             $win = if ($row.Path) { ConvertTo-LocalFolder $row.Path } else { $null }
             $lines = [System.Collections.Generic.List[string]]::new()
-            $lines.Add(('[Episode ohne Staffel] Serie: {0} ({1} Datei(en) betroffen)' -f $row.Series, $row.SeriesCount))
-            $lines.Add(('Datei    : {0}' -f $row.File))
-            $lines.Add(('Titel    : {0}' -f $row.Title))
-            $lines.Add(('Nummern  : Staffel=(keine)  Episode={0}' -f $row.EpisodeLabel))
-            $lines.Add(('Windows  : {0}' -f $(if ($win) { $win } else { '(kein Path-Mapping)' })))
+            $lines.Add(('[Episode without season] Series: {0} ({1} file(s) affected)' -f $row.Series, $row.SeriesCount))
+            $lines.Add(('File     : {0}' -f $row.File))
+            $lines.Add(('Title    : {0}' -f $row.Title))
+            $lines.Add(('Numbers  : season=(none)  episode={0}' -f $row.EpisodeLabel))
+            $lines.Add(('Windows  : {0}' -f $(if ($win) { $win } else { '(no path mapping)' })))
             $lines.Add(('Jellyfin : {0}' -f $serverFolder))
-            $lines.Add(('Serie-IDs: {0}' -f $(
-                if ($series -and $series.ProviderIds) { (($series.ProviderIds.PSObject.Properties | ForEach-Object { '{0}={1}' -f $_.Name, $_.Value }) -join ', ') } else { '(keine)' })))
+            $lines.Add(('SeriesIds: {0}' -f $(
+                if ($series -and $series.ProviderIds) { (($series.ProviderIds.PSObject.Properties | ForEach-Object { '{0}={1}' -f $_.Name, $_.Value }) -join ', ') } else { '(none)' })))
             $lines.Add(('Library  : {0}' -f (Get-LibraryFetcherLine $serverFolder 'Series' $libs)))
             if ($win -and (Test-Path -LiteralPath $win))
             {
                 $vids = @(Get-ChildItem -LiteralPath $win -File -ErrorAction SilentlyContinue |
                           Where-Object { $_.Extension -match '^\.(mkv|mp4|avi|m4v|ts|m2ts|mts|vob|mov|wmv|flv|webm|mpg|mpeg)$' })
-                $lines.Add(('Dateien  : {0} Video(s), z. B. {1}' -f $vids.Count, ((@($vids | Select-Object -First 3 | ForEach-Object { $_.Name })) -join ' | ')))
+                $lines.Add(('Files    : {0} video(s), e.g. {1}' -f $vids.Count, ((@($vids | Select-Object -First 3 | ForEach-Object { $_.Name })) -join ' | ')))
             }
             $lines.Add(('NFOs     : {0}' -f (Get-NfoLine $win)))
             $url = Get-UnknownSeriesUrl $row
@@ -1191,7 +1196,7 @@ function Show-MissingWpf
         $copyDiag = {
             param($rows)
             $sel = @($rows)
-            if ($sel.Count -eq 0) { Set-Status 'Erst eine Zeile auswählen.'; return }
+            if ($sel.Count -eq 0) { Set-Status 'StSelectRow'; return }
             $window.Cursor = [System.Windows.Input.Cursors]::Wait
             try
             {
@@ -1206,13 +1211,13 @@ function Show-MissingWpf
                 } | Where-Object { $_ })
             }
             finally { $window.Cursor = $null }
-            if ($blocks.Count -eq 0) { Set-Status 'Keine Diagnose möglich.'; return }
+            if ($blocks.Count -eq 0) { Set-Status 'StNoDiagnosis'; return }
             $text = $blocks -join ([Environment]::NewLine + [Environment]::NewLine + ('-' * 60) + [Environment]::NewLine + [Environment]::NewLine)
-            try { [Console]::WriteLine("[jelly-tool] Diagnose:`n$text") } catch { }
+            try { [Console]::WriteLine("[jf-lint] Diagnosis:`n$text") } catch { }
             if (Set-Clipboard-Text $text)
             {
-                if ($blocks.Count -eq 1) { Set-Status ('Diagnose kopiert: {0}' -f $sel[0].Folder) }
-                else { Set-Status ('{0} Diagnosen kopiert.' -f $blocks.Count) }
+                if ($blocks.Count -eq 1) { Set-Status 'StDiagCopied' $sel[0].Folder }
+                else { Set-Status 'StDiagCopiedMany' $blocks.Count }
             }
         }
         $grid4.ContextMenu.Items[0].Add_Click({ & $copyDiag $grid4.SelectedItems })
@@ -1222,7 +1227,7 @@ function Show-MissingWpf
 
         $btnMmOk.Add_Click({
             $sel = @($grid4.SelectedItems)
-            if ($sel.Count -eq 0) { Set-Status 'Erst eine Zeile in der oberen Liste auswählen.'; return }
+            if ($sel.Count -eq 0) { Set-Status 'StSelectRowUpper'; return }
             $reason = $okReason.Text.Trim()
             $today  = (Get-Date).ToString('yyyy-MM-dd')
             foreach ($r in $sel)
@@ -1233,6 +1238,7 @@ function Show-MissingWpf
                     Name       = $r.JellyfinName
                     Folder     = $r.Folder
                     Kind       = $r.Kind
+                    Type       = $r.Type
                     Reason     = $reason
                     Added      = $today
                 }
@@ -1240,18 +1246,18 @@ function Show-MissingWpf
             & $saveOkList
             $okReason.Text = ''
             & $rebuildMismatch
-            Set-Status ('{0} Eintrag/Einträge als OK markiert.' -f $sel.Count)
+            Set-Status 'StMarkedOk' $sel.Count
         })
         $btnMmUndo.Add_Click({
             $sel = @($grid4ok.SelectedItems)
-            if ($sel.Count -eq 0) { Set-Status 'Erst eine Zeile in der unteren Liste auswählen.'; return }
+            if ($sel.Count -eq 0) { Set-Status 'StSelectRowLower'; return }
             foreach ($r in $sel)
             {
                 if ($r.FolderPath) { $script:okMap.Remove($r.FolderPath.ToLowerInvariant()) }
             }
             & $saveOkList
             & $rebuildMismatch
-            Set-Status ('{0} Eintrag/Einträge zurück in die obere Liste.' -f $sel.Count)
+            Set-Status 'StMovedBack' $sel.Count
         })
 
         $window.Add_ContentRendered({
@@ -1304,18 +1310,18 @@ function Show-MissingWpf
         function Open-SeasonFolder($row)
         {
             $url = Get-SeasonUrl $row
-            if ($url) { try { [Console]::WriteLine("[jelly-tool] Jellyfin: $url") } catch { } }
+            if ($url) { try { [Console]::WriteLine("[jf-lint] Jellyfin: $url") } catch { } }
             $dir = Resolve-SeasonFolder $row
             if (-not $dir) { return }
-            if (Test-Path -LiteralPath $dir) { Set-Status "Opening: $dir"; Start-Process explorer.exe -ArgumentList "`"$dir`"" }
-            else { Set-Status "Folder does not exist / not reachable: $dir" }
+            if (Test-Path -LiteralPath $dir) { Set-Status 'StOpening' $dir; Start-Process explorer.exe -ArgumentList "`"$dir`"" }
+            else { Set-Status 'StFolderUnreachable' $dir }
         }
 
         # Double-click an episode row opens its season folder (same as the button).
         $grid.Add_MouseDoubleClick({
             param($s, $e)
             $row = Get-RowFromEvent $e
-            if (-not $row) { Set-Status 'Double-click was not on an episode row (a group header does nothing).'; return }
+            if (-not $row) { Set-Status 'StDblEpisodeRow'; return }
             Open-SeasonFolder $row
         })
 
@@ -1323,11 +1329,11 @@ function Show-MissingWpf
         # so no season lookup is needed). Shared by the double-click and the toolbar.
         function Open-FileFolder($path)
         {
-            if (-not $path) { Set-Status 'This item has no file path.'; return }
+            if (-not $path) { Set-Status 'StNoFilePath'; return }
             $dir = ConvertTo-LocalFolder $path
-            if (-not $dir) { Set-Status "No path mapping for: $path"; return }
-            if (Test-Path -LiteralPath $dir) { Set-Status "Opening: $dir"; Start-Process explorer.exe -ArgumentList "`"$dir`"" }
-            else { Set-Status "Folder does not exist / not reachable: $dir" }
+            if (-not $dir) { Set-Status 'StNoMappingForPath' $path; return }
+            if (Test-Path -LiteralPath $dir) { Set-Status 'StOpening' $dir; Start-Process explorer.exe -ArgumentList "`"$dir`"" }
+            else { Set-Status 'StFolderUnreachable' $dir }
         }
 
         # The Jellyfin web page for a tab 2 row's series (these episodes have no season,
@@ -1348,7 +1354,7 @@ function Show-MissingWpf
         $grid2.Add_MouseDoubleClick({
             param($s, $e)
             $row = Get-RowFromEvent $e
-            if (-not $row) { Set-Status 'Double-click was not on a file row.'; return }
+            if (-not $row) { Set-Status 'StDblFileRow'; return }
             Open-FileFolder $row.Path
         })
 
@@ -1379,7 +1385,7 @@ function Show-MissingWpf
         $grid3.Add_MouseDoubleClick({
             param($s, $e)
             $row = Get-RowFromEvent $e
-            if (-not $row) { Set-Status 'Double-click was not on a file row.'; return }
+            if (-not $row) { Set-Status 'StDblFileRow'; return }
             Open-FileFolder $row.Path
         })
         $grid3.Add_PreviewTextInput({
@@ -1403,7 +1409,7 @@ function Show-MissingWpf
         $grid5.Add_MouseDoubleClick({
             param($s, $e)
             $row = Get-RowFromEvent $e
-            if (-not $row) { Set-Status 'Double-click was not on a row.'; return }
+            if (-not $row) { Set-Status 'StDblRow'; return }
             Open-FileFolder $row.Path
         })
         $grid5.Add_PreviewTextInput({
@@ -1433,14 +1439,14 @@ function Show-MissingWpf
         $grid4.Add_MouseDoubleClick({
             param($s, $e)
             $row = Get-RowFromEvent $e
-            if (-not $row) { Set-Status 'Double-click was not on a row.'; return }
+            if (-not $row) { Set-Status 'StDblRow'; return }
             Open-FileFolder $row.Path
         })
-        # Same double-click behaviour for the "geprüft & OK" list below it.
+        # Same double-click behaviour for the "checked & OK" list below it.
         $grid4ok.Add_MouseDoubleClick({
             param($s, $e)
             $row = Get-RowFromEvent $e
-            if (-not $row) { Set-Status 'Double-click was not on a row.'; return }
+            if (-not $row) { Set-Status 'StDblRow'; return }
             Open-FileFolder $row.Path
         })
         $grid4.Add_PreviewTextInput({
@@ -1509,13 +1515,13 @@ function Show-MissingWpf
             }
         })
 
-        # Reload from Jellyfin, in place - the window never closes. "Aktualisieren" re-runs
-        # every tab's scan, "Tab aktualisieren" only the active one. Both go through
+        # Reload from Jellyfin, in place - the window never closes. "Refresh" re-runs
+        # every tab's scan, "Refresh tab" only the active one. Both go through
         # $startScans, so there is exactly ONE load path: whatever the initial load does,
         # a refresh does identically, and filter text, sorting, column widths, the splitter
         # position and the selected tab simply stay as they are.
-        $btnRefresh.Add_Click({ & $startScans 0, 1, 2, 3, 4; Set-Status 'Aktualisiere alle Tabs…' })
-        $btnRefreshTab.Add_Click({ & $startScans $tabs.SelectedIndex; Set-Status 'Aktualisiere Tab…' })
+        $btnRefresh.Add_Click({ & $startScans 0, 1, 2, 3, 4; Set-Status 'StRefreshAll' })
+        $btnRefreshTab.Add_Click({ & $startScans $tabs.SelectedIndex; Set-Status 'StRefreshTab' })
 
         # Toolbar buttons act on the selected row of the ACTIVE tab. Tab 1 (missing
         # episodes) uses the season-based helpers; tabs 2 and 3 (files without a season /
@@ -1527,7 +1533,7 @@ function Show-MissingWpf
             if ($tabs.SelectedIndex -ge 1)
             {
                 $row = & $fileTabRow
-                if (-not $row) { Set-Status 'Select a file row first.'; return }
+                if (-not $row) { Set-Status 'StSelectFile'; return }
                 Open-FileFolder $row.Path
                 return
             }
@@ -1537,14 +1543,14 @@ function Show-MissingWpf
             if ($tabs.SelectedIndex -ge 1)
             {
                 $row = & $fileTabRow
-                if (-not $row) { Set-Status 'Select a file row first.'; return }
+                if (-not $row) { Set-Status 'StSelectFile'; return }
                 $dir = if ($row.Path) { ConvertTo-LocalFolder $row.Path } else { $null }
-                if ($dir -and (Set-Clipboard-Text $dir)) { Set-Status "Copied folder: $dir" }
-                elseif (-not $dir) { Set-Status 'No path mapping for this file.' }
+                if ($dir -and (Set-Clipboard-Text $dir)) { Set-Status 'StCopiedFolder' $dir }
+                elseif (-not $dir) { Set-Status 'StNoMappingForFile' }
                 return
             }
             $dir = Resolve-SeasonFolder $grid.SelectedItem
-            if ($dir -and (Set-Clipboard-Text $dir)) { Set-Status "Copied folder: $dir" }
+            if ($dir -and (Set-Clipboard-Text $dir)) { Set-Status 'StCopiedFolder' $dir }
         })
         $btnOpenUrl.Add_Click({
             if ($tabs.SelectedIndex -ge 1)
@@ -1552,25 +1558,25 @@ function Show-MissingWpf
                 # Tab 3 rows are orphaned (no SeriesId), so this returns null there and
                 # reports it - an unattached extra has no series page to open.
                 $url = Get-UnknownSeriesUrl (& $fileTabRow)
-                if ($url) { Set-Status "Opening: $url"; Start-Process $url }
-                else { Set-Status 'No series page for this row.' }
+                if ($url) { Set-Status 'StOpening' $url; Start-Process $url }
+                else { Set-Status 'StNoSeriesPage' }
                 return
             }
             $url = Get-SeasonUrl $grid.SelectedItem
-            if ($url) { Set-Status "Opening: $url"; Start-Process $url }
-            else { Set-Status 'Select an episode row first (no season URL).' }
+            if ($url) { Set-Status 'StOpening' $url; Start-Process $url }
+            else { Set-Status 'StSelectEpisodeUrl' }
         })
         $btnCopyUrl.Add_Click({
             if ($tabs.SelectedIndex -ge 1)
             {
                 $url = Get-UnknownSeriesUrl (& $fileTabRow)
-                if ($url -and (Set-Clipboard-Text $url)) { Set-Status "Copied URL: $url" }
-                elseif (-not $url) { Set-Status 'No series page for this row.' }
+                if ($url -and (Set-Clipboard-Text $url)) { Set-Status 'StCopiedUrl' $url }
+                elseif (-not $url) { Set-Status 'StNoSeriesPage' }
                 return
             }
             $url = Get-SeasonUrl $grid.SelectedItem
-            if ($url -and (Set-Clipboard-Text $url)) { Set-Status "Copied URL: $url" }
-            elseif (-not $url) { Set-Status 'Select an episode row first (no season URL).' }
+            if ($url -and (Set-Clipboard-Text $url)) { Set-Status 'StCopiedUrl' $url }
+            elseif (-not $url) { Set-Status 'StSelectEpisodeUrl' }
         })
         # Everything always searches (a missing/virtual season has no local folder,
         # but you may still want to look it up). Series: the on-disk series name (from
@@ -1581,7 +1587,7 @@ function Show-MissingWpf
             if ($tabs.SelectedIndex -ge 1)
             {
                 $row = & $fileTabRow
-                if (-not $row) { Set-Status 'Select a file row first.'; return }
+                if (-not $row) { Set-Status 'StSelectFile'; return }
                 # Tab 3's row already carries the release folder in Series; tab 2 derives
                 # it from the file's own folder.
                 $rel = if ($tabs.SelectedIndex -eq 2) { $row.Series } else { Get-UnknownReleaseFolder $row }
@@ -1589,20 +1595,20 @@ function Show-MissingWpf
                 return
             }
             $row = $grid.SelectedItem
-            if (-not $row) { Set-Status 'Select an episode row first.'; return }
+            if (-not $row) { Set-Status 'StSelectEpisode'; return }
             Start-EverythingSearch (Get-SeriesTerm $row (Get-PresentEpisodes $row.SeriesId))
         })
         $btnEvSeason.Add_Click({
             if ($tabs.SelectedIndex -ge 1)
             {
                 $row = & $fileTabRow
-                if (-not $row) { Set-Status 'Select a file row first.'; return }
+                if (-not $row) { Set-Status 'StSelectFile'; return }
                 $rel = if ($tabs.SelectedIndex -eq 2) { $row.Series } else { Get-UnknownReleaseFolder $row }
                 Start-EverythingSearch $(if ($rel) { $rel } else { $row.Series })
                 return
             }
             $row = $grid.SelectedItem
-            if (-not $row) { Set-Status 'Select an episode row first.'; return }
+            if (-not $row) { Set-Status 'StSelectEpisode'; return }
             $present = Get-PresentEpisodes $row.SeriesId
             $ep = $present | Where-Object { $_.ParentIndexNumber -eq $row.Season -and $_.Path } | Select-Object -First 1
             if ($ep -and ($dir = ConvertTo-LocalFolder $ep.Path)) { Start-EverythingSearch (Split-Path $dir -Leaf) }
@@ -1689,7 +1695,7 @@ function Show-MissingWpf
 
         # Tab 1: the missing episodes. Progress is reported through $State only - a
         # background runspace has no console, so no Write-Progress/Write-Host here, and no
-        # "exit" either: that would kill the runspace and leave the tab stuck on "lädt…".
+        # "exit" either: that would kill the runspace and leave the tab stuck on "loading…".
         $scanMissingScript = {
             param($ServerUrl, $ApiKey, $UserId, $State, $IncludeSpecials, $Lang)
             $headers = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
@@ -1728,7 +1734,7 @@ function Show-MissingWpf
 
             # Past 100 % the percentage would just sit there, so report the remaining phases
             # by name instead - the tab header shows whichever of the two is set.
-            $State.Phase = 'filtern'
+            $State.Phase = $Lang.PhaseFilter
             $items = @($items)
             # Specials (season 0) only when asked for, and only episodes that have actually
             # aired: despite IsMissing=true Jellyfin still returns future-dated episodes and
@@ -1749,7 +1755,7 @@ function Show-MissingWpf
             }
 
             # Collect the series totals started at the top - by now they are usually already in.
-            $State.Phase = 'Serien-Gesamtzahlen'
+            $State.Phase = $Lang.PhaseTotals
             $seriesItems = @()
             try { $seriesItems = @($stPs.EndInvoke($stHandle)) } catch { }
             try { $stPs.Dispose(); $stRs.Close() } catch { }
@@ -1757,7 +1763,7 @@ function Show-MissingWpf
             foreach ($s in $seriesItems) { $presentBySeries[$s.Name] = [int]$presentBySeries[$s.Name] + [int]$s.RecursiveItemCount }
             foreach ($n in $missBySeries.Keys) { $totalBySeries[$n] = [int]$presentBySeries[$n] + [int]$missBySeries[$n] }
 
-            $State.Phase = 'Zeilen aufbauen'
+            $State.Phase = $Lang.PhaseRows
             # Local copy of Format-MissingCount: file-level functions do not exist in here.
             $fmt = { param($missing, $tot) if ($null -ne $tot -and [int]$tot -gt 0) { "$missing / $([int]$tot)" } else { "$missing" } }
             @($items | ForEach-Object {
@@ -2035,11 +2041,14 @@ function Show-MissingWpf
                     JellyfinName     = $it.Name
                     JellyfinNameUser = if ($userName.ContainsKey($it.Id)) { $userName[$it.Id] } else { '' }
                     Folder       = $leaf
-                    Kind         = if ($it.Type -eq 'Movie') { 'Film' } else { 'Serie' }
+                    Kind         = if ($it.Type -eq 'Movie') { $Lang.KindMovie } else { $Lang.KindSeries }
+                    # Kind is the translated label; Type stays the language-independent
+                    # value the diagnosis and the fetcher lookup work with.
+                    Type         = $it.Type
                     Overlap      = '{0} %' -f [int][Math]::Round($overlap * 100)
                     OverlapVal   = [double]$overlap
                     Path         = ($folderServerPath.TrimEnd('/','\') + '/' + $leaf)
-                    # The item's real folder - stable key for the "geprüft & OK" list.
+                    # The item's real folder - stable key for the "checked & OK" list.
                     FolderPath   = $folderServerPath.TrimEnd('/','\')
                     Series       = $leaf
                     SeriesId     = $it.Id
@@ -2084,7 +2093,8 @@ function Show-MissingWpf
                 $leaf = if ($isFile) { $folderServerPath -split '[\\/]' | Select-Object -Last 1 } else { $rawLeaf }
 
                 [pscustomobject]@{
-                    Kind         = if ($it.Type -eq 'Movie') { 'Film' } else { 'Serie' }
+                    Kind         = if ($it.Type -eq 'Movie') { $Lang.KindMovie } else { $Lang.KindSeries }
+                    Type         = $it.Type
                     JellyfinName = $it.Name
                     # No JellyfinNameUser on purpose: an item without a provider id is never
                     # merged, so a user-scoped name says nothing here. Its absence makes the
@@ -2235,11 +2245,11 @@ function Show-MissingWpf
                 }
             }
             # Report the end explicitly. Without this the status line keeps saying
-            # "Aktualisiere Tab…" forever, which reads like a run that never finished.
+            # "Refreshing tab…" forever, which reads like a run that never finished.
             if (-not $running)
             {
                 $scanTimer.Stop()
-                Set-Status ('Aktualisierung fertig ({0}).' -f (Get-Date -Format 'HH:mm:ss'))
+                Set-Status 'StRefreshDone' (Get-Date -Format 'HH:mm:ss')
             }
         })
         & $startScans 0, 1, 2, 3, 4
@@ -2285,7 +2295,7 @@ function Show-MissingWpf
             if ($scanWatchState.Running)
             {
                 $pct = [int]$scanWatchState.Percent
-                $warnScan.Text = if ($pct -ge 0) { '⚠ Library-Scan läuft… {0} %' -f $pct } else { '⚠ Library-Scan läuft…' }
+                $warnScan.Text = if ($pct -ge 0) { $Lang.WarnScanPercent -f $pct } else { $Lang.WarnScan }
                 $warnScan.Visibility = 'Visible'
             }
             else { $warnScan.Visibility = 'Collapsed' }
@@ -2307,7 +2317,7 @@ function Show-MissingWpf
     $ps = [powershell]::Create()
     $ps.Runspace = $rs
     $null = $ps.AddScript($sta.ToString()).AddArgument($Title).
-        AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($ServerId).AddArgument($PathMappings).AddArgument($EverythingPath).AddArgument($StatePath).AddArgument($IconPath).AddArgument($OkListPath).AddArgument([bool]$IncludeSpecials).AddArgument($Lang)
+        AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($ServerId).AddArgument($PathMappings).AddArgument($EverythingPath).AddArgument($StatePath).AddArgument($IconPath).AddArgument($OkListPath).AddArgument([bool]$IncludeSpecials).AddArgument($Lang).AddArgument($LangEn)
     $null = $ps.Invoke()
     $ps.Dispose()
     $rs.Close()
@@ -2553,7 +2563,7 @@ function Get-MissingData
                 # Group headers carry the counts: the WPF view groups by these label
                 # strings, so "<name>  <missing> / <total> missing" shows in the header.
                 $seriesLabel = '{0}   {1} missing' -f $sName, (Format-MissingCount $missBySeries[$sName] $totalBySeries[$sName])
-                $seasonLabel = 'Staffel {0}   {1} missing' -f $seasonNo, (Format-MissingCount $missByKey["$sName|$seasonNo"] $totalByKey["$sName|$seasonNo"])
+                $seasonLabel = 'Season {0}   {1} missing' -f $seasonNo, (Format-MissingCount $missByKey["$sName|$seasonNo"] $totalByKey["$sName|$seasonNo"])
                 [pscustomobject]@{
                     Series      = $sName
                     SeriesId    = $_.SeriesId
@@ -2601,7 +2611,9 @@ if ($OutView -eq 'WPF')
     # First existing icon candidate becomes the window icon (.ico preferred).
     # Precedence: -Language beats the config, the config beats the system UI language.
     $langWish = if ($Language) { $Language } elseif ($config.PSObject.Properties.Name -contains 'Language') { $config.Language } else { $null }
-    $uiLang = Get-UiLanguage (Join-Path $PSScriptRoot 'lang') $langWish
+    $uiLang   = Get-UiLanguage (Join-Path $PSScriptRoot 'lang') $langWish
+    # The English base separately: the console mirror of every status message uses it.
+    $uiLangEn = Get-UiLanguage (Join-Path $PSScriptRoot 'lang') 'en'
     $iconPath = @('logo\jellyfin.ico', 'logo\jellyfin.png', 'jellyfin.ico', 'jellyfin.png') |
         ForEach-Object { Join-Path $PSScriptRoot $_ } |
         Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
@@ -2613,7 +2625,7 @@ if ($OutView -eq 'WPF')
         -EverythingPath $config.EverythingPath `
         -StatePath (Join-Path $PSScriptRoot 'jf-lint-state.json') `
         -OkListPath (Join-Path $PSScriptRoot 'jf-lint-mismatch-ok.json') `
-        -IconPath $iconPath -Lang $uiLang -IncludeSpecials:$IncludeSpecials
+        -IconPath $iconPath -Lang $uiLang -LangEn $uiLangEn -IncludeSpecials:$IncludeSpecials
     exit 0
 }
 

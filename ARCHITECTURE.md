@@ -11,6 +11,7 @@ Staffel oder alternativ in einem interaktiven `Out-GridView`-Fenster.
 - `jf-lint-config.ps1` – die echte Config, per Dot-Sourcing geladen.
   NICHT im Repo (steht in `.gitignore`) – Template dorthin kopieren und Werte eintragen.
 - `jf-lint.cmd` – Doppelklick-Launcher, ruft das Script mit `-GridView` auf.
+- `lang/en.json`, `lang/de.json` – Oberflächentexte (siehe „Sprache")
 - `CHANGELOG.md` – Änderungshistorie (Keep a Changelog); die Version steht zusätzlich
   im `.NOTES`-Block des Hauptscripts
 - `_git_hooks/pre-commit` – versionierte Hook-Vorlage; bricht den Commit ab, wenn
@@ -178,7 +179,8 @@ wiederverwendbaren Funktionen im STA-Scope: `Get-SeasonUrl` (baut den Web-Link a
 liefert den Windows-Ordner) und `Set-Clipboard-Text` (`[System.Windows.Clipboard]`,
 braucht den STA-Thread). Alle Button-Handler und der Doppelklick sind normale
 Scriptblocks (kein `GetNewClosure()`), damit sie diese Funktionen und die Runspace-
-Variablen sehen. Jede Aktion meldet sich über `Set-Status` (Statuszeile + Konsole).
+Variablen sehen. Jede Aktion meldet sich über `Set-Status` (Statuszeile + Konsole);
+übergeben wird ein Sprachschlüssel, kein fertiger Text – siehe „Sprache".
 
 Doppelklick auf eine Episoden-Zeile öffnet den Ordner dieser Staffel im Explorer.
 Die fehlende Episode ist virtuell (keine eigene Datei), und die Staffel-Objekte
@@ -200,6 +202,32 @@ kopiert nur Variablen, keine Funktionen. Die Mappings werden nur im WPF-Modus ge
 
 Specials (Staffel 0, `ParentIndexNumber = 0`) werden standardmässig herausgefiltert;
 `-IncludeSpecials` nimmt sie mit.
+
+## Sprache
+
+Alle Oberflächentexte stehen in `lang/<culture>.json`. `Get-UiLanguage` lädt zuerst
+`en.json` (Basis **und** Fallback) und legt die Datei der gewünschten Kultur darüber –
+eine Übersetzung muss also nur die Schlüssel enthalten, die sie wirklich übersetzt.
+Reihenfolge: `-Language` schlägt die Config (`Language = 'de'`), die Config schlägt
+`CurrentUICulture`. Fehlt ein Schlüssel überall, bleibt sein Name stehen; die Lücke
+zeigt sich damit selbst, statt sich zu verstecken.
+
+Die XAML trägt `{{Schlüssel}}`-Platzhalter, die beim Laden ersetzt und dabei
+XML-maskiert werden (ein `&` in einer Übersetzung kann das Markup nicht zerreissen).
+Im Code kommen die Texte aus `$Lang.<Schlüssel>`; die Scan-Runspaces bekommen die
+Tabelle als eigenes Argument, weil sie ihre Gruppenbeschriftungen selbst bauen.
+
+**Zweisprachig ist nur die Statuszeile.** `Set-Status` bekommt einen Schlüssel plus
+Format-Argumente und schreibt den übersetzten Text ins Fenster, den **englischen**
+aber auf die Konsole (`[jf-lint] …`). Dazu wird neben `$Lang` auch die reine
+englische Tabelle `$LangEn` in die STA-Runspace gereicht. Alles, was zum Weitergeben
+gedacht ist, ist damit unabhängig von der eingestellten Sprache englisch: die
+Konsolenausgabe, der Strg+D-Diagnoseblock (dessen Texte stehen fest im Code, nicht in
+den Sprachdateien) und die `Console`/`GridView`-Ausgabe.
+
+Die Typ-Spalte zeigt `Kind` (übersetzt, „Film"/„Serie"), die Diagnose und die
+Fetcher-Abfrage arbeiten mit `Type` (`Movie`/`Series`, unübersetzt) – sonst hinge die
+Auswertung an der eingestellten Sprache.
 
 ## Config-Struktur (`GetConfig()` liefert PSCustomObject)
 
