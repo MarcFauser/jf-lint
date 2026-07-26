@@ -65,6 +65,9 @@ param(
     [string]$ApiKey,
     [string]$ConfigPath,
     [switch]$IncludeSpecials,
+    # Two-letter UI language, e.g. 'en' or 'de'. Default: the system's UI language,
+    # falling back to English when there is no matching file in lang/.
+    [string]$Language,
     [ValidateSet('Console', 'GridView', 'WPF')]
     [string]$OutView = 'Console'
 )
@@ -87,11 +90,12 @@ function Show-MissingWpf
         [string]$StatePath,
         [string]$OkListPath,
         [string]$IconPath,
+        [hashtable]$Lang,
         [switch]$IncludeSpecials
     )
 
     $sta = {
-        param($Title, $ServerUrl, $ApiKey, $UserId, $ServerId, $PathMappings, $EverythingPath, $StatePath, $IconPath, $OkListPath, $IncludeSpecials)
+        param($Title, $ServerUrl, $ApiKey, $UserId, $ServerId, $PathMappings, $EverythingPath, $StatePath, $IconPath, $OkListPath, $IncludeSpecials, $Lang)
 
         Add-Type -AssemblyName PresentationFramework
         # A real CLR type for the sort ComboBox items: WPF data-binding to
@@ -120,7 +124,9 @@ function Show-MissingWpf
             return ($best.LocalPath.TrimEnd('\') + $rest).Replace('/', '\')
         }
 
-        [xml]$xaml = @'
+        # The UI strings sit in the XAML as double-brace placeholders and are filled in below
+        # from the language table (lang/<culture>.json, falling back to lang/en.json).
+        $xamlText = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Height="720" Width="900" WindowStartupLocation="CenterScreen">
@@ -133,55 +139,55 @@ function Show-MissingWpf
                        VerticalAlignment="Center" Margin="8,0,4,0" Foreground="Gray"/>
             <ToolBarTray IsLocked="True">
                 <ToolBar>
-                    <Button x:Name="BtnRefresh" ToolTip="Alle Daten neu von Jellyfin laden (Fenster wird neu geöffnet)">
+                    <Button x:Name="BtnRefresh" ToolTip="{{ToolbarRefreshAllTip}}">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE72C;" Margin="0,0,4,0"/>
-                            <TextBlock Text="Aktualisieren"/>
+                            <TextBlock Text="{{ToolbarRefreshAll}}"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="BtnRefreshTab" ToolTip="Nur den aktiven Tab neu laden (ohne alles neu einzulesen)">
+                    <Button x:Name="BtnRefreshTab" ToolTip="{{ToolbarRefreshTabTip}}">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE895;" Margin="0,0,4,0"/>
-                            <TextBlock Text="Tab aktualisieren"/>
+                            <TextBlock Text="{{ToolbarRefreshTab}}"/>
                         </StackPanel>
                     </Button>
                     <Separator/>
-                    <Button x:Name="BtnOpenFolder" ToolTip="Ordner öffnen">
+                    <Button x:Name="BtnOpenFolder" ToolTip="{{ToolbarOpenFolder}}">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE838;" Margin="0,0,4,0"/>
-                            <TextBlock Text="Ordner öffnen"/>
+                            <TextBlock Text="{{ToolbarOpenFolder}}"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="BtnCopyFolder" ToolTip="Ordner kopieren">
+                    <Button x:Name="BtnCopyFolder" ToolTip="{{ToolbarCopyFolder}}">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8C8;" Margin="0,0,4,0"/>
-                            <TextBlock Text="Ordner kopieren"/>
+                            <TextBlock Text="{{ToolbarCopyFolder}}"/>
                         </StackPanel>
                     </Button>
                     <Separator/>
-                    <Button x:Name="BtnOpenUrl" ToolTip="Jellyfin-URL im Browser öffnen">
+                    <Button x:Name="BtnOpenUrl" ToolTip="{{ToolbarOpenUrlTip}}">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE774;" Margin="0,0,4,0"/>
-                            <TextBlock Text="URL öffnen"/>
+                            <TextBlock Text="{{ToolbarOpenUrl}}"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="BtnCopyUrl" ToolTip="Jellyfin-URL kopieren">
+                    <Button x:Name="BtnCopyUrl" ToolTip="{{ToolbarCopyUrlTip}}">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE71B;" Margin="0,0,4,0"/>
-                            <TextBlock Text="URL kopieren"/>
+                            <TextBlock Text="{{ToolbarCopyUrl}}"/>
                         </StackPanel>
                     </Button>
                     <Separator/>
-                    <Button x:Name="BtnEverythingSeries" ToolTip="Everything: nach Serienname suchen">
+                    <Button x:Name="BtnEverythingSeries" ToolTip="{{ToolbarEverythingSeriesTip}}">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE721;" Margin="0,0,4,0"/>
-                            <TextBlock Text="Everything: Serie"/>
+                            <TextBlock Text="{{ToolbarEverythingSeries}}"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="BtnEverythingSeason" ToolTip="Everything: nach Staffelordner suchen">
+                    <Button x:Name="BtnEverythingSeason" ToolTip="{{ToolbarEverythingSeasonTip}}">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE721;" Margin="0,0,4,0"/>
-                            <TextBlock Text="Everything: Staffel"/>
+                            <TextBlock Text="{{ToolbarEverythingSeason}}"/>
                         </StackPanel>
                     </Button>
                 </ToolBar>
@@ -189,14 +195,14 @@ function Show-MissingWpf
         </DockPanel>
         <TextBlock x:Name="Status" DockPanel.Dock="Bottom" Margin="2,4,2,0"
                    Foreground="Gray" TextTrimming="CharacterEllipsis"
-                   Text="Double-click an episode to open its season folder."/>
+                   Text="{{Tab1Hint}}"/>
         <Grid>
         <TabControl x:Name="Tabs">
             <!-- Tab 1: the virtual "missing" episodes (grouped series > season). -->
-            <TabItem x:Name="TabMissing" Header="Missing Episodes">
+            <TabItem x:Name="TabMissing" Header="{{Tab1Header}}">
                 <DockPanel Margin="4">
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                        <TextBlock Text="Sortieren:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBlock Text="{{SortLabel}}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                         <ComboBox x:Name="Sort" Width="230" DockPanel.Dock="Left">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate>
@@ -220,9 +226,9 @@ function Show-MissingWpf
                             <!-- MinWidth is required: with groups collapsed at load, the DataGrid
                                  realizes no rows and otherwise collapses every column to the 20px
                                  default minimum when expanded. MinWidth keeps the intended sizes. -->
-                            <DataGridTextColumn Header="Episode" Binding="{Binding Code}" Width="100" MinWidth="100"/>
-                            <DataGridTextColumn Header="Title" Binding="{Binding Title}" Width="*" MinWidth="300"/>
-                            <DataGridTextColumn Header="Aired" Binding="{Binding Aired}" Width="100" MinWidth="100"/>
+                            <DataGridTextColumn Header="{{ColEpisode}}" Binding="{Binding Code}" Width="100" MinWidth="100"/>
+                            <DataGridTextColumn Header="{{ColTitle}}" Binding="{Binding Title}" Width="*" MinWidth="300"/>
+                            <DataGridTextColumn Header="{{ColAired}}" Binding="{Binding Aired}" Width="100" MinWidth="100"/>
                         </DataGrid.Columns>
                         <DataGrid.GroupStyle>
                             <!-- Level 0: series. Expand to reveal its seasons. -->
@@ -268,12 +274,12 @@ function Show-MissingWpf
                 </DockPanel>
             </TabItem>
             <!-- Tab 2: present files Jellyfin could not assign a season to. -->
-            <TabItem x:Name="TabUnknown" Header="Episoden ohne Staffel">
+            <TabItem x:Name="TabUnknown" Header="{{Tab2Header}}">
                 <DockPanel Margin="4">
                     <TextBlock DockPanel.Dock="Top" Margin="2,0,2,6" Foreground="Gray" TextWrapping="Wrap"
-                               Text="Vorhandene Dateien ohne erkannte Staffel. Doppelklick öffnet den Ordner; Strg+D (oder Rechtsklick) kopiert eine Diagnose der Zeile (Dateibenennung, Serien-IDs, Fetcher-Reihenfolge). In Jellyfin die Serie korrigieren (z. B. Anzeigereihenfolge oder Dateibenennung SxxExx)."/>
+                               Text="{{Tab2Hint}}"/>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                        <TextBlock Text="Sortieren:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBlock Text="{{SortLabel}}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                         <ComboBox x:Name="Sort2" Width="230" DockPanel.Dock="Left">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate>
@@ -292,13 +298,13 @@ function Show-MissingWpf
                               GridLinesVisibility="Horizontal">
                         <DataGrid.ContextMenu>
                             <ContextMenu>
-                                <MenuItem Header="Diagnose kopieren" InputGestureText="Strg+D"/>
+                                <MenuItem Header="{{CtxCopyDiag}}" InputGestureText="{{CtxCopyDiagGesture}}"/>
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Episode" Binding="{Binding EpisodeLabel}" Width="90" MinWidth="90"/>
-                            <DataGridTextColumn Header="Titel / Name" Binding="{Binding Title}" Width="*" MinWidth="250"/>
-                            <DataGridTextColumn Header="Datei" Binding="{Binding File}" Width="360" MinWidth="200"/>
+                            <DataGridTextColumn Header="{{ColEpisode}}" Binding="{Binding EpisodeLabel}" Width="90" MinWidth="90"/>
+                            <DataGridTextColumn Header="{{ColTitleName}}" Binding="{Binding Title}" Width="*" MinWidth="250"/>
+                            <DataGridTextColumn Header="{{ColFile}}" Binding="{Binding File}" Width="360" MinWidth="200"/>
                         </DataGrid.Columns>
                         <DataGrid.GroupStyle>
                             <!-- One level: series. Expand to reveal its unassigned files. -->
@@ -325,12 +331,12 @@ function Show-MissingWpf
                 </DockPanel>
             </TabItem>
             <!-- Tab 3: extras/special-feature videos not attached to any series. -->
-            <TabItem x:Name="TabExtras" Header="Verwaiste Extras">
+            <TabItem x:Name="TabExtras" Header="{{Tab3Header}}">
                 <DockPanel Margin="4">
                     <TextBlock DockPanel.Dock="Top" Margin="2,0,2,6" Foreground="Gray" TextWrapping="Wrap"
-                               Text="Extra-Videos, die Jellyfin keiner Serie zuordnen konnte (tauchen nirgends auf). Doppelklick öffnet den Ordner. Meist hilft: Ordner in einen erkannten Extra-Typ umbenennen und/oder die Serie zusammenführen."/>
+                               Text="{{Tab3Hint}}"/>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                        <TextBlock Text="Sortieren:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBlock Text="{{SortLabel}}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                         <ComboBox x:Name="Sort3" Width="230" DockPanel.Dock="Left">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate>
@@ -348,9 +354,9 @@ function Show-MissingWpf
                               VirtualizingPanel.IsVirtualizingWhenGrouping="True"
                               GridLinesVisibility="Horizontal">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Typ" Binding="{Binding ExtraType}" Width="110" MinWidth="90"/>
-                            <DataGridTextColumn Header="Titel / Name" Binding="{Binding Title}" Width="*" MinWidth="250"/>
-                            <DataGridTextColumn Header="Datei" Binding="{Binding File}" Width="360" MinWidth="200"/>
+                            <DataGridTextColumn Header="{{ColType}}" Binding="{Binding ExtraType}" Width="110" MinWidth="90"/>
+                            <DataGridTextColumn Header="{{ColTitleName}}" Binding="{Binding Title}" Width="*" MinWidth="250"/>
+                            <DataGridTextColumn Header="{{ColFile}}" Binding="{Binding File}" Width="360" MinWidth="200"/>
                         </DataGrid.Columns>
                         <DataGrid.GroupStyle>
                             <!-- One level: the release folder. Expand to reveal its orphaned extras. -->
@@ -377,12 +383,12 @@ function Show-MissingWpf
                 </DockPanel>
             </TabItem>
             <!-- Tab 4: items whose on-disk folder name doesn't match the recognized name. -->
-            <TabItem x:Name="TabMismatch" Header="Name ≠ Ordner">
+            <TabItem x:Name="TabMismatch" Header="{{Tab4Header}}">
                 <DockPanel Margin="4">
                     <TextBlock DockPanel.Dock="Top" Margin="2,0,2,6" Foreground="Gray" TextWrapping="Wrap"
-                               Text="Filme/Serien, deren erkannter Name kaum zum Ordnernamen passt (mögliche Fehl-Identifikation). Overlap = Anteil gemeinsamer Titel-Wörter. Doppelklick öffnet den Ordner; „URL öffnen“ führt zur Jellyfin-Seite zum Korrigieren; Strg+D (oder Rechtsklick) kopiert eine Diagnose der Zeile (IDs, Fetcher-Reihenfolge, NFOs) in die Zwischenablage. Geprüfte Treffer, die in Ordnung sind (z. B. deutscher Verleihtitel), wandern per „Als OK markieren“ in die untere Liste und bleiben dort gespeichert."/>
+                               Text="{{Tab4Hint}}"/>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                        <TextBlock Text="Suche:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBlock Text="{{SearchLabel}}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                         <TextBox x:Name="Filter4" Padding="4"/>
                     </DockPanel>
                     <Grid>
@@ -396,37 +402,37 @@ function Show-MissingWpf
                                   GridLinesVisibility="Horizontal">
                             <DataGrid.ContextMenu>
                                 <ContextMenu>
-                                    <MenuItem Header="Diagnose kopieren" InputGestureText="Strg+D"/>
+                                    <MenuItem Header="{{CtxCopyDiag}}" InputGestureText="{{CtxCopyDiagGesture}}"/>
                                 </ContextMenu>
                             </DataGrid.ContextMenu>
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Overlap" Binding="{Binding Overlap}" SortMemberPath="OverlapVal" Width="70" MinWidth="60"/>
-                                <DataGridTextColumn Header="Typ" Binding="{Binding Kind}" Width="60" MinWidth="50"/>
-                                <DataGridTextColumn Header="Name (o. User)" Binding="{Binding JellyfinName}" Width="*" MinWidth="170"/>
-                                <DataGridTextColumn Header="Name (User)" Binding="{Binding JellyfinNameUser}" Width="*" MinWidth="170"/>
-                                <DataGridTextColumn Header="Ordner" Binding="{Binding Folder}" Width="*" MinWidth="170"/>
+                                <DataGridTextColumn Header="{{ColOverlap}}" Binding="{Binding Overlap}" SortMemberPath="OverlapVal" Width="70" MinWidth="60"/>
+                                <DataGridTextColumn Header="{{ColType}}" Binding="{Binding Kind}" Width="60" MinWidth="50"/>
+                                <DataGridTextColumn Header="{{ColNameNoUser}}" Binding="{Binding JellyfinName}" Width="*" MinWidth="170"/>
+                                <DataGridTextColumn Header="{{ColNameUser}}" Binding="{Binding JellyfinNameUser}" Width="*" MinWidth="170"/>
+                                <DataGridTextColumn Header="{{ColFolder}}" Binding="{Binding Folder}" Width="*" MinWidth="170"/>
                             </DataGrid.Columns>
                         </DataGrid>
                         <!-- Drag to change how the two lists share the height; the ratio is saved on close. -->
                         <GridSplitter Grid.Row="1" Height="5" HorizontalAlignment="Stretch" VerticalAlignment="Center"
                                       ResizeBehavior="PreviousAndNext" ResizeDirection="Rows" Background="#FFD0D0D0"
-                                      ToolTip="Ziehen, um die Höhe der beiden Listen anzupassen"/>
+                                      ToolTip="{{Tab4SplitterTip}}"/>
                         <DockPanel Grid.Row="2">
                             <DockPanel DockPanel.Dock="Top" Margin="0,6,0,4">
-                                <Button x:Name="BtnMismatchOk" DockPanel.Dock="Left" Content="▼ Als OK markieren" Padding="8,3" Margin="0,0,8,0"
-                                        ToolTip="Ausgewählte Zeile(n) der oberen Liste als geprüft/korrekt in die untere Liste verschieben"/>
-                                <Button x:Name="BtnMismatchUndo" DockPanel.Dock="Right" Content="▲ Zurück nach oben" Padding="8,3" Margin="8,0,0,0"
-                                        ToolTip="Ausgewählte Zeile(n) der unteren Liste wieder als ungeprüft behandeln"/>
-                                <TextBlock x:Name="OkLabel" DockPanel.Dock="Right" Text="Geprüft &amp; OK (0)" FontWeight="Bold" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                                <TextBlock Text="Begründung:" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <TextBox x:Name="OkReason" Padding="4" ToolTip="Warum ist dieser Treffer in Ordnung? Wird mitgespeichert."/>
+                                <Button x:Name="BtnMismatchOk" DockPanel.Dock="Left" Content="{{Tab4BtnMarkOk}}" Padding="8,3" Margin="0,0,8,0"
+                                        ToolTip="{{Tab4BtnMarkOkTip}}"/>
+                                <Button x:Name="BtnMismatchUndo" DockPanel.Dock="Right" Content="{{Tab4BtnUndo}}" Padding="8,3" Margin="8,0,0,0"
+                                        ToolTip="{{Tab4BtnUndoTip}}"/>
+                                <TextBlock x:Name="OkLabel" DockPanel.Dock="Right" Text="{{Tab4OkLabel}}" FontWeight="Bold" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                <TextBlock Text="{{Tab4ReasonLabel}}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <TextBox x:Name="OkReason" Padding="4" ToolTip="{{Tab4ReasonTip}}"/>
                             </DockPanel>
                             <DataGrid x:Name="Grid4Ok" AutoGenerateColumns="False" IsReadOnly="True"
                                       HeadersVisibility="Column" CanUserAddRows="False"
                                       GridLinesVisibility="Horizontal">
                                 <DataGrid.ContextMenu>
                                     <ContextMenu>
-                                        <MenuItem Header="Diagnose kopieren" InputGestureText="Strg+D"/>
+                                        <MenuItem Header="{{CtxCopyDiag}}" InputGestureText="{{CtxCopyDiagGesture}}"/>
                                     </ContextMenu>
                                 </DataGrid.ContextMenu>
                                 <!-- Entries whose folder the scan no longer returns: greyed out. -->
@@ -441,11 +447,11 @@ function Show-MissingWpf
                                     </Style>
                                 </DataGrid.RowStyle>
                                 <DataGrid.Columns>
-                                    <DataGridTextColumn Header="Typ" Binding="{Binding Kind}" Width="90" MinWidth="70"/>
-                                    <DataGridTextColumn Header="Name" Binding="{Binding JellyfinName}" Width="*" MinWidth="150"/>
-                                    <DataGridTextColumn Header="Ordner" Binding="{Binding Folder}" Width="*" MinWidth="150"/>
-                                    <DataGridTextColumn Header="Begründung" Binding="{Binding Reason}" Width="*" MinWidth="150"/>
-                                    <DataGridTextColumn Header="Seit" Binding="{Binding Added}" Width="90" MinWidth="80"/>
+                                    <DataGridTextColumn Header="{{ColType}}" Binding="{Binding Kind}" Width="90" MinWidth="70"/>
+                                    <DataGridTextColumn Header="{{ColName}}" Binding="{Binding JellyfinName}" Width="*" MinWidth="150"/>
+                                    <DataGridTextColumn Header="{{ColFolder}}" Binding="{Binding Folder}" Width="*" MinWidth="150"/>
+                                    <DataGridTextColumn Header="{{ColReason}}" Binding="{Binding Reason}" Width="*" MinWidth="150"/>
+                                    <DataGridTextColumn Header="{{ColSince}}" Binding="{Binding Added}" Width="90" MinWidth="80"/>
                                 </DataGrid.Columns>
                             </DataGrid>
                         </DockPanel>
@@ -455,12 +461,12 @@ function Show-MissingWpf
             <!-- Tab 5: items Jellyfin could not identify at all - no provider id whatsoever.
                  The quietest failure of the lot: such an entry has no description, no images
                  and no episode titles, and nothing else in this tool flags it. -->
-            <TabItem x:Name="TabNoId" Header="Ohne Provider-ID">
+            <TabItem x:Name="TabNoId" Header="{{Tab5Header}}">
                 <DockPanel Margin="4">
                     <TextBlock DockPanel.Dock="Top" Margin="2,0,2,6" Foreground="Gray" TextWrapping="Wrap"
-                               Text="Serien und Filme ohne jede Provider-ID (TMDB/TVDB/IMDb/AniList/AniDB) - Jellyfin hat sie bei keinem Anbieter gefunden, meist wegen des Ordnernamens. Sie haben keine Beschreibung, keine Bilder und keine Folgentitel. Doppelklick öffnet den Ordner; Spaltenköpfe sortieren. Korrigieren: Ordner sinnvoll benennen oder eine tvshow.nfo/movie.nfo mit der ID hinterlegen."/>
+                               Text="{{Tab5Hint}}"/>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                        <TextBlock Text="Suche:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBlock Text="{{SearchLabel}}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                         <TextBox x:Name="Filter5" Padding="4"/>
                     </DockPanel>
                     <DataGrid x:Name="Grid5" AutoGenerateColumns="False" IsReadOnly="True"
@@ -468,13 +474,13 @@ function Show-MissingWpf
                               GridLinesVisibility="Horizontal">
                         <DataGrid.ContextMenu>
                             <ContextMenu>
-                                <MenuItem Header="Diagnose kopieren" InputGestureText="Strg+D"/>
+                                <MenuItem Header="{{CtxCopyDiag}}" InputGestureText="{{CtxCopyDiagGesture}}"/>
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Typ" Binding="{Binding Kind}" Width="60" MinWidth="50"/>
-                            <DataGridTextColumn Header="Name" Binding="{Binding JellyfinName}" Width="*" MinWidth="200"/>
-                            <DataGridTextColumn Header="Ordner" Binding="{Binding Folder}" Width="*" MinWidth="200"/>
+                            <DataGridTextColumn Header="{{ColType}}" Binding="{Binding Kind}" Width="60" MinWidth="50"/>
+                            <DataGridTextColumn Header="{{ColName}}" Binding="{Binding JellyfinName}" Width="*" MinWidth="200"/>
+                            <DataGridTextColumn Header="{{ColFolder}}" Binding="{Binding Folder}" Width="*" MinWidth="200"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </DockPanel>
@@ -482,14 +488,25 @@ function Show-MissingWpf
         </TabControl>
         <!-- Warning banner shown (top-right, over the empty part of the tab strip) while
              a Jellyfin library scan runs, because the numbers can be incomplete then. -->
-        <TextBlock x:Name="WarnScan" Text="⚠ Library-Scan läuft…" Visibility="Collapsed"
+        <TextBlock x:Name="WarnScan" Text="{{WarnScan}}" Visibility="Collapsed"
                    HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,5,12,0"
                    Foreground="#FFCC7A00" FontWeight="Bold"
-                   ToolTip="Ein Jellyfin-Bibliotheks-Scan läuft – die Zahlen können unvollständig sein. Nach dem Scan im Tool auf Aktualisieren klicken."/>
+                   ToolTip="{{WarnScanTip}}"/>
         </Grid>
     </DockPanel>
 </Window>
 '@
+
+        # Platzhalter fuellen. Die Werte werden XML-maskiert: ein & oder < in einer
+        # Uebersetzung wuerde die XAML sonst unlesbar machen. Fehlt ein Schluessel, bleibt der
+        # Schluesselname stehen - dann sieht man sofort, was in der Sprachdatei fehlt.
+        $xamlText = [regex]::Replace($xamlText, '\{\{(\w+)\}\}', {
+            param($m)
+            $k = $m.Groups[1].Value
+            $v = if ($Lang -and $Lang.ContainsKey($k)) { [string]$Lang[$k] } else { $k }
+            [System.Security.SecurityElement]::Escape($v)
+        })
+        [xml]$xaml = $xamlText
 
         $window = [System.Windows.Markup.XamlReader]::Load([System.Xml.XmlNodeReader]::new($xaml))
         $window.Title = $Title
@@ -525,11 +542,11 @@ function Show-MissingWpf
         # Tab headers carry the counts so you see the size of each list at a glance. Every
         # tab's data is scanned in the background after the window shows, so all of them
         # start as "(lädt…)" and get their count once their own scan completes (see below).
-        $tabMissing.Header = 'Missing Episodes (lädt…)'
-        $tabUnknown.Header = 'Episoden ohne Staffel (lädt…)'
-        $tabExtras.Header  = 'Verwaiste Extras (lädt…)'
-        $tabMismatch.Header = 'Name ≠ Ordner (lädt…)'
-        $tabNoId.Header    = 'Ohne Provider-ID (lädt…)'
+        $tabMissing.Header  = '{0} ({1})' -f $Lang.Tab1Header, $Lang.Loading
+        $tabUnknown.Header  = '{0} ({1})' -f $Lang.Tab2Header, $Lang.Loading
+        $tabExtras.Header   = '{0} ({1})' -f $Lang.Tab3Header, $Lang.Loading
+        $tabMismatch.Header = '{0} ({1})' -f $Lang.Tab4Header, $Lang.Loading
+        $tabNoId.Header     = '{0} ({1})' -f $Lang.Tab5Header, $Lang.Loading
         # The collection views are created once the matching background scan returns;
         # the sort and filter handlers below guard on them being $null until then.
         $view2 = $null
@@ -554,11 +571,11 @@ function Show-MissingWpf
         # first, down = descending/many first). Order defines the SelectedIndex the
         # sort switch below keys off; index 1 (few missing first) is the default.
         $sort.ItemsSource = @(
-            [WpfSortOption]@{ Icon = [string][char]0xE8CB; Label = 'Serie (A-Z)' }
-            [WpfSortOption]@{ Icon = [string][char]0xE70E; Label = 'Fehlend (wenige zuerst)' }
-            [WpfSortOption]@{ Icon = [string][char]0xE70D; Label = 'Fehlend (viele zuerst)' }
-            [WpfSortOption]@{ Icon = [string][char]0xE70E; Label = 'Episoden gesamt (wenige zuerst)' }
-            [WpfSortOption]@{ Icon = [string][char]0xE70D; Label = 'Episoden gesamt (viele zuerst)' }
+            [WpfSortOption]@{ Icon = [string][char]0xE8CB; Label = $Lang.SortSeriesAz }
+            [WpfSortOption]@{ Icon = [string][char]0xE70E; Label = $Lang.SortMissingFew }
+            [WpfSortOption]@{ Icon = [string][char]0xE70D; Label = $Lang.SortMissingMany }
+            [WpfSortOption]@{ Icon = [string][char]0xE70E; Label = $Lang.SortTotalFew }
+            [WpfSortOption]@{ Icon = [string][char]0xE70D; Label = $Lang.SortTotalMany }
         )
         $sort.SelectedIndex = 1
 
@@ -815,9 +832,9 @@ function Show-MissingWpf
         # view and grid are bound later in the scan-completion handler. Here we only set
         # up its sort bar. Icons: updown = A-Z, down/up chevron = many/few first.
         $sort2.ItemsSource = @(
-            [WpfSortOption]@{ Icon = [string][char]0xE8CB; Label = 'Serie (A-Z)' }
-            [WpfSortOption]@{ Icon = [string][char]0xE70D; Label = 'Anzahl (viele zuerst)' }
-            [WpfSortOption]@{ Icon = [string][char]0xE70E; Label = 'Anzahl (wenige zuerst)' }
+            [WpfSortOption]@{ Icon = [string][char]0xE8CB; Label = $Lang.SortSeriesAz }
+            [WpfSortOption]@{ Icon = [string][char]0xE70D; Label = $Lang.SortCountMany }
+            [WpfSortOption]@{ Icon = [string][char]0xE70E; Label = $Lang.SortCountFew }
         )
         $sort2.SelectedIndex = 1
         # Reorder the series groups by file count (a series-level value, so each series
@@ -861,9 +878,9 @@ function Show-MissingWpf
         # Tab 3 (orphaned extras) sort bar - same design as tab 2. Grouped by release
         # folder; sort by folder name (A-Z) or by number of orphaned files.
         $sort3.ItemsSource = @(
-            [WpfSortOption]@{ Icon = [string][char]0xE8CB; Label = 'Ordner (A-Z)' }
-            [WpfSortOption]@{ Icon = [string][char]0xE70D; Label = 'Anzahl (viele zuerst)' }
-            [WpfSortOption]@{ Icon = [string][char]0xE70E; Label = 'Anzahl (wenige zuerst)' }
+            [WpfSortOption]@{ Icon = [string][char]0xE8CB; Label = $Lang.SortFolderAz }
+            [WpfSortOption]@{ Icon = [string][char]0xE70D; Label = $Lang.SortCountMany }
+            [WpfSortOption]@{ Icon = [string][char]0xE70E; Label = $Lang.SortCountFew }
         )
         $sort3.SelectedIndex = 1
         $applySort3 = {
@@ -1042,7 +1059,7 @@ function Show-MissingWpf
             # the view's SortDescriptions, so sorting first loses the order on every refresh.
             $grid4ok.ItemsSource = $view4ok
             $view4ok.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('Folder', [System.ComponentModel.ListSortDirection]::Ascending))
-            $tabMismatch.Header = 'Name ≠ Ordner ({0})' -f $pending.Count
+            $tabMismatch.Header = '{0} ({1})' -f $Lang.Tab4Header, $pending.Count
             $okLabel.Text = 'Geprüft & OK ({0})' -f $okRows.Count
         }
         # Everything needed to judge a mis-identification, as one block for the clipboard:
@@ -1674,7 +1691,7 @@ function Show-MissingWpf
         # background runspace has no console, so no Write-Progress/Write-Host here, and no
         # "exit" either: that would kill the runspace and leave the tab stuck on "lädt…".
         $scanMissingScript = {
-            param($ServerUrl, $ApiKey, $UserId, $State, $IncludeSpecials)
+            param($ServerUrl, $ApiKey, $UserId, $State, $IncludeSpecials, $Lang)
             $headers = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
 
             # Total episodes per series (present + missing) for the "<missing> / <total>"
@@ -1758,8 +1775,8 @@ function Show-MissingWpf
                     Title       = $_.Name
                     Aired       = if ($_.PremiereDate) { ([datetime]$_.PremiereDate).ToString('yyyy-MM-dd') } else { '' }
                     # Group headers carry the counts: the view groups by these label strings.
-                    SeriesLabel = '{0}   {1} missing' -f $sName, (& $fmt $missBySeries[$sName] $totalBySeries[$sName])
-                    SeasonLabel = 'Staffel {0}   {1} missing' -f $seasonNo, (& $fmt $missByKey["$sName|$seasonNo"] $totalByKey["$sName|$seasonNo"])
+                    SeriesLabel = $Lang.GroupMissing -f $sName, (& $fmt $missBySeries[$sName] $totalBySeries[$sName])
+                    SeasonLabel = $Lang.GroupSeason -f $seasonNo, (& $fmt $missByKey["$sName|$seasonNo"] $totalByKey["$sName|$seasonNo"])
                     # Series-level numbers the sort bar orders the series groups by. Same on
                     # every row of a series, so a primary sort on them keeps each series
                     # contiguous (the tree stays intact) and only reorders series.
@@ -1771,7 +1788,7 @@ function Show-MissingWpf
 
         # Tab 2: present episodes Jellyfin could not assign a season to (null season).
         $scanEpisodesScript = {
-            param($ServerUrl, $ApiKey, $UserId, $State)
+            param($ServerUrl, $ApiKey, $UserId, $State, $Extra, $Lang)
             $headers = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
             $url = "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Episode&IsMissing=false&Fields=ParentIndexNumber,IndexNumber,Path,SeriesId,SeriesName&EnableImages=false"
             if ($UserId) { $url += "&userId=$UserId" }
@@ -1803,7 +1820,7 @@ function Show-MissingWpf
                     File         = if ($_.Path) { Split-Path $_.Path -Leaf } else { '' }
                     Path         = $_.Path
                     SeriesCount  = [int]$countBySeries[$sName]
-                    SeriesLabel  = '{0}   {1} Dateien' -f $sName, $countBySeries[$sName]
+                    SeriesLabel  = $Lang.GroupFiles -f $sName, $countBySeries[$sName]
                 }
             } | Sort-Object Series, EpisodeNo)
         }
@@ -1814,7 +1831,7 @@ function Show-MissingWpf
         # standalone video, e.g. a home video in a "homevideos" library, not an orphaned
         # extra) and theme videos are excluded. Rows are grouped by the release folder.
         $scanExtrasScript = {
-            param($ServerUrl, $ApiKey, $UserId, $State)
+            param($ServerUrl, $ApiKey, $UserId, $State, $Extra, $Lang)
             $headers = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
             $url = "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Video&Fields=Path,ExtraType,SeriesId&EnableImages=false"
             if ($UserId) { $url += "&userId=$UserId" }
@@ -1892,7 +1909,7 @@ function Show-MissingWpf
                     File        = if ($_.Path) { Split-Path $_.Path -Leaf } else { '' }
                     Path        = $_.Path
                     SeriesCount = [int]$countByFolder[$f]
-                    SeriesLabel = '{0}   {1} Dateien' -f $f, $countByFolder[$f]
+                    SeriesLabel = $Lang.GroupFiles -f $f, $countByFolder[$f]
                 }
             } | Sort-Object Series, File)
         }
@@ -1909,7 +1926,7 @@ function Show-MissingWpf
         # year/Sxx token) is tokenised and compared to the flat Jellyfin name via Jaccard
         # overlap on content words; everything BELOW the threshold is listed, worst first.
         $scanMismatchScript = {
-            param($ServerUrl, $ApiKey, $UserId, $State)
+            param($ServerUrl, $ApiKey, $UserId, $State, $Extra, $Lang)
             $headers = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
             $MismatchThreshold = 0.5   # list a row when < 50 % of the title words overlap
 
@@ -2037,7 +2054,7 @@ function Show-MissingWpf
         # failed. Case in point: "Batman.S01.1966...", from which Jellyfin derives the series
         # name "Batman S01" and finds nothing under it.
         $scanNoIdScript = {
-            param($ServerUrl, $ApiKey, $UserId, $State)
+            param($ServerUrl, $ApiKey, $UserId, $State, $Extra, $Lang)
             $headers = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
             # Ids that establish identity. TvdbCollection/TvdbSlug/TmdbCollection come along
             # for the ride with a real id and say nothing on their own.
@@ -2091,11 +2108,11 @@ function Show-MissingWpf
         # one table is what makes the initial load, "Aktualisieren" and "Tab aktualisieren"
         # the SAME code path; the window never closes to reload.
         $script:scans = @(
-            @{ Script = $scanMissingScript;  State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $IncludeSpecials; Tab = $tabMissing;  Label = 'Missing Episodes' }
-            @{ Script = $scanEpisodesScript; State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabUnknown;  Label = 'Episoden ohne Staffel' }
-            @{ Script = $scanExtrasScript;   State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabExtras;   Label = 'Verwaiste Extras' }
-            @{ Script = $scanMismatchScript; State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabMismatch; Label = 'Name ≠ Ordner' }
-            @{ Script = $scanNoIdScript;     State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabNoId;     Label = 'Ohne Provider-ID' }
+            @{ Script = $scanMissingScript;  State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $IncludeSpecials; Tab = $tabMissing;  Label = $Lang.Tab1Header }
+            @{ Script = $scanEpisodesScript; State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabUnknown;  Label = $Lang.Tab2Header }
+            @{ Script = $scanExtrasScript;   State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabExtras;   Label = $Lang.Tab3Header }
+            @{ Script = $scanMismatchScript; State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabMismatch; Label = $Lang.Tab4Header }
+            @{ Script = $scanNoIdScript;     State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabNoId;     Label = $Lang.Tab5Header }
         )
 
         # Bind one finished scan's rows. ALWAYS assign ItemsSource BEFORE sorting: replacing
@@ -2110,7 +2127,7 @@ function Show-MissingWpf
                     $script:view.Filter = $missingFilter
                     $grid.ItemsSource = $script:view
                     & $applySort
-                    $tabMissing.Header = 'Missing Episodes ({0})' -f $rows.Count
+                    $tabMissing.Header = '{0} ({1})' -f $Lang.Tab1Header, $rows.Count
                     $window.Title = 'Missing episodes ({0})' -f $rows.Count
                     # Column widths only compute once the DataGrid has realized data rows, and
                     # with the groups collapsed there are none - every column would collapse to
@@ -2134,7 +2151,7 @@ function Show-MissingWpf
                     $script:view2.Filter = $unknownFilter
                     $grid2.ItemsSource = $script:view2
                     & $applySort2
-                    $tabUnknown.Header = 'Episoden ohne Staffel ({0})' -f $rows.Count
+                    $tabUnknown.Header = '{0} ({1})' -f $Lang.Tab2Header, $rows.Count
                 }
                 2 {
                     $script:view3 = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)
@@ -2142,7 +2159,7 @@ function Show-MissingWpf
                     $script:view3.Filter = $extrasFilter
                     $grid3.ItemsSource = $script:view3
                     & $applySort3
-                    $tabExtras.Header = 'Verwaiste Extras ({0})' -f $rows.Count
+                    $tabExtras.Header = '{0} ({1})' -f $Lang.Tab3Header, $rows.Count
                 }
                 3 {
                     # Flat lists (no grouping) - split into "to check" / "OK" and bound there.
@@ -2154,7 +2171,7 @@ function Show-MissingWpf
                     $script:view5 = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)
                     $script:view5.Filter = $noIdFilter
                     $grid5.ItemsSource = $script:view5
-                    $tabNoId.Header = 'Ohne Provider-ID ({0})' -f $rows.Count
+                    $tabNoId.Header = '{0} ({1})' -f $Lang.Tab5Header, $rows.Count
                 }
             }
         }
@@ -2172,10 +2189,10 @@ function Show-MissingWpf
                 $s.State.Total = -1
                 $s.State.Phase = $null
                 $s.Bound = $false
-                $s.Tab.Header = '{0} (lädt…)' -f $s.Label
+                $s.Tab.Header = '{0} ({1})' -f $s.Label, $Lang.Loading
                 $rs = [runspacefactory]::CreateRunspace(); $rs.ApartmentState = 'MTA'; $rs.Open()
                 $ps = [powershell]::Create(); $ps.Runspace = $rs
-                $null = $ps.AddScript($s.Script).AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($s.State).AddArgument($s.Extra)
+                $null = $ps.AddScript($s.Script).AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($s.State).AddArgument($s.Extra).AddArgument($Lang)
                 $s.Rs = $rs
                 $s.Ps = $ps
                 $s.Handle = $ps.BeginInvoke()
@@ -2213,7 +2230,7 @@ function Show-MissingWpf
                     }
                     elseif ($s.State.Total -gt 0)
                     {
-                        $s.Tab.Header = '{0} (lädt… {1} %)' -f $s.Label, [int](100 * $s.State.Done / $s.State.Total)
+                        $s.Tab.Header = '{0} ({1})' -f $s.Label, ($Lang.LoadingPercent -f [int](100 * $s.State.Done / $s.State.Total))
                     }
                 }
             }
@@ -2290,10 +2307,40 @@ function Show-MissingWpf
     $ps = [powershell]::Create()
     $ps.Runspace = $rs
     $null = $ps.AddScript($sta.ToString()).AddArgument($Title).
-        AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($ServerId).AddArgument($PathMappings).AddArgument($EverythingPath).AddArgument($StatePath).AddArgument($IconPath).AddArgument($OkListPath).AddArgument([bool]$IncludeSpecials)
+        AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($ServerId).AddArgument($PathMappings).AddArgument($EverythingPath).AddArgument($StatePath).AddArgument($IconPath).AddArgument($OkListPath).AddArgument([bool]$IncludeSpecials).AddArgument($Lang)
     $null = $ps.Invoke()
     $ps.Dispose()
     $rs.Close()
+}
+
+# ----------------------------------------------------------------------
+# UI language. English (lang/en.json) is the base and the fallback; on top of it
+# goes the file for the system's UI language, if one exists - so a language file
+# only has to carry the keys it actually translates. -Language overrides the
+# system setting.
+# ----------------------------------------------------------------------
+function Get-UiLanguage([string]$Dir, [string]$Culture)
+{
+    $lang = @{}
+    $en = Join-Path $Dir 'en.json'
+    if (Test-Path -LiteralPath $en -PathType Leaf)
+    {
+        try { $lang = Get-Content -LiteralPath $en -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable }
+        catch { Write-Warning "lang/en.json unreadable: $($_.Exception.Message)" }
+    }
+    if (-not $Culture) { $Culture = [System.Globalization.CultureInfo]::CurrentUICulture.TwoLetterISOLanguageName }
+    $f = Join-Path $Dir "$Culture.json"
+    if ($Culture -ne 'en' -and (Test-Path -LiteralPath $f -PathType Leaf))
+    {
+        try
+        {
+            $lok = Get-Content -LiteralPath $f -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
+            foreach ($k in $lok.Keys) { $lang[$k] = $lok[$k] }
+        }
+        catch { Write-Warning "lang/$Culture.json unreadable: $($_.Exception.Message)" }
+    }
+    $lang.Remove('_comment')
+    $lang
 }
 
 # ----------------------------------------------------------------------
@@ -2552,6 +2599,9 @@ if ($OutView -eq 'WPF')
         catch { Write-Warning "Path mappings unavailable, double-click to open folder disabled: $_" }
     }
     # First existing icon candidate becomes the window icon (.ico preferred).
+    # Precedence: -Language beats the config, the config beats the system UI language.
+    $langWish = if ($Language) { $Language } elseif ($config.PSObject.Properties.Name -contains 'Language') { $config.Language } else { $null }
+    $uiLang = Get-UiLanguage (Join-Path $PSScriptRoot 'lang') $langWish
     $iconPath = @('logo\jellyfin.ico', 'logo\jellyfin.png', 'jellyfin.ico', 'jellyfin.png') |
         ForEach-Object { Join-Path $PSScriptRoot $_ } |
         Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
@@ -2563,7 +2613,7 @@ if ($OutView -eq 'WPF')
         -EverythingPath $config.EverythingPath `
         -StatePath (Join-Path $PSScriptRoot 'jf-lint-state.json') `
         -OkListPath (Join-Path $PSScriptRoot 'jf-lint-mismatch-ok.json') `
-        -IconPath $iconPath -IncludeSpecials:$IncludeSpecials
+        -IconPath $iconPath -Lang $uiLang -IncludeSpecials:$IncludeSpecials
     exit 0
 }
 

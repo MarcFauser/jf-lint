@@ -25,6 +25,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   any id needs). Queried without `userId`, like the mismatch scan, so merged and orphaned
   entries stay visible.
 
+### Added
+- **UI language files, `lang/en.json` and `lang/de.json`.** The window takes its texts from a
+  table instead of hard-coded literals. English is the base *and* the fallback; on top of it
+  goes the file for the system UI language, so a translation only has to carry the keys it
+  actually translates. Precedence: `-Language` beats the config setting (`Language = 'de'`),
+  the config beats the system language.
+  - The XAML carries `{{Key}}` placeholders, filled at load time and XML-escaped on the way
+    in - an `&` in a translation cannot break the markup. A missing key leaves its own name
+    visible, so the gap shows itself instead of hiding.
+  - 64 keys: 71 substitutions in the XAML plus 38 in code (tab headers, loading text, the
+    three sort drop-downs, the group labels). Labels used in several places share one key.
+  - Verified offscreen against the live library in both languages: `Missing Episodes
+    (lädt… 10 %)` / `Missing episodes (loading… 10 %)`, `Episode | Titel | Ausgestrahlt` /
+    `Episode | Title | Aired`, `Geprüft & OK (0)` / `Checked & OK (0)`.
+  - Two things this exposed: the system UI language here is **en-US**, so "default = system
+    language" would have produced an English window - hence the config setting. And three
+    labels in tab 1 were English inside an otherwise German window (the hint, "Title",
+    "Aired"); they are German now.
+  - Still hard-coded, to follow: the status-line messages, the Ctrl+D diagnosis block and
+    the Console/GridView output.
+
 ### Changed
 - **Renamed to `jf-lint` (Jellyfin Lint).** The tool checks a library against what the
   metadata providers say and reports what does not line up - it never changes anything by

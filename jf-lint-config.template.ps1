@@ -14,6 +14,11 @@ function GetConfig()
         # Optional: path to Everything.exe for the WPF "Everything" search buttons
         # (search by series name / by season folder name). Omit to disable them.
         # EverythingPath = 'C:\Program Files\Everything\Everything.exe'
+
+        # Optional UI language, two letters, matching a file in lang/ (en, de, ...).
+        # Without it the system's UI language is used, falling back to English.
+        # The -Language switch overrides this.
+        # Language = 'de'
     }
 
     return $config
