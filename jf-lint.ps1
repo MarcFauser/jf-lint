@@ -593,6 +593,10 @@ function Show-MissingWpf
         # "already re-applied" marker per grid. Filled by the restore block below.
         $script:storedWidths = @{}
         $script:widthsDone   = @{}
+        # A stored width below the column's own MinWidth can only be stale or bogus - WPF
+        # cannot produce one by dragging. Applying it would peg the column at MinWidth while
+        # the too-small value gets saved back on every close, so the column never recovers.
+        $widthUsable = { param($w, $c) ([double]$w -ge 20) -and ([double]$w -ge $c.MinWidth) }
 
         # Restore the last window position, size and zoom level (saved on close below).
         # Set before ShowDialog so it overrides the XAML defaults. Bad/partial files are
@@ -628,23 +632,38 @@ function Show-MissingWpf
                     $row4Top.Height    = [System.Windows.GridLength]::new([double]$st.Split4Top, [System.Windows.GridUnitType]::Star)
                     $row4Bottom.Height = [System.Windows.GridLength]::new([double]$st.Split4Bottom, [System.Windows.GridUnitType]::Star)
                 }
-                # Column widths per grid. Extra/missing entries are ignored, so a changed
-                # column set in a newer version simply falls back to the XAML defaults.
+                # Column widths per grid, keyed by the column's BINDING PATH - not by its
+                # position. A positional list silently shifts onto the wrong columns the
+                # moment one is added, removed or reordered: dropping tab 5's "Inhalt" column
+                # handed its 90 px to "Ordner", whose MinWidth is 200, so that column showed
+                # 200, saved 90 straight back and was stuck there for good. Files still in
+                # the old positional form are read by index and rewritten by name on close.
                 # Setting Width here is NOT enough: until a grid has laid out real cells, the
                 # column keeps showing its MinWidth and the assignment is silently lost (the
                 # grouped tabs start with every group collapsed, so no cell exists at all).
-                # The widths are therefore also kept for $applyStoredWidths below, which
-                # re-applies them the moment the first row is realized.
+                # The resolved widths are therefore also kept for $applyStoredWidths below,
+                # which re-applies them the moment the first row is realized.
                 if ($st.Columns)
                 {
                     foreach ($pair in @(@('Grid', $grid), @('Grid2', $grid2), @('Grid3', $grid3), @('Grid4', $grid4), @('Grid4Ok', $grid4ok), @('Grid5', $grid5)))
                     {
-                        $widths = @($st.Columns.($pair[0]))
-                        $cols = $pair[1].Columns
-                        for ($i = 0; $i -lt [Math]::Min($widths.Count, $cols.Count); $i++)
+                        $stored = $st.Columns.($pair[0])
+                        $byName = $stored -is [System.Management.Automation.PSCustomObject]
+                        $list   = if ($byName) { @() } else { @($stored) }
+                        $cols   = $pair[1].Columns
+                        $widths = @(for ($i = 0; $i -lt $cols.Count; $i++)
                         {
-                            $w = [double]$widths[$i]
-                            if ($w -ge 20) { $cols[$i].Width = [System.Windows.Controls.DataGridLength]::new($w) }
+                            $key = [string]$cols[$i].Binding.Path.Path
+                            if ($byName)
+                            {
+                                if ($stored.PSObject.Properties.Name -contains $key) { [double]$stored.$key } else { 0 }
+                            }
+                            elseif ($i -lt $list.Count) { [double]$list[$i] }
+                            else { 0 }
+                        })
+                        for ($i = 0; $i -lt $cols.Count; $i++)
+                        {
+                            if (& $widthUsable $widths[$i] $cols[$i]) { $cols[$i].Width = [System.Windows.Controls.DataGridLength]::new($widths[$i]) }
                         }
                         $script:storedWidths[$pair[0]] = $widths
                     }
@@ -668,8 +687,7 @@ function Show-MissingWpf
             $widths = @($script:storedWidths[$g.Name])
             for ($i = 0; $i -lt [Math]::Min($widths.Count, $g.Columns.Count); $i++)
             {
-                $w = [double]$widths[$i]
-                if ($w -ge 20) { $g.Columns[$i].Width = [System.Windows.Controls.DataGridLength]::new($w) }
+                if (& $widthUsable $widths[$i] $g.Columns[$i]) { $g.Columns[$i].Width = [System.Windows.Controls.DataGridLength]::new([double]$widths[$i]) }
             }
         }
         foreach ($g in @($grid, $grid2, $grid3, $grid4, $grid4ok, $grid5))
@@ -1652,9 +1670,19 @@ function Show-MissingWpf
         # maximized flag is stored so a maximized window comes back maximized.
         if ($StatePath)
         {
+            # One entry per column, keyed by its binding path so a later change to the column
+            # set cannot shift the values onto the wrong columns (see the restore block).
             # Star columns are stored as 0 so they keep stretching with the window instead of
             # being frozen; absolute columns are stored as their pixel width.
-            $colWidth = { param($c) if ($c.Width.IsStar) { 0 } else { [math]::Round($c.Width.Value) } }
+            $colWidths = {
+                param($g)
+                $o = [ordered]@{}
+                foreach ($c in $g.Columns)
+                {
+                    $o[[string]$c.Binding.Path.Path] = if ($c.Width.IsStar) { 0 } else { [math]::Round($c.Width.Value) }
+                }
+                [PSCustomObject]$o
+            }
             $window.Add_Closing({
                 param($s, $e)
                 try
@@ -1680,16 +1708,16 @@ function Show-MissingWpf
                         # minimums. Width.Value is set directly by dragging a column header and is
                         # correct whether or not the tab was ever shown.
                         Columns      = [PSCustomObject]@{
-                            Grid    = @($grid.Columns    | ForEach-Object { & $colWidth $_ })
-                            Grid2   = @($grid2.Columns   | ForEach-Object { & $colWidth $_ })
-                            Grid3   = @($grid3.Columns   | ForEach-Object { & $colWidth $_ })
-                            Grid4   = @($grid4.Columns   | ForEach-Object { & $colWidth $_ })
-                            Grid4Ok = @($grid4ok.Columns | ForEach-Object { & $colWidth $_ })
-                            Grid5   = @($grid5.Columns   | ForEach-Object { & $colWidth $_ })
+                            Grid    = & $colWidths $grid
+                            Grid2   = & $colWidths $grid2
+                            Grid3   = & $colWidths $grid3
+                            Grid4   = & $colWidths $grid4
+                            Grid4Ok = & $colWidths $grid4ok
+                            Grid5   = & $colWidths $grid5
                         }
                     }
-                    # Depth 4: the nested Columns object holds one array per grid.
-                    $st | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $StatePath -Encoding UTF8
+                    # Depth 5: state -> Columns -> one grid -> one column -> its width.
+                    $st | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $StatePath -Encoding UTF8
                 }
                 catch { }
             })

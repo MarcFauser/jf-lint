@@ -106,6 +106,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     episodes, which would stall a tab that otherwise binds in seconds.
 
 ### Fixed
+- WPF view: **tab 5's folder column could not be resized any more**, and the cause was a
+  regression from dropping the dead "Inhalt" column. Column widths were stored as a
+  positional list, so removing the third of four columns handed its 90 px to "Ordner" -
+  whose `MinWidth` is 200. The column therefore displayed at 200, wrote the 90 straight back
+  on every close and could never recover. Two changes, because one alone would only paper
+  over it:
+  - Widths are now keyed by the column's **binding path** (`Kind`, `JellyfinName`, `Folder`
+    …) instead of its position, so adding, removing or reordering a column can no longer
+    shift the values onto their neighbours. Files still in the old positional form are read
+    by index and rewritten by name on close - nothing has to be thrown away.
+  - A stored width **below the column's own `MinWidth` is discarded**. WPF cannot produce one
+    by dragging, so it can only be stale or bogus, and applying it is exactly what made the
+    column stick.
+  - Verified as a full round trip against the live library: the old file restores Grid2's
+    dragged 700 px unchanged while tab 5's stale 90 is dropped (the column stretches again,
+    444 px), the state is rewritten by name, a drag to 700 px is saved and comes back at 700.
 - WPF view: the diagnosis printed a **blank `IDs`/`SeriesIds` line instead of `(none)`** for
   exactly the items that tab 5 is about. An item without a single provider id still carries a
   `ProviderIds` object - an empty one - which is truthy but joins to an empty string, and the
