@@ -659,7 +659,7 @@ function Show-MissingWpf
         function Set-Status($msg)
         {
             $status.Text = $msg
-            try { [Console]::WriteLine("[missing] $msg") } catch { }
+            try { [Console]::WriteLine("[jellyfin] $msg") } catch { }
         }
 
         # The Jellyfin web link to the row's season, or $null.
@@ -1191,7 +1191,7 @@ function Show-MissingWpf
             finally { $window.Cursor = $null }
             if ($blocks.Count -eq 0) { Set-Status 'Keine Diagnose möglich.'; return }
             $text = $blocks -join ([Environment]::NewLine + [Environment]::NewLine + ('-' * 60) + [Environment]::NewLine + [Environment]::NewLine)
-            try { [Console]::WriteLine("[missing] Diagnose:`n$text") } catch { }
+            try { [Console]::WriteLine("[jellyfin] Diagnose:`n$text") } catch { }
             if (Set-Clipboard-Text $text)
             {
                 if ($blocks.Count -eq 1) { Set-Status ('Diagnose kopiert: {0}' -f $sel[0].Folder) }
@@ -1287,7 +1287,7 @@ function Show-MissingWpf
         function Open-SeasonFolder($row)
         {
             $url = Get-SeasonUrl $row
-            if ($url) { try { [Console]::WriteLine("[missing] Jellyfin: $url") } catch { } }
+            if ($url) { try { [Console]::WriteLine("[jellyfin] Jellyfin: $url") } catch { } }
             $dir = Resolve-SeasonFolder $row
             if (-not $dir) { return }
             if (Test-Path -LiteralPath $dir) { Set-Status "Opening: $dir"; Start-Process explorer.exe -ArgumentList "`"$dir`"" }
