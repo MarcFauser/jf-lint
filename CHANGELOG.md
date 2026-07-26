@@ -26,10 +26,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   entries stay visible.
 
 ### Changed
-- Console lines are prefixed **`[jellyfin]`** instead of `[missing]`. The tag marks the
+- Console lines are prefixed **`[jelly-tool]`** instead of `[missing]`. The tag marks the
   tool's own output; it dates from when the script did nothing but list missing episodes.
   With five tabs it was simply wrong - "[missing] Verwaiste Extras" reads like a
-  contradiction. Three hard-coded spots.
+  contradiction. Not `[jellyfin]` either: that would read like output from the server
+  rather than from this tool. Three hard-coded spots.
 - WPF view: the item diagnosis (Ctrl+D) no longer prints **"Name (User)"** for rows that
   cannot have one. The field only carries meaning where merging can happen: on a tab-4 row a
   blank value means "merged non-survivor". An item without any provider id is never merged,
