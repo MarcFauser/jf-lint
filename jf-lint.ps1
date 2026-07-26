@@ -548,6 +548,12 @@ function Show-MissingWpf
         $tabExtras.Header   = '{0} ({1})' -f $Lang.Tab3Header, $Lang.Loading
         $tabMismatch.Header = '{0} ({1})' -f $Lang.Tab4Header, $Lang.Loading
         $tabNoId.Header     = '{0} ({1})' -f $Lang.Tab5Header, $Lang.Loading
+        # The window title repeats all five tab headers, so the taskbar entry alone says
+        # how much is open in each list - without switching tabs or even focusing the
+        # window. Built from the headers themselves, so it follows them automatically,
+        # loading states included. Called wherever a header changes.
+        $updateTitle = { $window.Title = '{0} - {1}' -f $Title, ((@($tabs.Items | ForEach-Object { $_.Header })) -join ', ') }
+        & $updateTitle
         # The collection views are created once the matching background scan returns;
         # the sort and filter handlers below guard on them being $null until then.
         $view2 = $null
@@ -1066,6 +1072,7 @@ function Show-MissingWpf
             $view4ok.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('Folder', [System.ComponentModel.ListSortDirection]::Ascending))
             $tabMismatch.Header = '{0} ({1})' -f $Lang.Tab4Header, $pending.Count
             $okLabel.Text = '{0} ({1})' -f $Lang.Tab4OkLabel, $okRows.Count
+            & $updateTitle
         }
         # Everything needed to judge a mis-identification, as one block for the clipboard:
         # the FRESH item record (a direct Ids= lookup - the bulk enumeration can serve stale
@@ -1146,8 +1153,11 @@ function Show-MissingWpf
             $win = if ($row.FolderPath) { ConvertTo-LocalPath $row.FolderPath $PathMappings } else { $null }
             $lines.Add(('Windows  : {0}' -f $(if ($win) { $win } else { '(no path mapping)' })))
             $lines.Add(('Jellyfin : {0}' -f $row.FolderPath))
-            $lines.Add(('IDs      : {0}' -f $(
-                if ($item -and $item.ProviderIds) { (($item.ProviderIds.PSObject.Properties | ForEach-Object { '{0}={1}' -f $_.Name, $_.Value }) -join ', ') } else { '(none)' })))
+            # An item with no id at all still HAS a ProviderIds object - an empty one, which
+            # joins to an empty string. So decide on the joined TEXT, not on the property,
+            # or exactly the tab-5 case prints a blank instead of "(none)".
+            $idText = if ($item -and $item.ProviderIds) { (($item.ProviderIds.PSObject.Properties | ForEach-Object { '{0}={1}' -f $_.Name, $_.Value }) -join ', ') } else { '' }
+            $lines.Add(('IDs      : {0}' -f $(if ($idText) { $idText } else { '(none)' })))
             $lines.Add(('Library  : {0}' -f (Get-LibraryFetcherLine $row.FolderPath $row.Type $libs)))
             $lines.Add(('NFOs     : {0}' -f (Get-NfoLine $win)))
             $url = Get-UnknownSeriesUrl $row
@@ -1176,8 +1186,8 @@ function Show-MissingWpf
             $lines.Add(('Numbers  : season=(none)  episode={0}' -f $row.EpisodeLabel))
             $lines.Add(('Windows  : {0}' -f $(if ($win) { $win } else { '(no path mapping)' })))
             $lines.Add(('Jellyfin : {0}' -f $serverFolder))
-            $lines.Add(('SeriesIds: {0}' -f $(
-                if ($series -and $series.ProviderIds) { (($series.ProviderIds.PSObject.Properties | ForEach-Object { '{0}={1}' -f $_.Name, $_.Value }) -join ', ') } else { '(none)' })))
+            $sIdText = if ($series -and $series.ProviderIds) { (($series.ProviderIds.PSObject.Properties | ForEach-Object { '{0}={1}' -f $_.Name, $_.Value }) -join ', ') } else { '' }
+            $lines.Add(('SeriesIds: {0}' -f $(if ($sIdText) { $sIdText } else { '(none)' })))
             $lines.Add(('Library  : {0}' -f (Get-LibraryFetcherLine $serverFolder 'Series' $libs)))
             if ($win -and (Test-Path -LiteralPath $win))
             {
@@ -2138,7 +2148,6 @@ function Show-MissingWpf
                     $grid.ItemsSource = $script:view
                     & $applySort
                     $tabMissing.Header = '{0} ({1})' -f $Lang.Tab1Header, $rows.Count
-                    $window.Title = 'Missing episodes ({0})' -f $rows.Count
                     # Column widths only compute once the DataGrid has realized data rows, and
                     # with the groups collapsed there are none - every column would collapse to
                     # its minimum. So bind FLAT above, force ONE synchronous layout pass to
@@ -2184,6 +2193,7 @@ function Show-MissingWpf
                     $tabNoId.Header = '{0} ({1})' -f $Lang.Tab5Header, $rows.Count
                 }
             }
+            & $updateTitle
         }
 
         # (Re)start the scans for the given tab indexes. A run still in flight for that tab
@@ -2207,6 +2217,11 @@ function Show-MissingWpf
                 $s.Ps = $ps
                 $s.Handle = $ps.BeginInvoke()
             }
+            # Deliberately NOT refreshed on every timer tick: the title follows the tab
+            # headers, and their percentage churns five times a second. It is updated when
+            # the content actually changes - a scan starting, a scan binding, a row moved
+            # to the "checked & OK" list.
+            & $updateTitle
             $scanTimer.Start()
         }
 
@@ -2620,7 +2635,7 @@ if ($OutView -eq 'WPF')
         Select-Object -First 1
 
     Write-Host '  Opening window...' -ForegroundColor DarkGray
-    Show-MissingWpf -Title 'Missing episodes' -ServerUrl $ServerUrl -ApiKey $ApiKey `
+    Show-MissingWpf -Title 'Jellyfin Lint' -ServerUrl $ServerUrl -ApiKey $ApiKey `
         -UserId $jellyfinUserId -ServerId $systemInfo.Id -PathMappings $pathMappings `
         -EverythingPath $config.EverythingPath `
         -StatePath (Join-Path $PSScriptRoot 'jf-lint-state.json') `

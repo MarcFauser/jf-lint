@@ -47,6 +47,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     "Aired"); they are German now.
 
 ### Changed
+- **The window title is `Jellyfin Lint` plus all five tab headers**, e.g. `Jellyfin Lint -
+  Missing episodes (5107), Episodes without a season (12), Orphaned extras (0), Name ≠ folder
+  (82), No provider id (164)`. It used to show the missing count alone, so the taskbar entry
+  said nothing about the other four lists. Built from the tab headers themselves, so it
+  follows them automatically - loading states included - and is refreshed when the content
+  changes (a scan starting or binding, a row moved to the "checked & OK" list), deliberately
+  **not** on every timer tick: the headers' percentage churns five times a second, and a
+  taskbar entry flickering along with it is worse than a slightly stale number.
 - **Everything meant for passing on is English now, whatever the window language is.**
   The console output, the Ctrl+D diagnosis block and the `Console`/`GridView` output no
   longer follow the UI language: a pasted log or diagnosis reads the same for everyone.
@@ -98,6 +106,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     episodes, which would stall a tab that otherwise binds in seconds.
 
 ### Fixed
+- WPF view: the diagnosis printed a **blank `IDs`/`SeriesIds` line instead of `(none)`** for
+  exactly the items that tab 5 is about. An item without a single provider id still carries a
+  `ProviderIds` object - an empty one - which is truthy but joins to an empty string, and the
+  fallback hung off the property rather than the joined text. Reported from the live library
+  (seven Deep Space Nine season folders).
 - WPF view: **restored column widths never reached the screen.** Saving was correct (the
   state file held the dragged width), but a `DataGridColumn` only accepts a new `Width`
   once the grid has laid out real cells - before that it keeps showing its `MinWidth` and
