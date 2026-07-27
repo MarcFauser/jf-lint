@@ -16,6 +16,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   name is printed in **English** regardless of the UI language, like every other console
   message, so a pasted log reads the same for everyone.
 
+### Fixed
+- **`Set-StrictMode -Version Latest` everywhere, and the six latent bugs it found.** Set once
+  per RUNSPACE, not once per file: the window and each of the six scans run in their own
+  runspace and a runspace starts without it, so the line stands at the top of those
+  scriptblocks too.
+  Jellyfin **omits** a property instead of sending it as null, so under StrictMode a plain
+  `$item.Foo` is an error for every item that happens not to carry `Foo` - and inside a
+  `Where-Object` that error **silently drops the row**. Measured before the fix: tab 2
+  returned **0 rows instead of 6**, tab 5 **103 instead of 154**, tab 4 **66 instead of 72**.
+  Nothing looked broken; the lists were just short. Each scan now fills the fields it reads,
+  once, right after paging, so the rest of the code can keep reading them plainly. An item
+  with no provider id at all needed its own fix: its `ProviderIds` object is *empty*, and
+  `.Properties.Name` on an empty collection is itself a violation - on exactly the items tab
+  5 exists to find.
+  The scan blocks also set `$ErrorActionPreference = 'Stop'`, so a future violation kills the
+  scan instead of quietly shortening its list. Verified after: all six scans 0 errors and
+  back to their old counts (4484 / 6 / 0 / 72 / 154 / 4), console mode 5036 lines and 0
+  errors.
+  Two config accesses were the same class of bug outside the scans: `$config.UserId` and
+  `$config.UserName` are absent unless someone writes them.
+
 ### Changed
 - **Tab 2 ("Episodes without a season") pages in 5000s instead of 1000s** - 46.9 s down to
   37.5 s against the live library, same result. What it looks for, episodes with NO

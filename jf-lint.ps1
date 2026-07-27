@@ -86,6 +86,25 @@ param(
     [string]$OutView = 'Console'
 )
 
+# Reading an unset variable or a property that is not there becomes an error instead of
+# a silent $null. Set once per RUNSPACE, not once per file: the WPF window and each of
+# the six scans run in their own runspace, and a runspace starts without it - so the
+# same line appears at the top of those scriptblocks as well. Without it there, the
+# strictness would stop exactly where most of the code lives.
+Set-StrictMode -Version Latest
+
+# Jellyfin OMITS a property instead of sending it as null, and the config object only
+# carries the keys someone actually wrote. Under StrictMode a plain $item.Foo is
+# therefore an error for every object that happens not to carry Foo - which is exactly
+# what the code always meant by "$null if it is not there". This says that out loud.
+function Get-Prop($Object, [string]$Name)
+{
+    if ($null -eq $Object) { return $null }
+    $prop = $Object.PSObject.Properties[$Name]
+    if ($prop) { return $prop.Value }
+    return $null
+}
+
 # ----------------------------------------------------------------------
 # Show the rows in a WPF window with per-series groups you can expand/collapse.
 # WPF requires an STA thread; pwsh runs MTA by default, so the window is built
@@ -113,6 +132,7 @@ function Show-MissingWpf
 
     $sta = {
         param($Title, $ServerUrl, $ApiKey, $UserId, $ServerId, $PathMappings, $EverythingPath, $StatePath, $IconPath, $OkListPath, $IncludeSpecials, $Lang, $LangEn, $MediaFolders, $SequentialScans)
+        Set-StrictMode -Version Latest
 
         Add-Type -AssemblyName PresentationFramework
         # A real CLR type for the sort ComboBox items: WPF data-binding to
@@ -1907,6 +1927,12 @@ function Show-MissingWpf
         # "exit" either: that would kill the runspace and leave the tab stuck on "loading…".
         $scanMissingScript = {
             param($ServerUrl, $ApiKey, $UserId, $State, $IncludeSpecials, $Lang)
+            Set-StrictMode -Version Latest
+            # A StrictMode violation is a NON-terminating error by default: inside a
+            # Where-Object it drops that one row and the scan carries on, so the tab ends
+            # up short and nothing looks broken. Measured: tab 5 returned 103 of 154 rows
+            # that way. 'Stop' makes it kill the scan instead - loud beats quietly wrong.
+            $ErrorActionPreference = 'Stop'
             $headers = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
 
             # Total episodes per series (present + missing) for the "<missing> / <total>"
@@ -1944,7 +1970,16 @@ function Show-MissingWpf
             # Past 100 % the percentage would just sit there, so report the remaining phases
             # by name instead - the tab header shows whichever of the two is set.
             $State.Phase = $Lang.PhaseFilter
-            $items = @($items)
+            # Jellyfin OMITS a property instead of sending it as null. Under StrictMode every
+            # later $item.Foo would therefore be an error for exactly those items that lack
+            # it - and in a Where-Object that error silently drops the row, which is the worst
+            # kind of wrong: fewer results, nothing visibly broken. Fill the fields this scan
+            # reads, once, so the rest of the code can keep reading them plainly.
+            $needed = 'ParentIndexNumber', 'IndexNumber', 'PremiereDate', 'SeriesName', 'SeriesId', 'SeasonId', 'Name'
+            $items = @($items | ForEach-Object {
+                foreach ($f in $needed) { if (-not $_.PSObject.Properties[$f]) { $_ | Add-Member -NotePropertyName $f -NotePropertyValue $null } }
+                $_
+            })
             # Specials (season 0) only when asked for, and only episodes that have actually
             # aired: despite IsMissing=true Jellyfin still returns future-dated episodes and
             # some with no date at all (TBA). You cannot obtain those yet.
@@ -1969,7 +2004,13 @@ function Show-MissingWpf
             try { $seriesItems = @($stPs.EndInvoke($stHandle)) } catch { }
             try { $stPs.Dispose(); $stRs.Close() } catch { }
             $presentBySeries = @{}
-            foreach ($s in $seriesItems) { $presentBySeries[$s.Name] = [int]$presentBySeries[$s.Name] + [int]$s.RecursiveItemCount }
+            foreach ($s in $seriesItems)
+            {
+                $sn = if ($s.PSObject.Properties['Name']) { $s.Name } else { $null }
+                $rc = if ($s.PSObject.Properties['RecursiveItemCount']) { $s.RecursiveItemCount } else { 0 }
+                if ($null -eq $sn) { continue }
+                $presentBySeries[$sn] = [int]$presentBySeries[$sn] + [int]$rc
+            }
             foreach ($n in $missBySeries.Keys) { $totalBySeries[$n] = [int]$presentBySeries[$n] + [int]$missBySeries[$n] }
 
             $State.Phase = $Lang.PhaseRows
@@ -2004,6 +2045,12 @@ function Show-MissingWpf
         # Tab 2: present episodes Jellyfin could not assign a season to (null season).
         $scanEpisodesScript = {
             param($ServerUrl, $ApiKey, $UserId, $State, $Extra, $Lang)
+            Set-StrictMode -Version Latest
+            # A StrictMode violation is a NON-terminating error by default: inside a
+            # Where-Object it drops that one row and the scan carries on, so the tab ends
+            # up short and nothing looks broken. Measured: tab 5 returned 103 of 154 rows
+            # that way. 'Stop' makes it kill the scan instead - loud beats quietly wrong.
+            $ErrorActionPreference = 'Stop'
             $headers = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
             $url = "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Episode&IsMissing=false&Fields=ParentIndexNumber,IndexNumber,Path,SeriesId,SeriesName&EnableImages=false"
             if ($UserId) { $url += "&userId=$UserId" }
@@ -2028,6 +2075,14 @@ function Show-MissingWpf
             }
             while ($items.Count -lt $total -and @($resp.Items).Count -gt 0)
 
+            # Same reason as in the missing-episodes scan: a property Jellyfin left out is an
+            # error under StrictMode, and inside a Where-Object that quietly drops the row.
+            # Here it would drop exactly the rows this tab is about.
+            $needed = 'ParentIndexNumber', 'IndexNumber', 'Path', 'SeriesId', 'SeriesName', 'Name'
+            $items = @($items | ForEach-Object {
+                foreach ($f in $needed) { if (-not $_.PSObject.Properties[$f]) { $_ | Add-Member -NotePropertyName $f -NotePropertyValue $null } }
+                $_
+            })
             $unknown = @($items | Where-Object { $null -eq $_.ParentIndexNumber })
             $countBySeries = @{}
             foreach ($u in $unknown) { $countBySeries[$u.SeriesName] = [int]$countBySeries[$u.SeriesName] + 1 }
@@ -2055,6 +2110,12 @@ function Show-MissingWpf
         # extra) and theme videos are excluded. Rows are grouped by the release folder.
         $scanExtrasScript = {
             param($ServerUrl, $ApiKey, $UserId, $State, $Extra, $Lang)
+            Set-StrictMode -Version Latest
+            # A StrictMode violation is a NON-terminating error by default: inside a
+            # Where-Object it drops that one row and the scan carries on, so the tab ends
+            # up short and nothing looks broken. Measured: tab 5 returned 103 of 154 rows
+            # that way. 'Stop' makes it kill the scan instead - loud beats quietly wrong.
+            $ErrorActionPreference = 'Stop'
             $headers = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
             $url = "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Video&Fields=Path,ExtraType,SeriesId&EnableImages=false"
             if ($UserId) { $url += "&userId=$UserId" }
@@ -2079,6 +2140,14 @@ function Show-MissingWpf
                 elseif ($parts.Count -ge 2) { $parts[$parts.Count - 2] }
                 else { $p }
             }
+            # A property Jellyfin left out is an error under StrictMode, and in the filter
+            # below that would drop the row instead of treating it as "not set" - which is
+            # precisely what an empty SeriesId means here.
+            $needed = 'SeriesId', 'ExtraType', 'Path', 'Name'
+            $items = @($items | ForEach-Object {
+                foreach ($f in $needed) { if (-not $_.PSObject.Properties[$f]) { $_ | Add-Member -NotePropertyName $f -NotePropertyValue $null } }
+                $_
+            })
             $candidates = @($items |
                 Where-Object { [string]::IsNullOrEmpty($_.SeriesId) -and -not [string]::IsNullOrEmpty($_.ExtraType) -and $_.ExtraType -ne 'ThemeVideo' } |
                 Group-Object Path | ForEach-Object { $_.Group[0] })
@@ -2150,6 +2219,12 @@ function Show-MissingWpf
         # overlap on content words; everything BELOW the threshold is listed, worst first.
         $scanMismatchScript = {
             param($ServerUrl, $ApiKey, $UserId, $State, $Extra, $Lang)
+            Set-StrictMode -Version Latest
+            # A StrictMode violation is a NON-terminating error by default: inside a
+            # Where-Object it drops that one row and the scan carries on, so the tab ends
+            # up short and nothing looks broken. Measured: tab 5 returned 103 of 154 rows
+            # that way. 'Stop' makes it kill the scan instead - loud beats quietly wrong.
+            $ErrorActionPreference = 'Stop'
             $headers = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
             $MismatchThreshold = 0.5   # list a row when < 50 % of the title words overlap
 
@@ -2227,6 +2302,13 @@ function Show-MissingWpf
                 } catch { }
             }
 
+            # OriginalTitle in particular is absent on most items; under StrictMode reading it
+            # would abort this row and the item would never be compared at all.
+            $needed = 'Name', 'OriginalTitle', 'Path', 'Type', 'Id', 'ProductionYear'
+            $items = @($items | ForEach-Object {
+                foreach ($f in $needed) { if (-not $_.PSObject.Properties[$f]) { $_ | Add-Member -NotePropertyName $f -NotePropertyValue $null } }
+                $_
+            })
             @($items | ForEach-Object {
                 $it = $_
                 $rawLeaf = ($it.Path -replace '[\\/]+$','') -split '[\\/]' | Select-Object -Last 1
@@ -2281,6 +2363,12 @@ function Show-MissingWpf
         # name "Batman S01" and finds nothing under it.
         $scanNoIdScript = {
             param($ServerUrl, $ApiKey, $UserId, $State, $Extra, $Lang)
+            Set-StrictMode -Version Latest
+            # A StrictMode violation is a NON-terminating error by default: inside a
+            # Where-Object it drops that one row and the scan carries on, so the tab ends
+            # up short and nothing looks broken. Measured: tab 5 returned 103 of 154 rows
+            # that way. 'Stop' makes it kill the scan instead - loud beats quietly wrong.
+            $ErrorActionPreference = 'Stop'
             $headers = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
             # Ids that establish identity. TvdbCollection/TvdbSlug/TmdbCollection come along
             # for the ride with a real id and say nothing on their own.
@@ -2296,11 +2384,22 @@ function Show-MissingWpf
             $State.Total = [Math]::Max($items.Count, 1)
             $State.Done = 0
 
+            $needed = 'Name', 'Path', 'ProviderIds', 'ProductionYear', 'Type', 'Id'
+            $items = @($items | ForEach-Object {
+                foreach ($f in $needed) { if (-not $_.PSObject.Properties[$f]) { $_ | Add-Member -NotePropertyName $f -NotePropertyValue $null } }
+                $_
+            })
             @($items | ForEach-Object {
                 $it = $_
                 $State.Done++
                 $ids = @()
-                if ($it.ProviderIds) { $ids = @($it.ProviderIds.PSObject.Properties.Name | Where-Object { $real[$_] }) }
+                # An item with NO provider id at all has an EMPTY ProviderIds object, and
+                # .Properties.Name on an empty collection is itself a StrictMode error - on
+                # exactly the items this tab exists to find. Count the properties first.
+                if ($it.ProviderIds -and @($it.ProviderIds.PSObject.Properties).Count -gt 0)
+                {
+                    $ids = @($it.ProviderIds.PSObject.Properties | ForEach-Object { $_.Name } | Where-Object { $real[$_] })
+                }
                 if ($ids.Count -gt 0) { return }
 
                 $rawLeaf = ($it.Path -replace '[\\/]+$','') -split '[\\/]' | Select-Object -Last 1
@@ -2331,6 +2430,12 @@ function Show-MissingWpf
 
         $scanOrphanDirsScript = {
             param($ServerUrl, $ApiKey, $UserId, $State, $Extra, $Lang)
+            Set-StrictMode -Version Latest
+            # A StrictMode violation is a NON-terminating error by default: inside a
+            # Where-Object it drops that one row and the scan carries on, so the tab ends
+            # up short and nothing looks broken. Measured: tab 5 returned 103 of 154 rows
+            # that way. 'Stop' makes it kill the scan instead - loud beats quietly wrong.
+            $ErrorActionPreference = 'Stop'
             $headers = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
             $mappings  = @($Extra.Mappings)
             $baseNames = @($Extra.BaseFolders)
@@ -2810,9 +2915,9 @@ catch
 # Order: config UserId, config UserName (looked up), else first administrator.
 # ----------------------------------------------------------------------
 $jellyfinUserId = $null
-if (-not [string]::IsNullOrWhiteSpace($config.UserId))
+if (-not [string]::IsNullOrWhiteSpace((Get-Prop $config 'UserId')))
 {
-    $jellyfinUserId = $config.UserId
+    $jellyfinUserId = Get-Prop $config 'UserId'
     Write-Host '  User:     from config UserId' -ForegroundColor DarkGray
 }
 else
@@ -2820,11 +2925,12 @@ else
     try
     {
         $users = Invoke-RestMethod -Uri "$ServerUrl/Users" -Headers $headers -Method Get -ErrorAction Stop
-        if (-not [string]::IsNullOrWhiteSpace($config.UserName))
+        if (-not [string]::IsNullOrWhiteSpace((Get-Prop $config 'UserName')))
         {
-            $match = $users | Where-Object { $_.Name -eq $config.UserName } | Select-Object -First 1
+            $cfgUserName = Get-Prop $config 'UserName'
+            $match = $users | Where-Object { $_.Name -eq $cfgUserName } | Select-Object -First 1
             if ($match) { $jellyfinUserId = $match.Id }
-            else { Write-Warning "Config UserName '$($config.UserName)' not found on the server." }
+            else { Write-Warning "Config UserName '$cfgUserName' not found on the server." }
         }
         if (-not $jellyfinUserId)
         {
@@ -2910,7 +3016,7 @@ function Get-MissingData
     # (same spirit as excluding specials: list only episodes you could have but don't).
     $today = (Get-Date).Date
     $items = @($items | Where-Object {
-        $_.PremiereDate -and ([datetime]$_.PremiereDate).Date -le $today
+        (Get-Prop $_ 'PremiereDate') -and ([datetime]$_.PremiereDate).Date -le $today
     })
 
     $missBySeries  = @{}
@@ -3089,10 +3195,12 @@ foreach ($series in $bySeries)
 
         foreach ($ep in ($season.Group | Sort-Object { [int]$_.IndexNumber }))
         {
-            $epNo = if ($null -ne $ep.IndexNumber) { '{0:D2}' -f [int]$ep.IndexNumber } else { '??' }
+            $epIndex = Get-Prop $ep 'IndexNumber'
+            $epNo = if ($null -ne $epIndex) { '{0:D2}' -f [int]$epIndex } else { '??' }
             $code = 'S{0:D2}E{1}' -f $seasonNo, $epNo
-            $aired = if ($ep.PremiereDate) { ([datetime]$ep.PremiereDate).ToString('yyyy-MM-dd') } else { '' }
-            $line  = "    {0}  {1}" -f $code, $ep.Name
+            $epAired = Get-Prop $ep 'PremiereDate'
+            $aired = if ($epAired) { ([datetime]$epAired).ToString('yyyy-MM-dd') } else { '' }
+            $line  = "    {0}  {1}" -f $code, (Get-Prop $ep 'Name')
             if ($aired) { $line += "  ($aired)" }
             Write-Host $line
         }
