@@ -36,10 +36,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   folder is gone, which is the finding itself. Type to filter, Tab to jump to the search box.
   "Ordner öffnen" and "Ordner kopieren" work on this tab too and take the short way - the
   rows carry a finished Windows path, so no mapping is involved.
-  Started **second**, not last (`0, 5, 1, 2, 3, 4`): the scan walks the file system and is
-  done in about a second while the others query Jellyfin, so its count is there almost
-  immediately. Costs the others nothing - every scan has its own runspace and they run side
-  by side.
+  Started **second**, not last (`0, 5, 1, 2, 3, 4`): the scan walks the file system and makes
+  exactly one small API call, so its count is there almost immediately while the others are
+  still querying Jellyfin. It survives their load: measured 0.66 s idle against 1.13 s with
+  four bulk queries hammering the server in parallel.
+  The scans are started in parallel and each has its own runspace, but that is a client-side
+  statement only - the server serves them with limited concurrency. Four identical bulk
+  queries took 1.21 s together where one alone takes 0.53 s: a speed-up of 1.78 against a
+  theoretical 4, with every single query slowing to 1.15 s. A heavy tab therefore does slow
+  the others down; it does not block them.
   (Nothing user-visible: the new scan first went in with German identifiers, which broke the
   file's convention of English code throughout; renamed, and two stale comments that still
   counted "four"/"five tabs" corrected.)
