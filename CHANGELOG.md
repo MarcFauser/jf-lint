@@ -40,6 +40,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   done in about a second while the others query Jellyfin, so its count is there almost
   immediately. Costs the others nothing - every scan has its own runspace and they run side
   by side.
+  (Nothing user-visible: the new scan first went in with German identifiers, which broke the
+  file's convention of English code throughout; renamed, and two stale comments that still
+  counted "four"/"five tabs" corrected.)
   Which names to look for comes from the **new `MediaFolders` setting in the config**, not
   from listing every top-level folder: the disks also carry `WindowsImageBackup`,
   `bitcoin-0.19.0.1` and `ebooks`, none of which belong in Jellyfin. A name absent from a

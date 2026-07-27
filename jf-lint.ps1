@@ -1872,7 +1872,7 @@ function Show-MissingWpf
             })
         }
 
-        # ---- Background load for ALL four tabs ----
+        # ---- Background load for ALL six tabs ----
         # Every list needs a full scan with no server-side filter, so each runs in its own
         # runspace and the window opens immediately. They are INDEPENDENT: the extras scan
         # (Video items) is tiny and returns almost at once, while the episode scan (every
@@ -2302,9 +2302,9 @@ function Show-MissingWpf
         $scanOrphanDirsScript = {
             param($ServerUrl, $ApiKey, $UserId, $State, $Extra, $Lang)
             $headers = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
-            $mappings = @($Extra.Mappings)
-            $basen    = @($Extra.BaseFolders)
-            if ($mappings.Count -eq 0 -or $basen.Count -eq 0) { $State.Total = 1; $State.Done = 1; return @() }
+            $mappings  = @($Extra.Mappings)
+            $baseNames = @($Extra.BaseFolders)
+            if ($mappings.Count -eq 0 -or $baseNames.Count -eq 0) { $State.Total = 1; $State.Done = 1; return @() }
 
             # Every path any library watches, translated to Windows and normalised, so the
             # comparison below is a plain string match. Longest prefix wins in the mapping,
@@ -2312,108 +2312,108 @@ function Show-MissingWpf
             # checked at all: Jellyfin's own data directory (collections) and mount points
             # outside the shares are unreachable from here, and reporting them as gone
             # would be a false alarm, not a finding.
-            $libPfade = New-Object System.Collections.Generic.HashSet[string] ([StringComparer]::OrdinalIgnoreCase)
-            $fehlendePfade = New-Object System.Collections.Generic.List[object]
+            $libraryPaths = New-Object System.Collections.Generic.HashSet[string] ([StringComparer]::OrdinalIgnoreCase)
+            $goneRows = New-Object System.Collections.Generic.List[object]
             try {
                 # Plain assignment, NOT @(Invoke-RestMethod ...): the call already returns an
                 # array and @() wraps it into a single element, so the loop would run once
                 # with $lib being the whole array - $lib.Name then yields every name at once.
-                $bibliotheken = Invoke-RestMethod -Uri "$ServerUrl/Library/VirtualFolders" -Headers $headers -ErrorAction Stop
-                foreach ($lib in $bibliotheken) {
+                $libraries = Invoke-RestMethod -Uri "$ServerUrl/Library/VirtualFolders" -Headers $headers -ErrorAction Stop
+                foreach ($lib in $libraries) {
                     foreach ($loc in @($lib.Locations)) {
-                        $treffer = @($mappings | Where-Object { $loc.StartsWith($_.JellyfinPath, [StringComparison]::OrdinalIgnoreCase) } | Sort-Object { $_.JellyfinPath.Length } -Descending | Select-Object -First 1)
-                        if ($treffer.Count -eq 0) { continue }
-                        $win = (($treffer[0].LocalPath + $loc.Substring($treffer[0].JellyfinPath.Length)) -replace '/', '\').TrimEnd('\')
-                        $null = $libPfade.Add($win)
-                        if (-not (Test-Path -LiteralPath $win -PathType Container)) {
-                            $fehlendePfade.Add([pscustomobject]@{
+                        $mapping = @($mappings | Where-Object { $loc.StartsWith($_.JellyfinPath, [StringComparison]::OrdinalIgnoreCase) } | Sort-Object { $_.JellyfinPath.Length } -Descending | Select-Object -First 1)
+                        if ($mapping.Count -eq 0) { continue }
+                        $winPath = (($mapping[0].LocalPath + $loc.Substring($mapping[0].JellyfinPath.Length)) -replace '/', '\').TrimEnd('\')
+                        $null = $libraryPaths.Add($winPath)
+                        if (-not (Test-Path -LiteralPath $winPath -PathType Container)) {
+                            $goneRows.Add([pscustomobject]@{
                                 Group = ''; Level = $lib.Name
-                                Drive = ($treffer[0].JellyfinPath -split '[\\/]' | Select-Object -Last 1)
-                                Folder = $win; SubFolders = ''; Videos = ''; Sort1 = 2; IsPlaceholder = $false
+                                Drive = ($mapping[0].JellyfinPath -split '[\\/]' | Select-Object -Last 1)
+                                Folder = $winPath; SubFolders = ''; Videos = ''; Sort1 = 2; IsPlaceholder = $false
                             })
                         }
                     }
                 }
             } catch { }
 
-            $State.Total = [Math]::Max($mappings.Count * $basen.Count, 1)
+            $State.Total = [Math]::Max($mappings.Count * $baseNames.Count, 1)
             $State.Done = 0
 
             # Videos only one level below the folder in question - enough to tell "there is
             # media in here" from "empty shell", without walking a whole disk over SMB.
-            $videoMuster = '\.(mkv|mp4|avi|m4v|ts|m2ts|mts|vob|mov|wmv|flv|webm|mpg|mpeg|iso)$'
-            $zaehle = {
-                param($pfad)
-                $unter = 0; $vids = 0
+            $videoPattern = '\.(mkv|mp4|avi|m4v|ts|m2ts|mts|vob|mov|wmv|flv|webm|mpg|mpeg|iso)$'
+            $countContents = {
+                param($path)
+                $subFolders = 0; $videos = 0
                 try {
-                    foreach ($e in Get-ChildItem -LiteralPath $pfad -Force -ErrorAction Stop) {
-                        if ($e.PSIsContainer) {
-                            $unter++
-                            try { $vids += @(Get-ChildItem -LiteralPath $e.FullName -File -Force -ErrorAction Stop | Where-Object { $_.Name -match $videoMuster }).Count } catch { }
+                    foreach ($entry in Get-ChildItem -LiteralPath $path -Force -ErrorAction Stop) {
+                        if ($entry.PSIsContainer) {
+                            $subFolders++
+                            try { $videos += @(Get-ChildItem -LiteralPath $entry.FullName -File -Force -ErrorAction Stop | Where-Object { $_.Name -match $videoPattern }).Count } catch { }
                         }
-                        elseif ($e.Name -match $videoMuster) { $vids++ }
+                        elseif ($entry.Name -match $videoPattern) { $videos++ }
                     }
                 } catch { }
-                return @{ Unter = $unter; Videos = $vids }
+                return @{ SubFolders = $subFolders; Videos = $videos }
             }
 
-            $zeilen = New-Object System.Collections.Generic.List[object]
-            foreach ($m in $mappings) {
-                $laufwerk = ($m.JellyfinPath -split '[\\/]' | Select-Object -Last 1)
-                foreach ($b in $basen) {
+            $rows = New-Object System.Collections.Generic.List[object]
+            foreach ($map in $mappings) {
+                $driveName = ($map.JellyfinPath -split '[\\/]' | Select-Object -Last 1)
+                foreach ($name in $baseNames) {
                     $State.Done++
-                    $basis = (Join-Path $m.LocalPath $b).TrimEnd('\')
-                    if (-not (Test-Path -LiteralPath $basis -PathType Container)) { continue }
+                    $basePath = (Join-Path $map.LocalPath $name).TrimEnd('\')
+                    if (-not (Test-Path -LiteralPath $basePath -PathType Container)) { continue }
 
                     # Is the base folder itself a library path, or does one sit below it?
-                    $selbst = $libPfade.Contains($basis)
-                    $darunter = @($libPfade | Where-Object { $_.StartsWith($basis + '\', [StringComparison]::OrdinalIgnoreCase) })
+                    $isLibraryItself = $libraryPaths.Contains($basePath)
+                    $coveredBelow = @($libraryPaths | Where-Object { $_.StartsWith($basePath + '\', [StringComparison]::OrdinalIgnoreCase) })
 
-                    if ($selbst) { continue }          # whole folder is a library - nothing to report
-                    if ($darunter.Count -eq 0) {
-                        $z = & $zaehle $basis
-                        $zeilen.Add([pscustomobject]@{
-                            Group = ''; Level = $Lang.LevelBase; Drive = $laufwerk; Folder = $basis
-                            SubFolders = [string]$z.Unter; Videos = [string]$z.Videos; Sort1 = 0; IsPlaceholder = $false
+                    if ($isLibraryItself) { continue }   # whole folder is a library - nothing to report
+                    if ($coveredBelow.Count -eq 0) {
+                        $counts = & $countContents $basePath
+                        $rows.Add([pscustomobject]@{
+                            Group = ''; Level = $Lang.LevelBase; Drive = $driveName; Folder = $basePath
+                            SubFolders = [string]$counts.SubFolders; Videos = [string]$counts.Videos; Sort1 = 0; IsPlaceholder = $false
                         })
                         continue
                     }
                     # Partly covered: report the sub-folders (quality levels) nobody watches.
                     try {
-                        foreach ($sub in Get-ChildItem -LiteralPath $basis -Directory -Force -ErrorAction Stop) {
-                            $p = $sub.FullName.TrimEnd('\')
-                            if ($libPfade.Contains($p)) { continue }
-                            if (@($libPfade | Where-Object { $_.StartsWith($p + '\', [StringComparison]::OrdinalIgnoreCase) }).Count -gt 0) { continue }
-                            $z = & $zaehle $p
-                            $zeilen.Add([pscustomobject]@{
-                                Group = ''; Level = $Lang.LevelQuality; Drive = $laufwerk; Folder = $p
-                                SubFolders = [string]$z.Unter; Videos = [string]$z.Videos; Sort1 = 1; IsPlaceholder = $false
+                        foreach ($sub in Get-ChildItem -LiteralPath $basePath -Directory -Force -ErrorAction Stop) {
+                            $subPath = $sub.FullName.TrimEnd('\')
+                            if ($libraryPaths.Contains($subPath)) { continue }
+                            if (@($libraryPaths | Where-Object { $_.StartsWith($subPath + '\', [StringComparison]::OrdinalIgnoreCase) }).Count -gt 0) { continue }
+                            $counts = & $countContents $subPath
+                            $rows.Add([pscustomobject]@{
+                                Group = ''; Level = $Lang.LevelQuality; Drive = $driveName; Folder = $subPath
+                                SubFolders = [string]$counts.SubFolders; Videos = [string]$counts.Videos; Sort1 = 1; IsPlaceholder = $false
                             })
                         }
                     } catch { }
                 }
             }
-            foreach ($f in $fehlendePfade) { $zeilen.Add($f) }
+            foreach ($row in $goneRows) { $rows.Add($row) }
 
             # Both categories are always shown, even empty ones: a group that is simply
             # absent looks exactly like a check that was never made. WPF drops empty groups,
             # so an empty category gets ONE placeholder row - and because that row would
             # falsify an ItemCount in the header, the count travels in the group name.
-            $nPlatte = @($zeilen | Where-Object { $_.Sort1 -lt 2 }).Count
-            $nLib    = @($zeilen | Where-Object { $_.Sort1 -eq 2 }).Count
-            $titelPlatte = '{0} ({1})' -f $Lang.Tab6GroupDisk, $nPlatte
-            $titelLib    = '{0} ({1})' -f $Lang.Tab6GroupLib, $nLib
-            foreach ($z in $zeilen) { $z.Group = if ($z.Sort1 -lt 2) { $titelPlatte } else { $titelLib } }
-            if ($nPlatte -eq 0) {
-                $zeilen.Add([pscustomobject]@{ Group = $titelPlatte; Level = ''; Drive = ''; Folder = $Lang.Tab6Empty; SubFolders = ''; Videos = ''; Sort1 = 0; IsPlaceholder = $true })
+            $onDiskCount = @($rows | Where-Object { $_.Sort1 -lt 2 }).Count
+            $goneCount   = @($rows | Where-Object { $_.Sort1 -eq 2 }).Count
+            $onDiskTitle = '{0} ({1})' -f $Lang.Tab6GroupDisk, $onDiskCount
+            $goneTitle   = '{0} ({1})' -f $Lang.Tab6GroupLib, $goneCount
+            foreach ($row in $rows) { $row.Group = if ($row.Sort1 -lt 2) { $onDiskTitle } else { $goneTitle } }
+            if ($onDiskCount -eq 0) {
+                $rows.Add([pscustomobject]@{ Group = $onDiskTitle; Level = ''; Drive = ''; Folder = $Lang.Tab6Empty; SubFolders = ''; Videos = ''; Sort1 = 0; IsPlaceholder = $true })
             }
-            if ($nLib -eq 0) {
-                $zeilen.Add([pscustomobject]@{ Group = $titelLib; Level = ''; Drive = ''; Folder = $Lang.Tab6Empty; SubFolders = ''; Videos = ''; Sort1 = 2; IsPlaceholder = $true })
+            if ($goneCount -eq 0) {
+                $rows.Add([pscustomobject]@{ Group = $goneTitle; Level = ''; Drive = ''; Folder = $Lang.Tab6Empty; SubFolders = ''; Videos = ''; Sort1 = 2; IsPlaceholder = $true })
             }
-            @($zeilen | Sort-Object Sort1, Drive, Folder)
+            @($rows | Sort-Object Sort1, Drive, Folder)
         }
 
-        # ---- One scan pipeline for all five tabs ----
+        # ---- One scan pipeline for all six tabs ----
         # Per tab: its scan scriptblock, its thread-safe progress state, the tab header to
         # label, and - while a scan runs - its runspace and handle. Driving all four from
         # one table is what makes the initial load, "Aktualisieren" and "Tab aktualisieren"
