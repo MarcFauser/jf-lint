@@ -13,11 +13,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   what Jellyfin *has*, this one at what Jellyfin never sees. A folder outside all libraries
   produces no entry, no mismatch and no missing episode - it is simply absent, and nothing
   says so.
-  Two levels: **Basis** = the whole folder is in no library (`…\J$\Docus`), **Auflösung** =
-  the base folder is partly covered but this quality sub-folder is not
-  (`…\Anime Movies\720p`). Columns: level, disk, folder, sub-folder count and a video count
-  one level deep - enough to tell "there is media in here" from "empty shell" without walking
-  a whole disk over SMB.
+  **Two groups in one grid**, both expanded by default, because it is the same fault seen
+  from both ends:
+  - *Auf der Platte, in keiner Bibliothek* - with two levels: **Basis** = the whole folder
+    is in no library (`…\J$\Docus`), **Auflösung** = the base folder is partly covered but
+    this quality sub-folder is not (`…\Anime Movies\720p`).
+  - *In Jellyfin hinterlegt, aber nicht mehr vorhanden* - paths a library still points at
+    that are gone from the disk. Jellyfin walks into them on **every** scan and logs a
+    `DirectoryNotFoundException` each time; measured on the live server: 3 such paths
+    (`Docus/1080p`, `Docus/720p`, `Series/YouTube`). Locations outside the mapped shares -
+    Jellyfin's own `collections` directory, mount points - are deliberately **not** checked;
+    they are unreachable from here and reporting them would be a false alarm.
+
+  Columns: level or library name, disk, folder, sub-folder count and a video count one level
+  deep - enough to tell "there is media in here" from "empty shell" without walking a whole
+  disk over SMB. Double-click opens the folder; for a row in the lower group it says the
+  folder is gone, which is the finding itself. Type to filter, Tab to jump to the search box.
   Which names to look for comes from the **new `MediaFolders` setting in the config**, not
   from listing every top-level folder: the disks also carry `WindowsImageBackup`,
   `bitcoin-0.19.0.1` and `ebooks`, none of which belong in Jellyfin. A name absent from a

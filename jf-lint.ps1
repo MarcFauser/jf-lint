@@ -503,12 +503,40 @@ function Show-MissingWpf
                               HeadersVisibility="Column" CanUserAddRows="False"
                               GridLinesVisibility="Horizontal">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="{{ColLevel}}" Binding="{Binding Level}" Width="90" MinWidth="70"/>
+                            <DataGridTextColumn Header="{{ColLevel}}" Binding="{Binding Level}" Width="130" MinWidth="80"/>
                             <DataGridTextColumn Header="{{ColDrive}}" Binding="{Binding Drive}" Width="150" MinWidth="90"/>
                             <DataGridTextColumn Header="{{ColFolder}}" Binding="{Binding Folder}" Width="*" MinWidth="200"/>
                             <DataGridTextColumn Header="{{ColSubFolders}}" Binding="{Binding SubFolders}" Width="80" MinWidth="60"/>
                             <DataGridTextColumn Header="{{ColVideos}}" Binding="{Binding Videos}" Width="80" MinWidth="60"/>
                         </DataGrid.Columns>
+                        <!-- Two directions of the same fault, so one grid with two groups
+                             rather than two grids: folders Jellyfin cannot see, and library
+                             paths that no longer exist. Expanded by default - both lists are
+                             short by nature, and a collapsed group hides the very thing the
+                             tab exists to show. -->
+                        <DataGrid.GroupStyle>
+                            <GroupStyle>
+                                <GroupStyle.ContainerStyle>
+                                    <Style TargetType="{x:Type GroupItem}">
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="{x:Type GroupItem}">
+                                                    <Expander IsExpanded="True" Margin="0,1,0,0">
+                                                        <Expander.Header>
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <TextBlock Text="{Binding Name}" FontWeight="Bold"/>
+                                                                <TextBlock Text="{Binding ItemCount, StringFormat=({0})}" Foreground="Gray" Margin="6,0,0,0"/>
+                                                            </StackPanel>
+                                                        </Expander.Header>
+                                                        <ItemsPresenter/>
+                                                    </Expander>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </GroupStyle.ContainerStyle>
+                            </GroupStyle>
+                        </DataGrid.GroupStyle>
                     </DataGrid>
                 </DockPanel>
             </TabItem>
@@ -1509,6 +1537,33 @@ function Show-MissingWpf
             if (-not $row) { Set-Status 'StDblRow'; return }
             Open-FileFolder $row.Path
         })
+        # Tab 6: the rows already carry a finished Windows path, so no mapping is needed.
+        # A row in the lower group points at a folder that is GONE - that is the finding,
+        # so say it in the status bar instead of doing nothing.
+        $grid6.Add_MouseDoubleClick({
+            param($s, $e)
+            $row = Get-RowFromEvent $e
+            if (-not $row -or -not $row.Folder) { Set-Status 'StDblRow'; return }
+            if (Test-Path -LiteralPath $row.Folder) { Set-Status 'StOpening' $row.Folder; Start-Process explorer.exe -ArgumentList "`"$($row.Folder)`"" }
+            else { Set-Status 'StFolderUnreachable' $row.Folder }
+        })
+        $grid6.Add_PreviewTextInput({
+            param($s, $e)
+            if ([string]::IsNullOrEmpty($e.Text)) { return }
+            $filter6.Text += $e.Text
+            $null = $filter6.Focus()
+            $filter6.CaretIndex = $filter6.Text.Length
+            $e.Handled = $true
+        })
+        $grid6.Add_PreviewKeyDown({
+            param($s, $e)
+            if ($e.Key -eq 'Tab' -and [System.Windows.Input.Keyboard]::Modifiers -eq [System.Windows.Input.ModifierKeys]::None) {
+                $null = $filter6.Focus()
+                $filter6.CaretIndex = $filter6.Text.Length
+                $e.Handled = $true
+            }
+        })
+
         $grid5.Add_PreviewTextInput({
             param($s, $e)
             if ([string]::IsNullOrEmpty($e.Text)) { return }
@@ -2228,15 +2283,30 @@ function Show-MissingWpf
 
             # Every path any library watches, translated to Windows and normalised, so the
             # comparison below is a plain string match. Longest prefix wins in the mapping,
-            # same rule as the open-folder feature.
+            # same rule as the open-folder feature. A location no mapping covers is NOT
+            # checked at all: Jellyfin's own data directory (collections) and mount points
+            # outside the shares are unreachable from here, and reporting them as gone
+            # would be a false alarm, not a finding.
             $libPfade = New-Object System.Collections.Generic.HashSet[string] ([StringComparer]::OrdinalIgnoreCase)
+            $fehlendePfade = New-Object System.Collections.Generic.List[object]
             try {
-                foreach ($lib in @(Invoke-RestMethod -Uri "$ServerUrl/Library/VirtualFolders" -Headers $headers -ErrorAction Stop)) {
+                # Plain assignment, NOT @(Invoke-RestMethod ...): the call already returns an
+                # array and @() wraps it into a single element, so the loop would run once
+                # with $lib being the whole array - $lib.Name then yields every name at once.
+                $bibliotheken = Invoke-RestMethod -Uri "$ServerUrl/Library/VirtualFolders" -Headers $headers -ErrorAction Stop
+                foreach ($lib in $bibliotheken) {
                     foreach ($loc in @($lib.Locations)) {
                         $treffer = @($mappings | Where-Object { $loc.StartsWith($_.JellyfinPath, [StringComparison]::OrdinalIgnoreCase) } | Sort-Object { $_.JellyfinPath.Length } -Descending | Select-Object -First 1)
                         if ($treffer.Count -eq 0) { continue }
-                        $win = ($treffer[0].LocalPath + $loc.Substring($treffer[0].JellyfinPath.Length)) -replace '/', '\'
-                        $null = $libPfade.Add($win.TrimEnd('\'))
+                        $win = (($treffer[0].LocalPath + $loc.Substring($treffer[0].JellyfinPath.Length)) -replace '/', '\').TrimEnd('\')
+                        $null = $libPfade.Add($win)
+                        if (-not (Test-Path -LiteralPath $win -PathType Container)) {
+                            $fehlendePfade.Add([pscustomobject]@{
+                                Group = $Lang.Tab6GroupLib; Level = $lib.Name
+                                Drive = ($treffer[0].JellyfinPath -split '[\\/]' | Select-Object -Last 1)
+                                Folder = $win; SubFolders = ''; Videos = ''; Sort1 = 2
+                            })
+                        }
                     }
                 }
             } catch { }
@@ -2278,8 +2348,8 @@ function Show-MissingWpf
                     if ($darunter.Count -eq 0) {
                         $z = & $zaehle $basis
                         $zeilen.Add([pscustomobject]@{
-                            Level = $Lang.LevelBase; Drive = $laufwerk; Folder = $basis
-                            SubFolders = $z.Unter; Videos = $z.Videos; Sort1 = 0
+                            Group = $Lang.Tab6GroupDisk; Level = $Lang.LevelBase; Drive = $laufwerk; Folder = $basis
+                            SubFolders = [string]$z.Unter; Videos = [string]$z.Videos; Sort1 = 0
                         })
                         continue
                     }
@@ -2291,13 +2361,14 @@ function Show-MissingWpf
                             if (@($libPfade | Where-Object { $_.StartsWith($p + '\', [StringComparison]::OrdinalIgnoreCase) }).Count -gt 0) { continue }
                             $z = & $zaehle $p
                             $zeilen.Add([pscustomobject]@{
-                                Level = $Lang.LevelQuality; Drive = $laufwerk; Folder = $p
-                                SubFolders = $z.Unter; Videos = $z.Videos; Sort1 = 1
+                                Group = $Lang.Tab6GroupDisk; Level = $Lang.LevelQuality; Drive = $laufwerk; Folder = $p
+                                SubFolders = [string]$z.Unter; Videos = [string]$z.Videos; Sort1 = 1
                             })
                         }
                     } catch { }
                 }
             }
+            foreach ($f in $fehlendePfade) { $zeilen.Add($f) }
             @($zeilen | Sort-Object Sort1, Drive, Folder)
         }
 
@@ -2373,10 +2444,14 @@ function Show-MissingWpf
                     $tabNoId.Header = '{0} ({1})' -f $Lang.Tab5Header, $rows.Count
                 }
                 5 {
-                    # Flat list, no grouping: base folders first, then quality folders.
+                    # Two groups: folders Jellyfin cannot see, then library paths that are
+                    # gone. Bind BEFORE grouping, same reason as tab 1 - the DataGrid needs
+                    # realized rows to measure its columns, and both groups start expanded.
                     $script:view6 = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)
                     $script:view6.Filter = $orphanFilter
                     $grid6.ItemsSource = $script:view6
+                    $grid6.UpdateLayout()
+                    $script:view6.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('Group'))
                     $tabOrphan.Header = '{0} ({1})' -f $Lang.Tab6Header, $rows.Count
                 }
             }
