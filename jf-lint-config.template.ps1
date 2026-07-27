@@ -19,6 +19,13 @@ function GetConfig()
         # Without it the system's UI language is used, falling back to English.
         # The -Language switch overrides this.
         # Language = 'de'
+
+        # Optional, for the "unassigned folders" tab: the media folder names to look
+        # for at the root of every share returned by GetPathMappings. A name that is
+        # not present on a share is simply skipped - only folders that DO exist are
+        # checked against the libraries, so one list can cover disks with different
+        # contents. Omit to disable that tab's scan.
+        # MediaFolders = @('Movies', 'Series', 'Anime Movies', 'Anime Series')
     }
 
     return $config

@@ -8,6 +8,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- WPF view: **sixth tab "Nicht zugeordnet"** - media folders that exist on the disks but no
+  library covers. The blind spot it closes is the opposite of every other tab: those look at
+  what Jellyfin *has*, this one at what Jellyfin never sees. A folder outside all libraries
+  produces no entry, no mismatch and no missing episode - it is simply absent, and nothing
+  says so.
+  Two levels: **Basis** = the whole folder is in no library (`…\J$\Docus`), **Auflösung** =
+  the base folder is partly covered but this quality sub-folder is not
+  (`…\Anime Movies\720p`). Columns: level, disk, folder, sub-folder count and a video count
+  one level deep - enough to tell "there is media in here" from "empty shell" without walking
+  a whole disk over SMB.
+  Which names to look for comes from the **new `MediaFolders` setting in the config**, not
+  from listing every top-level folder: the disks also carry `WindowsImageBackup`,
+  `bitcoin-0.19.0.1` and `ebooks`, none of which belong in Jellyfin. A name absent from a
+  share is skipped, so one list covers disks with different contents.
+  Measured against the live library: 8 shares × 8 names = 64 checks in **0.7 s**, **0 findings**
+  - everything configured is assigned. Verified against folders deliberately outside the
+  libraries (`Pictures`, `Games`, `Music`, `ebooks`, `Audiobooks`): 7 rows with correct paths
+  and counts; the quality level was verified against a simulated share, since the live library
+  currently has no such case.
 - WPF view: **fifth tab "Ohne Provider-ID"** - series and movies Jellyfin could not identify
   at all, i.e. carrying none of `Tmdb/Tvdb/Imdb/AniList/AniDb/AniSearch/TvRage/Zap2It`
   (`TvdbCollection`/`TvdbSlug`/`TmdbCollection` do not count - they only ever come along with

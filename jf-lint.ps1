@@ -86,6 +86,7 @@ function Show-MissingWpf
         [string]$UserId,
         [string]$ServerId,
         [object[]]$PathMappings,
+        [string[]]$MediaFolders,
         [string]$EverythingPath,
         [string]$StatePath,
         [string]$OkListPath,
@@ -96,7 +97,7 @@ function Show-MissingWpf
     )
 
     $sta = {
-        param($Title, $ServerUrl, $ApiKey, $UserId, $ServerId, $PathMappings, $EverythingPath, $StatePath, $IconPath, $OkListPath, $IncludeSpecials, $Lang, $LangEn)
+        param($Title, $ServerUrl, $ApiKey, $UserId, $ServerId, $PathMappings, $EverythingPath, $StatePath, $IconPath, $OkListPath, $IncludeSpecials, $Lang, $LangEn, $MediaFolders)
 
         Add-Type -AssemblyName PresentationFramework
         # A real CLR type for the sort ComboBox items: WPF data-binding to
@@ -486,6 +487,31 @@ function Show-MissingWpf
                     </DataGrid>
                 </DockPanel>
             </TabItem>
+            <!-- Tab 6: folders that exist on the disks but no library covers. Two levels:
+                 a base folder directly under a share root (…\J$\Docus) and, where a base
+                 folder IS partly covered, its quality sub-folders (…\Anime Movies\720p).
+                 Anything Jellyfin never looks at is invisible everywhere else in this tool. -->
+            <TabItem x:Name="TabOrphanDirs" Header="{{Tab6Header}}">
+                <DockPanel Margin="4">
+                    <TextBlock DockPanel.Dock="Top" Margin="2,0,2,6" Foreground="Gray" TextWrapping="Wrap"
+                               Text="{{Tab6Hint}}"/>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <TextBlock Text="{{SearchLabel}}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBox x:Name="Filter6" Padding="4"/>
+                    </DockPanel>
+                    <DataGrid x:Name="Grid6" AutoGenerateColumns="False" IsReadOnly="True"
+                              HeadersVisibility="Column" CanUserAddRows="False"
+                              GridLinesVisibility="Horizontal">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="{{ColLevel}}" Binding="{Binding Level}" Width="90" MinWidth="70"/>
+                            <DataGridTextColumn Header="{{ColDrive}}" Binding="{Binding Drive}" Width="150" MinWidth="90"/>
+                            <DataGridTextColumn Header="{{ColFolder}}" Binding="{Binding Folder}" Width="*" MinWidth="200"/>
+                            <DataGridTextColumn Header="{{ColSubFolders}}" Binding="{Binding SubFolders}" Width="80" MinWidth="60"/>
+                            <DataGridTextColumn Header="{{ColVideos}}" Binding="{Binding Videos}" Width="80" MinWidth="60"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
         </TabControl>
         <!-- Warning banner shown (top-right, over the empty part of the tab strip) while
              a Jellyfin library scan runs, because the numbers can be incomplete then. -->
@@ -527,6 +553,8 @@ function Show-MissingWpf
         $grid4ok     = $window.FindName('Grid4Ok')
         $grid5       = $window.FindName('Grid5')
         $filter5     = $window.FindName('Filter5')
+        $grid6       = $window.FindName('Grid6')
+        $filter6     = $window.FindName('Filter6')
         $okReason    = $window.FindName('OkReason')
         $okLabel     = $window.FindName('OkLabel')
         $btnMmOk     = $window.FindName('BtnMismatchOk')
@@ -539,6 +567,7 @@ function Show-MissingWpf
         $tabExtras   = $window.FindName('TabExtras')
         $tabMismatch = $window.FindName('TabMismatch')
         $tabNoId     = $window.FindName('TabNoId')
+        $tabOrphan   = $window.FindName('TabOrphanDirs')
         $warnScan    = $window.FindName('WarnScan')
         # Tab headers carry the counts so you see the size of each list at a glance. Every
         # tab's data is scanned in the background after the window shows, so all of them
@@ -548,6 +577,7 @@ function Show-MissingWpf
         $tabExtras.Header   = '{0} ({1})' -f $Lang.Tab3Header, $Lang.Loading
         $tabMismatch.Header = '{0} ({1})' -f $Lang.Tab4Header, $Lang.Loading
         $tabNoId.Header     = '{0} ({1})' -f $Lang.Tab5Header, $Lang.Loading
+        $tabOrphan.Header   = '{0} ({1})' -f $Lang.Tab6Header, $Lang.Loading
         # The window title repeats all five tab headers, so the taskbar entry alone says
         # how much is open in each list - without switching tabs or even focusing the
         # window. Built from the headers themselves, so it follows them automatically,
@@ -560,6 +590,7 @@ function Show-MissingWpf
         $view3 = $null
         $view4 = $null
         $view5 = $null
+        $view6 = $null
         $filter = $window.FindName('Filter')
         $sort   = $window.FindName('Sort')
         $status = $window.FindName('Status')
@@ -980,6 +1011,20 @@ function Show-MissingWpf
             return $true
         }
         $filter5.Add_TextChanged({ if ($view5) { $view5.Refresh() } })
+
+        # Tab 6 (folders no library covers): flat list, column headers sort it. The search
+        # matches the drive label OR the folder path, so both ways of looking find a row.
+        $orphanFilter = [Predicate[object]] {
+            param($item)
+            $q = $filter6.Text
+            if ([string]::IsNullOrWhiteSpace($q)) { return $true }
+            foreach ($term in ($q -split '\s+'))
+            {
+                if ($term -and ($item.Folder -notlike "*$term*") -and ($item.Drive -notlike "*$term*")) { return $false }
+            }
+            return $true
+        }
+        $filter6.Add_TextChanged({ if ($view6) { $view6.Refresh() } })
 
         # Tab 4 (name-vs-folder mismatch): no sort combobox - the DataGrid's own column-header
         # sorting drives it (see the Sorting handler below). $applySort4 applies a sort by any
@@ -2174,6 +2219,88 @@ function Show-MissingWpf
             } | Sort-Object Kind, JellyfinName)
         }
 
+        $scanOrphanDirsScript = {
+            param($ServerUrl, $ApiKey, $UserId, $State, $Extra, $Lang)
+            $headers = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
+            $mappings = @($Extra.Mappings)
+            $basen    = @($Extra.BaseFolders)
+            if ($mappings.Count -eq 0 -or $basen.Count -eq 0) { $State.Total = 1; $State.Done = 1; return @() }
+
+            # Every path any library watches, translated to Windows and normalised, so the
+            # comparison below is a plain string match. Longest prefix wins in the mapping,
+            # same rule as the open-folder feature.
+            $libPfade = New-Object System.Collections.Generic.HashSet[string] ([StringComparer]::OrdinalIgnoreCase)
+            try {
+                foreach ($lib in @(Invoke-RestMethod -Uri "$ServerUrl/Library/VirtualFolders" -Headers $headers -ErrorAction Stop)) {
+                    foreach ($loc in @($lib.Locations)) {
+                        $treffer = @($mappings | Where-Object { $loc.StartsWith($_.JellyfinPath, [StringComparison]::OrdinalIgnoreCase) } | Sort-Object { $_.JellyfinPath.Length } -Descending | Select-Object -First 1)
+                        if ($treffer.Count -eq 0) { continue }
+                        $win = ($treffer[0].LocalPath + $loc.Substring($treffer[0].JellyfinPath.Length)) -replace '/', '\'
+                        $null = $libPfade.Add($win.TrimEnd('\'))
+                    }
+                }
+            } catch { }
+
+            $State.Total = [Math]::Max($mappings.Count * $basen.Count, 1)
+            $State.Done = 0
+
+            # Videos only one level below the folder in question - enough to tell "there is
+            # media in here" from "empty shell", without walking a whole disk over SMB.
+            $videoMuster = '\.(mkv|mp4|avi|m4v|ts|m2ts|mts|vob|mov|wmv|flv|webm|mpg|mpeg|iso)$'
+            $zaehle = {
+                param($pfad)
+                $unter = 0; $vids = 0
+                try {
+                    foreach ($e in Get-ChildItem -LiteralPath $pfad -Force -ErrorAction Stop) {
+                        if ($e.PSIsContainer) {
+                            $unter++
+                            try { $vids += @(Get-ChildItem -LiteralPath $e.FullName -File -Force -ErrorAction Stop | Where-Object { $_.Name -match $videoMuster }).Count } catch { }
+                        }
+                        elseif ($e.Name -match $videoMuster) { $vids++ }
+                    }
+                } catch { }
+                return @{ Unter = $unter; Videos = $vids }
+            }
+
+            $zeilen = New-Object System.Collections.Generic.List[object]
+            foreach ($m in $mappings) {
+                $laufwerk = ($m.JellyfinPath -split '[\\/]' | Select-Object -Last 1)
+                foreach ($b in $basen) {
+                    $State.Done++
+                    $basis = (Join-Path $m.LocalPath $b).TrimEnd('\')
+                    if (-not (Test-Path -LiteralPath $basis -PathType Container)) { continue }
+
+                    # Is the base folder itself a library path, or does one sit below it?
+                    $selbst = $libPfade.Contains($basis)
+                    $darunter = @($libPfade | Where-Object { $_.StartsWith($basis + '\', [StringComparison]::OrdinalIgnoreCase) })
+
+                    if ($selbst) { continue }          # whole folder is a library - nothing to report
+                    if ($darunter.Count -eq 0) {
+                        $z = & $zaehle $basis
+                        $zeilen.Add([pscustomobject]@{
+                            Level = $Lang.LevelBase; Drive = $laufwerk; Folder = $basis
+                            SubFolders = $z.Unter; Videos = $z.Videos; Sort1 = 0
+                        })
+                        continue
+                    }
+                    # Partly covered: report the sub-folders (quality levels) nobody watches.
+                    try {
+                        foreach ($sub in Get-ChildItem -LiteralPath $basis -Directory -Force -ErrorAction Stop) {
+                            $p = $sub.FullName.TrimEnd('\')
+                            if ($libPfade.Contains($p)) { continue }
+                            if (@($libPfade | Where-Object { $_.StartsWith($p + '\', [StringComparison]::OrdinalIgnoreCase) }).Count -gt 0) { continue }
+                            $z = & $zaehle $p
+                            $zeilen.Add([pscustomobject]@{
+                                Level = $Lang.LevelQuality; Drive = $laufwerk; Folder = $p
+                                SubFolders = $z.Unter; Videos = $z.Videos; Sort1 = 1
+                            })
+                        }
+                    } catch { }
+                }
+            }
+            @($zeilen | Sort-Object Sort1, Drive, Folder)
+        }
+
         # ---- One scan pipeline for all five tabs ----
         # Per tab: its scan scriptblock, its thread-safe progress state, the tab header to
         # label, and - while a scan runs - its runspace and handle. Driving all four from
@@ -2185,6 +2312,7 @@ function Show-MissingWpf
             @{ Script = $scanExtrasScript;   State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabExtras;   Label = $Lang.Tab3Header }
             @{ Script = $scanMismatchScript; State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabMismatch; Label = $Lang.Tab4Header }
             @{ Script = $scanNoIdScript;     State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabNoId;     Label = $Lang.Tab5Header }
+            @{ Script = $scanOrphanDirsScript; State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = @{ Mappings = $PathMappings; BaseFolders = $MediaFolders }; Tab = $tabOrphan; Label = $Lang.Tab6Header }
         )
 
         # Bind one finished scan's rows. ALWAYS assign ItemsSource BEFORE sorting: replacing
@@ -2243,6 +2371,13 @@ function Show-MissingWpf
                     $script:view5.Filter = $noIdFilter
                     $grid5.ItemsSource = $script:view5
                     $tabNoId.Header = '{0} ({1})' -f $Lang.Tab5Header, $rows.Count
+                }
+                5 {
+                    # Flat list, no grouping: base folders first, then quality folders.
+                    $script:view6 = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)
+                    $script:view6.Filter = $orphanFilter
+                    $grid6.ItemsSource = $script:view6
+                    $tabOrphan.Header = '{0} ({1})' -f $Lang.Tab6Header, $rows.Count
                 }
             }
             & $updateTitle
@@ -2384,7 +2519,7 @@ function Show-MissingWpf
     $ps = [powershell]::Create()
     $ps.Runspace = $rs
     $null = $ps.AddScript($sta.ToString()).AddArgument($Title).
-        AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($ServerId).AddArgument($PathMappings).AddArgument($EverythingPath).AddArgument($StatePath).AddArgument($IconPath).AddArgument($OkListPath).AddArgument([bool]$IncludeSpecials).AddArgument($Lang).AddArgument($LangEn)
+        AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($ServerId).AddArgument($PathMappings).AddArgument($EverythingPath).AddArgument($StatePath).AddArgument($IconPath).AddArgument($OkListPath).AddArgument([bool]$IncludeSpecials).AddArgument($Lang).AddArgument($LangEn).AddArgument($MediaFolders)
     $null = $ps.Invoke()
     $ps.Dispose()
     $rs.Close()
@@ -2689,6 +2824,7 @@ if ($OutView -eq 'WPF')
     Write-Host '  Opening window...' -ForegroundColor DarkGray
     Show-MissingWpf -Title 'Jellyfin Lint' -ServerUrl $ServerUrl -ApiKey $ApiKey `
         -UserId $jellyfinUserId -ServerId $systemInfo.Id -PathMappings $pathMappings `
+        -MediaFolders $config.MediaFolders `
         -EverythingPath $config.EverythingPath `
         -StatePath (Join-Path $PSScriptRoot 'jf-lint-state.json') `
         -OkListPath (Join-Path $PSScriptRoot 'jf-lint-mismatch-ok.json') `
