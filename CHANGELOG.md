@@ -17,6 +17,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   message, so a pasted log reads the same for everyone.
 
 ### Fixed
+- **The scan timing never actually printed.** Both lines were formatted *inside* the
+  `[Console]::WriteLine(...)` call, and inside a method call PowerShell splits the argument
+  list on commas **before** the operator runs: `WriteLine("… {0} {1} {2}" -f $a, $b, $c)`
+  parses as three arguments, so `-f` only ever saw `$a` while the format string still
+  referenced `{1}` and `{2}`. That threw a FormatException on every single line, and the
+  `catch { }` meant to tolerate a missing console swallowed all of them - the feature was
+  dead from the day it was added and looked fine in the source. The string is now built
+  outside the `try`, so a broken format is loud and only the one case worth ignoring (no
+  console attached) stays quiet.
+  Measured after the fix, and it settles the open question about tab 2: all six scans start
+  within **74 ms** of each other, and tab 1's binding costs **1.6 s** of UI thread, not 40.
+  Tab 2 shows no percentage for its first ~8 s simply because its first page of 5000 has
+  not returned yet - and tab 1 happens to finish just before that. Nothing is waiting for
+  anything.
 - **`Set-StrictMode -Version Latest` everywhere, and the six latent bugs it found.** Set once
   per RUNSPACE, not once per file: the window and each of the six scans run in their own
   runspace and a runspace starts without it, so the line stands at the top of those

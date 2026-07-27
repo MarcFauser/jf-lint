@@ -2671,7 +2671,14 @@ function Show-MissingWpf
             # Timing goes to the CONSOLE, not the window: it answers "did they really run
             # side by side, and which one is the slow one" - a question one asks while
             # watching the tool work, and the answer must survive being pasted into a report.
-            try { [Console]::WriteLine("[jf-lint] scan {0} '{1}' started {2:HH:mm:ss.fff}" -f $i, ($s.LabelEn ?? $s.Label), $s.Started) } catch { }
+            # The -f expression is built OUTSIDE the try, and it has to be: inside a method
+            # call PowerShell splits the argument list on commas BEFORE the operator runs, so
+            # WriteLine("… {0} {1} {2}" -f $a, $b, $c) hands WriteLine three arguments and the
+            # -f only ever sees $a - a FormatException that the catch then swallowed. Keeping
+            # the formatting out here makes a broken format loud; the try only covers the one
+            # case worth ignoring, a run with no console attached.
+            $line = "[jf-lint] scan {0} '{1}' started {2:HH:mm:ss.fff}" -f $i, ($s.LabelEn ?? $s.Label), $s.Started
+            try { [Console]::WriteLine($line) } catch { }
         }
 
         $startScans = {
@@ -2729,7 +2736,9 @@ function Show-MissingWpf
                     $bindStart = [datetime]::Now
                     & $bindScan $i $rows
                     $bindSecs = ([datetime]::Now - $bindStart).TotalSeconds
-                    try { [Console]::WriteLine("[jf-lint] scan {0} '{1}' ended {2:HH:mm:ss.fff}  scan {3:N1} s  bind {4:N1} s  {5} row(s)" -f $i, ($s.LabelEn ?? $s.Label), $ended, $scanSecs, $bindSecs, $rows.Count) } catch { }
+                    # Formatted outside the try - see the note in $startOneScan.
+                    $line = "[jf-lint] scan {0} '{1}' ended {2:HH:mm:ss.fff}  scan {3:N1} s  bind {4:N1} s  {5} row(s)" -f $i, ($s.LabelEn ?? $s.Label), $ended, $scanSecs, $bindSecs, $rows.Count
+                    try { [Console]::WriteLine($line) } catch { }
                     # -SequentialScans: the queue moves on only now, so the next scan really
                     # does have the server to itself. Started AFTER the binding, because the
                     # binding holds the UI thread and would otherwise overlap the next scan.
