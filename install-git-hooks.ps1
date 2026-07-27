@@ -17,6 +17,9 @@
 [CmdletBinding()]
 param()
 
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
 $scriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { $PWD.Path }
 $sourceDir = Join-Path $scriptDir '_git_hooks'
 $targetDir = Join-Path $scriptDir '.git/hooks'
@@ -33,7 +36,9 @@ if (-not (Test-Path -LiteralPath $targetDir))
     exit 1
 }
 
-$hooks = Get-ChildItem -LiteralPath $sourceDir -File
+# @() because a single hook comes back as one FileInfo, not an array - and under
+# strict mode .Count on a scalar is an error, not a quiet 1.
+$hooks = @(Get-ChildItem -LiteralPath $sourceDir -File)
 if ($hooks.Count -eq 0)
 {
     Write-Warning "No hooks found in $sourceDir - nothing to install."
