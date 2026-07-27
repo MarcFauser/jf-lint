@@ -41,6 +41,12 @@
       GridView - interactive Out-GridView window (sortable/filterable, flat).
       WPF       - a window with per-series groups you can expand/collapse.
 
+.PARAMETER SequentialScans
+    WPF only. Load the tabs one after another instead of all at once. Each tab then
+    has the server to itself, so the times printed to the console say what a scan
+    costs on its own - normally they overlap and slow each other down. Slower in
+    total; meant for measuring, not for everyday use.
+
 .EXAMPLE
     ./jf-lint.ps1
 
@@ -52,6 +58,11 @@
 
 .EXAMPLE
     ./jf-lint.ps1 -OutView WPF
+
+.EXAMPLE
+    ./jf-lint.ps1 -OutView WPF -SequentialScans
+    Loads the tabs one after another. The console then shows what each scan costs
+    without the others competing for the server.
 
 .NOTES
     Version: 1.0.0
@@ -65,6 +76,9 @@ param(
     [string]$ApiKey,
     [string]$ConfigPath,
     [switch]$IncludeSpecials,
+    # WPF only: load the tabs one after another instead of all at once, so the times
+    # printed to the console show what a scan costs without the others competing.
+    [switch]$SequentialScans,
     # Two-letter UI language, e.g. 'en' or 'de'. Default: the system's UI language,
     # falling back to English when there is no matching file in lang/.
     [string]$Language,
@@ -93,11 +107,12 @@ function Show-MissingWpf
         [string]$IconPath,
         [hashtable]$Lang,
         [hashtable]$LangEn,
-        [switch]$IncludeSpecials
+        [switch]$IncludeSpecials,
+        [switch]$SequentialScans
     )
 
     $sta = {
-        param($Title, $ServerUrl, $ApiKey, $UserId, $ServerId, $PathMappings, $EverythingPath, $StatePath, $IconPath, $OkListPath, $IncludeSpecials, $Lang, $LangEn, $MediaFolders)
+        param($Title, $ServerUrl, $ApiKey, $UserId, $ServerId, $PathMappings, $EverythingPath, $StatePath, $IconPath, $OkListPath, $IncludeSpecials, $Lang, $LangEn, $MediaFolders, $SequentialScans)
 
         Add-Type -AssemblyName PresentationFramework
         # A real CLR type for the sort ComboBox items: WPF data-binding to
@@ -2522,23 +2537,50 @@ function Show-MissingWpf
         # (Re)start the scans for the given tab indexes. A run still in flight for that tab
         # is stopped first, so hammering the refresh button cannot leave two runspaces
         # racing to bind the same grid.
+        # Start ONE scan in its own runspace. Split out of $startScans so -SequentialScans
+        # can start the next one from the timer, using exactly the same code path.
+        $startOneScan = {
+            param([int]$i)
+            $s = $script:scans[$i]
+            try { if ($s.Ps) { $s.Ps.Stop(); $s.Ps.Dispose(); $s.Rs.Close() } } catch { }
+            $s.State.Done = 0
+            $s.State.Total = -1
+            $s.State.Phase = $null
+            $s.Bound = $false
+            $s.Tab.Header = '{0} ({1})' -f $s.Label, $Lang.Loading
+            $rs = [runspacefactory]::CreateRunspace(); $rs.ApartmentState = 'MTA'; $rs.Open()
+            $ps = [powershell]::Create(); $ps.Runspace = $rs
+            $null = $ps.AddScript($s.Script).AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($s.State).AddArgument($s.Extra).AddArgument($Lang)
+            $s.Rs = $rs
+            $s.Ps = $ps
+            $s.Started = [datetime]::Now
+            $s.Handle = $ps.BeginInvoke()
+            # Timing goes to the CONSOLE, not the window: it answers "did they really run
+            # side by side, and which one is the slow one" - a question one asks while
+            # watching the tool work, and the answer must survive being pasted into a report.
+            try { [Console]::WriteLine("[jf-lint] scan {0} '{1}' started {2:HH:mm:ss.fff}" -f $i, $s.Label, $s.Started) } catch { }
+        }
+
         $startScans = {
             param([int[]]$indexes)
-            foreach ($i in $indexes)
+            if ($SequentialScans -and $indexes.Count -gt 1)
             {
-                $s = $script:scans[$i]
-                try { if ($s.Ps) { $s.Ps.Stop(); $s.Ps.Dispose(); $s.Rs.Close() } } catch { }
-                $s.State.Done = 0
-                $s.State.Total = -1
-                $s.State.Phase = $null
-                $s.Bound = $false
-                $s.Tab.Header = '{0} ({1})' -f $s.Label, $Lang.Loading
-                $rs = [runspacefactory]::CreateRunspace(); $rs.ApartmentState = 'MTA'; $rs.Open()
-                $ps = [powershell]::Create(); $ps.Runspace = $rs
-                $null = $ps.AddScript($s.Script).AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($s.State).AddArgument($s.Extra).AddArgument($Lang)
-                $s.Rs = $rs
-                $s.Ps = $ps
-                $s.Handle = $ps.BeginInvoke()
+                # One at a time, in the given order: the next one starts when the previous
+                # has bound (see the timer). Slower in total, but each scan then has the
+                # server to itself - which is what makes the printed times comparable.
+                $script:scanQueue = [System.Collections.Generic.Queue[int]]::new()
+                foreach ($i in $indexes)
+                {
+                    $script:scans[$i].Bound = $false
+                    $script:scans[$i].Tab.Header = '{0} ({1})' -f $script:scans[$i].Label, $Lang.Loading
+                    $script:scanQueue.Enqueue($i)
+                }
+                & $startOneScan $script:scanQueue.Dequeue()
+            }
+            else
+            {
+                $script:scanQueue = $null
+                foreach ($i in $indexes) { & $startOneScan $i }
             }
             # Deliberately NOT refreshed on every timer tick: the title follows the tab
             # headers, and their percentage churns five times a second. It is updated when
@@ -2565,7 +2607,23 @@ function Show-MissingWpf
                     try { $s.Ps.Dispose(); $s.Rs.Close() } catch { }
                     $s.Ps = $null; $s.Rs = $null; $s.Handle = $null
                     $s.Bound = $true
+                    # Scan and binding are timed separately on purpose. The scan runs in its
+                    # own runspace, the binding CANNOT - WPF only touches its controls from
+                    # the UI thread - so a long binding freezes every other tab's display
+                    # even though their scans finished long ago. Two numbers, two causes.
+                    $ended = [datetime]::Now
+                    $scanSecs = if ($s.Started) { ($ended - $s.Started).TotalSeconds } else { 0 }
+                    $bindStart = [datetime]::Now
                     & $bindScan $i $rows
+                    $bindSecs = ([datetime]::Now - $bindStart).TotalSeconds
+                    try { [Console]::WriteLine("[jf-lint] scan {0} '{1}' ended {2:HH:mm:ss.fff}  scan {3:N1} s  bind {4:N1} s  {5} row(s)" -f $i, $s.Label, $ended, $scanSecs, $bindSecs, $rows.Count) } catch { }
+                    # -SequentialScans: the queue moves on only now, so the next scan really
+                    # does have the server to itself. Started AFTER the binding, because the
+                    # binding holds the UI thread and would otherwise overlap the next scan.
+                    if ($script:scanQueue -and $script:scanQueue.Count -gt 0)
+                    {
+                        & $startOneScan $script:scanQueue.Dequeue()
+                    }
                 }
                 else
                 {
@@ -2582,6 +2640,10 @@ function Show-MissingWpf
                     }
                 }
             }
+            # A queue still holding indexes means work is pending even though nothing is
+            # running at this instant - without this the timer would stop between two
+            # sequential scans and the rest would never start.
+            if ($script:scanQueue -and $script:scanQueue.Count -gt 0) { $running = $true }
             # Report the end explicitly. Without this the status line keeps saying
             # "Refreshing tab…" forever, which reads like a run that never finished.
             if (-not $running)
@@ -2655,7 +2717,7 @@ function Show-MissingWpf
     $ps = [powershell]::Create()
     $ps.Runspace = $rs
     $null = $ps.AddScript($sta.ToString()).AddArgument($Title).
-        AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($ServerId).AddArgument($PathMappings).AddArgument($EverythingPath).AddArgument($StatePath).AddArgument($IconPath).AddArgument($OkListPath).AddArgument([bool]$IncludeSpecials).AddArgument($Lang).AddArgument($LangEn).AddArgument($MediaFolders)
+        AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($ServerId).AddArgument($PathMappings).AddArgument($EverythingPath).AddArgument($StatePath).AddArgument($IconPath).AddArgument($OkListPath).AddArgument([bool]$IncludeSpecials).AddArgument($Lang).AddArgument($LangEn).AddArgument($MediaFolders).AddArgument([bool]$SequentialScans)
     $null = $ps.Invoke()
     $ps.Dispose()
     $rs.Close()
@@ -2964,7 +3026,8 @@ if ($OutView -eq 'WPF')
         -EverythingPath $config.EverythingPath `
         -StatePath (Join-Path $PSScriptRoot 'jf-lint-state.json') `
         -OkListPath (Join-Path $PSScriptRoot 'jf-lint-mismatch-ok.json') `
-        -IconPath $iconPath -Lang $uiLang -LangEn $uiLangEn -IncludeSpecials:$IncludeSpecials
+        -IconPath $iconPath -Lang $uiLang -LangEn $uiLangEn -IncludeSpecials:$IncludeSpecials `
+        -SequentialScans:$SequentialScans
     exit 0
 }
 

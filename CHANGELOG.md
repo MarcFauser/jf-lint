@@ -8,6 +8,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Scan timing on the console, always on.** Two lines per tab and refresh: when its scan
+  started, and when it ended with `scan x.x s  bind x.x s  n row(s)`. Scan and binding are
+  timed apart because they have different causes - the scan runs in its own runspace, the
+  binding cannot (WPF only touches its controls from the UI thread), so a long binding
+  freezes every other tab's *display* even though their scans finished long ago.
+- **`-SequentialScans`** (WPF only): load the tabs one after another instead of all at once,
+  so each scan has the server to itself and the printed times say what it costs on its own.
+  Slower in total; meant for measuring.
+  What it measured on the live server - and it corrects two things said in this file before:
+  | tab | alone | in parallel |
+  |---|---:|---:|
+  | 3 orphaned extras | 0.2 s | 0.6 s |
+  | 6 unassigned | 0.7 s | 1.5 s |
+  | 5 no provider id | 1.1 s | 2.1 s |
+  | 1 missing episodes | 3.1 s | 5.3 s |
+  | 4 name vs folder | 4.9 s | 9.3 s |
+  | **2 episodes without a season** | **47.0 s** | **49.7 s** |
+  | total | 57.0 s | **49.7 s** |
+  They really do run side by side and finish staggered; each is 1.7-3x slower under the
+  others' load, and the whole run is still faster in parallel. Tab 2 dominates with 47 of
+  the 57 seconds - it is not waiting for tab 1 (which is done after 5.3 s), it is simply the
+  expensive one.
+
+### Added
 - WPF view: **sixth tab "Nicht zugeordnet"** - media folders that exist on the disks but no
   library covers. The blind spot it closes is the opposite of every other tab: those look at
   what Jellyfin *has*, this one at what Jellyfin never sees. A folder outside all libraries
