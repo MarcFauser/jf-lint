@@ -2007,7 +2007,15 @@ function Show-MissingWpf
             $headers = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
             $url = "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Episode&IsMissing=false&Fields=ParentIndexNumber,IndexNumber,Path,SeriesId,SeriesName&EnableImages=false"
             if ($UserId) { $url += "&userId=$UserId" }
-            $pageSize = 1000; $startIndex = 0; $total = $null
+            # This is the slowest tab of the six, and it is slow for a plain reason: what it
+            # looks for - episodes with NO ParentIndexNumber - cannot be asked for server-side,
+            # so every episode in the library has to come across. Measured against 25,440
+            # episodes: 26 requests at 1000 took 46.9 s, 6 at 5000 took 38.0 s, 2 at 20000
+            # took 35.0 s. So ~12 s of it is round trips and ~35 s is the server building the
+            # items - only the first part is ours to save. 5000 takes most of that saving
+            # while still moving the percentage five times; 20000 would buy 3 s more and leave
+            # the tab sitting at 0 % for half a minute.
+            $pageSize = 5000; $startIndex = 0; $total = $null
             $items = [System.Collections.Generic.List[object]]::new()
             do
             {
@@ -2452,12 +2460,12 @@ function Show-MissingWpf
         # one table is what makes the initial load, "Aktualisieren" and "Tab aktualisieren"
         # the SAME code path; the window never closes to reload.
         $script:scans = @(
-            @{ Script = $scanMissingScript;  State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $IncludeSpecials; Tab = $tabMissing;  Label = $Lang.Tab1Header }
-            @{ Script = $scanEpisodesScript; State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabUnknown;  Label = $Lang.Tab2Header }
-            @{ Script = $scanExtrasScript;   State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabExtras;   Label = $Lang.Tab3Header }
-            @{ Script = $scanMismatchScript; State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabMismatch; Label = $Lang.Tab4Header }
-            @{ Script = $scanNoIdScript;     State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabNoId;     Label = $Lang.Tab5Header }
-            @{ Script = $scanOrphanDirsScript; State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = @{ Mappings = $PathMappings; BaseFolders = $MediaFolders }; Tab = $tabOrphan; Label = $Lang.Tab6Header }
+            @{ Script = $scanMissingScript;  State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $IncludeSpecials; Tab = $tabMissing;  Label = $Lang.Tab1Header; LabelEn = $LangEn.Tab1Header }
+            @{ Script = $scanEpisodesScript; State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabUnknown;  Label = $Lang.Tab2Header; LabelEn = $LangEn.Tab2Header }
+            @{ Script = $scanExtrasScript;   State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabExtras;   Label = $Lang.Tab3Header; LabelEn = $LangEn.Tab3Header }
+            @{ Script = $scanMismatchScript; State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabMismatch; Label = $Lang.Tab4Header; LabelEn = $LangEn.Tab4Header }
+            @{ Script = $scanNoIdScript;     State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabNoId;     Label = $Lang.Tab5Header; LabelEn = $LangEn.Tab5Header }
+            @{ Script = $scanOrphanDirsScript; State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = @{ Mappings = $PathMappings; BaseFolders = $MediaFolders }; Tab = $tabOrphan; Label = $Lang.Tab6Header; LabelEn = $LangEn.Tab6Header }
         )
 
         # Bind one finished scan's rows. ALWAYS assign ItemsSource BEFORE sorting: replacing
@@ -2558,7 +2566,7 @@ function Show-MissingWpf
             # Timing goes to the CONSOLE, not the window: it answers "did they really run
             # side by side, and which one is the slow one" - a question one asks while
             # watching the tool work, and the answer must survive being pasted into a report.
-            try { [Console]::WriteLine("[jf-lint] scan {0} '{1}' started {2:HH:mm:ss.fff}" -f $i, $s.Label, $s.Started) } catch { }
+            try { [Console]::WriteLine("[jf-lint] scan {0} '{1}' started {2:HH:mm:ss.fff}" -f $i, ($s.LabelEn ?? $s.Label), $s.Started) } catch { }
         }
 
         $startScans = {
@@ -2616,7 +2624,7 @@ function Show-MissingWpf
                     $bindStart = [datetime]::Now
                     & $bindScan $i $rows
                     $bindSecs = ([datetime]::Now - $bindStart).TotalSeconds
-                    try { [Console]::WriteLine("[jf-lint] scan {0} '{1}' ended {2:HH:mm:ss.fff}  scan {3:N1} s  bind {4:N1} s  {5} row(s)" -f $i, $s.Label, $ended, $scanSecs, $bindSecs, $rows.Count) } catch { }
+                    try { [Console]::WriteLine("[jf-lint] scan {0} '{1}' ended {2:HH:mm:ss.fff}  scan {3:N1} s  bind {4:N1} s  {5} row(s)" -f $i, ($s.LabelEn ?? $s.Label), $ended, $scanSecs, $bindSecs, $rows.Count) } catch { }
                     # -SequentialScans: the queue moves on only now, so the next scan really
                     # does have the server to itself. Started AFTER the binding, because the
                     # binding holds the UI thread and would otherwise overlap the next scan.

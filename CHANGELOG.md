@@ -12,7 +12,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   started, and when it ended with `scan x.x s  bind x.x s  n row(s)`. Scan and binding are
   timed apart because they have different causes - the scan runs in its own runspace, the
   binding cannot (WPF only touches its controls from the UI thread), so a long binding
-  freezes every other tab's *display* even though their scans finished long ago.
+  freezes every other tab's *display* even though their scans finished long ago. The tab
+  name is printed in **English** regardless of the UI language, like every other console
+  message, so a pasted log reads the same for everyone.
+
+### Changed
+- **Tab 2 ("Episodes without a season") pages in 5000s instead of 1000s** - 46.9 s down to
+  37.5 s against the live library, same result. What it looks for, episodes with NO
+  `ParentIndexNumber`, cannot be asked for server-side, so all 25,440 episodes have to come
+  across; that is why it is the slowest of the six by a wide margin. Measured: 26 requests
+  at 1000 took 46.9 s, 6 at 5000 took 38.0 s, 2 at 20000 took 35.0 s - so about 12 s of it
+  is round trips and about 35 s is the server building the items, and only the first part is
+  ours to save. 20000 would buy 3 s more and leave the tab at 0 % for half a minute; at 5000
+  the percentage still moves five times.
 - **`-SequentialScans`** (WPF only): load the tabs one after another instead of all at once,
   so each scan has the server to itself and the printed times say what it costs on its own.
   Slower in total; meant for measuring.
