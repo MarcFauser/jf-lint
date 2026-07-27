@@ -5,6 +5,7 @@
   "ColEpisode": "Episode",
   "ColFile": "File",
   "ColFolder": "Folder",
+  "ColJellyfinPath": "Path in Jellyfin",
   "ColLevel": "Level / library",
   "ColName": "Name",
   "ColNameNoUser": "Name (no user)",

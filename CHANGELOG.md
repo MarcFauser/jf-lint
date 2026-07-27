@@ -30,9 +30,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     Jellyfin's own `collections` directory, mount points - are deliberately **not** checked;
     they are unreachable from here and reporting them would be a false alarm.
 
-  Columns: level or library name, disk, folder, sub-folder count and a video count one level
-  deep - enough to tell "there is media in here" from "empty shell" without walking a whole
-  disk over SMB. Double-click opens the folder; for a row in the lower group it says the
+  Columns: level or library name, disk, **both paths**, sub-folder count and a video count one
+  level deep - enough to tell "there is media in here" from "empty shell" without walking a
+  whole disk over SMB. Both paths, because neither replaces the other: the Windows one is
+  what Explorer opens, the Jellyfin one (`/_jellyfin.example/library-mnt/…`) is the string
+  that stands in the library settings and the only one findable there - a share path is of no
+  use when the entry has to be removed from a library. For a row in the lower group it is the
+  location verbatim (verified against `/Library/VirtualFolders`); for a folder on disk it is
+  what would have to be typed in to add it, derived through the same mapping the other way
+  round. The search matches drive, Windows path and Jellyfin path alike. Double-click opens the folder; for a row in the lower group it says the
   folder is gone, which is the finding itself. Type to filter, Tab to jump to the search box.
   "Ordner öffnen" and "Ordner kopieren" work on this tab too and take the short way - the
   rows carry a finished Windows path, so no mapping is involved.

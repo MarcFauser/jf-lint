@@ -505,7 +505,12 @@ function Show-MissingWpf
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="{{ColLevel}}" Binding="{Binding Level}" Width="130" MinWidth="80"/>
                             <DataGridTextColumn Header="{{ColDrive}}" Binding="{Binding Drive}" Width="150" MinWidth="90"/>
-                            <DataGridTextColumn Header="{{ColFolder}}" Binding="{Binding Folder}" Width="*" MinWidth="200"/>
+                            <!-- Both paths, because neither replaces the other: the Windows one
+                                 is what Explorer opens, the Jellyfin one is the string that
+                                 stands in the library settings and is the only one findable
+                                 there. -->
+                            <DataGridTextColumn Header="{{ColFolder}}" Binding="{Binding Folder}" Width="*" MinWidth="180"/>
+                            <DataGridTextColumn Header="{{ColJellyfinPath}}" Binding="{Binding JellyfinFolder}" Width="*" MinWidth="180"/>
                             <DataGridTextColumn Header="{{ColSubFolders}}" Binding="{Binding SubFolders}" Width="80" MinWidth="60"/>
                             <DataGridTextColumn Header="{{ColVideos}}" Binding="{Binding Videos}" Width="80" MinWidth="60"/>
                         </DataGrid.Columns>
@@ -729,7 +734,7 @@ function Show-MissingWpf
                 # which re-applies them the moment the first row is realized.
                 if ($st.Columns)
                 {
-                    foreach ($pair in @(@('Grid', $grid), @('Grid2', $grid2), @('Grid3', $grid3), @('Grid4', $grid4), @('Grid4Ok', $grid4ok), @('Grid5', $grid5)))
+                    foreach ($pair in @(@('Grid', $grid), @('Grid2', $grid2), @('Grid3', $grid3), @('Grid4', $grid4), @('Grid4Ok', $grid4ok), @('Grid5', $grid5), @('Grid6', $grid6)))
                     {
                         $stored = $st.Columns.($pair[0])
                         $byName = $stored -is [System.Management.Automation.PSCustomObject]
@@ -1041,15 +1046,16 @@ function Show-MissingWpf
         }
         $filter5.Add_TextChanged({ if ($view5) { $view5.Refresh() } })
 
-        # Tab 6 (folders no library covers): flat list, column headers sort it. The search
-        # matches the drive label OR the folder path, so both ways of looking find a row.
+        # Tab 6 (folders no library covers): column headers sort it. The search matches the
+        # drive label, the Windows path OR the Jellyfin path - a row is findable by whichever
+        # of the three one happens to have at hand.
         $orphanFilter = [Predicate[object]] {
             param($item)
             $q = $filter6.Text
             if ([string]::IsNullOrWhiteSpace($q)) { return $true }
             foreach ($term in ($q -split '\s+'))
             {
-                if ($term -and ($item.Folder -notlike "*$term*") -and ($item.Drive -notlike "*$term*")) { return $false }
+                if ($term -and ($item.Folder -notlike "*$term*") -and ($item.Drive -notlike "*$term*") -and ($item.JellyfinFolder -notlike "*$term*")) { return $false }
             }
             return $true
         }
@@ -1863,6 +1869,7 @@ function Show-MissingWpf
                             Grid4   = & $colWidths $grid4
                             Grid4Ok = & $colWidths $grid4ok
                             Grid5   = & $colWidths $grid5
+                            Grid6   = & $colWidths $grid6
                         }
                     }
                     # Depth 5: state -> Columns -> one grid -> one column -> its width.
@@ -2329,7 +2336,11 @@ function Show-MissingWpf
                             $goneRows.Add([pscustomobject]@{
                                 Group = ''; Level = $lib.Name
                                 Drive = ($mapping[0].JellyfinPath -split '[\\/]' | Select-Object -Last 1)
-                                Folder = $winPath; SubFolders = ''; Videos = ''; Sort1 = 2; IsPlaceholder = $false
+                                # The Jellyfin path verbatim: this is the string that stands in
+                                # the library settings, and the only one findable there. The
+                                # Windows path is for Explorer, and neither replaces the other.
+                                Folder = $winPath; JellyfinFolder = $loc
+                                SubFolders = ''; Videos = ''; Sort1 = 2; IsPlaceholder = $false
                             })
                         }
                     }
@@ -2357,6 +2368,13 @@ function Show-MissingWpf
                 return @{ SubFolders = $subFolders; Videos = $videos }
             }
 
+            # Windows path -> the path Jellyfin would use, i.e. what has to be typed into the
+            # library settings to add this folder. Same mapping, the other way round.
+            $toJellyfinPath = {
+                param($winPath, $map)
+                ($map.JellyfinPath.TrimEnd('/') + '/' + $winPath.Substring($map.LocalPath.TrimEnd('\').Length).TrimStart('\')) -replace '\\', '/'
+            }
+
             $rows = New-Object System.Collections.Generic.List[object]
             foreach ($map in $mappings) {
                 $driveName = ($map.JellyfinPath -split '[\\/]' | Select-Object -Last 1)
@@ -2373,7 +2391,7 @@ function Show-MissingWpf
                     if ($coveredBelow.Count -eq 0) {
                         $counts = & $countContents $basePath
                         $rows.Add([pscustomobject]@{
-                            Group = ''; Level = $Lang.LevelBase; Drive = $driveName; Folder = $basePath
+                            Group = ''; Level = $Lang.LevelBase; Drive = $driveName; Folder = $basePath; JellyfinFolder = (& $toJellyfinPath $basePath $map)
                             SubFolders = [string]$counts.SubFolders; Videos = [string]$counts.Videos; Sort1 = 0; IsPlaceholder = $false
                         })
                         continue
@@ -2386,7 +2404,7 @@ function Show-MissingWpf
                             if (@($libraryPaths | Where-Object { $_.StartsWith($subPath + '\', [StringComparison]::OrdinalIgnoreCase) }).Count -gt 0) { continue }
                             $counts = & $countContents $subPath
                             $rows.Add([pscustomobject]@{
-                                Group = ''; Level = $Lang.LevelQuality; Drive = $driveName; Folder = $subPath
+                                Group = ''; Level = $Lang.LevelQuality; Drive = $driveName; Folder = $subPath; JellyfinFolder = (& $toJellyfinPath $subPath $map)
                                 SubFolders = [string]$counts.SubFolders; Videos = [string]$counts.Videos; Sort1 = 1; IsPlaceholder = $false
                             })
                         }
@@ -2405,10 +2423,10 @@ function Show-MissingWpf
             $goneTitle   = '{0} ({1})' -f $Lang.Tab6GroupLib, $goneCount
             foreach ($row in $rows) { $row.Group = if ($row.Sort1 -lt 2) { $onDiskTitle } else { $goneTitle } }
             if ($onDiskCount -eq 0) {
-                $rows.Add([pscustomobject]@{ Group = $onDiskTitle; Level = ''; Drive = ''; Folder = $Lang.Tab6Empty; SubFolders = ''; Videos = ''; Sort1 = 0; IsPlaceholder = $true })
+                $rows.Add([pscustomobject]@{ Group = $onDiskTitle; Level = ''; Drive = ''; Folder = $Lang.Tab6Empty; JellyfinFolder = ''; SubFolders = ''; Videos = ''; Sort1 = 0; IsPlaceholder = $true })
             }
             if ($goneCount -eq 0) {
-                $rows.Add([pscustomobject]@{ Group = $goneTitle; Level = ''; Drive = ''; Folder = $Lang.Tab6Empty; SubFolders = ''; Videos = ''; Sort1 = 2; IsPlaceholder = $true })
+                $rows.Add([pscustomobject]@{ Group = $goneTitle; Level = ''; Drive = ''; Folder = $Lang.Tab6Empty; JellyfinFolder = ''; SubFolders = ''; Videos = ''; Sort1 = 2; IsPlaceholder = $true })
             }
             @($rows | Sort-Object Sort1, Drive, Folder)
         }
