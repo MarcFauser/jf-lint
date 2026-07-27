@@ -13,8 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   what Jellyfin *has*, this one at what Jellyfin never sees. A folder outside all libraries
   produces no entry, no mismatch and no missing episode - it is simply absent, and nothing
   says so.
-  **Two groups in one grid**, both expanded by default, because it is the same fault seen
-  from both ends:
+  **Two groups in one grid**, both expanded and **both always shown, empty or not**, because
+  it is the same fault seen from both ends. A group WPF simply drops when it has no rows
+  looks exactly like a check that was never made, so an empty category carries one
+  "— nichts gefunden —" row to keep its header on screen. The count therefore travels in the
+  group name rather than an `ItemCount` binding, which would read (1) where the truth is (0);
+  placeholder rows are flagged and excluded from the tab's own count, from double-click and
+  from the toolbar. The two groups:
   - *Auf der Platte, in keiner Bibliothek* - with two levels: **Basis** = the whole folder
     is in no library (`…\J$\Docus`), **Auflösung** = the base folder is partly covered but
     this quality sub-folder is not (`…\Anime Movies\720p`).

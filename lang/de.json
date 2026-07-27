@@ -95,6 +95,7 @@
   "Tab5Header": "Ohne Provider-ID",
   "Tab5Hint": "Serien und Filme ohne jede Provider-ID (TMDB/TVDB/IMDb/AniList/AniDB) - Jellyfin hat sie bei keinem Anbieter gefunden, meist wegen des Ordnernamens. Sie haben keine Beschreibung, keine Bilder und keine Folgentitel. Doppelklick öffnet den Ordner; Spaltenköpfe sortieren. Korrigieren: Ordner sinnvoll benennen oder eine tvshow.nfo/movie.nfo mit der ID hinterlegen.",
   "Tab6Header": "Nicht zugeordnet",
+  "Tab6Empty": "— nichts gefunden —",
   "Tab6GroupDisk": "Auf der Platte, in keiner Bibliothek",
   "Tab6GroupLib": "In Jellyfin hinterlegt, aber nicht mehr vorhanden",
   "Tab6Hint": "Zwei Richtungen desselben Fehlers. Oben: Medienordner, die auf den Festplatten liegen, aber von keiner Bibliothek erfasst werden - Jellyfin sieht sie gar nicht. Gesucht wird nach den Namen aus MediaFolders in der Konfiguration; was dort fehlt (Backups, eBooks, VMs) bleibt außen vor. Ebene „Basis\" = der ganze Ordner ist in keiner Bibliothek, „Auflösung\" = der Basisordner ist teilweise erfasst, dieser Unterordner nicht. Unten: Pfade, die in einer Bibliothek stehen, die es auf der Platte aber nicht mehr gibt - Jellyfin sucht dort bei jedem Scan vergeblich und protokolliert Ausnahmen. Pfade außerhalb der zugeordneten Freigaben werden nicht geprüft.",

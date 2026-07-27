@@ -522,11 +522,12 @@ function Show-MissingWpf
                                             <Setter.Value>
                                                 <ControlTemplate TargetType="{x:Type GroupItem}">
                                                     <Expander IsExpanded="True" Margin="0,1,0,0">
+                                                        <!-- The count is part of the group NAME, not an ItemCount
+                                                             binding: an empty category carries one placeholder row
+                                                             so its header shows at all, and ItemCount would then
+                                                             read (1) where the truth is (0). -->
                                                         <Expander.Header>
-                                                            <StackPanel Orientation="Horizontal">
-                                                                <TextBlock Text="{Binding Name}" FontWeight="Bold"/>
-                                                                <TextBlock Text="{Binding ItemCount, StringFormat=({0})}" Foreground="Gray" Margin="6,0,0,0"/>
-                                                            </StackPanel>
+                                                            <TextBlock Text="{Binding Name}" FontWeight="Bold"/>
                                                         </Expander.Header>
                                                         <ItemsPresenter/>
                                                     </Expander>
@@ -1543,7 +1544,7 @@ function Show-MissingWpf
         $grid6.Add_MouseDoubleClick({
             param($s, $e)
             $row = Get-RowFromEvent $e
-            if (-not $row -or -not $row.Folder) { Set-Status 'StDblRow'; return }
+            if (-not $row -or $row.IsPlaceholder -or -not $row.Folder) { Set-Status 'StDblRow'; return }
             if (Test-Path -LiteralPath $row.Folder) { Set-Status 'StOpening' $row.Folder; Start-Process explorer.exe -ArgumentList "`"$($row.Folder)`"" }
             else { Set-Status 'StFolderUnreachable' $row.Folder }
         })
@@ -1694,7 +1695,7 @@ function Show-MissingWpf
             if ($tabs.SelectedIndex -eq 5)
             {
                 $row = $grid6.SelectedItem
-                if (-not $row -or -not $row.Folder) { Set-Status 'StSelectFile'; return }
+                if (-not $row -or $row.IsPlaceholder -or -not $row.Folder) { Set-Status 'StSelectFile'; return }
                 if (Test-Path -LiteralPath $row.Folder) { Set-Status 'StOpening' $row.Folder; Start-Process explorer.exe -ArgumentList "`"$($row.Folder)`"" }
                 else { Set-Status 'StFolderUnreachable' $row.Folder }
                 return
@@ -1712,7 +1713,7 @@ function Show-MissingWpf
             if ($tabs.SelectedIndex -eq 5)
             {
                 $row = $grid6.SelectedItem
-                if (-not $row -or -not $row.Folder) { Set-Status 'StSelectFile'; return }
+                if (-not $row -or $row.IsPlaceholder -or -not $row.Folder) { Set-Status 'StSelectFile'; return }
                 if (Set-Clipboard-Text $row.Folder) { Set-Status 'StCopiedFolder' $row.Folder }
                 return
             }
@@ -2326,9 +2327,9 @@ function Show-MissingWpf
                         $null = $libPfade.Add($win)
                         if (-not (Test-Path -LiteralPath $win -PathType Container)) {
                             $fehlendePfade.Add([pscustomobject]@{
-                                Group = $Lang.Tab6GroupLib; Level = $lib.Name
+                                Group = ''; Level = $lib.Name
                                 Drive = ($treffer[0].JellyfinPath -split '[\\/]' | Select-Object -Last 1)
-                                Folder = $win; SubFolders = ''; Videos = ''; Sort1 = 2
+                                Folder = $win; SubFolders = ''; Videos = ''; Sort1 = 2; IsPlaceholder = $false
                             })
                         }
                     }
@@ -2372,8 +2373,8 @@ function Show-MissingWpf
                     if ($darunter.Count -eq 0) {
                         $z = & $zaehle $basis
                         $zeilen.Add([pscustomobject]@{
-                            Group = $Lang.Tab6GroupDisk; Level = $Lang.LevelBase; Drive = $laufwerk; Folder = $basis
-                            SubFolders = [string]$z.Unter; Videos = [string]$z.Videos; Sort1 = 0
+                            Group = ''; Level = $Lang.LevelBase; Drive = $laufwerk; Folder = $basis
+                            SubFolders = [string]$z.Unter; Videos = [string]$z.Videos; Sort1 = 0; IsPlaceholder = $false
                         })
                         continue
                     }
@@ -2385,14 +2386,30 @@ function Show-MissingWpf
                             if (@($libPfade | Where-Object { $_.StartsWith($p + '\', [StringComparison]::OrdinalIgnoreCase) }).Count -gt 0) { continue }
                             $z = & $zaehle $p
                             $zeilen.Add([pscustomobject]@{
-                                Group = $Lang.Tab6GroupDisk; Level = $Lang.LevelQuality; Drive = $laufwerk; Folder = $p
-                                SubFolders = [string]$z.Unter; Videos = [string]$z.Videos; Sort1 = 1
+                                Group = ''; Level = $Lang.LevelQuality; Drive = $laufwerk; Folder = $p
+                                SubFolders = [string]$z.Unter; Videos = [string]$z.Videos; Sort1 = 1; IsPlaceholder = $false
                             })
                         }
                     } catch { }
                 }
             }
             foreach ($f in $fehlendePfade) { $zeilen.Add($f) }
+
+            # Both categories are always shown, even empty ones: a group that is simply
+            # absent looks exactly like a check that was never made. WPF drops empty groups,
+            # so an empty category gets ONE placeholder row - and because that row would
+            # falsify an ItemCount in the header, the count travels in the group name.
+            $nPlatte = @($zeilen | Where-Object { $_.Sort1 -lt 2 }).Count
+            $nLib    = @($zeilen | Where-Object { $_.Sort1 -eq 2 }).Count
+            $titelPlatte = '{0} ({1})' -f $Lang.Tab6GroupDisk, $nPlatte
+            $titelLib    = '{0} ({1})' -f $Lang.Tab6GroupLib, $nLib
+            foreach ($z in $zeilen) { $z.Group = if ($z.Sort1 -lt 2) { $titelPlatte } else { $titelLib } }
+            if ($nPlatte -eq 0) {
+                $zeilen.Add([pscustomobject]@{ Group = $titelPlatte; Level = ''; Drive = ''; Folder = $Lang.Tab6Empty; SubFolders = ''; Videos = ''; Sort1 = 0; IsPlaceholder = $true })
+            }
+            if ($nLib -eq 0) {
+                $zeilen.Add([pscustomobject]@{ Group = $titelLib; Level = ''; Drive = ''; Folder = $Lang.Tab6Empty; SubFolders = ''; Videos = ''; Sort1 = 2; IsPlaceholder = $true })
+            }
             @($zeilen | Sort-Object Sort1, Drive, Folder)
         }
 
@@ -2476,7 +2493,9 @@ function Show-MissingWpf
                     $grid6.ItemsSource = $script:view6
                     $grid6.UpdateLayout()
                     $script:view6.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('Group'))
-                    $tabOrphan.Header = '{0} ({1})' -f $Lang.Tab6Header, $rows.Count
+                    # Placeholder rows exist so an empty group still shows a header - they
+                    # are not findings and must not inflate the tab's count.
+                    $tabOrphan.Header = '{0} ({1})' -f $Lang.Tab6Header, @($rows | Where-Object { -not $_.IsPlaceholder }).Count
                 }
             }
             & $updateTitle
