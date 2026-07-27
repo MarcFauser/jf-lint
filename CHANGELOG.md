@@ -29,6 +29,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   deep - enough to tell "there is media in here" from "empty shell" without walking a whole
   disk over SMB. Double-click opens the folder; for a row in the lower group it says the
   folder is gone, which is the finding itself. Type to filter, Tab to jump to the search box.
+  "Ordner öffnen" and "Ordner kopieren" work on this tab too and take the short way - the
+  rows carry a finished Windows path, so no mapping is involved.
+  Started **second**, not last (`0, 5, 1, 2, 3, 4`): the scan walks the file system and is
+  done in about a second while the others query Jellyfin, so its count is there almost
+  immediately. Costs the others nothing - every scan has its own runspace and they run side
+  by side.
   Which names to look for comes from the **new `MediaFolders` setting in the config**, not
   from listing every top-level folder: the disks also carry `WindowsImageBackup`,
   `bitcoin-0.19.0.1` and `ebooks`, none of which belong in Jellyfin. A name absent from a

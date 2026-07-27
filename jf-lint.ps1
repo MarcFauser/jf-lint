@@ -1672,7 +1672,11 @@ function Show-MissingWpf
         # $startScans, so there is exactly ONE load path: whatever the initial load does,
         # a refresh does identically, and filter text, sorting, column widths, the splitter
         # position and the selected tab simply stay as they are.
-        $btnRefresh.Add_Click({ & $startScans 0, 1, 2, 3, 4; Set-Status 'StRefreshAll' })
+        # Start order, not tab order: tab 6 walks the file system and is done in about a
+        # second, while the others query Jellyfin. Starting it second means its count is
+        # there almost immediately instead of last, and it costs the others nothing - each
+        # scan has its own runspace and they run side by side.
+        $btnRefresh.Add_Click({ & $startScans 0, 5, 1, 2, 3, 4; Set-Status 'StRefreshAll' })
         $btnRefreshTab.Add_Click({ & $startScans $tabs.SelectedIndex; Set-Status 'StRefreshTab' })
 
         # Toolbar buttons act on the selected row of the ACTIVE tab. Tab 1 (missing
@@ -1680,8 +1684,21 @@ function Show-MissingWpf
         # orphaned extras) act on the file's real path, since those rows carry it directly.
         # This picks the selected row of whichever file-based tab is active.
         # On tab 4 either grid can hold the selection, so fall back to the lower ("OK") one.
-        $fileTabRow = { if ($tabs.SelectedIndex -eq 2) { $grid3.SelectedItem } elseif ($tabs.SelectedIndex -eq 3) { if ($grid4.SelectedItem) { $grid4.SelectedItem } else { $grid4ok.SelectedItem } } elseif ($tabs.SelectedIndex -eq 4) { $grid5.SelectedItem } else { $grid2.SelectedItem } }
+        # Tab 6 must be named explicitly: without it the fall-through would hand back tab 2's
+        # selection, and "open folder" would silently open something from a different tab.
+        $fileTabRow = { if ($tabs.SelectedIndex -eq 2) { $grid3.SelectedItem } elseif ($tabs.SelectedIndex -eq 3) { if ($grid4.SelectedItem) { $grid4.SelectedItem } else { $grid4ok.SelectedItem } } elseif ($tabs.SelectedIndex -eq 4) { $grid5.SelectedItem } elseif ($tabs.SelectedIndex -eq 5) { $grid6.SelectedItem } else { $grid2.SelectedItem } }
+        # Tab 6 rows carry a finished Windows path in Folder instead of a Jellyfin Path, so
+        # they take the short way - no mapping, and a row from the lower group points at a
+        # folder that is gone, which the status bar then says.
         $btnOpenFolder.Add_Click({
+            if ($tabs.SelectedIndex -eq 5)
+            {
+                $row = $grid6.SelectedItem
+                if (-not $row -or -not $row.Folder) { Set-Status 'StSelectFile'; return }
+                if (Test-Path -LiteralPath $row.Folder) { Set-Status 'StOpening' $row.Folder; Start-Process explorer.exe -ArgumentList "`"$($row.Folder)`"" }
+                else { Set-Status 'StFolderUnreachable' $row.Folder }
+                return
+            }
             if ($tabs.SelectedIndex -ge 1)
             {
                 $row = & $fileTabRow
@@ -1692,6 +1709,13 @@ function Show-MissingWpf
             Open-SeasonFolder $grid.SelectedItem
         })
         $btnCopyFolder.Add_Click({
+            if ($tabs.SelectedIndex -eq 5)
+            {
+                $row = $grid6.SelectedItem
+                if (-not $row -or -not $row.Folder) { Set-Status 'StSelectFile'; return }
+                if (Set-Clipboard-Text $row.Folder) { Set-Status 'StCopiedFolder' $row.Folder }
+                return
+            }
             if ($tabs.SelectedIndex -ge 1)
             {
                 $row = & $fileTabRow
@@ -2529,7 +2553,7 @@ function Show-MissingWpf
                 Set-Status 'StRefreshDone' (Get-Date -Format 'HH:mm:ss')
             }
         })
-        & $startScans 0, 1, 2, 3, 4
+        & $startScans 0, 5, 1, 2, 3, 4
 
         # Best-effort cleanup if the window is closed while scans are still running.
         $window.Add_Closing({
