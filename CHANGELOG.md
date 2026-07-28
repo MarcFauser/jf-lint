@@ -21,6 +21,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   WPF (.NET 10 exposes only `TextTrimming` - a style using it fails to load). Hence:
   ellipsis everywhere, tooltip everywhere.
 
+### Fixed
+- **Tooltips ignored the zoom level.** Like a `ContextMenu`, a tooltip is hosted in its own
+  popup window and is therefore not a visual child of the `DockPanel` that carries the zoom
+  transform - so at 140 % it still rendered at 100 %. Measured on screen: **282x26 px at
+  both 100 % and 140 %**, against **394x36 px** once the transform reaches it. One implicit
+  `ToolTip` style now applies the window's own `ScaleTransform`, covering every tooltip
+  there is (cells and toolbar buttons alike). It reuses that same transform rather than a
+  separate one - a `Transform` may have several parents, the tooltip is not a child of the
+  zoomed panel so nothing scales twice, and `Set-Zoom` needs no extra bookkeeping.
+  The context menus already had their own fix for exactly this; the tooltips were simply
+  added later and missed it.
+
 ### Changed
 - **The config settings are declared as C# types in `jf-lint-types.ps1`**, compiled on
   demand by the loader in that same file. Every setting is declared, including the optional ones

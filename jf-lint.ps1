@@ -729,6 +729,18 @@ function Show-MissingWpf
                 }
             }
         )
+        # Tooltips are popup-hosted for the same reason and stayed at 100 % as well
+        # (measured at 140 % zoom: 282x26 px on screen either way, against 394x36 with this
+        # style). One implicit style covers every tooltip in the window - cells, toolbar
+        # buttons, everything. It reuses the window's OWN ScaleTransform rather than a
+        # separate one: a Transform may have several parents, the tooltip is not a visual
+        # child of the zoomed DockPanel so nothing is scaled twice, and Set-Zoom therefore
+        # needs no extra bookkeeping for it.
+        $tipStyle = [System.Windows.Style]::new([System.Windows.Controls.ToolTip])
+        $tipStyle.Setters.Add([System.Windows.Setter]::new(
+            [System.Windows.FrameworkElement]::LayoutTransformProperty, $zoom))
+        $window.Resources.Add([System.Windows.Controls.ToolTip], $tipStyle)
+
         # The single place that changes the zoom - window, context menus and label together.
         function Set-Zoom([double]$factor)
         {
