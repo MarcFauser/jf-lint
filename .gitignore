@@ -19,5 +19,9 @@ Get-JellyfinMissing-MismatchOk.json
 jellyfin.ico
 jellyfin.png
 
+# Build cache for jf-lint-types.cs, not a source file: jf-lint-types.ps1 rebuilds it
+# automatically whenever the .cs is newer, so a fresh clone just compiles it once.
+jf-lint-types.dll
+
 # Scratch/working dir (downloaded ffmpeg/ffprobe, extracted frames, etc.).
 tmp/

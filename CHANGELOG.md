@@ -8,19 +8,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Changed
-- **The config is a PowerShell class now, not a hashtable.** Every setting is declared in
-  `jf-lint-config.template.ps1`, including the optional ones nobody fills in. A hashtable
-  with commented-out lines does not *have* those properties, and under StrictMode reading
-  an absent property is an **error**, not an empty value - which is how a missing
-  `MediaFolders` could take the whole tool down instead of just the tab that uses it.
-  A class also fails loudly on a **typo** in a setting name (a misspelled hashtable key is
-  silently ignored) and its types actually **bind**: `[string[]]$MediaFolders` stays a
-  string array, whereas `[int]$x = 5` on a plain PSObject happily becomes a string on the
-  next assignment.
-  `GetPathMappings` deliberately keeps returning `[PSCustomObject]`: it builds them inside
-  `ForEach-Object -Parallel`, and a parallel runspace does **not** know a class defined in
-  the calling file (measured: *"Unable to find type"*). They are always fully populated
-  anyway, so a declaration would protect nothing there.
+- **The config settings are declared as C# types in `jf-lint-types.cs`**, compiled on
+  demand by `jf-lint-types.ps1`. Every setting is declared, including the optional ones
+  nobody fills in. A hashtable with commented-out lines does not *have* those properties,
+  and under StrictMode reading an absent property is an **error**, not an empty value -
+  which is how a missing `MediaFolders` could take the whole tool down instead of just the
+  tab that uses it. A declared type also fails loudly on a **typo** in a setting name (a
+  misspelled hashtable key is silently ignored) and its types actually **bind**:
+  `string[] MediaFolders` stays a string array, whereas `[int]$x = 5` on a plain PSObject
+  happily becomes a string on the next assignment.
+  **C# rather than a PowerShell class**, because a type from `Add-Type` is a real .NET
+  type in the AppDomain and every runspace can resolve it by name - a PowerShell class
+  lives in the session state of the file that declares it, and a fresh runspace cannot
+  find it (*"Unable to find type"*). That is what lets `GetPathMappings` return a declared
+  `JFLintPathMapping` even though it builds them inside `ForEach-Object -Parallel`; with a
+  PowerShell class it had to fall back to `[PSCustomObject]`.
+  Where a setting has a fixed set of values, C# offers an **enum**, which is strictly
+  better than `[ValidateSet]`: PowerShell converts a string on assignment
+  (case-insensitively), rejects anything else, `[enum]::GetNames()` can list the choices,
+  and a nullable `enum?` still distinguishes "not set". No setting here needs one yet -
+  `Language` deliberately stays a plain string, since its valid values are whatever
+  `lang/*.json` exists.
+- **`jf-lint-types.dll` is a build cache, not a source file** - git-ignored, and rebuilt
+  automatically whenever the `.cs` is newer. Loading it costs ~16 ms; compiling costs
+  ~400 ms and only happens after an edit. `-OutputAssembly` refuses to overwrite an
+  existing file, so the stale one is removed first; if that fails because another jf-lint
+  instance still holds it, the types are compiled into memory instead. A fresh clone has
+  no DLL and simply compiles it once.
 - **The config is checked at startup, against the settings the script actually uses.**
   A config file on disk can be older than the script, so the two cases are separated:
   a missing or empty **required** setting (`ServerUrl`, `ApiKey`) aborts with the name of
