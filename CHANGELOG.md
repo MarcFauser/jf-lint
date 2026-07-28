@@ -31,7 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   separate one - a `Transform` may have several parents, the tooltip is not a child of the
   zoomed panel so nothing scales twice, and `Set-Zoom` needs no extra bookkeeping.
   The context menus already had their own fix for exactly this; the tooltips were simply
-  added later and missed it.
+  added later and missed it. Those menus now share the window's transform too, instead of
+  carrying a `ScaleTransform` each that `Set-Zoom` had to keep in step - measured: a menu
+  goes 235x33 px -> 329x46 px at 140 % and back to 235x33 when the zoom is reset, with no
+  bookkeeping at all. `Set-Zoom` is down to setting one object.
 
 ### Changed
 - **The config settings are declared as C# types in `jf-lint-types.ps1`**, compiled on

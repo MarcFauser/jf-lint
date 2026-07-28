@@ -714,39 +714,30 @@ function Show-MissingWpf
         # Reflect the current zoom in the top-right label.
         function Update-ZoomLabel { $zoomLabel.Text = '{0} %' -f [int][Math]::Round($zoom.ScaleX * 100) }
 
-        # A ContextMenu is hosted in its OWN popup window, so it is not a visual child of
-        # the DockPanel that carries the zoom transform and stays at 100 % however far the
-        # window is zoomed. Each menu therefore gets its own ScaleTransform, kept in step
-        # with the window's by Set-Zoom below.
-        $menuZooms = @(
-            foreach ($g in @($grid, $grid2, $grid3, $grid4, $grid4ok, $grid5))
-            {
-                if ($g -and $g.ContextMenu)
-                {
-                    $t = [System.Windows.Media.ScaleTransform]::new(1.0, 1.0)
-                    $g.ContextMenu.LayoutTransform = $t
-                    $t
-                }
-            }
-        )
-        # Tooltips are popup-hosted for the same reason and stayed at 100 % as well
-        # (measured at 140 % zoom: 282x26 px on screen either way, against 394x36 with this
-        # style). One implicit style covers every tooltip in the window - cells, toolbar
-        # buttons, everything. It reuses the window's OWN ScaleTransform rather than a
-        # separate one: a Transform may have several parents, the tooltip is not a visual
-        # child of the zoomed DockPanel so nothing is scaled twice, and Set-Zoom therefore
-        # needs no extra bookkeeping for it.
+        # Anything hosted in its OWN popup window - a ContextMenu, a ToolTip - is not a
+        # visual child of the DockPanel that carries the zoom transform, so it stays at
+        # 100 % however far the window is zoomed. Measured for a tooltip at 140 %:
+        # 282x26 px on screen either way, against 394x36 once the transform reaches it.
+        #
+        # Both get the window's OWN ScaleTransform rather than a copy each. A Transform may
+        # have several parents, and since a popup is no child of the zoomed panel nothing
+        # is scaled twice (verified: 1.4x, not 1.96x). That is why Set-Zoom below only has
+        # to touch one object.
+        foreach ($g in @($grid, $grid2, $grid3, $grid4, $grid4ok, $grid5, $grid6))
+        {
+            if ($g -and $g.ContextMenu) { $g.ContextMenu.LayoutTransform = $zoom }
+        }
+        # One implicit style covers every tooltip there is - cells, toolbar buttons, all.
         $tipStyle = [System.Windows.Style]::new([System.Windows.Controls.ToolTip])
         $tipStyle.Setters.Add([System.Windows.Setter]::new(
             [System.Windows.FrameworkElement]::LayoutTransformProperty, $zoom))
         $window.Resources.Add([System.Windows.Controls.ToolTip], $tipStyle)
 
-        # The single place that changes the zoom - window, context menus and label together.
+        # The single place that changes the zoom - window, popups and label together.
         function Set-Zoom([double]$factor)
         {
             $zoom.ScaleX = $factor
             $zoom.ScaleY = $factor
-            foreach ($t in $menuZooms) { $t.ScaleX = $factor; $t.ScaleY = $factor }
             Update-ZoomLabel
         }
 
