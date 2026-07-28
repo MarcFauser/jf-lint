@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **The config is a PowerShell class now, not a hashtable.** Every setting is declared in
+  `jf-lint-config.template.ps1`, including the optional ones nobody fills in. A hashtable
+  with commented-out lines does not *have* those properties, and under StrictMode reading
+  an absent property is an **error**, not an empty value - which is how a missing
+  `MediaFolders` could take the whole tool down instead of just the tab that uses it.
+  A class also fails loudly on a **typo** in a setting name (a misspelled hashtable key is
+  silently ignored) and its types actually **bind**: `[string[]]$MediaFolders` stays a
+  string array, whereas `[int]$x = 5` on a plain PSObject happily becomes a string on the
+  next assignment.
+  `GetPathMappings` deliberately keeps returning `[PSCustomObject]`: it builds them inside
+  `ForEach-Object -Parallel`, and a parallel runspace does **not** know a class defined in
+  the calling file (measured: *"Unable to find type"*). They are always fully populated
+  anyway, so a declaration would protect nothing there.
+- **The config is checked at startup, against the settings the script actually uses.**
+  A config file on disk can be older than the script, so the two cases are separated:
+  a missing or empty **required** setting (`ServerUrl`, `ApiKey`) aborts with the name of
+  the setting and the file; a missing **optional** one prints one line saying what will be
+  skipped and is then filled in as `$null`, so the rest of the script reads every setting
+  plainly instead of guarding each one. Verified with a pre-class config: five notes, then
+  a normal run, exit 0.
+  Deliberately **not** a version number in the config - that only works if it is
+  remembered on every change, and nothing enforces that. The list of settings sits next to
+  the code that uses them, so it cannot drift. A version would be the right tool only if
+  the *meaning* of a setting changed rather than its presence.
+
 ### Added
 - **Scan timing on the console, always on.** Two lines per tab and refresh: when its scan
   started, and when it ended with `scan x.x s  bind x.x s  n row(s)`. Scan and binding are

@@ -2896,6 +2896,46 @@ $config = GetConfig
 if (-not [string]::IsNullOrWhiteSpace($ServerUrl)) { $config.ServerUrl = $ServerUrl }
 if (-not [string]::IsNullOrWhiteSpace($ApiKey))    { $config.ApiKey    = $ApiKey }
 
+# ----------------------------------------------------------------------
+# Does the config still match what this script expects? A config file on disk can be
+# OLDER than the script - a setting added later simply is not in a file written months
+# ago, and reading an absent property is an error under StrictMode. Checked here, at
+# startup, so it is one clear message instead of a crash halfway through a scan.
+#
+# Deliberately NOT a version number in the config: that only works if it is remembered
+# on every change, and nothing enforces that. The list below sits next to the code that
+# uses these settings, so it cannot drift. (A version WOULD be the right tool if the
+# MEANING of a setting ever changed rather than its presence - that has not happened.)
+#
+# The two cases are not equally bad, so they are not treated alike: without a server or
+# a key nothing works at all, while a missing MediaFolders costs exactly one tab.
+# ----------------------------------------------------------------------
+$requiredSettings = 'ServerUrl', 'ApiKey'
+$optionalSettings = [ordered]@{
+    UserName       = 'an administrator is picked automatically'
+    UserId         = 'an administrator is picked automatically'
+    EverythingPath = 'the Everything search buttons stay hidden'
+    Language       = "the system's UI language is used"
+    MediaFolders   = 'the "unassigned folders" tab will not scan'
+}
+$configHas = $config.PSObject.Properties.Name
+
+$missingRequired = @($requiredSettings | Where-Object { $_ -notin $configHas -or [string]::IsNullOrWhiteSpace($config.$_) })
+if ($missingRequired.Count -gt 0)
+{
+    Write-Error "Config incomplete: $($missingRequired -join ', ') missing or empty in $ConfigPath. Compare it against jf-lint-config.template.ps1."
+    exit 1
+}
+
+# Anything optional that is absent is added as $null, so the rest of the script can read
+# every setting plainly instead of guarding each one.
+foreach ($setting in $optionalSettings.Keys)
+{
+    if ($setting -in $configHas) { continue }
+    Write-Host "  Note:     '$setting' is not in the config - $($optionalSettings[$setting])." -ForegroundColor DarkYellow
+    $config | Add-Member -NotePropertyName $setting -NotePropertyValue $null
+}
+
 $ServerUrl = $config.ServerUrl.TrimEnd('/')
 $ApiKey    = $config.ApiKey
 
@@ -2923,10 +2963,13 @@ catch
 # inconsistent set that silently omits items, so the listing is user-scoped.
 # Order: config UserId, config UserName (looked up), else first administrator.
 # ----------------------------------------------------------------------
+# No Get-Prop guards below: the startup check above guarantees every optional setting
+# exists, so these read plainly. Get-Prop stays for JELLYFIN's data, which is where it
+# is actually needed - the server omits fields and no check here can change that.
 $jellyfinUserId = $null
-if (-not [string]::IsNullOrWhiteSpace((Get-Prop $config 'UserId')))
+if (-not [string]::IsNullOrWhiteSpace($config.UserId))
 {
-    $jellyfinUserId = Get-Prop $config 'UserId'
+    $jellyfinUserId = $config.UserId
     Write-Host '  User:     from config UserId' -ForegroundColor DarkGray
 }
 else
@@ -2934,12 +2977,11 @@ else
     try
     {
         $users = Invoke-RestMethod -Uri "$ServerUrl/Users" -Headers $headers -Method Get -ErrorAction Stop
-        if (-not [string]::IsNullOrWhiteSpace((Get-Prop $config 'UserName')))
+        if (-not [string]::IsNullOrWhiteSpace($config.UserName))
         {
-            $cfgUserName = Get-Prop $config 'UserName'
-            $match = $users | Where-Object { $_.Name -eq $cfgUserName } | Select-Object -First 1
+            $match = $users | Where-Object { $_.Name -eq $config.UserName } | Select-Object -First 1
             if ($match) { $jellyfinUserId = $match.Id }
-            else { Write-Warning "Config UserName '$cfgUserName' not found on the server." }
+            else { Write-Warning "Config UserName '$($config.UserName)' not found on the server." }
         }
         if (-not $jellyfinUserId)
         {
@@ -3133,7 +3175,7 @@ if ($OutView -eq 'WPF')
     }
     # First existing icon candidate becomes the window icon (.ico preferred).
     # Precedence: -Language beats the config, the config beats the system UI language.
-    $langWish = if ($Language) { $Language } elseif ($config.PSObject.Properties.Name -contains 'Language') { $config.Language } else { $null }
+    $langWish = if ($Language) { $Language } else { $config.Language }
     $uiLang   = Get-UiLanguage (Join-Path $PSScriptRoot 'lang') $langWish
     # The English base separately: the console mirror of every status message uses it.
     $uiLangEn = Get-UiLanguage (Join-Path $PSScriptRoot 'lang') 'en'
