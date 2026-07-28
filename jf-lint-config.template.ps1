@@ -12,7 +12,7 @@
 #   * The types bind. [string[]]$MediaFolders stays a string array. A [int]$x = 5 on a
 #     plain PSObject would happily turn into a string on the very next assignment.
 
-class JfLintConfig
+class JFLintConfig
 {
     # ---------------- required ----------------
     [string]$ServerUrl
@@ -44,7 +44,7 @@ class JfLintConfig
 
 function GetConfig()
 {
-    $config = [JfLintConfig]::new()
+    $config = [JFLintConfig]::new()
 
     $config.ServerUrl = 'http://192.168.1.10:8096'
     $config.ApiKey    = 'your-api-key-here'
