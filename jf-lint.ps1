@@ -2437,8 +2437,11 @@ function Show-MissingWpf
             # that way. 'Stop' makes it kill the scan instead - loud beats quietly wrong.
             $ErrorActionPreference = 'Stop'
             $headers = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
-            $mappings  = @($Extra.Mappings)
-            $baseNames = @($Extra.BaseFolders)
+            # Filtered, not just wrapped: @($null) is a ONE-element array holding $null, so
+            # an unconfigured MediaFolders would sail past the Count check below and then
+            # be used as a folder name.
+            $mappings  = @($Extra.Mappings | Where-Object { $null -ne $_ })
+            $baseNames = @($Extra.BaseFolders | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
             if ($mappings.Count -eq 0 -or $baseNames.Count -eq 0) { $State.Total = 1; $State.Done = 1; return @() }
 
             # Every path any library watches, translated to Windows and normalised, so the

@@ -57,6 +57,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   message, so a pasted log reads the same for everyone.
 
 ### Fixed
+- **Tab 6 could work with a phantom folder when `MediaFolders` is not configured.** The
+  startup check fills an absent optional setting with `$null`, and `@($null)` is a
+  **one-element** array holding `$null` - so the `Count -eq 0` guard did not fire and the
+  scan went on to use `$null` as a folder name. Both `Mappings` and `BaseFolders` are now
+  filtered rather than merely wrapped. Verified with a config that has no `MediaFolders`:
+  the tab reports 0 rows and the other five are unaffected.
 - **The scan timing never actually printed.** Both lines were formatted *inside* the
   `[Console]::WriteLine(...)` call, and inside a method call PowerShell splits the argument
   list on commas **before** the operator runs: `WriteLine("… {0} {1} {2}" -f $a, $b, $c)`
