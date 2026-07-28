@@ -7,9 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Text that does not fit a cell now ends in an ellipsis and carries the full value as a
+  tooltip.** Before, a long disk name or path was cut off mid-character with no hint that
+  anything was missing. Applied from code to every `DataGridTextColumn` of every grid
+  (**28 columns across 7 grids**) rather than as 28 identical XAML attributes, so a column
+  added later is covered too. Verified by rendering the grid offscreen and looking at it:
+  `Disk 1 - 18 TB…` and `/_jellyfin.example/library-mnt/nas-example/S…`.
+  Two nearby ideas are **not** possible here, measured rather than assumed: a *faded* edge
+  instead of the ellipsis would need an `OpacityMask`, which replaces the ellipsis rather
+  than complementing it and would blur short text as well; and a tooltip *only* where the
+  text is really trimmed would need `TextBlock.IsTextTrimmed`, which does not exist in this
+  WPF (.NET 10 exposes only `TextTrimming` - a style using it fails to load). Hence:
+  ellipsis everywhere, tooltip everywhere.
+
 ### Changed
-- **The config settings are declared as C# types in `jf-lint-types.cs`**, compiled on
-  demand by `jf-lint-types.ps1`. Every setting is declared, including the optional ones
+- **The config settings are declared as C# types in `jf-lint-types.ps1`**, compiled on
+  demand by the loader in that same file. Every setting is declared, including the optional ones
   nobody fills in. A hashtable with commented-out lines does not *have* those properties,
   and under StrictMode reading an absent property is an **error**, not an empty value -
   which is how a missing `MediaFolders` could take the whole tool down instead of just the

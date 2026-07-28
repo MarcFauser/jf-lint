@@ -167,6 +167,19 @@ function Show-MissingWpf
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Height="720" Width="900" WindowStartupLocation="CenterScreen">
+    <Window.Resources>
+        <!-- Cell text: cut off with an ellipsis instead of mid-character, and hand the
+             full value over as a tooltip. Applied to every DataGridTextColumn from code
+             after loading (see $cellTextStyle), so a column added later gets it too.
+             WPF has no "tooltip only when actually trimmed": TextBlock.IsTextTrimmed does
+             not exist here (measured on .NET 10 - only TextTrimming does), and a fading
+             edge would need an OpacityMask that REPLACES the ellipsis and would blur
+             short text as well. So: ellipsis everywhere, tooltip everywhere. -->
+        <Style x:Key="CellText" TargetType="TextBlock">
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource Self}, Path=Text}"/>
+        </Style>
+    </Window.Resources>
     <DockPanel Margin="6">
         <DockPanel.LayoutTransform>
             <ScaleTransform x:Name="Zoom" ScaleX="1" ScaleY="1"/>
@@ -624,6 +637,18 @@ function Show-MissingWpf
         $filter5     = $window.FindName('Filter5')
         $grid6       = $window.FindName('Grid6')
         $filter6     = $window.FindName('Filter6')
+        # Ellipsis + tooltip for every text column of every grid. Done here rather than
+        # per column in the XAML: 25 columns across 7 grids would be 25 identical
+        # attributes to keep in step, and a column added later would silently miss out.
+        $cellTextStyle = $window.FindResource('CellText')
+        foreach ($g in @($grid, $grid2, $grid3, $grid4, $grid4ok, $grid5, $grid6))
+        {
+            foreach ($col in $g.Columns)
+            {
+                if ($col -is [System.Windows.Controls.DataGridTextColumn]) { $col.ElementStyle = $cellTextStyle }
+            }
+        }
+
         $okReason    = $window.FindName('OkReason')
         $okLabel     = $window.FindName('OkLabel')
         $btnMmOk     = $window.FindName('BtnMismatchOk')
