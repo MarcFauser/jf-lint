@@ -8,11 +8,16 @@
 # rebuilt automatically whenever the .cs is newer. Loading it costs ~16 ms; compiling
 # costs ~400 ms and happens only after an edit.
 
-Set-StrictMode -Version Latest
-$ErrorActionPreference = 'Stop'
-
 function Import-JFLintTypes
 {
+    # Inside the function on purpose, NOT at file level. This file is dot-sourced, so
+    # file-level settings would run in the CALLER's scope and silently override what the
+    # main script chose (measured: a caller with StrictMode off has it on afterwards).
+    # Inside a function they guard this loader's own work - file I/O, Remove-Item,
+    # Add-Type - and stop at its boundary.
+    Set-StrictMode -Version Latest
+    $ErrorActionPreference = 'Stop'
+
     # Already loaded? Nothing to do - and nothing CAN be done: .NET cannot unload or
     # replace a type once it is in the AppDomain.
     if ('JFLintConfig' -as [type]) { return }
