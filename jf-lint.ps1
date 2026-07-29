@@ -263,12 +263,12 @@ function Show-MissingWpf
                                 </DataTemplate>
                             </ComboBox.ItemTemplate>
                         </ComboBox>
-                        <TextBox x:Name="Filter" Margin="8,0,0,0" Padding="4"/>
+                        <TextBox x:Name="FilterMissing" Margin="8,0,0,0" Padding="4"/>
                     </DockPanel>
                     <!-- IsVirtualizingWhenGrouping is REQUIRED here: WPF turns UI virtualization
                          OFF for a grouped ItemsControl by default, and grouping these ~5k rows
                          then took 9.2 s instead of 1.2 s. Same on the other grouped grids. -->
-                    <DataGrid x:Name="Grid" AutoGenerateColumns="False" IsReadOnly="True"
+                    <DataGrid x:Name="GridMissing" AutoGenerateColumns="False" IsReadOnly="True"
                               HeadersVisibility="Column" CanUserSortColumns="False" CanUserAddRows="False"
                               VirtualizingPanel.IsVirtualizingWhenGrouping="True"
                               GridLinesVisibility="Horizontal">
@@ -331,11 +331,11 @@ function Show-MissingWpf
                     <!-- Shown only when the JFLint plugin did not answer and a slower route
                          had to fill this tab. Silence would make a broken plugin look like
                          a merely sluggish tool. -->
-                    <TextBlock x:Name="Tab2Warn" DockPanel.Dock="Top" Margin="2,0,2,6" Foreground="#FFCC7A00"
+                    <TextBlock x:Name="WarnUnknown" DockPanel.Dock="Top" Margin="2,0,2,6" Foreground="#FFCC7A00"
                                TextWrapping="Wrap" Visibility="Collapsed"/>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                         <TextBlock Text="{{SortLabel}}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                        <ComboBox x:Name="Sort2" Width="230" DockPanel.Dock="Left">
+                        <ComboBox x:Name="SortUnknown" Width="230" DockPanel.Dock="Left">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal">
@@ -345,9 +345,9 @@ function Show-MissingWpf
                                 </DataTemplate>
                             </ComboBox.ItemTemplate>
                         </ComboBox>
-                        <TextBox x:Name="Filter2" Margin="8,0,0,0" Padding="4"/>
+                        <TextBox x:Name="FilterUnknown" Margin="8,0,0,0" Padding="4"/>
                     </DockPanel>
-                    <DataGrid x:Name="Grid2" AutoGenerateColumns="False" IsReadOnly="True"
+                    <DataGrid x:Name="GridUnknown" AutoGenerateColumns="False" IsReadOnly="True"
                               HeadersVisibility="Column" CanUserSortColumns="False" CanUserAddRows="False"
                               VirtualizingPanel.IsVirtualizingWhenGrouping="True"
                               GridLinesVisibility="Horizontal">
@@ -392,7 +392,7 @@ function Show-MissingWpf
                                Text="{{Tab3Hint}}"/>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                         <TextBlock Text="{{SortLabel}}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                        <ComboBox x:Name="Sort3" Width="230" DockPanel.Dock="Left">
+                        <ComboBox x:Name="SortExtras" Width="230" DockPanel.Dock="Left">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal">
@@ -402,9 +402,9 @@ function Show-MissingWpf
                                 </DataTemplate>
                             </ComboBox.ItemTemplate>
                         </ComboBox>
-                        <TextBox x:Name="Filter3" Margin="8,0,0,0" Padding="4"/>
+                        <TextBox x:Name="FilterExtras" Margin="8,0,0,0" Padding="4"/>
                     </DockPanel>
-                    <DataGrid x:Name="Grid3" AutoGenerateColumns="False" IsReadOnly="True"
+                    <DataGrid x:Name="GridExtras" AutoGenerateColumns="False" IsReadOnly="True"
                               HeadersVisibility="Column" CanUserSortColumns="False" CanUserAddRows="False"
                               VirtualizingPanel.IsVirtualizingWhenGrouping="True"
                               GridLinesVisibility="Horizontal">
@@ -444,15 +444,15 @@ function Show-MissingWpf
                                Text="{{Tab4Hint}}"/>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                         <TextBlock Text="{{SearchLabel}}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                        <TextBox x:Name="Filter4" Padding="4"/>
+                        <TextBox x:Name="FilterMismatch" Padding="4"/>
                     </DockPanel>
                     <Grid>
                         <Grid.RowDefinitions>
-                            <RowDefinition x:Name="Row4Top" Height="2*" MinHeight="60"/>
+                            <RowDefinition x:Name="RowMismatchTop" Height="2*" MinHeight="60"/>
                             <RowDefinition Height="Auto"/>
-                            <RowDefinition x:Name="Row4Bottom" Height="1*" MinHeight="60"/>
+                            <RowDefinition x:Name="RowMismatchBottom" Height="1*" MinHeight="60"/>
                         </Grid.RowDefinitions>
-                        <DataGrid Grid.Row="0" x:Name="Grid4" AutoGenerateColumns="False" IsReadOnly="True"
+                        <DataGrid Grid.Row="0" x:Name="GridMismatch" AutoGenerateColumns="False" IsReadOnly="True"
                                   HeadersVisibility="All" RowHeaderWidth="40" CanUserAddRows="False"
                                   GridLinesVisibility="Horizontal">
                             <DataGrid.ContextMenu>
@@ -482,7 +482,7 @@ function Show-MissingWpf
                                 <TextBlock Text="{{Tab4ReasonLabel}}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                 <TextBox x:Name="OkReason" Padding="4" ToolTip="{{Tab4ReasonTip}}"/>
                             </DockPanel>
-                            <DataGrid x:Name="Grid4Ok" AutoGenerateColumns="False" IsReadOnly="True"
+                            <DataGrid x:Name="GridMismatchOk" AutoGenerateColumns="False" IsReadOnly="True"
                                       HeadersVisibility="Column" CanUserAddRows="False"
                                       GridLinesVisibility="Horizontal">
                                 <DataGrid.ContextMenu>
@@ -522,9 +522,9 @@ function Show-MissingWpf
                                Text="{{Tab5Hint}}"/>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                         <TextBlock Text="{{SearchLabel}}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                        <TextBox x:Name="Filter5" Padding="4"/>
+                        <TextBox x:Name="FilterNoId" Padding="4"/>
                     </DockPanel>
-                    <DataGrid x:Name="Grid5" AutoGenerateColumns="False" IsReadOnly="True"
+                    <DataGrid x:Name="GridNoId" AutoGenerateColumns="False" IsReadOnly="True"
                               HeadersVisibility="Column" CanUserAddRows="False"
                               GridLinesVisibility="Horizontal">
                         <DataGrid.ContextMenu>
@@ -544,20 +544,20 @@ function Show-MissingWpf
                  a base folder directly under a share root (…\J$\Docus) and, where a base
                  folder IS partly covered, its quality sub-folders (…\Anime Movies\720p).
                  Anything Jellyfin never looks at is invisible everywhere else in this tool. -->
-            <TabItem x:Name="TabOrphanDirs" Header="{{Tab6Header}}">
+            <TabItem x:Name="TabOrphan" Header="{{Tab6Header}}">
                 <DockPanel Margin="4">
                     <TextBlock DockPanel.Dock="Top" Margin="2,0,2,6" Foreground="Gray" TextWrapping="Wrap"
                                Text="{{Tab6Hint}}"/>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                         <TextBlock Text="{{SearchLabel}}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                        <TextBox x:Name="Filter6" Padding="4"/>
+                        <TextBox x:Name="FilterOrphan" Padding="4"/>
                     </DockPanel>
                     <!-- IsVirtualizingWhenGrouping, same as the grids above: WPF turns UI
                          virtualization OFF for a grouped ItemsControl, and then every column
                          drag re-measures every realized row. Measured at 348 rows: 148 ms per
                          drag step against 9 ms - a factor of 16, and it feels exactly that
                          sluggish. Cheap to miss here because this tab usually holds 4 rows. -->
-                    <DataGrid x:Name="Grid6" AutoGenerateColumns="False" IsReadOnly="True"
+                    <DataGrid x:Name="GridOrphan" AutoGenerateColumns="False" IsReadOnly="True"
                               HeadersVisibility="Column" CanUserAddRows="False"
                               VirtualizingPanel.IsVirtualizingWhenGrouping="True"
                               GridLinesVisibility="Horizontal">
@@ -619,11 +619,11 @@ function Show-MissingWpf
                              - they sit behind this button. -->
                         <Button x:Name="BtnScanFolders" DockPanel.Dock="Right" Margin="8,0,0,0" Padding="8,2"
                                 Content="{{Tab7ScanFolders}}" ToolTip="{{Tab7ScanFoldersTip}}"/>
-                        <TextBox x:Name="Filter7" Padding="4"/>
+                        <TextBox x:Name="FilterSetup" Padding="4"/>
                     </DockPanel>
                     <!-- See Grid6: without this a column drag costs 148 ms per step instead
                          of 9 ms, and this tab really does hold hundreds of rows. -->
-                    <DataGrid x:Name="Grid7" AutoGenerateColumns="False" IsReadOnly="True"
+                    <DataGrid x:Name="GridSetup" AutoGenerateColumns="False" IsReadOnly="True"
                               HeadersVisibility="Column" CanUserAddRows="False"
                               VirtualizingPanel.IsVirtualizingWhenGrouping="True"
                               GridLinesVisibility="Horizontal">
@@ -714,13 +714,13 @@ function Show-MissingWpf
         # TabIndex 3,2,1 still come out in XAML order, and changing it at runtime moves
         # nothing - it only steers the Tab key). To reorder, move the <TabItem> block.
         $script:tabUi = [ordered]@{
-            Missing  = @{ TabName = 'TabMissing';    GridName = 'Grid';    FilterName = 'Filter'  }
-            Unknown  = @{ TabName = 'TabUnknown';    GridName = 'Grid2';   FilterName = 'Filter2'; SortName = 'Sort2'; WarnName = 'Tab2Warn' }
-            Extras   = @{ TabName = 'TabExtras';     GridName = 'Grid3';   FilterName = 'Filter3'; SortName = 'Sort3' }
-            Mismatch = @{ TabName = 'TabMismatch';   GridName = 'Grid4';   FilterName = 'Filter4'; GridOkName = 'Grid4Ok' }
-            NoId     = @{ TabName = 'TabNoId';       GridName = 'Grid5';   FilterName = 'Filter5' }
-            Orphan   = @{ TabName = 'TabOrphanDirs'; GridName = 'Grid6';   FilterName = 'Filter6' }
-            Setup    = @{ TabName = 'TabSetup';      GridName = 'Grid7';   FilterName = 'Filter7' }
+            Missing  = @{ TabName = 'TabMissing';    GridName = 'GridMissing';    FilterName = 'FilterMissing'  }
+            Unknown  = @{ TabName = 'TabUnknown';    GridName = 'GridUnknown';   FilterName = 'FilterUnknown'; SortName = 'SortUnknown'; WarnName = 'WarnUnknown' }
+            Extras   = @{ TabName = 'TabExtras';     GridName = 'GridExtras';   FilterName = 'FilterExtras'; SortName = 'SortExtras' }
+            Mismatch = @{ TabName = 'TabMismatch';   GridName = 'GridMismatch';   FilterName = 'FilterMismatch'; GridOkName = 'GridMismatchOk' }
+            NoId     = @{ TabName = 'TabNoId';       GridName = 'GridNoId';   FilterName = 'FilterNoId' }
+            Orphan   = @{ TabName = 'TabOrphan'; GridName = 'GridOrphan';   FilterName = 'FilterOrphan' }
+            Setup    = @{ TabName = 'TabSetup';      GridName = 'GridSetup';   FilterName = 'FilterSetup' }
         }
         # Resolve every x:Name once. A typo here is a hard stop rather than a $null that only
         # shows up as a dead button much later.
@@ -734,34 +734,53 @@ function Show-MissingWpf
                 $e[($rolle -replace 'Name$', '')] = $el
             }
         }
-        # Speaking aliases, because $gridSetup reads better than
+        # Speaking aliases, because $grid_setup reads better than
         # $script:tabUi['Setup'].Grid at each of the ~300 places below.
-        $gridMissing    = $script:tabUi['Missing'].Grid
-        $filterMissing  = $script:tabUi['Missing'].Filter
-        $gridUnknown    = $script:tabUi['Unknown'].Grid
-        $filterUnknown  = $script:tabUi['Unknown'].Filter
-        $sortUnknown    = $script:tabUi['Unknown'].Sort
-        $warnUnknown    = $script:tabUi['Unknown'].Warn
-        $gridExtras     = $script:tabUi['Extras'].Grid
-        $filterExtras   = $script:tabUi['Extras'].Filter
-        $sortExtras     = $script:tabUi['Extras'].Sort
-        $gridMismatch   = $script:tabUi['Mismatch'].Grid
-        $filterMismatch = $script:tabUi['Mismatch'].Filter
-        $gridMismatchOk = $script:tabUi['Mismatch'].GridOk
-        $gridNoId       = $script:tabUi['NoId'].Grid
-        $filterNoId     = $script:tabUi['NoId'].Filter
-        $gridOrphan     = $script:tabUi['Orphan'].Grid
-        $filterOrphan   = $script:tabUi['Orphan'].Filter
-        $gridSetup      = $script:tabUi['Setup'].Grid
-        $filterSetup    = $script:tabUi['Setup'].Filter
-        # Name-and-grid pairs, for the column widths in the state file: the historic
-        # x:Name is the key there and must not change.
+        $grid_missing    = $script:tabUi['Missing'].Grid
+        $filter_missing  = $script:tabUi['Missing'].Filter
+        $grid_unknown    = $script:tabUi['Unknown'].Grid
+        $filter_unknown  = $script:tabUi['Unknown'].Filter
+        $sort_unknown    = $script:tabUi['Unknown'].Sort
+        $warn_unknown    = $script:tabUi['Unknown'].Warn
+        $grid_extras     = $script:tabUi['Extras'].Grid
+        $filter_extras   = $script:tabUi['Extras'].Filter
+        $sort_extras     = $script:tabUi['Extras'].Sort
+        $grid_mismatch   = $script:tabUi['Mismatch'].Grid
+        $filter_mismatch = $script:tabUi['Mismatch'].Filter
+        $grid_mismatch_ok = $script:tabUi['Mismatch'].GridOk
+        $grid_noid       = $script:tabUi['NoId'].Grid
+        $filter_noid     = $script:tabUi['NoId'].Filter
+        $grid_orphan     = $script:tabUi['Orphan'].Grid
+        $filter_orphan   = $script:tabUi['Orphan'].Filter
+        $grid_setup      = $script:tabUi['Setup'].Grid
+        $filter_setup    = $script:tabUi['Setup'].Filter
+        # The order the tab headers appear in. THIS is the only place it is written down:
+        # WPF lays them out in the order of TabControl.Items, and that collection can be
+        # reordered at runtime (verified: headers A,B,C become C,A,B, FindName still
+        # resolves, content and selection survive). TabIndex does NOT do it - that only
+        # steers the Tab key.
+        $script:tabOrder = @('Missing', 'Unknown', 'Extras', 'Mismatch', 'NoId', 'Orphan', 'Setup')
+
+        # Name-and-grid pairs, for the column widths in the state file.
         $script:gridsByName = @(foreach ($e in $script:tabUi.Values) {
             , @($e.GridName, $e.Grid)
             if ($e.Contains('GridOk')) { , @($e.GridOkName, $e.GridOk) }
         })
-        # Every grid there is, in tab order - the one list the generic loops use.
-        $script:allGrids = @(foreach ($e in $script:tabUi.Values) {
+        # Put the headers in the order $script:tabOrder asks for. Removing and re-adding a
+        # TabItem keeps its x:Name, its content and its handlers - only the position moves.
+        # A key missing from the order list would silently drop its tab, so that is a throw.
+        $tabs = $window.FindName('Tabs')
+        $fehlend = @($script:tabUi.Keys | Where-Object { $_ -notin $script:tabOrder })
+        if ($fehlend.Count) { throw "tabOrder is missing: $($fehlend -join ', ')" }
+        $inOrder = @($script:tabOrder | ForEach-Object { $script:tabUi[$_].Tab })
+        foreach ($it in $inOrder) { $tabs.Items.Remove($it) }
+        foreach ($it in $inOrder) { $null = $tabs.Items.Add($it) }
+        $tabs.SelectedIndex = 0
+
+        # Every grid there is, in the order the tabs are shown - the one list the generic
+        # loops use, so nothing added later can be forgotten in one of them.
+        $script:allGrids = @(foreach ($k in $script:tabOrder) {
+            $e = $script:tabUi[$k]
             $e.Grid
             if ($e.Contains('GridOk')) { $e.GridOk }
         })
@@ -782,28 +801,27 @@ function Show-MissingWpf
         $okLabel     = $window.FindName('OkLabel')
         $btnMmOk     = $window.FindName('BtnMismatchOk')
         $btnMmUndo   = $window.FindName('BtnMismatchUndo')
-        $row4Top     = $window.FindName('Row4Top')
-        $row4Bottom  = $window.FindName('Row4Bottom')
-        $tabs        = $window.FindName('Tabs')
+        $row_mismatch_top     = $window.FindName('RowMismatchTop')
+        $row_mismatch_bottom  = $window.FindName('RowMismatchBottom')
         # Resolved with everything else in $script:tabUi above; named here for readability.
-        $tabMissing  = $script:tabUi['Missing'].Tab
-        $tabUnknown  = $script:tabUi['Unknown'].Tab
-        $tabExtras   = $script:tabUi['Extras'].Tab
-        $tabMismatch = $script:tabUi['Mismatch'].Tab
-        $tabNoId     = $script:tabUi['NoId'].Tab
-        $tabOrphan   = $script:tabUi['Orphan'].Tab
-        $tabSetup    = $script:tabUi['Setup'].Tab
+        $tab_missing  = $script:tabUi['Missing'].Tab
+        $tab_unknown  = $script:tabUi['Unknown'].Tab
+        $tab_extras   = $script:tabUi['Extras'].Tab
+        $tab_mismatch = $script:tabUi['Mismatch'].Tab
+        $tab_noid     = $script:tabUi['NoId'].Tab
+        $tab_orphan   = $script:tabUi['Orphan'].Tab
+        $tab_setup    = $script:tabUi['Setup'].Tab
         $warnScan    = $window.FindName('WarnScan')
         # Tab headers carry the counts so you see the size of each list at a glance. Every
         # tab's data is scanned in the background after the window shows, so all of them
         # start as "(loading…)" and get their count once their own scan completes (see below).
-        $tabMissing.Header  = '{0} ({1})' -f $Lang.Tab1Header, $Lang.Loading
-        $tabUnknown.Header  = '{0} ({1})' -f $Lang.Tab2Header, $Lang.Loading
-        $tabExtras.Header   = '{0} ({1})' -f $Lang.Tab3Header, $Lang.Loading
-        $tabMismatch.Header = '{0} ({1})' -f $Lang.Tab4Header, $Lang.Loading
-        $tabNoId.Header     = '{0} ({1})' -f $Lang.Tab5Header, $Lang.Loading
-        $tabOrphan.Header   = '{0} ({1})' -f $Lang.Tab6Header, $Lang.Loading
-        $tabSetup.Header    = '{0} ({1})' -f $Lang.Tab7Header, $Lang.Loading
+        $tab_missing.Header  = '{0} ({1})' -f $Lang.Tab1Header, $Lang.Loading
+        $tab_unknown.Header  = '{0} ({1})' -f $Lang.Tab2Header, $Lang.Loading
+        $tab_extras.Header   = '{0} ({1})' -f $Lang.Tab3Header, $Lang.Loading
+        $tab_mismatch.Header = '{0} ({1})' -f $Lang.Tab4Header, $Lang.Loading
+        $tab_noid.Header     = '{0} ({1})' -f $Lang.Tab5Header, $Lang.Loading
+        $tab_orphan.Header   = '{0} ({1})' -f $Lang.Tab6Header, $Lang.Loading
+        $tab_setup.Header    = '{0} ({1})' -f $Lang.Tab7Header, $Lang.Loading
         # The window title repeats all five tab headers, so the taskbar entry alone says
         # how much is open in each list - without switching tabs or even focusing the
         # window. Built from the headers themselves, so it follows them automatically,
@@ -812,13 +830,13 @@ function Show-MissingWpf
         & $updateTitle
         # The collection views are created once the matching background scan returns;
         # the sort and filter handlers below guard on them being $null until then.
-        $viewUnknown = $null
-        $viewExtras = $null
-        $viewMismatch = $null
-        $viewNoId = $null
-        $viewOrphan = $null
-        $viewSetup = $null
-        $filterMissing = $window.FindName('Filter')
+        $view_unknown = $null
+        $view_extras = $null
+        $view_mismatch = $null
+        $view_noid = $null
+        $view_orphan = $null
+        $view_setup = $null
+        $filter_missing = $window.FindName('FilterMissing')
         $sort   = $window.FindName('Sort')
         $status = $window.FindName('Status')
         $btnRefresh    = $window.FindName('BtnRefresh')
@@ -915,15 +933,14 @@ function Show-MissingWpf
                 # survives a different window height.
                 if ($st.Split4Top -gt 0 -and $st.Split4Bottom -gt 0)
                 {
-                    $row4Top.Height    = [System.Windows.GridLength]::new([double]$st.Split4Top, [System.Windows.GridUnitType]::Star)
-                    $row4Bottom.Height = [System.Windows.GridLength]::new([double]$st.Split4Bottom, [System.Windows.GridUnitType]::Star)
+                    $row_mismatch_top.Height    = [System.Windows.GridLength]::new([double]$st.Split4Top, [System.Windows.GridUnitType]::Star)
+                    $row_mismatch_bottom.Height = [System.Windows.GridLength]::new([double]$st.Split4Bottom, [System.Windows.GridUnitType]::Star)
                 }
-                # Column widths per grid, keyed by the column's BINDING PATH - not by its
-                # position. A positional list silently shifts onto the wrong columns the
-                # moment one is added, removed or reordered: dropping tab 5's "Inhalt" column
-                # handed its 90 px to "Ordner", whose MinWidth is 200, so that column showed
-                # 200, saved 90 straight back and was stuck there for good. Files still in
-                # the old positional form are read by index and rewritten by name on close.
+                # Column widths per grid, keyed by the grid's x:Name and then by the column's
+                # BINDING PATH - never by position. A positional list silently shifts onto the
+                # wrong columns the moment one is added, removed or reordered: dropping tab 5's
+                # "Inhalt" column handed its 90 px to "Ordner", whose MinWidth is 200, so that
+                # column showed 200, saved 90 straight back and was stuck there for good.
                 # Setting Width here is NOT enough: until a grid has laid out real cells, the
                 # column keeps showing its MinWidth and the assignment is silently lost (the
                 # grouped tabs start with every group collapsed, so no cell exists at all).
@@ -934,18 +951,11 @@ function Show-MissingWpf
                     foreach ($pair in $script:gridsByName)
                     {
                         $stored = $st.Columns.($pair[0])
-                        $byName = $stored -is [System.Management.Automation.PSCustomObject]
-                        $list   = if ($byName) { @() } else { @($stored) }
                         $cols   = $pair[1].Columns
                         $widths = @(for ($i = 0; $i -lt $cols.Count; $i++)
                         {
-                            $key = [string]$cols[$i].Binding.Path.Path
-                            if ($byName)
-                            {
-                                if ($stored.PSObject.Properties.Name -contains $key) { [double]$stored.$key } else { 0 }
-                            }
-                            elseif ($i -lt $list.Count) { [double]$list[$i] }
-                            else { 0 }
+                            $spalte = [string]$cols[$i].Binding.Path.Path
+                            if ($stored -and $stored.PSObject.Properties[$spalte]) { [double]$stored.$spalte } else { 0 }
                         })
                         for ($i = 0; $i -lt $cols.Count; $i++)
                         {
@@ -1092,46 +1102,46 @@ function Show-MissingWpf
 
         # Tab 1's view is built by its background scan just like tabs 2-4, so it does not
         # exist yet; every handler below is guarded until the bind handler creates it.
-        $viewMissing = $null
+        $view_missing = $null
 
         # Reorder only the series groups (per the sort bar), keeping seasons and
         # episodes in their natural order within each series. The primary sort is a
         # series-level value (same on every row of a series), so the series stay
         # contiguous and the grouping/tree is preserved; Series/Season/Episode are
         # always appended as tie-breakers to keep the within-series order stable.
-        # Plain scriptblock (NOT GetNewClosure) so it reads the current $viewMissing: a closure
+        # Plain scriptblock (NOT GetNewClosure) so it reads the current $view_missing: a closure
         # would keep sorting the view from the first load after every refresh.
         # DeferRefresh batches the whole rewrite into ONE refresh. Without it every single
         # SortDescriptions.Add on a bound view re-sorts and re-renders all rows - measured
         # at 1364 ms for these 4 keys over 4912 rows versus 416 ms deferred.
-        $applySortMissing = {
-            if (-not $viewMissing) { return }
-            $defer = $viewMissing.DeferRefresh()
+        $apply_sort_missing = {
+            if (-not $view_missing) { return }
+            $defer = $view_missing.DeferRefresh()
             try
             {
-                $viewMissing.SortDescriptions.Clear()
+                $view_missing.SortDescriptions.Clear()
                 switch ($sort.SelectedIndex)
                 {
-                    1 { $viewMissing.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('SeriesMissing', 'Ascending')) }
-                    2 { $viewMissing.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('SeriesMissing', 'Descending')) }
-                    3 { $viewMissing.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('SeriesTotal', 'Ascending')) }
-                    4 { $viewMissing.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('SeriesTotal', 'Descending')) }
+                    1 { $view_missing.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('SeriesMissing', 'Ascending')) }
+                    2 { $view_missing.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('SeriesMissing', 'Descending')) }
+                    3 { $view_missing.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('SeriesTotal', 'Ascending')) }
+                    4 { $view_missing.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('SeriesTotal', 'Descending')) }
                 }
                 foreach ($f in 'Series', 'Season', 'Episode')
                 {
-                    $viewMissing.SortDescriptions.Add([System.ComponentModel.SortDescription]::new($f, 'Ascending'))
+                    $view_missing.SortDescriptions.Add([System.ComponentModel.SortDescription]::new($f, 'Ascending'))
                 }
             }
             finally { $defer.Dispose() }
         }
-        $sort.Add_SelectionChanged($applySortMissing)
+        $sort.Add_SelectionChanged($apply_sort_missing)
         # Live filter on the series name; re-evaluated on each keystroke via Refresh.
         # The query is split on whitespace and a series matches only if it contains
         # ALL terms (case-insensitive AND), so "office us" matches "The Office (US)".
         # Attached to the view by the bind handler, like the other tabs' predicates.
         $missingFilter = [Predicate[object]] {
             param($item)
-            $q = $filterMissing.Text
+            $q = $filter_missing.Text
             if ([string]::IsNullOrWhiteSpace($q)) { return $true }
             foreach ($term in ($q -split '\s+'))
             {
@@ -1139,47 +1149,47 @@ function Show-MissingWpf
             }
             return $true
         }
-        $filterMissing.Add_TextChanged({ if ($viewMissing) { $viewMissing.Refresh() } })
+        $filter_missing.Add_TextChanged({ if ($view_missing) { $view_missing.Refresh() } })
 
         # Tab 2 (present files with no recognized season) is populated in the background
         # after the window is shown - its scan over the whole library is slow - so its
         # view and grid are bound later in the scan-completion handler. Here we only set
         # up its sort bar. Icons: updown = A-Z, down/up chevron = many/few first.
-        $sortUnknown.ItemsSource = @(
+        $sort_unknown.ItemsSource = @(
             [WpfSortOption]@{ Icon = [string][char]0xE8CB; Label = $Lang.SortSeriesAz }
             [WpfSortOption]@{ Icon = [string][char]0xE70D; Label = $Lang.SortCountMany }
             [WpfSortOption]@{ Icon = [string][char]0xE70E; Label = $Lang.SortCountFew }
         )
-        $sortUnknown.SelectedIndex = 1
+        $sort_unknown.SelectedIndex = 1
         # Reorder the series groups by file count (a series-level value, so each series
         # stays contiguous), Series/Episode as stable tie-breakers. Guarded because the
         # view does not exist until the background scan returns. Plain scriptblock (no
-        # GetNewClosure) so it reads the later-assigned $viewUnknown live.
-        $applySortUnknown = {
-            if (-not $viewUnknown) { return }
-            $defer = $viewUnknown.DeferRefresh()      # one refresh instead of one per Add
+        # GetNewClosure) so it reads the later-assigned $view_unknown live.
+        $apply_sort_unknown = {
+            if (-not $view_unknown) { return }
+            $defer = $view_unknown.DeferRefresh()      # one refresh instead of one per Add
             try
             {
-                $viewUnknown.SortDescriptions.Clear()
-                switch ($sortUnknown.SelectedIndex)
+                $view_unknown.SortDescriptions.Clear()
+                switch ($sort_unknown.SelectedIndex)
                 {
-                    1 { $viewUnknown.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('SeriesCount', 'Descending')) }
-                    2 { $viewUnknown.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('SeriesCount', 'Ascending')) }
+                    1 { $view_unknown.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('SeriesCount', 'Descending')) }
+                    2 { $view_unknown.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('SeriesCount', 'Ascending')) }
                 }
                 foreach ($f in 'Series', 'EpisodeNo', 'File')
                 {
-                    $viewUnknown.SortDescriptions.Add([System.ComponentModel.SortDescription]::new($f, 'Ascending'))
+                    $view_unknown.SortDescriptions.Add([System.ComponentModel.SortDescription]::new($f, 'Ascending'))
                 }
             }
             finally { $defer.Dispose() }
         }
-        $sortUnknown.Add_SelectionChanged($applySortUnknown)
+        $sort_unknown.Add_SelectionChanged($apply_sort_unknown)
         # Live series filter for tab 2 (same AND-token search as tab 1). The predicate is
-        # attached to $viewUnknown once the background scan builds it (see the scan handler);
+        # attached to $view_unknown once the background scan builds it (see the scan handler);
         # here we just re-run it on each keystroke, guarded until the view exists.
         $unknownFilter = [Predicate[object]] {
             param($item)
-            $q = $filterUnknown.Text
+            $q = $filter_unknown.Text
             if ([string]::IsNullOrWhiteSpace($q)) { return $true }
             foreach ($term in ($q -split '\s+'))
             {
@@ -1187,39 +1197,39 @@ function Show-MissingWpf
             }
             return $true
         }
-        $filterUnknown.Add_TextChanged({ if ($viewUnknown) { $viewUnknown.Refresh() } })
+        $filter_unknown.Add_TextChanged({ if ($view_unknown) { $view_unknown.Refresh() } })
 
         # Tab 3 (orphaned extras) sort bar - same design as tab 2. Grouped by release
         # folder; sort by folder name (A-Z) or by number of orphaned files.
-        $sortExtras.ItemsSource = @(
+        $sort_extras.ItemsSource = @(
             [WpfSortOption]@{ Icon = [string][char]0xE8CB; Label = $Lang.SortFolderAz }
             [WpfSortOption]@{ Icon = [string][char]0xE70D; Label = $Lang.SortCountMany }
             [WpfSortOption]@{ Icon = [string][char]0xE70E; Label = $Lang.SortCountFew }
         )
-        $sortExtras.SelectedIndex = 1
-        $applySortExtras = {
-            if (-not $viewExtras) { return }
-            $defer = $viewExtras.DeferRefresh()      # one refresh instead of one per Add
+        $sort_extras.SelectedIndex = 1
+        $apply_sort_extras = {
+            if (-not $view_extras) { return }
+            $defer = $view_extras.DeferRefresh()      # one refresh instead of one per Add
             try
             {
-                $viewExtras.SortDescriptions.Clear()
-                switch ($sortExtras.SelectedIndex)
+                $view_extras.SortDescriptions.Clear()
+                switch ($sort_extras.SelectedIndex)
                 {
-                    1 { $viewExtras.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('SeriesCount', 'Descending')) }
-                    2 { $viewExtras.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('SeriesCount', 'Ascending')) }
+                    1 { $view_extras.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('SeriesCount', 'Descending')) }
+                    2 { $view_extras.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('SeriesCount', 'Ascending')) }
                 }
                 foreach ($f in 'Series', 'File')
                 {
-                    $viewExtras.SortDescriptions.Add([System.ComponentModel.SortDescription]::new($f, 'Ascending'))
+                    $view_extras.SortDescriptions.Add([System.ComponentModel.SortDescription]::new($f, 'Ascending'))
                 }
             }
             finally { $defer.Dispose() }
         }
-        $sortExtras.Add_SelectionChanged($applySortExtras)
+        $sort_extras.Add_SelectionChanged($apply_sort_extras)
         # Live filter for tab 3 (same AND-token search, matched against the folder label).
         $extrasFilter = [Predicate[object]] {
             param($item)
-            $q = $filterExtras.Text
+            $q = $filter_extras.Text
             if ([string]::IsNullOrWhiteSpace($q)) { return $true }
             foreach ($term in ($q -split '\s+'))
             {
@@ -1227,13 +1237,13 @@ function Show-MissingWpf
             }
             return $true
         }
-        $filterExtras.Add_TextChanged({ if ($viewExtras) { $viewExtras.Refresh() } })
+        $filter_extras.Add_TextChanged({ if ($view_extras) { $view_extras.Refresh() } })
 
         # Tab 5 (no provider id): flat list, sorted by the DataGrid's own column headers.
         # The search matches the Jellyfin name OR the folder, so a row is findable by either.
         $noIdFilter = [Predicate[object]] {
             param($item)
-            $q = $filterNoId.Text
+            $q = $filter_noid.Text
             if ([string]::IsNullOrWhiteSpace($q)) { return $true }
             foreach ($term in ($q -split '\s+'))
             {
@@ -1241,14 +1251,14 @@ function Show-MissingWpf
             }
             return $true
         }
-        $filterNoId.Add_TextChanged({ if ($viewNoId) { $viewNoId.Refresh() } })
+        $filter_noid.Add_TextChanged({ if ($view_noid) { $view_noid.Refresh() } })
 
         # Tab 6 (folders no library covers): column headers sort it. The search matches the
         # drive label, the Windows path OR the Jellyfin path - a row is findable by whichever
         # of the three one happens to have at hand.
         $orphanFilter = [Predicate[object]] {
             param($item)
-            $q = $filterOrphan.Text
+            $q = $filter_orphan.Text
             if ([string]::IsNullOrWhiteSpace($q)) { return $true }
             foreach ($term in ($q -split '\s+'))
             {
@@ -1256,12 +1266,12 @@ function Show-MissingWpf
             }
             return $true
         }
-        $filterOrphan.Add_TextChanged({ if ($viewOrphan) { $viewOrphan.Refresh() } })
+        $filter_orphan.Add_TextChanged({ if ($view_orphan) { $view_orphan.Refresh() } })
 
         # Live filter for tab 7 (same AND-token search over the three visible columns).
         $setupFilter = [Predicate[object]] {
             param($item)
-            $q = $filterSetup.Text
+            $q = $filter_setup.Text
             if ([string]::IsNullOrWhiteSpace($q)) { return $true }
             foreach ($term in ($q -split '\s+'))
             {
@@ -1269,38 +1279,38 @@ function Show-MissingWpf
             }
             return $true
         }
-        $filterSetup.Add_TextChanged({ if ($viewSetup) { $viewSetup.Refresh() } })
+        $filter_setup.Add_TextChanged({ if ($view_setup) { $view_setup.Refresh() } })
 
         # Tab 4 (name-vs-folder mismatch): no sort combobox - the DataGrid's own column-header
-        # sorting drives it (see the Sorting handler below). $applySortMismatch applies a sort by any
+        # sorting drives it (see the Sorting handler below). $apply_sort_mismatch applies a sort by any
         # column and ALWAYS appends name + folder as stable secondary keys; it also records the
-        # current sort in $script:sortMismatchPath/Dir so a refresh can restore it. Defaults to overlap
+        # current sort in $script:sort_mismatch_path/Dir so a refresh can restore it. Defaults to overlap
         # ascending, or whatever was active before a refresh.
-        $script:sortMismatchPath = 'OverlapVal'
-        $script:sortMismatchDir  = [System.ComponentModel.ListSortDirection]::Ascending
-        $applySortMismatch = {
+        $script:sort_mismatch_path = 'OverlapVal'
+        $script:sort_mismatch_dir  = [System.ComponentModel.ListSortDirection]::Ascending
+        $apply_sort_mismatch = {
             param($path, $dir)
-            if (-not $viewMismatch) { return }
-            $script:sortMismatchPath = $path
-            $script:sortMismatchDir  = $dir
-            $defer = $viewMismatch.DeferRefresh()      # one refresh instead of one per Add
+            if (-not $view_mismatch) { return }
+            $script:sort_mismatch_path = $path
+            $script:sort_mismatch_dir  = $dir
+            $defer = $view_mismatch.DeferRefresh()      # one refresh instead of one per Add
             try
             {
-                $viewMismatch.SortDescriptions.Clear()
-                $viewMismatch.SortDescriptions.Add([System.ComponentModel.SortDescription]::new($path, $dir))
-                if ($path -ne 'JellyfinName') { $viewMismatch.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('JellyfinName', [System.ComponentModel.ListSortDirection]::Ascending)) }
-                if ($path -ne 'Folder')       { $viewMismatch.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('Folder', [System.ComponentModel.ListSortDirection]::Ascending)) }
+                $view_mismatch.SortDescriptions.Clear()
+                $view_mismatch.SortDescriptions.Add([System.ComponentModel.SortDescription]::new($path, $dir))
+                if ($path -ne 'JellyfinName') { $view_mismatch.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('JellyfinName', [System.ComponentModel.ListSortDirection]::Ascending)) }
+                if ($path -ne 'Folder')       { $view_mismatch.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('Folder', [System.ComponentModel.ListSortDirection]::Ascending)) }
             }
             finally { $defer.Dispose() }
-            foreach ($c in $gridMismatch.Columns) { $c.SortDirection = $null }
-            $col = @($gridMismatch.Columns | Where-Object { $_.SortMemberPath -eq $path })[0]
+            foreach ($c in $grid_mismatch.Columns) { $c.SortDirection = $null }
+            $col = @($grid_mismatch.Columns | Where-Object { $_.SortMemberPath -eq $path })[0]
             if ($col) { $col.SortDirection = $dir }
         }
         # Live filter for tab 4: AND-token search matched against the Jellyfin name OR the
         # folder name (so a row is findable by either side).
         $mismatchFilter = [Predicate[object]] {
             param($item)
-            $q = $filterMismatch.Text
+            $q = $filter_mismatch.Text
             if ([string]::IsNullOrWhiteSpace($q)) { return $true }
             foreach ($term in ($q -split '\s+'))
             {
@@ -1308,7 +1318,7 @@ function Show-MissingWpf
             }
             return $true
         }
-        $filterMismatch.Add_TextChanged({ if ($viewMismatch) { $viewMismatch.Refresh() }; if ($view4ok) { $view4ok.Refresh() } })
+        $filter_mismatch.Add_TextChanged({ if ($view_mismatch) { $view_mismatch.Refresh() }; if ($view4ok) { $view4ok.Refresh() } })
 
         # ---- Tab 4: "checked & OK" list ----
         # Rows that are flagged as a mismatch but are actually correct (e.g. a German
@@ -1392,17 +1402,17 @@ function Show-MissingWpf
                 })
             }
             if ($migrated) { & $saveOkList }
-            $script:viewMismatch = [System.Windows.Data.CollectionViewSource]::GetDefaultView($pending.ToArray())
-            $viewMismatch.Filter = $mismatchFilter
-            $gridMismatch.ItemsSource = $viewMismatch
-            & $applySortMismatch $script:sortMismatchPath $script:sortMismatchDir
+            $script:view_mismatch = [System.Windows.Data.CollectionViewSource]::GetDefaultView($pending.ToArray())
+            $view_mismatch.Filter = $mismatchFilter
+            $grid_mismatch.ItemsSource = $view_mismatch
+            & $apply_sort_mismatch $script:sort_mismatch_path $script:sort_mismatch_dir
             $script:view4ok = [System.Windows.Data.CollectionViewSource]::GetDefaultView($okRows.ToArray())
             $view4ok.Filter = $mismatchFilter
             # Bind before sorting - see the note in the tab-refresh handler: a rebind clears
             # the view's SortDescriptions, so sorting first loses the order on every refresh.
-            $gridMismatchOk.ItemsSource = $view4ok
+            $grid_mismatch_ok.ItemsSource = $view4ok
             $view4ok.SortDescriptions.Add([System.ComponentModel.SortDescription]::new('Folder', [System.ComponentModel.ListSortDirection]::Ascending))
-            $tabMismatch.Header = '{0} ({1})' -f $Lang.Tab4Header, $pending.Count
+            $tab_mismatch.Header = '{0} ({1})' -f $Lang.Tab4Header, $pending.Count
             $okLabel.Text = '{0} ({1})' -f $Lang.Tab4OkLabel, $okRows.Count
             & $updateTitle
         }
@@ -1562,13 +1572,13 @@ function Show-MissingWpf
                 else { Set-Status 'StDiagCopiedMany' $blocks.Count }
             }
         }
-        $gridMismatch.ContextMenu.Items[0].Add_Click({ & $copyDiag $gridMismatch.SelectedItems })
-        $gridMismatchOk.ContextMenu.Items[0].Add_Click({ & $copyDiag $gridMismatchOk.SelectedItems })
-        $gridUnknown.ContextMenu.Items[0].Add_Click({ & $copyDiag $gridUnknown.SelectedItems })
-        $gridNoId.ContextMenu.Items[0].Add_Click({ & $copyDiag $gridNoId.SelectedItems })
+        $grid_mismatch.ContextMenu.Items[0].Add_Click({ & $copyDiag $grid_mismatch.SelectedItems })
+        $grid_mismatch_ok.ContextMenu.Items[0].Add_Click({ & $copyDiag $grid_mismatch_ok.SelectedItems })
+        $grid_unknown.ContextMenu.Items[0].Add_Click({ & $copyDiag $grid_unknown.SelectedItems })
+        $grid_noid.ContextMenu.Items[0].Add_Click({ & $copyDiag $grid_noid.SelectedItems })
 
         $btnMmOk.Add_Click({
-            $sel = @($gridMismatch.SelectedItems)
+            $sel = @($grid_mismatch.SelectedItems)
             if ($sel.Count -eq 0) { Set-Status 'StSelectRowUpper'; return }
             $reason = $okReason.Text.Trim()
             $today  = (Get-Date).ToString('yyyy-MM-dd')
@@ -1591,7 +1601,7 @@ function Show-MissingWpf
             Set-Status 'StMarkedOk' $sel.Count
         })
         $btnMmUndo.Add_Click({
-            $sel = @($gridMismatchOk.SelectedItems)
+            $sel = @($grid_mismatch_ok.SelectedItems)
             if ($sel.Count -eq 0) { Set-Status 'StSelectRowLower'; return }
             foreach ($r in $sel)
             {
@@ -1610,13 +1620,13 @@ function Show-MissingWpf
             # tabs, added later, put the caret in a box belonging to a different tab.
             $box = switch (& $selectedTabKey)
             {
-                'Missing'  { $filterMissing }
-                'Unknown'  { $filterUnknown }
-                'Extras'   { $filterExtras }
-                'Mismatch' { $filterMismatch }
-                'NoId'     { $filterNoId }
-                'Orphan'   { $filterOrphan }
-                'Setup'    { $filterSetup }
+                'Missing'  { $filter_missing }
+                'Unknown'  { $filter_unknown }
+                'Extras'   { $filter_extras }
+                'Mismatch' { $filter_mismatch }
+                'NoId'     { $filter_noid }
+                'Orphan'   { $filter_orphan }
+                'Setup'    { $filter_setup }
             }
             if ($box)
             {
@@ -1653,7 +1663,7 @@ function Show-MissingWpf
         }
 
         # Double-click an episode row opens its season folder (same as the button).
-        $gridMissing.Add_MouseDoubleClick({
+        $grid_missing.Add_MouseDoubleClick({
             param($s, $e)
             $row = Get-RowFromEvent $e
             if (-not $row) { Set-Status 'StDblEpisodeRow'; return }
@@ -1686,7 +1696,7 @@ function Show-MissingWpf
         }
 
         # Tab 2: double-click an unassigned file opens its containing folder.
-        $gridUnknown.Add_MouseDoubleClick({
+        $grid_unknown.Add_MouseDoubleClick({
             param($s, $e)
             $row = Get-RowFromEvent $e
             if (-not $row) { Set-Status 'StDblFileRow'; return }
@@ -1694,54 +1704,54 @@ function Show-MissingWpf
         })
 
         # Tab 2: type-to-filter and Tab-to-filter, mirroring the missing-episodes grid.
-        $gridUnknown.Add_PreviewTextInput({
+        $grid_unknown.Add_PreviewTextInput({
             param($s, $e)
             if ([string]::IsNullOrEmpty($e.Text)) { return }
-            $filterUnknown.Text += $e.Text
-            $null = $filterUnknown.Focus()
-            $filterUnknown.CaretIndex = $filterUnknown.Text.Length
+            $filter_unknown.Text += $e.Text
+            $null = $filter_unknown.Focus()
+            $filter_unknown.CaretIndex = $filter_unknown.Text.Length
             $e.Handled = $true
         })
-        $gridUnknown.Add_PreviewKeyDown({
+        $grid_unknown.Add_PreviewKeyDown({
             param($s, $e)
             if ($e.Key -eq 'D' -and [System.Windows.Input.Keyboard]::Modifiers -eq [System.Windows.Input.ModifierKeys]::Control) {
-                & $copyDiag $gridUnknown.SelectedItems
+                & $copyDiag $grid_unknown.SelectedItems
                 $e.Handled = $true
                 return
             }
             if ($e.Key -eq 'Tab' -and [System.Windows.Input.Keyboard]::Modifiers -eq [System.Windows.Input.ModifierKeys]::None) {
-                $null = $filterUnknown.Focus()
-                $filterUnknown.CaretIndex = $filterUnknown.Text.Length
+                $null = $filter_unknown.Focus()
+                $filter_unknown.CaretIndex = $filter_unknown.Text.Length
                 $e.Handled = $true
             }
         })
 
         # Tab 3: double-click opens the extra's containing folder; type/Tab to filter.
-        $gridExtras.Add_MouseDoubleClick({
+        $grid_extras.Add_MouseDoubleClick({
             param($s, $e)
             $row = Get-RowFromEvent $e
             if (-not $row) { Set-Status 'StDblFileRow'; return }
             Open-FileFolder $row.Path
         })
-        $gridExtras.Add_PreviewTextInput({
+        $grid_extras.Add_PreviewTextInput({
             param($s, $e)
             if ([string]::IsNullOrEmpty($e.Text)) { return }
-            $filterExtras.Text += $e.Text
-            $null = $filterExtras.Focus()
-            $filterExtras.CaretIndex = $filterExtras.Text.Length
+            $filter_extras.Text += $e.Text
+            $null = $filter_extras.Focus()
+            $filter_extras.CaretIndex = $filter_extras.Text.Length
             $e.Handled = $true
         })
-        $gridExtras.Add_PreviewKeyDown({
+        $grid_extras.Add_PreviewKeyDown({
             param($s, $e)
             if ($e.Key -eq 'Tab' -and [System.Windows.Input.Keyboard]::Modifiers -eq [System.Windows.Input.ModifierKeys]::None) {
-                $null = $filterExtras.Focus()
-                $filterExtras.CaretIndex = $filterExtras.Text.Length
+                $null = $filter_extras.Focus()
+                $filter_extras.CaretIndex = $filter_extras.Text.Length
                 $e.Handled = $true
             }
         })
 
         # Tab 5: double-click opens the item's folder; type/Tab to filter, same as the others.
-        $gridNoId.Add_MouseDoubleClick({
+        $grid_noid.Add_MouseDoubleClick({
             param($s, $e)
             $row = Get-RowFromEvent $e
             if (-not $row) { Set-Status 'StDblRow'; return }
@@ -1750,26 +1760,26 @@ function Show-MissingWpf
         # Tab 6: the rows already carry a finished Windows path, so no mapping is needed.
         # A row in the lower group points at a folder that is GONE - that is the finding,
         # so say it in the status bar instead of doing nothing.
-        $gridOrphan.Add_MouseDoubleClick({
+        $grid_orphan.Add_MouseDoubleClick({
             param($s, $e)
             $row = Get-RowFromEvent $e
             if (-not $row -or $row.IsPlaceholder -or -not $row.Folder) { Set-Status 'StDblRow'; return }
             if (Test-Path -LiteralPath $row.Folder) { Set-Status 'StOpening' $row.Folder; Start-Process explorer.exe -ArgumentList "`"$($row.Folder)`"" }
             else { Set-Status 'StFolderUnreachable' $row.Folder }
         })
-        $gridOrphan.Add_PreviewTextInput({
+        $grid_orphan.Add_PreviewTextInput({
             param($s, $e)
             if ([string]::IsNullOrEmpty($e.Text)) { return }
-            $filterOrphan.Text += $e.Text
-            $null = $filterOrphan.Focus()
-            $filterOrphan.CaretIndex = $filterOrphan.Text.Length
+            $filter_orphan.Text += $e.Text
+            $null = $filter_orphan.Focus()
+            $filter_orphan.CaretIndex = $filter_orphan.Text.Length
             $e.Handled = $true
         })
-        $gridOrphan.Add_PreviewKeyDown({
+        $grid_orphan.Add_PreviewKeyDown({
             param($s, $e)
             if ($e.Key -eq 'Tab' -and [System.Windows.Input.Keyboard]::Modifiers -eq [System.Windows.Input.ModifierKeys]::None) {
-                $null = $filterOrphan.Focus()
-                $filterOrphan.CaretIndex = $filterOrphan.Text.Length
+                $null = $filter_orphan.Focus()
+                $filter_orphan.CaretIndex = $filter_orphan.Text.Length
                 $e.Handled = $true
             }
         })
@@ -1787,7 +1797,7 @@ function Show-MissingWpf
             if (Test-Path -LiteralPath $dir) { Set-Status 'StOpening' $dir; Start-Process explorer.exe -ArgumentList "`"$dir`"" }
             else { Set-Status 'StFolderUnreachable' $dir }
         }
-        $gridSetup.Add_MouseDoubleClick({
+        $grid_setup.Add_MouseDoubleClick({
             param($s, $e)
             Open-SetupRowFolder (Get-RowFromEvent $e)
         })
@@ -1823,128 +1833,128 @@ function Show-MissingWpf
                 else { Set-Status 'StDiagCopiedMany' $blocks.Count }
             }
         }
-        $gridSetup.ContextMenu.Items[0].Add_Click({ & $copyDiagSetup $gridSetup.SelectedItems })
-        $gridSetup.Add_PreviewTextInput({
+        $grid_setup.ContextMenu.Items[0].Add_Click({ & $copyDiagSetup $grid_setup.SelectedItems })
+        $grid_setup.Add_PreviewTextInput({
             param($s, $e)
             if ([string]::IsNullOrEmpty($e.Text)) { return }
-            $filterSetup.Text += $e.Text
-            $null = $filterSetup.Focus()
-            $filterSetup.CaretIndex = $filterSetup.Text.Length
+            $filter_setup.Text += $e.Text
+            $null = $filter_setup.Focus()
+            $filter_setup.CaretIndex = $filter_setup.Text.Length
             $e.Handled = $true
         })
-        $gridSetup.Add_PreviewKeyDown({
+        $grid_setup.Add_PreviewKeyDown({
             param($s, $e)
             if ($e.Key -eq 'D' -and [System.Windows.Input.Keyboard]::Modifiers -eq [System.Windows.Input.ModifierKeys]::Control) {
-                & $copyDiagSetup $gridSetup.SelectedItems
+                & $copyDiagSetup $grid_setup.SelectedItems
                 $e.Handled = $true
                 return
             }
             if ($e.Key -eq 'Tab' -and [System.Windows.Input.Keyboard]::Modifiers -eq [System.Windows.Input.ModifierKeys]::None) {
-                $null = $filterSetup.Focus()
-                $filterSetup.CaretIndex = $filterSetup.Text.Length
+                $null = $filter_setup.Focus()
+                $filter_setup.CaretIndex = $filter_setup.Text.Length
                 $e.Handled = $true
             }
         })
 
-        $gridNoId.Add_PreviewTextInput({
+        $grid_noid.Add_PreviewTextInput({
             param($s, $e)
             if ([string]::IsNullOrEmpty($e.Text)) { return }
-            $filterNoId.Text += $e.Text
-            $null = $filterNoId.Focus()
-            $filterNoId.CaretIndex = $filterNoId.Text.Length
+            $filter_noid.Text += $e.Text
+            $null = $filter_noid.Focus()
+            $filter_noid.CaretIndex = $filter_noid.Text.Length
             $e.Handled = $true
         })
-        $gridNoId.Add_PreviewKeyDown({
+        $grid_noid.Add_PreviewKeyDown({
             param($s, $e)
             if ($e.Key -eq 'D' -and [System.Windows.Input.Keyboard]::Modifiers -eq [System.Windows.Input.ModifierKeys]::Control) {
-                & $copyDiag $gridNoId.SelectedItems
+                & $copyDiag $grid_noid.SelectedItems
                 $e.Handled = $true
                 return
             }
             if ($e.Key -eq 'Tab' -and [System.Windows.Input.Keyboard]::Modifiers -eq [System.Windows.Input.ModifierKeys]::None) {
-                $null = $filterNoId.Focus()
-                $filterNoId.CaretIndex = $filterNoId.Text.Length
+                $null = $filter_noid.Focus()
+                $filter_noid.CaretIndex = $filter_noid.Text.Length
                 $e.Handled = $true
             }
         })
 
         # Tab 4: double-click opens the item's folder (rows carry a synthesised path whose
         # parent is the item's own folder); type/Tab to filter.
-        $gridMismatch.Add_MouseDoubleClick({
+        $grid_mismatch.Add_MouseDoubleClick({
             param($s, $e)
             $row = Get-RowFromEvent $e
             if (-not $row) { Set-Status 'StDblRow'; return }
             Open-FileFolder $row.Path
         })
         # Same double-click behaviour for the "checked & OK" list below it.
-        $gridMismatchOk.Add_MouseDoubleClick({
+        $grid_mismatch_ok.Add_MouseDoubleClick({
             param($s, $e)
             $row = Get-RowFromEvent $e
             if (-not $row) { Set-Status 'StDblRow'; return }
             Open-FileFolder $row.Path
         })
-        $gridMismatch.Add_PreviewTextInput({
+        $grid_mismatch.Add_PreviewTextInput({
             param($s, $e)
             if ([string]::IsNullOrEmpty($e.Text)) { return }
-            $filterMismatch.Text += $e.Text
-            $null = $filterMismatch.Focus()
-            $filterMismatch.CaretIndex = $filterMismatch.Text.Length
+            $filter_mismatch.Text += $e.Text
+            $null = $filter_mismatch.Focus()
+            $filter_mismatch.CaretIndex = $filter_mismatch.Text.Length
             $e.Handled = $true
         })
-        $gridMismatch.Add_PreviewKeyDown({
+        $grid_mismatch.Add_PreviewKeyDown({
             param($s, $e)
             if ($e.Key -eq 'D' -and [System.Windows.Input.Keyboard]::Modifiers -eq [System.Windows.Input.ModifierKeys]::Control) {
-                & $copyDiag $gridMismatch.SelectedItems
+                & $copyDiag $grid_mismatch.SelectedItems
                 $e.Handled = $true
                 return
             }
             if ($e.Key -eq 'Tab' -and [System.Windows.Input.Keyboard]::Modifiers -eq [System.Windows.Input.ModifierKeys]::None) {
-                $null = $filterMismatch.Focus()
-                $filterMismatch.CaretIndex = $filterMismatch.Text.Length
+                $null = $filter_mismatch.Focus()
+                $filter_mismatch.CaretIndex = $filter_mismatch.Text.Length
                 $e.Handled = $true
             }
         })
-        $gridMismatchOk.Add_PreviewKeyDown({
+        $grid_mismatch_ok.Add_PreviewKeyDown({
             param($s, $e)
             if ($e.Key -eq 'D' -and [System.Windows.Input.Keyboard]::Modifiers -eq [System.Windows.Input.ModifierKeys]::Control) {
-                & $copyDiag $gridMismatchOk.SelectedItems
+                & $copyDiag $grid_mismatch_ok.SelectedItems
                 $e.Handled = $true
             }
         })
         # Number the rows in the row-header gutter (1-based, in the current sort/filter
         # order) so a row can be located quickly by its position. GetIndex() is the row's
         # index in the (sorted, filtered) view, so it renumbers on re-sort automatically.
-        $gridMismatch.Add_LoadingRow({ param($s, $e) $e.Row.Header = [string]($e.Row.GetIndex() + 1) })
+        $grid_mismatch.Add_LoadingRow({ param($s, $e) $e.Row.Header = [string]($e.Row.GetIndex() + 1) })
         # Column-header sorting: sort by the clicked column, then ALWAYS by folder as a stable
         # secondary key (so e.g. Archer's seasons come out S01..S14, not shuffled). Overlap
         # sorts by its numeric value (SortMemberPath=OverlapVal), not the "0 %" text.
-        $gridMismatch.Add_Sorting({
+        $grid_mismatch.Add_Sorting({
             param($s, $e)
-            if (-not $viewMismatch) { return }
+            if (-not $view_mismatch) { return }
             $path = $e.Column.SortMemberPath
             $dir = if ($e.Column.SortDirection -eq [System.ComponentModel.ListSortDirection]::Ascending) { [System.ComponentModel.ListSortDirection]::Descending } else { [System.ComponentModel.ListSortDirection]::Ascending }
-            & $applySortMismatch $path $dir
+            & $apply_sort_mismatch $path $dir
             $e.Handled = $true
         })
 
         # Typing while the grid has focus should filter, not trigger the grid's built-in
         # type-ahead. Redirect the character into the filter box and move focus there.
-        $gridMissing.Add_PreviewTextInput({
+        $grid_missing.Add_PreviewTextInput({
             param($s, $e)
             if ([string]::IsNullOrEmpty($e.Text)) { return }
-            $filterMissing.Text += $e.Text
-            $null = $filterMissing.Focus()
-            $filterMissing.CaretIndex = $filterMissing.Text.Length
+            $filter_missing.Text += $e.Text
+            $null = $filter_missing.Focus()
+            $filter_missing.CaretIndex = $filter_missing.Text.Length
             $e.Handled = $true
         })
 
         # Tab from the grid moves focus to the filter box (the DataGrid otherwise eats
         # Tab for cell navigation, which is useless in this read-only grid).
-        $gridMissing.Add_PreviewKeyDown({
+        $grid_missing.Add_PreviewKeyDown({
             param($s, $e)
             if ($e.Key -eq 'Tab' -and [System.Windows.Input.Keyboard]::Modifiers -eq [System.Windows.Input.ModifierKeys]::None) {
-                $null = $filterMissing.Focus()
-                $filterMissing.CaretIndex = $filterMissing.Text.Length
+                $null = $filter_missing.Focus()
+                $filter_missing.CaretIndex = $filter_missing.Text.Length
                 $e.Handled = $true
             }
         })
@@ -1985,11 +1995,11 @@ function Show-MissingWpf
         $fileTabRow = {
             switch (& $selectedTabKey)
             {
-                'Extras'   { $gridExtras.SelectedItem }
-                'Mismatch' { if ($gridMismatch.SelectedItem) { $gridMismatch.SelectedItem } else { $gridMismatchOk.SelectedItem } }
-                'NoId'     { $gridNoId.SelectedItem }
-                'Orphan'   { $gridOrphan.SelectedItem }
-                'Unknown'  { $gridUnknown.SelectedItem }
+                'Extras'   { $grid_extras.SelectedItem }
+                'Mismatch' { if ($grid_mismatch.SelectedItem) { $grid_mismatch.SelectedItem } else { $grid_mismatch_ok.SelectedItem } }
+                'NoId'     { $grid_noid.SelectedItem }
+                'Orphan'   { $grid_orphan.SelectedItem }
+                'Unknown'  { $grid_unknown.SelectedItem }
             }
         }
         # Tab 6 rows carry a finished Windows path in Folder instead of a Jellyfin Path, so
@@ -1998,7 +2008,7 @@ function Show-MissingWpf
         $btnOpenFolder.Add_Click({
             if ((& $selectedTabKey) -eq 'Orphan')
             {
-                $row = $gridOrphan.SelectedItem
+                $row = $grid_orphan.SelectedItem
                 if (-not $row -or $row.IsPlaceholder -or -not $row.Folder) { Set-Status 'StSelectFile'; return }
                 if (Test-Path -LiteralPath $row.Folder) { Set-Status 'StOpening' $row.Folder; Start-Process explorer.exe -ArgumentList "`"$($row.Folder)`"" }
                 else { Set-Status 'StFolderUnreachable' $row.Folder }
@@ -2014,12 +2024,12 @@ function Show-MissingWpf
             # Alles, was kein Datei-Tab und nicht Missing ist (heute: Setup), hat hier
             # nichts zu holen - sonst meldete die Statuszeile etwas ueber Episoden.
             if ($key -ne 'Missing') { Set-Status 'StNotOnThisTab'; return }
-            Open-SeasonFolder $gridMissing.SelectedItem
+            Open-SeasonFolder $grid_missing.SelectedItem
         })
         $btnCopyFolder.Add_Click({
             if ((& $selectedTabKey) -eq 'Orphan')
             {
-                $row = $gridOrphan.SelectedItem
+                $row = $grid_orphan.SelectedItem
                 if (-not $row -or $row.IsPlaceholder -or -not $row.Folder) { Set-Status 'StSelectFile'; return }
                 if (Set-Clipboard-Text $row.Folder) { Set-Status 'StCopiedFolder' $row.Folder }
                 return
@@ -2036,7 +2046,7 @@ function Show-MissingWpf
             # Alles, was kein Datei-Tab und nicht Missing ist (heute: Setup), hat hier
             # nichts zu holen - sonst meldete die Statuszeile etwas ueber Episoden.
             if ($key -ne 'Missing') { Set-Status 'StNotOnThisTab'; return }
-            $dir = Resolve-SeasonFolder $gridMissing.SelectedItem
+            $dir = Resolve-SeasonFolder $grid_missing.SelectedItem
             if ($dir -and (Set-Clipboard-Text $dir)) { Set-Status 'StCopiedFolder' $dir }
         })
         $btnOpenUrl.Add_Click({
@@ -2052,7 +2062,7 @@ function Show-MissingWpf
             # Alles, was kein Datei-Tab und nicht Missing ist (heute: Setup), hat hier
             # nichts zu holen - sonst meldete die Statuszeile etwas ueber Episoden.
             if ($key -ne 'Missing') { Set-Status 'StNotOnThisTab'; return }
-            $url = Get-SeasonUrl $gridMissing.SelectedItem
+            $url = Get-SeasonUrl $grid_missing.SelectedItem
             if ($url) { Set-Status 'StOpening' $url; Start-Process $url }
             else { Set-Status 'StSelectEpisodeUrl' }
         })
@@ -2067,7 +2077,7 @@ function Show-MissingWpf
             # Alles, was kein Datei-Tab und nicht Missing ist (heute: Setup), hat hier
             # nichts zu holen - sonst meldete die Statuszeile etwas ueber Episoden.
             if ($key -ne 'Missing') { Set-Status 'StNotOnThisTab'; return }
-            $url = Get-SeasonUrl $gridMissing.SelectedItem
+            $url = Get-SeasonUrl $grid_missing.SelectedItem
             if ($url -and (Set-Clipboard-Text $url)) { Set-Status 'StCopiedUrl' $url }
             elseif (-not $url) { Set-Status 'StSelectEpisodeUrl' }
         })
@@ -2090,7 +2100,7 @@ function Show-MissingWpf
             # Alles, was kein Datei-Tab und nicht Missing ist (heute: Setup), hat hier
             # nichts zu holen - sonst meldete die Statuszeile etwas ueber Episoden.
             if ($key -ne 'Missing') { Set-Status 'StNotOnThisTab'; return }
-            $row = $gridMissing.SelectedItem
+            $row = $grid_missing.SelectedItem
             if (-not $row) { Set-Status 'StSelectEpisode'; return }
             Start-EverythingSearch (Get-SeriesTerm $row (Get-PresentEpisodes $row.SeriesId))
         })
@@ -2106,7 +2116,7 @@ function Show-MissingWpf
             # Alles, was kein Datei-Tab und nicht Missing ist (heute: Setup), hat hier
             # nichts zu holen - sonst meldete die Statuszeile etwas ueber Episoden.
             if ($key -ne 'Missing') { Set-Status 'StNotOnThisTab'; return }
-            $row = $gridMissing.SelectedItem
+            $row = $grid_missing.SelectedItem
             if (-not $row) { Set-Status 'StSelectEpisode'; return }
             $present = Get-PresentEpisodes $row.SeriesId
             $ep = $present | Where-Object { $_.ParentIndexNumber -eq $row.Season -and $_.Path } | Select-Object -First 1
@@ -2167,8 +2177,8 @@ function Show-MissingWpf
                         Zoom      = $zoom.ScaleX
                         Maximized = ($window.WindowState -eq 'Maximized')
                         # Tab 4 splitter: the two rows' star weights (ratio, not pixels).
-                        Split4Top    = $row4Top.Height.Value
-                        Split4Bottom = $row4Bottom.Height.Value
+                        Split4Top    = $row_mismatch_top.Height.Value
+                        Split4Bottom = $row_mismatch_bottom.Height.Value
                         # Column widths per grid. Dragging a column header turns that column's
                         # Width into an absolute length, so only those are stored (as pixels);
                         # untouched star columns are written as 0 and keep stretching with the
@@ -2178,15 +2188,14 @@ function Show-MissingWpf
                         # would report its MinWidth and overwrite the stored widths with the
                         # minimums. Width.Value is set directly by dragging a column header and is
                         # correct whether or not the tab was ever shown.
-                        Columns      = [PSCustomObject]@{
-                            Grid    = & $colWidths $gridMissing
-                            Grid2   = & $colWidths $gridUnknown
-                            Grid3   = & $colWidths $gridExtras
-                            Grid4   = & $colWidths $gridMismatch
-                            Grid4Ok = & $colWidths $gridMismatchOk
-                            Grid5   = & $colWidths $gridNoId
-                            Grid6   = & $colWidths $gridOrphan
-                        }
+                        # Derived from $script:gridsByName, not written out by hand. The
+                        # hand-written version had grown stale: Grid7 was missing entirely,
+                        # so the Setup tab's widths were never saved at all.
+                        Columns      = $(
+                            $o = [ordered]@{}
+                            foreach ($pair in $script:gridsByName) { $o[$pair[0]] = & $colWidths $pair[1] }
+                            [PSCustomObject]$o
+                        )
                     }
                     # Depth 5: state -> Columns -> one grid -> one column -> its width.
                     $st | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $StatePath -Encoding UTF8
@@ -3163,17 +3172,17 @@ function Show-MissingWpf
         # tabs sit in the XAML, so moving a tab is a change to the XAML alone. Two scans may
         # share one tab (Setup does).
         $script:scans = [ordered]@{
-            Missing  = @{ Script = $scanMissingScript;    State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $IncludeSpecials; Tab = $tabMissing;  Label = $Lang.Tab1Header; LabelEn = $LangEn.Tab1Header }
-            Unknown  = @{ Script = $scanEpisodesScript;   State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabUnknown;  Label = $Lang.Tab2Header; LabelEn = $LangEn.Tab2Header }
-            Extras   = @{ Script = $scanExtrasScript;     State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabExtras;   Label = $Lang.Tab3Header; LabelEn = $LangEn.Tab3Header }
-            Mismatch = @{ Script = $scanMismatchScript;   State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabMismatch; Label = $Lang.Tab4Header; LabelEn = $LangEn.Tab4Header }
-            NoId     = @{ Script = $scanNoIdScript;       State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabNoId;     Label = $Lang.Tab5Header; LabelEn = $LangEn.Tab5Header }
-            Orphan   = @{ Script = $scanOrphanDirsScript; State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = @{ Mappings = $PathMappings; BaseFolders = $MediaFolders }; Tab = $tabOrphan; Label = $Lang.Tab6Header; LabelEn = $LangEn.Tab6Header }
-            Setup    = @{ Script = $scanSetupScript;      State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabSetup;    Label = $Lang.Tab7Header; LabelEn = $LangEn.Tab7Header }
+            Missing  = @{ Script = $scanMissingScript;    State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $IncludeSpecials; Tab = $tab_missing;  Label = $Lang.Tab1Header; LabelEn = $LangEn.Tab1Header }
+            Unknown  = @{ Script = $scanEpisodesScript;   State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tab_unknown;  Label = $Lang.Tab2Header; LabelEn = $LangEn.Tab2Header }
+            Extras   = @{ Script = $scanExtrasScript;     State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tab_extras;   Label = $Lang.Tab3Header; LabelEn = $LangEn.Tab3Header }
+            Mismatch = @{ Script = $scanMismatchScript;   State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tab_mismatch; Label = $Lang.Tab4Header; LabelEn = $LangEn.Tab4Header }
+            NoId     = @{ Script = $scanNoIdScript;       State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tab_noid;     Label = $Lang.Tab5Header; LabelEn = $LangEn.Tab5Header }
+            Orphan   = @{ Script = $scanOrphanDirsScript; State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = @{ Mappings = $PathMappings; BaseFolders = $MediaFolders }; Tab = $tab_orphan; Label = $Lang.Tab6Header; LabelEn = $LangEn.Tab6Header }
+            Setup    = @{ Script = $scanSetupScript;      State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tab_setup;    Label = $Lang.Tab7Header; LabelEn = $LangEn.Tab7Header }
             # Shares the Setup tab with the entry above, but is NOT in any automatic start
             # list: it walks every library root over SMB and takes about two minutes. The
             # "check folders" button starts it.
-            SetupFolders = @{ Script = $scanSetupFoldersScript; State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = @{ Mappings = $PathMappings; BaseFolders = $MediaFolders }; Tab = $tabSetup; Label = $Lang.Tab7Header; LabelEn = $LangEn.Tab7Header }
+            SetupFolders = @{ Script = $scanSetupFoldersScript; State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = @{ Mappings = $PathMappings; BaseFolders = $MediaFolders }; Tab = $tab_setup; Label = $Lang.Tab7Header; LabelEn = $LangEn.Tab7Header }
         }
 
         # Which tab is in front, by NAME. The scans table already knows each tab's TabItem,
@@ -3203,15 +3212,15 @@ function Show-MissingWpf
         $script:setupDiskRows = @()
         $bindSetupRows = {
             $alle = @($script:setupApiRows) + @($script:setupDiskRows)
-            $script:viewSetup = [System.Windows.Data.CollectionViewSource]::GetDefaultView($alle)
-            $script:viewSetup.Filter = $setupFilter
-            $gridSetup.ItemsSource = $script:viewSetup
+            $script:view_setup = [System.Windows.Data.CollectionViewSource]::GetDefaultView($alle)
+            $script:view_setup.Filter = $setupFilter
+            $grid_setup.ItemsSource = $script:view_setup
             # Bind flat first, group after - the DataGrid sizes its columns on realized rows.
-            $gridSetup.UpdateLayout()
-            $script:viewSetup.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('Group'))
+            $grid_setup.UpdateLayout()
+            $script:view_setup.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('Group'))
             # Placeholder rows only exist so an empty group keeps its header; they are not
             # findings and must not inflate the count.
-            $tabSetup.Header = '{0} ({1})' -f $Lang.Tab7Header, @($alle | Where-Object { -not $_.IsPlaceholder }).Count
+            $tab_setup.Header = '{0} ({1})' -f $Lang.Tab7Header, @($alle | Where-Object { -not $_.IsPlaceholder }).Count
         }
 
         $bindScan = {
@@ -3219,11 +3228,11 @@ function Show-MissingWpf
             switch ($key)
             {
                 'Missing' {
-                    $script:viewMissing = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)
-                    $script:viewMissing.Filter = $missingFilter
-                    $gridMissing.ItemsSource = $script:viewMissing
-                    & $applySortMissing
-                    $tabMissing.Header = '{0} ({1})' -f $Lang.Tab1Header, $rows.Count
+                    $script:view_missing = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)
+                    $script:view_missing.Filter = $missingFilter
+                    $grid_missing.ItemsSource = $script:view_missing
+                    & $apply_sort_missing
+                    $tab_missing.Header = '{0} ({1})' -f $Lang.Tab1Header, $rows.Count
                     # Column widths only compute once the DataGrid has realized data rows, and
                     # with the groups collapsed there are none - every column would collapse to
                     # its minimum. So bind FLAT above, force ONE synchronous layout pass to
@@ -3231,40 +3240,40 @@ function Show-MissingWpf
                     # UpdateLayout is deterministic; deferring the grouping to a ContextIdle
                     # callback left it at the mercy of dispatcher priorities, and a tab that
                     # silently stays ungrouped is far worse than columns at their MinWidth.
-                    $gridMissing.UpdateLayout()
-                    $defer = $script:viewMissing.DeferRefresh()
+                    $grid_missing.UpdateLayout()
+                    $defer = $script:view_missing.DeferRefresh()
                     try
                     {
-                        $script:viewMissing.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeriesLabel'))
-                        $script:viewMissing.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeasonLabel'))
+                        $script:view_missing.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeriesLabel'))
+                        $script:view_missing.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeasonLabel'))
                     }
                     finally { $defer.Dispose() }
                 }
                 'Unknown' {
-                    $script:viewUnknown = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)
-                    $script:viewUnknown.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeriesLabel'))
-                    $script:viewUnknown.Filter = $unknownFilter
-                    $gridUnknown.ItemsSource = $script:viewUnknown
-                    & $applySortUnknown
-                    $tabUnknown.Header = '{0} ({1})' -f $Lang.Tab2Header, $rows.Count
+                    $script:view_unknown = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)
+                    $script:view_unknown.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeriesLabel'))
+                    $script:view_unknown.Filter = $unknownFilter
+                    $grid_unknown.ItemsSource = $script:view_unknown
+                    & $apply_sort_unknown
+                    $tab_unknown.Header = '{0} ({1})' -f $Lang.Tab2Header, $rows.Count
                     # Say it out loud when the fast route was not available. The rows are the
                     # same either way, so nothing here looks wrong - only the clock would
                     # have told, and nobody times a tab they are not waiting for.
                     $warnKey = $script:scans['Unknown'].State.WarnKey
                     if ($warnKey)
                     {
-                        $warnUnknown.Text = $Lang[$warnKey] -f $script:scans['Unknown'].State.WarnArg
-                        $warnUnknown.Visibility = 'Visible'
+                        $warn_unknown.Text = $Lang[$warnKey] -f $script:scans['Unknown'].State.WarnArg
+                        $warn_unknown.Visibility = 'Visible'
                     }
-                    else { $warnUnknown.Visibility = 'Collapsed' }
+                    else { $warn_unknown.Visibility = 'Collapsed' }
                 }
                 'Extras' {
-                    $script:viewExtras = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)
-                    $script:viewExtras.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeriesLabel'))
-                    $script:viewExtras.Filter = $extrasFilter
-                    $gridExtras.ItemsSource = $script:viewExtras
-                    & $applySortExtras
-                    $tabExtras.Header = '{0} ({1})' -f $Lang.Tab3Header, $rows.Count
+                    $script:view_extras = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)
+                    $script:view_extras.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeriesLabel'))
+                    $script:view_extras.Filter = $extrasFilter
+                    $grid_extras.ItemsSource = $script:view_extras
+                    & $apply_sort_extras
+                    $tab_extras.Header = '{0} ({1})' -f $Lang.Tab3Header, $rows.Count
                 }
                 'Mismatch' {
                     # Flat lists (no grouping) - split into "to check" / "OK" and bound there.
@@ -3273,23 +3282,23 @@ function Show-MissingWpf
                 }
                 'NoId' {
                     # Flat list, no grouping: the DataGrid's own column headers sort it.
-                    $script:viewNoId = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)
-                    $script:viewNoId.Filter = $noIdFilter
-                    $gridNoId.ItemsSource = $script:viewNoId
-                    $tabNoId.Header = '{0} ({1})' -f $Lang.Tab5Header, $rows.Count
+                    $script:view_noid = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)
+                    $script:view_noid.Filter = $noIdFilter
+                    $grid_noid.ItemsSource = $script:view_noid
+                    $tab_noid.Header = '{0} ({1})' -f $Lang.Tab5Header, $rows.Count
                 }
                 'Orphan' {
                     # Two groups: folders Jellyfin cannot see, then library paths that are
                     # gone. Bind BEFORE grouping, same reason as tab 1 - the DataGrid needs
                     # realized rows to measure its columns, and both groups start expanded.
-                    $script:viewOrphan = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)
-                    $script:viewOrphan.Filter = $orphanFilter
-                    $gridOrphan.ItemsSource = $script:viewOrphan
-                    $gridOrphan.UpdateLayout()
-                    $script:viewOrphan.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('Group'))
+                    $script:view_orphan = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)
+                    $script:view_orphan.Filter = $orphanFilter
+                    $grid_orphan.ItemsSource = $script:view_orphan
+                    $grid_orphan.UpdateLayout()
+                    $script:view_orphan.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('Group'))
                     # Placeholder rows exist so an empty group still shows a header - they
                     # are not findings and must not inflate the tab's count.
-                    $tabOrphan.Header = '{0} ({1})' -f $Lang.Tab6Header, @($rows | Where-Object { -not $_.IsPlaceholder }).Count
+                    $tab_orphan.Header = '{0} ({1})' -f $Lang.Tab6Header, @($rows | Where-Object { -not $_.IsPlaceholder }).Count
                 }
                 # Tab 7 is fed by TWO scans: the fast API one (6) and the on-demand folder
                 # checks (7). Each keeps its own rows so re-running one does not throw the
@@ -3842,8 +3851,8 @@ if ($OutView -eq 'WPF')
         -UserId $jellyfinUserId -ServerId $systemInfo.Id -PathMappings $pathMappings `
         -MediaFolders $config.MediaFolders `
         -EverythingPath $config.EverythingPath `
-        -StatePath (Join-Path $PSScriptRoot 'jf-lint-state.json') `
-        -OkListPath (Join-Path $PSScriptRoot 'jf-lint-mismatch-ok.json') `
+        -StatePath (Join-Path $PSScriptRoot 'Jellyfin-Lint-WpfState.json') `
+        -OkListPath (Join-Path $PSScriptRoot 'Jellyfin-Lint-MismatchOk.json') `
         -IconPath $iconPath -Lang $uiLang -LangEn $uiLangEn -IncludeSpecials:$IncludeSpecials `
         -SequentialScans:$SequentialScans
     exit 0

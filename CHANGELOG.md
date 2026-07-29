@@ -8,6 +8,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Changed
+- **Nothing is named after its position any more.** The `x:Name`s were `Grid4` and `Grid4Ok`,
+  which said nothing about what they hold; they are now `GridMissing`, `GridUnknown`,
+  `GridExtras`, `GridMismatch`, `GridMismatchOk`, `GridNoId`, `GridOrphan`, `GridSetup`, and the
+  same for `Filter*`, `Sort*`, `WarnUnknown`, `RowMismatchTop`/`Bottom` and `TabOrphan`. Checked
+  first that no `ElementName` binding depends on them and that all 46 names stay unique.
+  **306 variable references** went from camelCase to snake_case: `$grid_setup`,
+  `$filter_unknown`, `$sort_extras`, `$view_mismatch`, `$tab_noid`, `$apply_sort_missing`.
+- **The tab order lives in one line.** `$script:tabOrder` is applied at startup by reordering
+  `TabControl.Items`; a tab missing from that list is a hard error rather than a silently
+  dropped tab. **Correction to what the previous entry claimed:** the order is *not* stuck in
+  the XAML. `TabIndex` does not reorder headers - that much was measured correctly - but
+  `TabControl.Items` can be reordered at runtime, verified: A, B, C become C, A, B with
+  `FindName` still resolving and content and selection intact.
+- **The state files are `Jellyfin-Lint-WpfState.json` and `Jellyfin-Lint-MismatchOk.json`.**
+  The existing files were renamed once and rewritten under the new column keys, so there is no
+  compatibility code in the script; the old positional-list fallback in the width restore is
+  gone as well. `Get-JellyfinMissing-WpfState.json` in the project folder is a leftover from an
+  even earlier name that was never read - safe to delete.
+  A **fifth** hand-written grid list turned up while doing this: the one that *saves* the column
+  widths. `Grid7` was missing from it, so the Setup tab's widths were never written at all. It
+  derives from the tab table now, like the other four.
 - **Every tab element has a speaking name, and one table drives the generic loops.** `$grid5`
   said nothing about which tab it belonged to; `$gridNoId` does. **309 references** renamed -
   grid, filter, sort, view, applySort and the sort-state variables now carry the tab's name

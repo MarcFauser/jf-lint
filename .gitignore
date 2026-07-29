@@ -7,12 +7,17 @@ Get-JellyfinMissing-Config.ps1
 # Local image assets (launcher icons etc.)
 logo/
 
-# Per-machine WPF window state (size + zoom), written on close.
-jf-lint-state.json
-Get-JellyfinMissing-WpfState.json
+# Per-machine WPF window state (size, zoom, column widths), written on close.
+Jellyfin-Lint-WpfState.json
 
 # Personal "checked, this mismatch is fine" list of tab 4 (written by the tool).
+Jellyfin-Lint-MismatchOk.json
+
+# Leftovers from earlier names of these two files. The code does not read them any
+# more; they are listed only so a working copy that still has one cannot commit it.
+jf-lint-state.json
 jf-lint-mismatch-ok.json
+Get-JellyfinMissing-WpfState.json
 Get-JellyfinMissing-MismatchOk.json
 
 # Optional local window icon (loaded at runtime if present, like logo/).
