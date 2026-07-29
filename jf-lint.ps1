@@ -618,9 +618,18 @@ function Show-MissingWpf
                     <DataGrid x:Name="Grid7" AutoGenerateColumns="False" IsReadOnly="True"
                               HeadersVisibility="Column" CanUserAddRows="False"
                               GridLinesVisibility="Horizontal">
+                        <DataGrid.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="{{CtxCopyDiag}}" InputGestureText="{{CtxCopyDiagGesture}}"/>
+                            </ContextMenu>
+                        </DataGrid.ContextMenu>
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="{{ColSeries}}" Binding="{Binding Series}" Width="*" MinWidth="160"/>
-                            <DataGridTextColumn Header="{{ColFinding}}" Binding="{Binding Finding}" Width="*" MinWidth="160"/>
+                            <!-- Fixed pixel widths, only the LAST column is star. Three star
+                                 columns fight back while being dragged: every pixel taken
+                                 from one is redistributed over the others, so the grip feels
+                                 like rubber. With one star column a drag simply works. -->
+                            <DataGridTextColumn Header="{{ColSeries}}" Binding="{Binding Series}" Width="300" MinWidth="120"/>
+                            <DataGridTextColumn Header="{{ColFinding}}" Binding="{Binding Finding}" Width="330" MinWidth="120"/>
                             <!-- Neutral header: API rows carry a Jellyfin path, the folder
                                  checks carry a Windows path. -->
                             <DataGridTextColumn Header="{{ColPath}}" Binding="{Binding JellyfinFolder}" Width="*" MinWidth="200"/>
@@ -701,7 +710,7 @@ function Show-MissingWpf
         # per column in the XAML: 25 columns across 7 grids would be 25 identical
         # attributes to keep in step, and a column added later would silently miss out.
         $cellTextStyle = $window.FindResource('CellText')
-        foreach ($g in @($grid, $grid2, $grid3, $grid4, $grid4ok, $grid5, $grid6))
+        foreach ($g in @($grid, $grid2, $grid3, $grid4, $grid4ok, $grid5, $grid6, $grid7))
         {
             foreach ($col in $g.Columns)
             {
@@ -787,7 +796,7 @@ function Show-MissingWpf
         # have several parents, and since a popup is no child of the zoomed panel nothing
         # is scaled twice (verified: 1.4x, not 1.96x). That is why Set-Zoom below only has
         # to touch one object.
-        foreach ($g in @($grid, $grid2, $grid3, $grid4, $grid4ok, $grid5, $grid6))
+        foreach ($g in @($grid, $grid2, $grid3, $grid4, $grid4ok, $grid5, $grid6, $grid7))
         {
             if ($g -and $g.ContextMenu) { $g.ContextMenu.LayoutTransform = $zoom }
         }
@@ -861,7 +870,7 @@ function Show-MissingWpf
                 # which re-applies them the moment the first row is realized.
                 if ($st.Columns)
                 {
-                    foreach ($pair in @(@('Grid', $grid), @('Grid2', $grid2), @('Grid3', $grid3), @('Grid4', $grid4), @('Grid4Ok', $grid4ok), @('Grid5', $grid5), @('Grid6', $grid6)))
+                    foreach ($pair in @(@('Grid', $grid), @('Grid2', $grid2), @('Grid3', $grid3), @('Grid4', $grid4), @('Grid4Ok', $grid4ok), @('Grid5', $grid5), @('Grid6', $grid6), @('Grid7', $grid7)))
                     {
                         $stored = $st.Columns.($pair[0])
                         $byName = $stored -is [System.Management.Automation.PSCustomObject]
@@ -1700,6 +1709,78 @@ function Show-MissingWpf
             if ($e.Key -eq 'Tab' -and [System.Windows.Input.Keyboard]::Modifiers -eq [System.Windows.Input.ModifierKeys]::None) {
                 $null = $filter6.Focus()
                 $filter6.CaretIndex = $filter6.Text.Length
+                $e.Handled = $true
+            }
+        })
+
+        # Tab 7 needs its own "open folder": its rows come from two different scans, so the
+        # path is a Jellyfin one (the API checks) or already a Windows one (the folder
+        # checks) - and the language-mismatch rows point at a FILE, not at a folder.
+        function Open-SetupRowFolder($row)
+        {
+            if (-not $row -or $row.IsPlaceholder -or -not $row.JellyfinFolder) { Set-Status 'StDblRow'; return }
+            $roh = [string]$row.JellyfinFolder
+            $dir = if ($roh -match '^(\\\\|[A-Za-z]:)') { $roh } else { ConvertTo-LocalPath $roh $PathMappings }
+            if (-not $dir) { Set-Status 'StNoMappingForPath' $roh; return }
+            if (Test-Path -LiteralPath $dir -PathType Leaf) { $dir = Split-Path $dir -Parent }
+            if (Test-Path -LiteralPath $dir) { Set-Status 'StOpening' $dir; Start-Process explorer.exe -ArgumentList "`"$dir`"" }
+            else { Set-Status 'StFolderUnreachable' $dir }
+        }
+        $grid7.Add_MouseDoubleClick({
+            param($s, $e)
+            Open-SetupRowFolder (Get-RowFromEvent $e)
+        })
+        # Tab 7's rows already say everything there is to say, so the diagnosis is the row
+        # itself rather than a fresh server query - plus the Windows path, which is what one
+        # actually needs to go and look. The count is stripped off the group label: it belongs
+        # to the whole group, not to this one line.
+        $copyDiagSetup = {
+            param($rows)
+            $sel = @($rows | Where-Object { $_ -and -not $_.IsPlaceholder })
+            if ($sel.Count -eq 0) { Set-Status 'StSelectRow'; return }
+            $blocks = @($sel | ForEach-Object {
+                $lines = [System.Collections.Generic.List[string]]::new()
+                $lines.Add(('[{0}] {1}' -f ($_.Group -replace '\s*\(\d+\)\s*$', ''), $_.Series))
+                $lines.Add(('Finding : {0}' -f $_.Finding))
+                $roh = [string]$_.JellyfinFolder
+                if ($roh)
+                {
+                    $lines.Add(('Path    : {0}' -f $roh))
+                    if ($roh -notmatch '^(\\\\|[A-Za-z]:)')
+                    {
+                        $win = ConvertTo-LocalPath $roh $PathMappings
+                        $lines.Add(('Windows : {0}' -f $(if ($win) { $win } else { '(no path mapping)' })))
+                    }
+                }
+                $lines -join [Environment]::NewLine
+            })
+            $text = $blocks -join ([Environment]::NewLine + [Environment]::NewLine + ('-' * 60) + [Environment]::NewLine + [Environment]::NewLine)
+            try { [Console]::WriteLine("[jf-lint] Diagnosis:`n$text") } catch { }
+            if (Set-Clipboard-Text $text)
+            {
+                if ($blocks.Count -eq 1) { Set-Status 'StDiagCopied' $sel[0].Series }
+                else { Set-Status 'StDiagCopiedMany' $blocks.Count }
+            }
+        }
+        $grid7.ContextMenu.Items[0].Add_Click({ & $copyDiagSetup $grid7.SelectedItems })
+        $grid7.Add_PreviewTextInput({
+            param($s, $e)
+            if ([string]::IsNullOrEmpty($e.Text)) { return }
+            $filter7.Text += $e.Text
+            $null = $filter7.Focus()
+            $filter7.CaretIndex = $filter7.Text.Length
+            $e.Handled = $true
+        })
+        $grid7.Add_PreviewKeyDown({
+            param($s, $e)
+            if ($e.Key -eq 'D' -and [System.Windows.Input.Keyboard]::Modifiers -eq [System.Windows.Input.ModifierKeys]::Control) {
+                & $copyDiagSetup $grid7.SelectedItems
+                $e.Handled = $true
+                return
+            }
+            if ($e.Key -eq 'Tab' -and [System.Windows.Input.Keyboard]::Modifiers -eq [System.Windows.Input.ModifierKeys]::None) {
+                $null = $filter7.Focus()
+                $filter7.CaretIndex = $filter7.Text.Length
                 $e.Handled = $true
             }
         })

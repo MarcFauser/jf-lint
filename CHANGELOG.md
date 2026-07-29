@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **The Setup tab had none of the grid conveniences**, because it was added after the code
+  that hands them out. It now has the **ellipsis + tooltip** on truncated cells, the
+  **context menu**, **Ctrl+D** and **double-click to open the folder**, like every other tab.
+  Three of the four were per-grid lists that simply did not mention `$grid7`; the pattern is
+  the same one that bit the tab-order numbers, and the same lesson: a list of grids written
+  out by hand silently skips the next one added.
+  Column widths were **sluggish to drag** because all three columns were star-width - every
+  pixel taken from one gets redistributed over the others, so the grip feels like rubber. The
+  first two are fixed now (300 / 330) and only the path column is star, matching the other
+  tabs. Ctrl+D copies the row itself instead of querying the server (tab 7's rows already say
+  everything), and adds the Windows path where the row carries a Jellyfin one. Double-click
+  needs its own handler here: the path is a Jellyfin one or already a Windows one depending on
+  which scan produced the row, and the language-mismatch rows point at a file, not a folder.
+
 ### Changed
 - **Tabs are addressed by NAME, not by position.** `$script:scans` is an ordered table keyed
   `Missing`, `Unknown`, `Extras`, `Mismatch`, `NoId`, `Orphan`, `Setup`, `SetupFolders`; the
