@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **Tabs are addressed by NAME, not by position.** `$script:scans` is an ordered table keyed
+  `Missing`, `Unknown`, `Extras`, `Mismatch`, `NoId`, `Orphan`, `Setup`, `SetupFolders`; the
+  scan driver, `$bindScan`, the toolbar and the load lists all look up by key. Moving a tab
+  is now a change to the XAML alone. Before, the order was encoded in **20 places** as a
+  number, and `$btnRefreshTab` relied on tab position equalling scan position.
+  This was not cosmetic - adding tab 7 had already broken three things that the rename
+  exposed and fixed: "Aktualisieren" left the new tab out of its list, `$tabs.SelectedIndex
+  -ge 1` ("any tab but the first") pulled the Setup tab into the file-based branch so
+  *Ordner öffnen* acted on **tab 2's** selection, and the focus chain in `ContentRendered`
+  fell through to tab 2's filter box for the Orphan and Setup tabs. The toolbar now says
+  plainly when an action does not apply to the tab in front.
+
 ### Added
 - **New tab 7 "Setup"** - faults in how the library is laid out rather than in single files.
   Three checks out of **one** query over every Season (9,906 of them, 8.6 s): release folders
@@ -16,6 +29,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   for The Promised Neverland tab 2 showed 1 of 12 broken episodes, because the other 11 had
   been pulled into season 1 by the provider while still hanging off their phantom season. One
   row here says the whole series is off.
+- **Two folder checks in tab 7, behind a "check folders" button.** They need the disk, not the
+  API, so they are not part of the automatic refresh: **100 s** over 12,929 directories on 37
+  library roots. First check - subtitles in a `Subs`/`Subtitles` subfolder, which Jellyfin
+  **does not read at all** (`MediaInfoResolver` searches only the video's own folder, verified
+  in the source): **2,568** found. Second - a VobSub `.idx` whose `id:` header names a
+  different language than the file name, or none: **442**. ffmpeg reads the header, Jellyfin
+  reads the name, so a contradiction shows a different language depending on the player.
+  Both numbers are findings, not guesses; Avatar for instance has four `.idx` next to the
+  video, two German and two English, none with a language tag, so Jellyfin lists four
+  "Undefined" tracks.
+  The first version took **450 s** and produced 8,709 rows: it walked every root twice, and
+  it read `.idx` headers inside `Subs` folders too - where a missing language tag is normal,
+  so 6,141 of those rows said nothing. One traversal per root and skipping the `Subs` folders
+  for the language check brought it to 100 s and 3,010 rows.
 
 ### Changed
 - **Tab 4 ("Name ≠ folder") got noticeably faster: 5.3 s -> 3.1 s**, with byte-identical

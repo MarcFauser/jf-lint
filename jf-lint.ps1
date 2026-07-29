@@ -608,6 +608,11 @@ function Show-MissingWpf
                                Text="{{Tab7Hint}}"/>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                         <TextBlock Text="{{SearchLabel}}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <!-- The two folder checks walk every library root over SMB and cost
+                             about two minutes, so they are NOT part of the automatic refresh
+                             - they sit behind this button. -->
+                        <Button x:Name="BtnScanFolders" DockPanel.Dock="Right" Margin="8,0,0,0" Padding="8,2"
+                                Content="{{Tab7ScanFolders}}" ToolTip="{{Tab7ScanFoldersTip}}"/>
                         <TextBox x:Name="Filter7" Padding="4"/>
                     </DockPanel>
                     <DataGrid x:Name="Grid7" AutoGenerateColumns="False" IsReadOnly="True"
@@ -616,7 +621,9 @@ function Show-MissingWpf
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="{{ColSeries}}" Binding="{Binding Series}" Width="*" MinWidth="160"/>
                             <DataGridTextColumn Header="{{ColFinding}}" Binding="{Binding Finding}" Width="*" MinWidth="160"/>
-                            <DataGridTextColumn Header="{{ColJellyfinPath}}" Binding="{Binding JellyfinFolder}" Width="*" MinWidth="200"/>
+                            <!-- Neutral header: API rows carry a Jellyfin path, the folder
+                                 checks carry a Windows path. -->
+                            <DataGridTextColumn Header="{{ColPath}}" Binding="{Binding JellyfinFolder}" Width="*" MinWidth="200"/>
                         </DataGrid.Columns>
                         <!-- Same shape as tab 6: one grid, one group per check, expanded by
                              default. A collapsed group would hide the very thing the tab is
@@ -752,6 +759,7 @@ function Show-MissingWpf
         $btnCopyUrl    = $window.FindName('BtnCopyUrl')
         $btnEvSeries   = $window.FindName('BtnEverythingSeries')
         $btnEvSeason   = $window.FindName('BtnEverythingSeason')
+        $btnScanFolders = $window.FindName('BtnScanFolders')
         $zoom          = $window.FindName('Zoom')
         $zoomLabel     = $window.FindName('ZoomLabel')
 
@@ -1527,30 +1535,23 @@ function Show-MissingWpf
         $window.Add_ContentRendered({
             # Put focus in the active tab's filter box so you can type immediately (caret
             # after any restored search term on the missing tab).
-            if ($tabs.SelectedIndex -eq 0)
+            # One box per tab, looked up by NAME. The old form was an if-chain over tab
+            # numbers with a fall-through to tab 2's box - which meant the Orphan and Setup
+            # tabs, added later, put the caret in a box belonging to a different tab.
+            $box = switch (& $selectedTabKey)
             {
-                $filter.CaretIndex = $filter.Text.Length
-                $null = $filter.Focus()
+                'Missing'  { $filter }
+                'Unknown'  { $filter2 }
+                'Extras'   { $filter3 }
+                'Mismatch' { $filter4 }
+                'NoId'     { $filter5 }
+                'Orphan'   { $filter6 }
+                'Setup'    { $filter7 }
             }
-            elseif ($tabs.SelectedIndex -eq 2)
+            if ($box)
             {
-                $filter3.CaretIndex = $filter3.Text.Length
-                $null = $filter3.Focus()
-            }
-            elseif ($tabs.SelectedIndex -eq 3)
-            {
-                $filter4.CaretIndex = $filter4.Text.Length
-                $null = $filter4.Focus()
-            }
-            elseif ($tabs.SelectedIndex -eq 4)
-            {
-                $filter5.CaretIndex = $filter5.Text.Length
-                $null = $filter5.Focus()
-            }
-            else
-            {
-                $filter2.CaretIndex = $filter2.Text.Length
-                $null = $filter2.Focus()
+                $box.CaretIndex = $box.Text.Length
+                $null = $box.Focus()
             }
         })
 
@@ -1815,8 +1816,22 @@ function Show-MissingWpf
         # second, while the others query Jellyfin. Starting it second means its count is
         # there almost immediately instead of last, and it costs the others nothing - each
         # scan has its own runspace and they run side by side.
-        $btnRefresh.Add_Click({ & $startScans 0, 5, 1, 2, 3, 4; Set-Status 'StRefreshAll' })
-        $btnRefreshTab.Add_Click({ & $startScans $tabs.SelectedIndex; Set-Status 'StRefreshTab' })
+        # Same list as the initial load below. 'SetupFolders' is left out on purpose: it
+        # walks the shares and takes two minutes, it has its own button.
+        $btnRefresh.Add_Click({ & $startScans $script:autoScans; Set-Status 'StRefreshAll' })
+        # Whichever tab is in front, by name - so this keeps working when the tabs move.
+        $btnRefreshTab.Add_Click({
+            $key = & $selectedTabKey
+            if ($key) { & $startScans $key; Set-Status 'StRefreshTab' }
+        })
+
+        # The Setup tab's folder checks. Disabled while running so a second click cannot
+        # start a parallel walk over the same shares; re-enabled where that scan binds.
+        $btnScanFolders.Add_Click({
+            $btnScanFolders.IsEnabled = $false
+            & $startScans 'SetupFolders'
+            Set-Status 'StScanFolders'
+        })
 
         # Toolbar buttons act on the selected row of the ACTIVE tab. Tab 1 (missing
         # episodes) uses the season-based helpers; tabs 2 and 3 (files without a season /
@@ -1825,12 +1840,21 @@ function Show-MissingWpf
         # On tab 4 either grid can hold the selection, so fall back to the lower ("OK") one.
         # Tab 6 must be named explicitly: without it the fall-through would hand back tab 2's
         # selection, and "open folder" would silently open something from a different tab.
-        $fileTabRow = { if ($tabs.SelectedIndex -eq 2) { $grid3.SelectedItem } elseif ($tabs.SelectedIndex -eq 3) { if ($grid4.SelectedItem) { $grid4.SelectedItem } else { $grid4ok.SelectedItem } } elseif ($tabs.SelectedIndex -eq 4) { $grid5.SelectedItem } elseif ($tabs.SelectedIndex -eq 5) { $grid6.SelectedItem } else { $grid2.SelectedItem } }
+        $fileTabRow = {
+            switch (& $selectedTabKey)
+            {
+                'Extras'   { $grid3.SelectedItem }
+                'Mismatch' { if ($grid4.SelectedItem) { $grid4.SelectedItem } else { $grid4ok.SelectedItem } }
+                'NoId'     { $grid5.SelectedItem }
+                'Orphan'   { $grid6.SelectedItem }
+                'Unknown'  { $grid2.SelectedItem }
+            }
+        }
         # Tab 6 rows carry a finished Windows path in Folder instead of a Jellyfin Path, so
         # they take the short way - no mapping, and a row from the lower group points at a
         # folder that is gone, which the status bar then says.
         $btnOpenFolder.Add_Click({
-            if ($tabs.SelectedIndex -eq 5)
+            if ((& $selectedTabKey) -eq 'Orphan')
             {
                 $row = $grid6.SelectedItem
                 if (-not $row -or $row.IsPlaceholder -or -not $row.Folder) { Set-Status 'StSelectFile'; return }
@@ -1838,24 +1862,27 @@ function Show-MissingWpf
                 else { Set-Status 'StFolderUnreachable' $row.Folder }
                 return
             }
-            if ($tabs.SelectedIndex -ge 1)
+            $key = & $selectedTabKey; if ($key -in $fileTabKeys)
             {
                 $row = & $fileTabRow
                 if (-not $row) { Set-Status 'StSelectFile'; return }
                 Open-FileFolder $row.Path
                 return
             }
+            # Alles, was kein Datei-Tab und nicht Missing ist (heute: Setup), hat hier
+            # nichts zu holen - sonst meldete die Statuszeile etwas ueber Episoden.
+            if ($key -ne 'Missing') { Set-Status 'StNotOnThisTab'; return }
             Open-SeasonFolder $grid.SelectedItem
         })
         $btnCopyFolder.Add_Click({
-            if ($tabs.SelectedIndex -eq 5)
+            if ((& $selectedTabKey) -eq 'Orphan')
             {
                 $row = $grid6.SelectedItem
                 if (-not $row -or $row.IsPlaceholder -or -not $row.Folder) { Set-Status 'StSelectFile'; return }
                 if (Set-Clipboard-Text $row.Folder) { Set-Status 'StCopiedFolder' $row.Folder }
                 return
             }
-            if ($tabs.SelectedIndex -ge 1)
+            $key = & $selectedTabKey; if ($key -in $fileTabKeys)
             {
                 $row = & $fileTabRow
                 if (-not $row) { Set-Status 'StSelectFile'; return }
@@ -1864,11 +1891,14 @@ function Show-MissingWpf
                 elseif (-not $dir) { Set-Status 'StNoMappingForFile' }
                 return
             }
+            # Alles, was kein Datei-Tab und nicht Missing ist (heute: Setup), hat hier
+            # nichts zu holen - sonst meldete die Statuszeile etwas ueber Episoden.
+            if ($key -ne 'Missing') { Set-Status 'StNotOnThisTab'; return }
             $dir = Resolve-SeasonFolder $grid.SelectedItem
             if ($dir -and (Set-Clipboard-Text $dir)) { Set-Status 'StCopiedFolder' $dir }
         })
         $btnOpenUrl.Add_Click({
-            if ($tabs.SelectedIndex -ge 1)
+            $key = & $selectedTabKey; if ($key -in $fileTabKeys)
             {
                 # Tab 3 rows are orphaned (no SeriesId), so this returns null there and
                 # reports it - an unattached extra has no series page to open.
@@ -1877,18 +1907,24 @@ function Show-MissingWpf
                 else { Set-Status 'StNoSeriesPage' }
                 return
             }
+            # Alles, was kein Datei-Tab und nicht Missing ist (heute: Setup), hat hier
+            # nichts zu holen - sonst meldete die Statuszeile etwas ueber Episoden.
+            if ($key -ne 'Missing') { Set-Status 'StNotOnThisTab'; return }
             $url = Get-SeasonUrl $grid.SelectedItem
             if ($url) { Set-Status 'StOpening' $url; Start-Process $url }
             else { Set-Status 'StSelectEpisodeUrl' }
         })
         $btnCopyUrl.Add_Click({
-            if ($tabs.SelectedIndex -ge 1)
+            $key = & $selectedTabKey; if ($key -in $fileTabKeys)
             {
                 $url = Get-UnknownSeriesUrl (& $fileTabRow)
                 if ($url -and (Set-Clipboard-Text $url)) { Set-Status 'StCopiedUrl' $url }
                 elseif (-not $url) { Set-Status 'StNoSeriesPage' }
                 return
             }
+            # Alles, was kein Datei-Tab und nicht Missing ist (heute: Setup), hat hier
+            # nichts zu holen - sonst meldete die Statuszeile etwas ueber Episoden.
+            if ($key -ne 'Missing') { Set-Status 'StNotOnThisTab'; return }
             $url = Get-SeasonUrl $grid.SelectedItem
             if ($url -and (Set-Clipboard-Text $url)) { Set-Status 'StCopiedUrl' $url }
             elseif (-not $url) { Set-Status 'StSelectEpisodeUrl' }
@@ -1899,29 +1935,35 @@ function Show-MissingWpf
         # season folder name if it exists locally, else "<series> Sxx". On tab 2 both
         # use the file's own release folder (there is no season there).
         $btnEvSeries.Add_Click({
-            if ($tabs.SelectedIndex -ge 1)
+            $key = & $selectedTabKey; if ($key -in $fileTabKeys)
             {
                 $row = & $fileTabRow
                 if (-not $row) { Set-Status 'StSelectFile'; return }
                 # Tab 3's row already carries the release folder in Series; tab 2 derives
                 # it from the file's own folder.
-                $rel = if ($tabs.SelectedIndex -eq 2) { $row.Series } else { Get-UnknownReleaseFolder $row }
+                $rel = if ($key -eq 'Extras') { $row.Series } else { Get-UnknownReleaseFolder $row }
                 Start-EverythingSearch $(if ($rel) { Get-SeriesSearchTerm $rel } else { $row.Series })
                 return
             }
+            # Alles, was kein Datei-Tab und nicht Missing ist (heute: Setup), hat hier
+            # nichts zu holen - sonst meldete die Statuszeile etwas ueber Episoden.
+            if ($key -ne 'Missing') { Set-Status 'StNotOnThisTab'; return }
             $row = $grid.SelectedItem
             if (-not $row) { Set-Status 'StSelectEpisode'; return }
             Start-EverythingSearch (Get-SeriesTerm $row (Get-PresentEpisodes $row.SeriesId))
         })
         $btnEvSeason.Add_Click({
-            if ($tabs.SelectedIndex -ge 1)
+            $key = & $selectedTabKey; if ($key -in $fileTabKeys)
             {
                 $row = & $fileTabRow
                 if (-not $row) { Set-Status 'StSelectFile'; return }
-                $rel = if ($tabs.SelectedIndex -eq 2) { $row.Series } else { Get-UnknownReleaseFolder $row }
+                $rel = if ($key -eq 'Extras') { $row.Series } else { Get-UnknownReleaseFolder $row }
                 Start-EverythingSearch $(if ($rel) { $rel } else { $row.Series })
                 return
             }
+            # Alles, was kein Datei-Tab und nicht Missing ist (heute: Setup), hat hier
+            # nichts zu holen - sonst meldete die Statuszeile etwas ueber Episoden.
+            if ($key -ne 'Missing') { Set-Status 'StNotOnThisTab'; return }
             $row = $grid.SelectedItem
             if (-not $row) { Set-Status 'StSelectEpisode'; return }
             $present = Get-PresentEpisodes $row.SeriesId
@@ -2682,6 +2724,159 @@ function Show-MissingWpf
             @($rows)
         }
 
+        # Tab 7, on demand: two checks that need the DISK, not the API. Both come out of ONE
+        # traversal per library root - 12,929 directories over SMB, 100 s all told, which is
+        # why this sits behind a button instead of running at startup.
+        # It was 450 s before two fixes worth remembering: the roots were walked TWICE (once
+        # -Directory, once -Filter *.idx), and every .idx header was read even inside a Subs
+        # folder - where a missing language tag is normal, so those 6,141 rows said nothing.
+        $scanSetupFoldersScript = {
+            param($ServerUrl, $ApiKey, $UserId, $State, $Extra, $Lang)
+            Set-StrictMode -Version Latest
+            $ErrorActionPreference = 'Stop'
+
+            $mappings  = @($Extra.Mappings | Where-Object { $null -ne $_ })
+            $baseNames = @($Extra.BaseFolders | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+            if ($mappings.Count -eq 0 -or $baseNames.Count -eq 0) { $State.Total = 1; $State.Done = 1; return @() }
+
+            $wurzeln = [System.Collections.Generic.List[string]]::new()
+            foreach ($m in $mappings) {
+                foreach ($b in $baseNames) {
+                    $p = Join-Path $m.LocalPath $b
+                    if (Test-Path -LiteralPath $p) { $wurzeln.Add($p) }
+                }
+            }
+            $State.Total = [Math]::Max($wurzeln.Count, 1)
+            $State.Done = 0
+
+            # Language tokens normalised to their two-letter form, so "de", "deu", "ger" and
+            # "german" all compare equal. .NET only knows the ISO 639-2/T three-letter name
+            # (deu), so the twenty languages where the bibliographic form (639-2/B) differs
+            # are added by hand - "ger" is exactly such a case, and it is the one that matters
+            # here. Same idea as Jellyfin's FindLanguageInfo, which matches against a
+            # collection holding both forms.
+            $zuZwei = @{}
+            foreach ($ci in [System.Globalization.CultureInfo]::GetCultures([System.Globalization.CultureTypes]::NeutralCultures)) {
+                if ([string]::IsNullOrWhiteSpace($ci.TwoLetterISOLanguageName)) { continue }
+                $zwei = $ci.TwoLetterISOLanguageName.ToLowerInvariant()
+                if ($zwei.Length -ne 2) { continue }
+                $zuZwei[$zwei] = $zwei
+                if ($ci.ThreeLetterISOLanguageName) { $zuZwei[$ci.ThreeLetterISOLanguageName.ToLowerInvariant()] = $zwei }
+                if ($ci.EnglishName) { $zuZwei[$ci.EnglishName.ToLowerInvariant()] = $zwei }
+            }
+            foreach ($paar in @('ger=de','fre=fr','dut=nl','chi=zh','cze=cs','gre=el','ice=is','mac=mk',
+                                'may=ms','rum=ro','slo=sk','alb=sq','arm=hy','baq=eu','bur=my','geo=ka',
+                                'per=fa','tib=bo','wel=cy','deutsch=de')) {
+                $t = $paar.Split('='); $zuZwei[$t[0]] = $t[1]
+            }
+
+            $videoArten   = @('.mkv','.mp4','.avi','.m4v','.ts','.m2ts','.mts','.mov','.wmv','.webm','.mpg','.mpeg','.iso')
+            $subArten     = @('.srt','.idx','.sub','.ass','.ssa','.ssf','.smi','.vtt','.sup')
+            $subOrdnerNamen = @('subs','subtitles','untertitel')
+
+            $rows = [System.Collections.Generic.List[object]]::new()
+            foreach ($w in $wurzeln)
+            {
+                $State.Phase = $Lang.Tab7ScanFoldersRunning -f (Split-Path $w -Leaf)
+                # ONE traversal per root, then split. Two passes (once -Directory, once
+                # -Filter *.idx) walked every share twice and cost 450 s all told.
+                $alle = @()
+                try { $alle = @(Get-ChildItem -LiteralPath $w -Recurse -ErrorAction SilentlyContinue) } catch { }
+                $dirs   = @($alle | Where-Object { $_.PSIsContainer })
+                $dateien = @($alle | Where-Object { -not $_.PSIsContainer })
+                # Ordner -> seine Dateien, damit unten nichts mehr von der Platte geholt wird.
+                $proOrdner = @{}
+                foreach ($f in $dateien)
+                {
+                    $dn = $f.DirectoryName
+                    if (-not $proOrdner.ContainsKey($dn)) { $proOrdner[$dn] = [System.Collections.Generic.List[object]]::new() }
+                    $proOrdner[$dn].Add($f)
+                }
+
+                foreach ($d in $dirs)
+                {
+                    # 1. Untertitel in einem Unterordner. MediaInfoResolver durchsucht NUR den
+                    #    Ordner der Videodatei, also sind diese Dateien fuer Jellyfin nicht da.
+                    if ($subOrdnerNamen -contains $d.Name.ToLowerInvariant())
+                    {
+                        $drin = if ($proOrdner.ContainsKey($d.FullName)) { $proOrdner[$d.FullName] } else { @() }
+                        $subs = @($drin | Where-Object { $subArten -contains $_.Extension.ToLowerInvariant() })
+                        if ($subs.Count -gt 0)
+                        {
+                            $eltern = $d.Parent
+                            $nebendran = if ($proOrdner.ContainsKey($eltern.FullName)) { $proOrdner[$eltern.FullName] } else { @() }
+                            $vids = @($nebendran | Where-Object { $videoArten -contains $_.Extension.ToLowerInvariant() })
+                            # -f OUTSIDE the .Add(...) argument list: inside one, PowerShell
+                            # splits on the commas before the operator runs, so -f would see
+                            # only the first value and throw a FormatException.
+                            $befund = $Lang.Tab7SubsFolder -f $subs.Count, $d.Name, $vids.Count
+                            $rows.Add([pscustomobject]@{
+                                Group  = $Lang.Tab7GroupSubsFolder
+                                Series = $eltern.Name
+                                Finding = $befund
+                                JellyfinFolder = $d.FullName
+                                IsPlaceholder = $false })
+                        }
+                    }
+                }
+
+                # 2. VobSub: der id:-Header gegen das Sprachglied im Dateinamen. Verschiedene
+                #    Verwerter lesen verschiedene Quellen - ffmpeg den Header, Jellyfin den
+                #    Namen -, also zeigt eine widerspruechliche Datei je nach Abspieler eine
+                #    andere Sprache.
+                #    NUR fuer Dateien NEBEN dem Video: was in einem Subs-Ordner liegt, meldet
+                #    Pruefung 1 bereits, und dort ist ein Sprachkuerzel im Namen auch nicht
+                #    ueblich - das gab 6.141 nichtssagende Zeilen mit "Subs" als Serie.
+                $idxDateien = @($dateien | Where-Object {
+                    $_.Extension -eq '.idx' -and $subOrdnerNamen -notcontains $_.Directory.Name.ToLowerInvariant() })
+                foreach ($f in $idxDateien)
+                {
+                    $kopf = $null
+                    try {
+                        foreach ($z in (Get-Content -LiteralPath $f.FullName -TotalCount 80 -ErrorAction Stop)) {
+                            if ($z -match '^\s*id:\s*([A-Za-z]{2,3})\b') { $kopf = $Matches[1].ToLowerInvariant(); break }
+                        }
+                    } catch { }
+                    if (-not $kopf) { continue }          # ohne Header ist nichts zu vergleichen
+                    if (-not $zuZwei.ContainsKey($kopf)) { continue }
+                    $kopfZwei = $zuZwei[$kopf]
+
+                    $glieder = $f.BaseName.Split('.')
+                    $letztes = if ($glieder.Count -gt 1) { $glieder[-1].ToLowerInvariant() } else { '' }
+                    $nameZwei = if ($letztes -and $zuZwei.ContainsKey($letztes)) { $zuZwei[$letztes] } else { $null }
+
+                    # Again: build the text BEFORE the .Add(...) call - see the note above.
+                    $befund = $null
+                    if     ($null -eq $nameZwei)      { $befund = $Lang.Tab7SubLangMissing -f $kopf }
+                    elseif ($nameZwei -ne $kopfZwei)  { $befund = $Lang.Tab7SubLangMismatch -f $kopf, $letztes }
+                    if ($befund)
+                    {
+                        $rows.Add([pscustomobject]@{
+                            Group  = $Lang.Tab7GroupSubLang
+                            Series = $f.Directory.Name
+                            Finding = $befund
+                            JellyfinFolder = $f.FullName
+                            IsPlaceholder = $false })
+                    }
+                }
+                $State.Done++
+            }
+            $State.Phase = $null
+
+            foreach ($g in @($Lang.Tab7GroupSubsFolder, $Lang.Tab7GroupSubLang))
+            {
+                if (-not @($rows | Where-Object { $_.Group -eq $g }).Count)
+                {
+                    $rows.Add([pscustomobject]@{ Group = $g; Series = $Lang.Tab7Empty; Finding = ''; JellyfinFolder = ''; IsPlaceholder = $true })
+                }
+            }
+            $proReal = @{}
+            foreach ($g in @($Lang.Tab7GroupSubsFolder, $Lang.Tab7GroupSubLang)) { $proReal[$g] = 0 }
+            foreach ($r in $rows) { if (-not $r.IsPlaceholder) { $proReal[$r.Group] = [int]$proReal[$r.Group] + 1 } }
+            foreach ($r in $rows) { $r.Group = $r.Group -f $proReal[$r.Group] }
+            @($rows)
+        }
+
         $scanOrphanDirsScript = {
             param($ServerUrl, $ApiKey, $UserId, $State, $Extra, $Lang)
             Set-StrictMode -Version Latest
@@ -2816,29 +3011,72 @@ function Show-MissingWpf
             @($rows | Sort-Object Sort1, Drive, Folder)
         }
 
-        # ---- One scan pipeline for all six tabs ----
-        # Per tab: its scan scriptblock, its thread-safe progress state, the tab header to
-        # label, and - while a scan runs - its runspace and handle. Driving all four from
-        # one table is what makes the initial load, "Aktualisieren" and "Tab aktualisieren"
-        # the SAME code path; the window never closes to reload.
-        $script:scans = @(
-            @{ Script = $scanMissingScript;  State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $IncludeSpecials; Tab = $tabMissing;  Label = $Lang.Tab1Header; LabelEn = $LangEn.Tab1Header }
-            @{ Script = $scanEpisodesScript; State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabUnknown;  Label = $Lang.Tab2Header; LabelEn = $LangEn.Tab2Header }
-            @{ Script = $scanExtrasScript;   State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabExtras;   Label = $Lang.Tab3Header; LabelEn = $LangEn.Tab3Header }
-            @{ Script = $scanMismatchScript; State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabMismatch; Label = $Lang.Tab4Header; LabelEn = $LangEn.Tab4Header }
-            @{ Script = $scanNoIdScript;     State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabNoId;     Label = $Lang.Tab5Header; LabelEn = $LangEn.Tab5Header }
-            @{ Script = $scanOrphanDirsScript; State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = @{ Mappings = $PathMappings; BaseFolders = $MediaFolders }; Tab = $tabOrphan; Label = $Lang.Tab6Header; LabelEn = $LangEn.Tab6Header }
-            @{ Script = $scanSetupScript;    State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabSetup;    Label = $Lang.Tab7Header; LabelEn = $LangEn.Tab7Header }
-        )
+        # ---- One scan pipeline for every tab ----
+        # Per scan: its scriptblock, its thread-safe progress state, the tab header to label,
+        # and - while it runs - its runspace and handle. Driving everything from one table is
+        # what makes the initial load, "Aktualisieren" and "Tab aktualisieren" the SAME code
+        # path; the window never closes to reload.
+        #
+        # Keyed by NAME, not by position. Nothing outside this table knows in which order the
+        # tabs sit in the XAML, so moving a tab is a change to the XAML alone. Two scans may
+        # share one tab (Setup does).
+        $script:scans = [ordered]@{
+            Missing  = @{ Script = $scanMissingScript;    State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $IncludeSpecials; Tab = $tabMissing;  Label = $Lang.Tab1Header; LabelEn = $LangEn.Tab1Header }
+            Unknown  = @{ Script = $scanEpisodesScript;   State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabUnknown;  Label = $Lang.Tab2Header; LabelEn = $LangEn.Tab2Header }
+            Extras   = @{ Script = $scanExtrasScript;     State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabExtras;   Label = $Lang.Tab3Header; LabelEn = $LangEn.Tab3Header }
+            Mismatch = @{ Script = $scanMismatchScript;   State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabMismatch; Label = $Lang.Tab4Header; LabelEn = $LangEn.Tab4Header }
+            NoId     = @{ Script = $scanNoIdScript;       State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabNoId;     Label = $Lang.Tab5Header; LabelEn = $LangEn.Tab5Header }
+            Orphan   = @{ Script = $scanOrphanDirsScript; State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = @{ Mappings = $PathMappings; BaseFolders = $MediaFolders }; Tab = $tabOrphan; Label = $Lang.Tab6Header; LabelEn = $LangEn.Tab6Header }
+            Setup    = @{ Script = $scanSetupScript;      State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabSetup;    Label = $Lang.Tab7Header; LabelEn = $LangEn.Tab7Header }
+            # Shares the Setup tab with the entry above, but is NOT in any automatic start
+            # list: it walks every library root over SMB and takes about two minutes. The
+            # "check folders" button starts it.
+            SetupFolders = @{ Script = $scanSetupFoldersScript; State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = @{ Mappings = $PathMappings; BaseFolders = $MediaFolders }; Tab = $tabSetup; Label = $Lang.Tab7Header; LabelEn = $LangEn.Tab7Header }
+        }
+
+        # Which tab is in front, by NAME. The scans table already knows each tab's TabItem,
+        # so no second mapping is needed - and nothing in the code below depends on the order
+        # of the tabs in the XAML any more. Setup comes before SetupFolders in the table, so
+        # the shared TabItem resolves to 'Setup'.
+        $selectedTabKey = {
+            $sel = $tabs.SelectedItem
+            foreach ($k in $script:scans.Keys) { if ($script:scans[$k].Tab -eq $sel) { return $k } }
+            return $null
+        }
+        # The tabs whose rows are single FILES (Path + Folder), as opposed to the missing-
+        # episodes tab, whose rows are virtual episodes, and the Setup tab, whose rows are
+        # library-level findings. The toolbar buttons branch on this, not on a tab number.
+        $fileTabKeys = @('Unknown', 'Extras', 'Mismatch', 'NoId', 'Orphan')
+        # Everything that loads by itself. The load ORDER is a choice, not the tab order:
+        # Missing first because it is the tab you look at, Orphan second because it needs SMB
+        # and profits from starting early, then the rest.
+        $script:autoScans = @('Missing', 'Orphan', 'Unknown', 'Extras', 'Mismatch', 'NoId', 'Setup')
 
         # Bind one finished scan's rows. ALWAYS assign ItemsSource BEFORE sorting: replacing
         # an already-bound ItemsSource makes the DataGrid discard the incoming view's
         # SortDescriptions, so sorting first silently loses the order on every refresh.
+        # Tab 7 gets its rows from two independent scans. Binding is factored out so both
+        # branches use the same code and neither can drop the other's findings.
+        $script:setupApiRows  = @()
+        $script:setupDiskRows = @()
+        $bindSetupRows = {
+            $alle = @($script:setupApiRows) + @($script:setupDiskRows)
+            $script:view7 = [System.Windows.Data.CollectionViewSource]::GetDefaultView($alle)
+            $script:view7.Filter = $setupFilter
+            $grid7.ItemsSource = $script:view7
+            # Bind flat first, group after - the DataGrid sizes its columns on realized rows.
+            $grid7.UpdateLayout()
+            $script:view7.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('Group'))
+            # Placeholder rows only exist so an empty group keeps its header; they are not
+            # findings and must not inflate the count.
+            $tabSetup.Header = '{0} ({1})' -f $Lang.Tab7Header, @($alle | Where-Object { -not $_.IsPlaceholder }).Count
+        }
+
         $bindScan = {
-            param($i, $rows)
-            switch ($i)
+            param([string]$key, $rows)
+            switch ($key)
             {
-                0 {
+                'Missing' {
                     $script:view = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)
                     $script:view.Filter = $missingFilter
                     $grid.ItemsSource = $script:view
@@ -2860,7 +3098,7 @@ function Show-MissingWpf
                     }
                     finally { $defer.Dispose() }
                 }
-                1 {
+                'Unknown' {
                     $script:view2 = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)
                     $script:view2.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeriesLabel'))
                     $script:view2.Filter = $unknownFilter
@@ -2870,15 +3108,15 @@ function Show-MissingWpf
                     # Say it out loud when the fast route was not available. The rows are the
                     # same either way, so nothing here looks wrong - only the clock would
                     # have told, and nobody times a tab they are not waiting for.
-                    $warnKey = $script:scans[1].State.WarnKey
+                    $warnKey = $script:scans['Unknown'].State.WarnKey
                     if ($warnKey)
                     {
-                        $tab2Warn.Text = $Lang[$warnKey] -f $script:scans[1].State.WarnArg
+                        $tab2Warn.Text = $Lang[$warnKey] -f $script:scans['Unknown'].State.WarnArg
                         $tab2Warn.Visibility = 'Visible'
                     }
                     else { $tab2Warn.Visibility = 'Collapsed' }
                 }
-                2 {
+                'Extras' {
                     $script:view3 = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)
                     $script:view3.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('SeriesLabel'))
                     $script:view3.Filter = $extrasFilter
@@ -2886,19 +3124,19 @@ function Show-MissingWpf
                     & $applySort3
                     $tabExtras.Header = '{0} ({1})' -f $Lang.Tab3Header, $rows.Count
                 }
-                3 {
+                'Mismatch' {
                     # Flat lists (no grouping) - split into "to check" / "OK" and bound there.
                     $script:mmAll = $rows
                     & $rebuildMismatch
                 }
-                4 {
+                'NoId' {
                     # Flat list, no grouping: the DataGrid's own column headers sort it.
                     $script:view5 = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)
                     $script:view5.Filter = $noIdFilter
                     $grid5.ItemsSource = $script:view5
                     $tabNoId.Header = '{0} ({1})' -f $Lang.Tab5Header, $rows.Count
                 }
-                5 {
+                'Orphan' {
                     # Two groups: folders Jellyfin cannot see, then library paths that are
                     # gone. Bind BEFORE grouping, same reason as tab 1 - the DataGrid needs
                     # realized rows to measure its columns, and both groups start expanded.
@@ -2911,28 +3149,23 @@ function Show-MissingWpf
                     # are not findings and must not inflate the tab's count.
                     $tabOrphan.Header = '{0} ({1})' -f $Lang.Tab6Header, @($rows | Where-Object { -not $_.IsPlaceholder }).Count
                 }
-                6 {
-                    # Same shape as tab 6: bind flat first so the DataGrid can measure its
-                    # columns on realized rows, then add the grouping.
-                    $script:view7 = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)
-                    $script:view7.Filter = $setupFilter
-                    $grid7.ItemsSource = $script:view7
-                    $grid7.UpdateLayout()
-                    $script:view7.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('Group'))
-                    $tabSetup.Header = '{0} ({1})' -f $Lang.Tab7Header, @($rows | Where-Object { -not $_.IsPlaceholder }).Count
-                }
+                # Tab 7 is fed by TWO scans: the fast API one (6) and the on-demand folder
+                # checks (7). Each keeps its own rows so re-running one does not throw the
+                # other's away; $bindSetupRows binds the union.
+                'Setup' { $script:setupApiRows = @($rows);  & $bindSetupRows }
+                'SetupFolders' { $script:setupDiskRows = @($rows); & $bindSetupRows; $btnScanFolders.IsEnabled = $true }
             }
             & $updateTitle
         }
 
-        # (Re)start the scans for the given tab indexes. A run still in flight for that tab
-        # is stopped first, so hammering the refresh button cannot leave two runspaces
-        # racing to bind the same grid.
+        # (Re)start the scans named by key. A run still in flight for that tab is stopped
+        # first, so hammering the refresh button cannot leave two runspaces racing to bind
+        # the same grid.
         # Start ONE scan in its own runspace. Split out of $startScans so -SequentialScans
         # can start the next one from the timer, using exactly the same code path.
         $startOneScan = {
-            param([int]$i)
-            $s = $script:scans[$i]
+            param([string]$key)
+            $s = $script:scans[$key]
             try { if ($s.Ps) { $s.Ps.Stop(); $s.Ps.Dispose(); $s.Rs.Close() } } catch { }
             $s.State.Done = 0
             $s.State.Total = -1
@@ -2955,30 +3188,30 @@ function Show-MissingWpf
             # -f only ever sees $a - a FormatException that the catch then swallowed. Keeping
             # the formatting out here makes a broken format loud; the try only covers the one
             # case worth ignoring, a run with no console attached.
-            $line = "[jf-lint] scan {0} '{1}' started {2:HH:mm:ss.fff}" -f $i, ($s.LabelEn ?? $s.Label), $s.Started
+            $line = "[jf-lint] scan '{0}' started {1:HH:mm:ss.fff}" -f $key, $s.Started
             try { [Console]::WriteLine($line) } catch { }
         }
 
         $startScans = {
-            param([int[]]$indexes)
-            if ($SequentialScans -and $indexes.Count -gt 1)
+            param([string[]]$keys)
+            if ($SequentialScans -and $keys.Count -gt 1)
             {
                 # One at a time, in the given order: the next one starts when the previous
                 # has bound (see the timer). Slower in total, but each scan then has the
                 # server to itself - which is what makes the printed times comparable.
-                $script:scanQueue = [System.Collections.Generic.Queue[int]]::new()
-                foreach ($i in $indexes)
+                $script:scanQueue = [System.Collections.Generic.Queue[string]]::new()
+                foreach ($k in $keys)
                 {
-                    $script:scans[$i].Bound = $false
-                    $script:scans[$i].Tab.Header = '{0} ({1})' -f $script:scans[$i].Label, $Lang.Loading
-                    $script:scanQueue.Enqueue($i)
+                    $script:scans[$k].Bound = $false
+                    $script:scans[$k].Tab.Header = '{0} ({1})' -f $script:scans[$k].Label, $Lang.Loading
+                    $script:scanQueue.Enqueue($k)
                 }
                 & $startOneScan $script:scanQueue.Dequeue()
             }
             else
             {
                 $script:scanQueue = $null
-                foreach ($i in $indexes) { & $startOneScan $i }
+                foreach ($k in $keys) { & $startOneScan $k }
             }
             # Deliberately NOT refreshed on every timer tick: the title follows the tab
             # headers, and their percentage churns five times a second. It is updated when
@@ -2994,9 +3227,9 @@ function Show-MissingWpf
         $scanTimer.Interval = [TimeSpan]::FromMilliseconds(200)
         $scanTimer.Add_Tick({
             $running = $false
-            for ($i = 0; $i -lt $script:scans.Count; $i++)
+            foreach ($key in @($script:scans.Keys))
             {
-                $s = $script:scans[$i]
+                $s = $script:scans[$key]
                 if (-not $s.Handle -or $s.Bound) { continue }
                 if ($s.Handle.IsCompleted)
                 {
@@ -3012,10 +3245,10 @@ function Show-MissingWpf
                     $ended = [datetime]::Now
                     $scanSecs = if ($s.Started) { ($ended - $s.Started).TotalSeconds } else { 0 }
                     $bindStart = [datetime]::Now
-                    & $bindScan $i $rows
+                    & $bindScan $key $rows
                     $bindSecs = ([datetime]::Now - $bindStart).TotalSeconds
                     # Formatted outside the try - see the note in $startOneScan.
-                    $line = "[jf-lint] scan {0} '{1}' ended {2:HH:mm:ss.fff}  scan {3:N1} s  bind {4:N1} s  {5} row(s)" -f $i, ($s.LabelEn ?? $s.Label), $ended, $scanSecs, $bindSecs, $rows.Count
+                    $line = "[jf-lint] scan '{0}' ended {1:HH:mm:ss.fff}  scan {2:N1} s  bind {3:N1} s  {4} row(s)" -f $key, $ended, $scanSecs, $bindSecs, $rows.Count
                     try { [Console]::WriteLine($line) } catch { }
                     # -SequentialScans: the queue moves on only now, so the next scan really
                     # does have the server to itself. Started AFTER the binding, because the
@@ -3052,7 +3285,7 @@ function Show-MissingWpf
                 Set-Status 'StRefreshDone' (Get-Date -Format 'HH:mm:ss')
             }
         })
-        & $startScans 0, 5, 1, 2, 3, 4, 6
+        & $startScans $script:autoScans
 
         # Best-effort cleanup if the window is closed while scans are still running.
         $window.Add_Closing({
