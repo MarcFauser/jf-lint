@@ -8,6 +8,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Changed
+- **One naming convention, `Area_Role`, for all 46 `x:Name`s and the variables behind them.**
+  `Grid_Unknown`, `Grid_Mismatch_Ok`, `Filter_Extras`, `Sort_Unknown`, `Warn_Unknown`,
+  `Row_Mismatch_Top`, `Tab_Setup`, `Btn_Scan_Folders`, `Zoom_Label`, `Ok_Reason` - all verified
+  unique - plus **217** variables: `$btn_mismatch_ok` instead of `$btnMmOk`, `$copy_diag_setup`,
+  `$start_one_scan`, `$apply_stored_widths`, `$tab_order`.
+  `Split4Top` and `Split4Bottom` named nothing but the tab's old number; they are
+  `Split_Mismatch_Top` and `Split_Mismatch_Bottom`, and the existing state file was rewritten
+  by hand - keys and values - so the script carries no compatibility code for either those or
+  the column keys.
+- **Code and comments are English throughout.** This session's own code had broken that rule:
+  **98** German identifiers renamed (`$wurzeln`, `$dateien`, `$kopfZwei`, `$befund`) and every
+  German comment translated. Checked three ways - identifier list, word boundaries over
+  umlaut-free German words, and a scan for umlauts. The only umlauts left are the two
+  transliteration tables, where they are the data.
+
+### Fixed
+- **One missing key in the state file used to discard the entire restore.** Under `StrictMode`
+  reading an absent property throws, and the restore block's single `catch` then threw away
+  window size, zoom, splitter position **and** every column width - silently, over one key.
+  Found while chasing a splitter position that reset itself: it happened in the moment between
+  renaming a key in the code and rewriting the file. Every read now goes through a helper that
+  returns `$null` for a missing key. Verified both directions: known values round-trip
+  (splitter 333/111, `Grid_Setup.Series` 288), and with `Split_Mismatch_Top` deleted from the
+  file the column widths still survive.
+
+### Changed
 - **Nothing is named after its position any more.** The `x:Name`s were `Grid4` and `Grid4Ok`,
   which said nothing about what they hold; they are now `GridMissing`, `GridUnknown`,
   `GridExtras`, `GridMismatch`, `GridMismatchOk`, `GridNoId`, `GridOrphan`, `GridSetup`, and the
