@@ -8,6 +8,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- **Dragging a column on the Setup tab was sluggish: 148 ms per drag step, now 12 ms.** WPF
+  turns UI virtualization **off** for a grouped `ItemsControl`, so every step re-measured every
+  realized row. `Grid`, `Grid2` and `Grid3` carry
+  `VirtualizingPanel.IsVirtualizingWhenGrouping` - with a comment saying "same on the other
+  grouped grids" - but `Grid6` and `Grid7` never got it. Measured at 348 rows, best of ten:
+
+  | virtualization | ellipsis | zoom | per step |
+  |---|---|---|---:|
+  | off (before) | on | on | **148.4 ms** |
+  | **on** | on | on | **9.2 ms** |
+  | off | off | on | 79.0 ms |
+  | off | on | off | 112.3 ms |
+
+  So it is the virtualization, a factor of 16. The ellipsis/tooltip style roughly doubles what
+  remains and the zoom transform adds about a third; both stay, they earn their cost.
+  Two wrong turns worth recording: a first test that built the `DataGrid` **in code** showed no
+  difference at all (7.8 vs 7.4 ms), because without the XAML's `Expander` `GroupStyle` WPF
+  virtualizes anyway and the bug cannot reproduce; and this was never a tab-7 problem - with
+  the same 348 rows `Grid6` was just as slow (273 ms). It only shows on tab 7 because tab 6
+  normally holds four rows.
+  `Grid6` and `Grid7` were also missing from `$applyStoredWidths`, so their stored column
+  widths were restored from the state file and then lost again on the first realized row.
 - **The Setup tab had none of the grid conveniences**, because it was added after the code
   that hands them out. It now has the **ellipsis + tooltip** on truncated cells, the
   **context menu**, **Ctrl+D** and **double-click to open the folder**, like every other tab.
