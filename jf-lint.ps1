@@ -328,6 +328,11 @@ function Show-MissingWpf
                 <DockPanel Margin="4">
                     <TextBlock DockPanel.Dock="Top" Margin="2,0,2,6" Foreground="Gray" TextWrapping="Wrap"
                                Text="{{Tab2Hint}}"/>
+                    <!-- Shown only when the JFLint plugin did not answer and a slower route
+                         had to fill this tab. Silence would make a broken plugin look like
+                         a merely sluggish tool. -->
+                    <TextBlock x:Name="Tab2Warn" DockPanel.Dock="Top" Margin="2,0,2,6" Foreground="#FFCC7A00"
+                               TextWrapping="Wrap" Visibility="Collapsed"/>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                         <TextBlock Text="{{SortLabel}}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                         <ComboBox x:Name="Sort2" Width="230" DockPanel.Dock="Left">
@@ -627,6 +632,7 @@ function Show-MissingWpf
         $grid2  = $window.FindName('Grid2')
         $sort2  = $window.FindName('Sort2')
         $filter2 = $window.FindName('Filter2')
+        $tab2Warn = $window.FindName('Tab2Warn')
         $grid3  = $window.FindName('Grid3')
         $sort3  = $window.FindName('Sort3')
         $filter3 = $window.FindName('Filter3')
@@ -2080,38 +2086,96 @@ function Show-MissingWpf
             # that way. 'Stop' makes it kill the scan instead - loud beats quietly wrong.
             $ErrorActionPreference = 'Stop'
             $headers = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
-            $url = "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Episode&IsMissing=false&Fields=ParentIndexNumber,IndexNumber,Path,SeriesId,SeriesName&EnableImages=false"
-            if ($UserId) { $url += "&userId=$UserId" }
-            # This is the slowest tab of the six, and it is slow for a plain reason: what it
-            # looks for - episodes with NO ParentIndexNumber - cannot be asked for server-side,
-            # so every episode in the library has to come across. Measured against 25,440
-            # episodes: 26 requests at 1000 took 46.9 s, 6 at 5000 took 38.0 s, 2 at 20000
-            # took 35.0 s. So ~12 s of it is round trips and ~35 s is the server building the
-            # items - only the first part is ours to save. 5000 takes most of that saving
-            # while still moving the percentage five times; 20000 would buy 3 s more and leave
-            # the tab sitting at 0 % for half a minute.
-            $pageSize = 5000; $startIndex = 0; $total = $null
-            $items = [System.Collections.Generic.List[object]]::new()
-            do
-            {
-                try { $resp = Invoke-RestMethod -Uri "$url&StartIndex=$startIndex&Limit=$pageSize" -Headers $headers -ErrorAction Stop }
-                catch { break }
-                if ($null -eq $total) { $total = [int]$resp.TotalRecordCount; $State.Total = $total }
-                foreach ($it in @($resp.Items)) { $items.Add($it) }
-                $startIndex = $items.Count
-                $State.Done = $items.Count   # progress for the tab header (thread-safe)
-            }
-            while ($items.Count -lt $total -and @($resp.Items).Count -gt 0)
+            $State.WarnKey = $null   # which fallback had to be taken, for the warning line
+            $State.WarnArg = $null
 
-            # Same reason as in the missing-episodes scan: a property Jellyfin left out is an
-            # error under StrictMode, and inside a Where-Object that quietly drops the row.
-            # Here it would drop exactly the rows this tab is about.
-            $needed = 'ParentIndexNumber', 'IndexNumber', 'Path', 'SeriesId', 'SeriesName', 'Name'
-            $items = @($items | ForEach-Object {
+            # The JFLint plugin answers this question on the server. Three stages, fastest
+            # first, measured 2026-07-29 against 30,077 episodes - all three returned the
+            # same six ids, compared item by item and not merely counted:
+            #   1. /JFLint/EpisodesWithoutSeasonDB    28 ms  - straight from the database
+            #   2. /JFLint/EpisodesWithoutSeason     2.9 s   - via ILibraryManager
+            #   3. fetch everything and filter here   ~47 s  - works on any server
+            # Stage 2 is not redundant: the database route is no promised plugin contract,
+            # so a future Jellyfin schema change can take it away while stage 2 keeps
+            # working. Stage 3 covers a server where the plugin is absent or disabled.
+            $unknown = $null
+            foreach ($route in 'EpisodesWithoutSeasonDB', 'EpisodesWithoutSeason')
+            {
+                try
+                {
+                    # Invoke-WebRequest and not Invoke-RestMethod: the latter hands the whole
+                    # array to the pipeline as ONE Object[], so @(...) wraps it a second time
+                    # and Count comes out 1 instead of 6. Measured.
+                    $body = (Invoke-WebRequest -Uri "$ServerUrl/JFLint/$route" -Headers $headers).Content
+                    # 200 with [] means the library is clean. That is an answer, not a
+                    # failure - falling through here would cost 47 s to learn the same thing.
+                    $unknown = @($body | ConvertFrom-Json)
+                    break
+                }
+                catch
+                {
+                    # Only HttpResponseException carries a status code; a network-level
+                    # failure is an HttpRequestException with no .Response at all, and
+                    # reading it blind is a StrictMode error. Measured, both shapes.
+                    $status = if ($_.Exception.PSObject.Properties['Response'] -and $_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { 0 }
+                    # A rejected key must NOT quietly drop the run onto the slowest path:
+                    # the tool would then look merely slow instead of misconfigured.
+                    if ($status -eq 401 -or $status -eq 403) { throw }
+                    $State.WarnKey = if ($route -eq 'EpisodesWithoutSeasonDB') { 'Tab2WarnLib' } else { 'Tab2WarnSlow' }
+                    $State.WarnArg = if ($status) { "HTTP $status" } else { $_.Exception.GetType().Name }
+                }
+            }
+
+            if ($null -eq $unknown)
+            {
+                $url = "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Episode&IsMissing=false&Fields=ParentIndexNumber,IndexNumber,Path,SeriesId,SeriesName&EnableImages=false"
+                if ($UserId) { $url += "&userId=$UserId" }
+                # Without the plugin this is the slowest tab of the six, for a plain reason:
+                # what it looks for - episodes with NO ParentIndexNumber - cannot be asked for
+                # server-side, so every episode in the library has to come across. Measured
+                # against 25,440 episodes: 26 requests at 1000 took 46.9 s, 6 at 5000 took
+                # 38.0 s, 2 at 20000 took 35.0 s. So ~12 s of it is round trips and ~35 s is
+                # the server building the items - only the first part is ours to save. 5000
+                # takes most of that saving while still moving the percentage five times;
+                # 20000 would buy 3 s more and leave the tab at 0 % for half a minute.
+                $pageSize = 5000; $startIndex = 0; $total = $null
+                $items = [System.Collections.Generic.List[object]]::new()
+                do
+                {
+                    try { $resp = Invoke-RestMethod -Uri "$url&StartIndex=$startIndex&Limit=$pageSize" -Headers $headers -ErrorAction Stop }
+                    catch { break }
+                    if ($null -eq $total) { $total = [int]$resp.TotalRecordCount; $State.Total = $total }
+                    foreach ($it in @($resp.Items)) { $items.Add($it) }
+                    $startIndex = $items.Count
+                    $State.Done = $items.Count   # progress for the tab header (thread-safe)
+                }
+                while ($items.Count -lt $total -and @($resp.Items).Count -gt 0)
+
+                # Same reason as in the missing-episodes scan: a property Jellyfin left out is
+                # an error under StrictMode, and inside a Where-Object that quietly drops the
+                # row. Here it would drop exactly the rows this tab is about.
+                $items = @($items | ForEach-Object {
+                    if (-not $_.PSObject.Properties['ParentIndexNumber']) { $_ | Add-Member -NotePropertyName ParentIndexNumber -NotePropertyValue $null }
+                    $_
+                })
+                $unknown = @($items | Where-Object { $null -eq $_.ParentIndexNumber })
+            }
+            else
+            {
+                # At 28 ms the progress bar is only flicker; one number keeps the header sane.
+                $State.Total = $unknown.Count
+                $State.Done = $unknown.Count
+            }
+
+            # Both routes leave fields out rather than send them as null - the plugin because
+            # Jellyfin's serializer skips nulls, /Items for the same reason. Measured on the
+            # plugin's six hits: five of them carry no IndexNumber at all. Reading it under
+            # StrictMode would kill the scan, so fill the gaps once, for either route.
+            $needed = 'IndexNumber', 'Path', 'SeriesId', 'SeriesName', 'Name'
+            $unknown = @($unknown | ForEach-Object {
                 foreach ($f in $needed) { if (-not $_.PSObject.Properties[$f]) { $_ | Add-Member -NotePropertyName $f -NotePropertyValue $null } }
                 $_
             })
-            $unknown = @($items | Where-Object { $null -eq $_.ParentIndexNumber })
             $countBySeries = @{}
             foreach ($u in $unknown) { $countBySeries[$u.SeriesName] = [int]$countBySeries[$u.SeriesName] + 1 }
             @($unknown | ForEach-Object {
@@ -2640,6 +2704,16 @@ function Show-MissingWpf
                     $grid2.ItemsSource = $script:view2
                     & $applySort2
                     $tabUnknown.Header = '{0} ({1})' -f $Lang.Tab2Header, $rows.Count
+                    # Say it out loud when the fast route was not available. The rows are the
+                    # same either way, so nothing here looks wrong - only the clock would
+                    # have told, and nobody times a tab they are not waiting for.
+                    $warnKey = $script:scans[1].State.WarnKey
+                    if ($warnKey)
+                    {
+                        $tab2Warn.Text = $Lang[$warnKey] -f $script:scans[1].State.WarnArg
+                        $tab2Warn.Visibility = 'Visible'
+                    }
+                    else { $tab2Warn.Visibility = 'Collapsed' }
                 }
                 2 {
                     $script:view3 = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)

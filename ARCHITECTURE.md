@@ -35,10 +35,17 @@ kommen aus EINER Bulk-Abfrage über die Series-Items (`RecursiveItemCount`, schn
 ~3 s); gesamt = vorhanden + fehlend. `EnableUserData=false` NICHT setzen – es nullt
 `RecursiveItemCount`.
 
-Pro-Staffel-Totals werden bewusst NICHT geholt: Es gibt dafür keine günstige
-Bulk-Quelle (alle Staffeln auf einmal läuft in den Timeout), und eine Abfrage pro
-betroffener Serie dauert auf einer grossen Bibliothek Minuten (getestet: ~254 s für
-165 Serien). Staffel-Header zeigen daher nur die Fehlend-Zahl.
+Pro-Staffel-Totals werden bewusst NICHT geholt – die API ist dafür zu langsam und,
+schlimmer, sie beantwortet die Frage gar nicht. Nachgemessen am 2026-07-29 gegen
+10.11.11: eine Abfrage je Serie kostet im Mittel **136 ms** (Stichprobe 25 über die
+ganze Grössenspanne, Max 1,9 s), macht **~71 s für 522 Serien**. Alle Staffeln auf
+einmal (`IncludeItemTypes=Season&Fields=RecursiveItemCount`) läuft inzwischen durch,
+braucht aber **56,6 s** für 2.151 Staffeln – und liefert `RecursiveItemCount = 0`.
+Staffel-Header zeigen daher nur die Fehlend-Zahl.
+
+Die früher hier notierten Werte („läuft in den Timeout", „~254 s für 165 Serien")
+stimmen so nicht mehr; die Grössenordnung schon. **Das ist der nächste lohnende
+Endpunkt am JFLint-Plugin**: eine Datenbankabfrage statt Hunderter HTTP-Runden.
 
 ## Kernmechanismus
 
@@ -130,6 +137,32 @@ ohne Anbieter gibt es keine Soll-Liste, also fehlt nie etwas; die Dateien liegen
 ordentlichen Staffeln; und der Ordnername passt meist zum abgeleiteten Namen – genau
 deshalb hat die Suche ja versagt. Wie der Mismatch-Scan fragt er **ohne `userId`** ab,
 damit zusammengeführte und verwaiste Einträge sichtbar bleiben.
+
+### Tab 2 fragt das JFLint-Plugin, mit Rückfallkette
+
+„Episoden ohne Staffel" sucht Episoden **ohne** `ParentIndexNumber`. Über `/Items` ist
+das nicht formulierbar (der Parameter ist `int?`, `null` heisst „nicht filtern"), also
+musste früher die ganze Bibliothek herübergeschaufelt und hier gefiltert werden – der
+mit Abstand teuerste Tab. Das
+[JFLint-Plugin](https://github.com/MarcFauser/jellyfin-plugin-jflint) beantwortet die
+Frage jetzt auf dem Server. Drei Stufen, schnellste zuerst, alle drei am 2026-07-29
+gegen 30.077 Episoden gemessen und Zeile für Zeile miteinander verglichen:
+
+| Stufe | Weg | Zeit |
+|---|---|---:|
+| 1 | `GET /JFLint/EpisodesWithoutSeasonDB` (direkt aus der Datenbank) | **0,2 s** |
+| 2 | `GET /JFLint/EpisodesWithoutSeason` (über `ILibraryManager`) | 2,9 s |
+| 3 | alle Episoden holen und hier filtern | 19–47 s |
+
+Stufe 2 ist nicht überflüssig: der Datenbankweg ist kein zugesagter Plugin-Vertrag und
+kann einer künftigen Schema-Änderung zum Opfer fallen. Stufe 3 trägt einen Server ohne
+Plugin. **Wird eine Stufe übersprungen, sagt der Tab das** – eine orange Zeile über dem
+Grid nennt Grund und Preis, sonst wäre das Werkzeug bloss unerklärlich langsam.
+
+Zwei Fälle sind ausdrücklich keine Fehler bzw. dürfen nicht ausweichen: `200` mit `[]`
+heisst „Mediathek sauber" und ist die gewünschte Antwort; `401`/`403` **brechen ab**,
+statt still auf Stufe 3 zu rutschen – ein abgelaufener Schlüssel soll nach kaputt
+aussehen, nicht nach langsam.
 
 **Alle fünf Tabs laden im Hintergrund** – auch Tab 1. Das Fenster geht sofort auf, jeder
 Tab-Header zeigt seinen eigenen Fortschritt (`… (lädt… 42 %)`) und bindet, sobald *sein*

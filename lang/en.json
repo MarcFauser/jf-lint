@@ -81,6 +81,8 @@
   "Tab1Hint": "Double-click an episode to open its season folder.",
   "Tab2Header": "Episodes without a season",
   "Tab2Hint": "Files that are present but that Jellyfin could not put in a season. Double-click opens the folder; Ctrl+D (or right-click) copies a diagnosis of the row (file naming, series ids, fetcher order). Fix it in Jellyfin, e.g. the display order, or rename the files to SxxExx.",
+  "Tab2WarnLib": "⚠ The JFLint plugin's fast database route did not answer ({0}). Fell back to the ILibraryManager route - same result, about a hundred times slower.",
+  "Tab2WarnSlow": "⚠ The JFLint plugin did not answer ({0}). This tab was filled the old way: fetch every episode and filter here. That takes about a minute instead of a second.",
   "Tab3Header": "Orphaned extras",
   "Tab3Hint": "Extra videos Jellyfin could not attach to any series - they show up nowhere. Double-click opens the folder. What usually helps: rename the folder to a recognised extra type and/or merge the series.",
   "Tab4BtnMarkOk": "▼ Mark as OK",

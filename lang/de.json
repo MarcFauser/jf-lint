@@ -81,6 +81,8 @@
   "Tab1Hint": "Doppelklick auf eine Episode öffnet den Staffelordner.",
   "Tab2Header": "Episoden ohne Staffel",
   "Tab2Hint": "Vorhandene Dateien ohne erkannte Staffel. Doppelklick öffnet den Ordner; Strg+D (oder Rechtsklick) kopiert eine Diagnose der Zeile (Dateibenennung, Serien-IDs, Fetcher-Reihenfolge). In Jellyfin die Serie korrigieren (z. B. Anzeigereihenfolge oder Dateibenennung SxxExx).",
+  "Tab2WarnLib": "⚠ Der schnelle Datenbank-Weg des JFLint-Plugins hat nicht geantwortet ({0}). Genommen wurde der Umweg über ILibraryManager - dasselbe Ergebnis, rund hundertmal langsamer.",
+  "Tab2WarnSlow": "⚠ Das JFLint-Plugin hat nicht geantwortet ({0}). Dieser Tab wurde auf dem alten Weg gefüllt: alle Episoden holen und hier filtern. Das dauert etwa eine Minute statt einer Sekunde.",
   "Tab3Header": "Verwaiste Extras",
   "Tab3Hint": "Extra-Videos, die Jellyfin keiner Serie zuordnen konnte (tauchen nirgends auf). Doppelklick öffnet den Ordner. Meist hilft: Ordner in einen erkannten Extra-Typ umbenennen und/oder die Serie zusammenführen.",
   "Tab4BtnMarkOk": "▼ Als OK markieren",

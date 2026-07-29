@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **Tab 2 ("Episodes without a season") now asks the JFLint plugin, and got 200x faster:
+  47 s -> 0.2 s.** What the tab looks for - episodes with no `ParentIndexNumber` - is not
+  expressible through `/Items` (the parameter is `int?`, so `null` means "do not filter"),
+  which is why every episode in the library used to be fetched and filtered here. The
+  [plugin](https://github.com/MarcFauser/jellyfin-plugin-jflint) answers it on the server.
+  Three stages, fastest first: `/JFLint/EpisodesWithoutSeasonDB` (straight from the
+  database), `/JFLint/EpisodesWithoutSeason` (via `ILibraryManager`), and only then the old
+  client-side scan. Stage 2 is not redundant - the database route is no promised plugin
+  contract and a future schema change can take it away; stage 3 carries a server where the
+  plugin is absent or disabled. All three were measured against 30,077 episodes and
+  compared **row by row over all nine displayed columns, not merely counted**: 0.2 s / 2.9 s
+  / 18.6 s, 0 differences.
+  Two failure modes are handled explicitly, both of which would otherwise be silent: `200`
+  with `[]` means the library is clean and is the answer we want, not a reason to fall
+  through; and `401`/`403` **abort** instead of dropping to the slowest path, so a stale
+  API key looks broken rather than merely slow. Only `HttpResponseException` carries a
+  status code at all - a network-level failure is an `HttpRequestException` with no
+  `.Response`, and reading it blind is a StrictMode error (measured, both shapes).
+  Two things had to change beyond the fetch itself, both measured rather than assumed:
+  Jellyfin's serializer **omits null fields**, so five of the six hits carry no
+  `IndexNumber` at all and the property fill-up is now mandatory on the plugin path too;
+  and `@(Invoke-RestMethod ...)` returns the whole array as **one** `Object[]`, so the
+  count came out 1 instead of 6 - the call goes through `Invoke-WebRequest` and an explicit
+  `ConvertFrom-Json`.
+- **A fallback warns instead of staying quiet.** When the plugin does not answer, tab 2
+  shows an orange line above the grid naming the reason (`HTTP 404`, `HttpRequestException`,
+  …) and what it cost - falling back to `ILibraryManager`, or all the way to the old scan.
+  The rows are identical either way, so nothing looks wrong; only the clock would have
+  told, and nobody times a tab they are not waiting for.
+
 ### Added
 - **Text that does not fit a cell now ends in an ellipsis and carries the full value as a
   tooltip.** Before, a long disk name or path was cut off mid-character with no hint that
