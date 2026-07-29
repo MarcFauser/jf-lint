@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **Every tab element has a speaking name, and one table drives the generic loops.** `$grid5`
+  said nothing about which tab it belonged to; `$gridNoId` does. **309 references** renamed -
+  grid, filter, sort, view, applySort and the sort-state variables now carry the tab's name
+  (`Missing`, `Unknown`, `Extras`, `Mismatch`, `NoId`, `Orphan`, `Setup`), the same names the
+  scan table uses. The `x:Name` values keep their historic form (`Grid2`, `Filter2`, …): they
+  are the XAML side **and** the keys under which column widths sit in the state file, so
+  renaming them would drop every saved width. Verified the new table still yields exactly
+  `Grid`, `Grid2`, `Grid3`, `Grid4`, `Grid4Ok`, `Grid5`, `Grid6`, `Grid7`.
+  The seventeen-line `FindName` block is now one table, `$script:tabUi`, with the names
+  resolved in a loop that **throws on a typo** instead of leaving a `$null` to surface later as
+  a dead button. The three generic loops - ellipsis style, context-menu zoom, `LoadingRow`
+  column widths - iterate that table instead of a hand-written list of grids, which is what
+  silently skipped the Setup tab three separate times.
+  Tab order is deliberately **not** in the table: WPF lays the headers out in the order the
+  `TabItem`s appear in the XAML, and **`TabIndex` does not change that** - measured, headers
+  with `TabIndex` 3, 2, 1 still come out in XAML order and setting it at runtime moves nothing,
+  it only steers the Tab key. Reordering means moving one `<TabItem>` block, and that is now
+  the whole job.
+
 ### Fixed
 - **Dragging a column on the Setup tab was sluggish: 148 ms per drag step, now 12 ms.** WPF
   turns UI virtualization **off** for a grouped `ItemsControl`, so every step re-measured every
