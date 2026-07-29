@@ -8,8 +8,6 @@
   "ColJellyfinPath": "Pfad in Jellyfin",
   "ColLevel": "Ebene / Bibliothek",
   "ColName": "Name",
-  "ColNameNoUser": "Name (o. User)",
-  "ColNameUser": "Name (User)",
   "ColOverlap": "Overlap",
   "ColReason": "Begründung",
   "ColSince": "Seit",
