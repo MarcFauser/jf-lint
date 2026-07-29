@@ -599,6 +599,51 @@ function Show-MissingWpf
                     </DataGrid>
                 </DockPanel>
             </TabItem>
+            <!-- Tab 7: setup-level faults - things that are wrong about how the library is
+                 laid out rather than about one file. All three come from ONE query over
+                 every Season, so the tab costs a single request. -->
+            <TabItem x:Name="TabSetup" Header="{{Tab7Header}}">
+                <DockPanel Margin="4">
+                    <TextBlock DockPanel.Dock="Top" Margin="2,0,2,6" Foreground="Gray" TextWrapping="Wrap"
+                               Text="{{Tab7Hint}}"/>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <TextBlock Text="{{SearchLabel}}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBox x:Name="Filter7" Padding="4"/>
+                    </DockPanel>
+                    <DataGrid x:Name="Grid7" AutoGenerateColumns="False" IsReadOnly="True"
+                              HeadersVisibility="Column" CanUserAddRows="False"
+                              GridLinesVisibility="Horizontal">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="{{ColSeries}}" Binding="{Binding Series}" Width="*" MinWidth="160"/>
+                            <DataGridTextColumn Header="{{ColFinding}}" Binding="{Binding Finding}" Width="*" MinWidth="160"/>
+                            <DataGridTextColumn Header="{{ColJellyfinPath}}" Binding="{Binding JellyfinFolder}" Width="*" MinWidth="200"/>
+                        </DataGrid.Columns>
+                        <!-- Same shape as tab 6: one grid, one group per check, expanded by
+                             default. A collapsed group would hide the very thing the tab is
+                             for, and all three lists are short. -->
+                        <DataGrid.GroupStyle>
+                            <GroupStyle>
+                                <GroupStyle.ContainerStyle>
+                                    <Style TargetType="{x:Type GroupItem}">
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="{x:Type GroupItem}">
+                                                    <Expander IsExpanded="True" Margin="0,1,0,0">
+                                                        <Expander.Header>
+                                                            <TextBlock Text="{Binding Name}" FontWeight="Bold"/>
+                                                        </Expander.Header>
+                                                        <ItemsPresenter/>
+                                                    </Expander>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </GroupStyle.ContainerStyle>
+                            </GroupStyle>
+                        </DataGrid.GroupStyle>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
         </TabControl>
         <!-- Warning banner shown (top-right, over the empty part of the tab strip) while
              a Jellyfin library scan runs, because the numbers can be incomplete then. -->
@@ -643,6 +688,8 @@ function Show-MissingWpf
         $filter5     = $window.FindName('Filter5')
         $grid6       = $window.FindName('Grid6')
         $filter6     = $window.FindName('Filter6')
+        $grid7       = $window.FindName('Grid7')
+        $filter7     = $window.FindName('Filter7')
         # Ellipsis + tooltip for every text column of every grid. Done here rather than
         # per column in the XAML: 25 columns across 7 grids would be 25 identical
         # attributes to keep in step, and a column added later would silently miss out.
@@ -668,6 +715,7 @@ function Show-MissingWpf
         $tabMismatch = $window.FindName('TabMismatch')
         $tabNoId     = $window.FindName('TabNoId')
         $tabOrphan   = $window.FindName('TabOrphanDirs')
+        $tabSetup    = $window.FindName('TabSetup')
         $warnScan    = $window.FindName('WarnScan')
         # Tab headers carry the counts so you see the size of each list at a glance. Every
         # tab's data is scanned in the background after the window shows, so all of them
@@ -678,6 +726,7 @@ function Show-MissingWpf
         $tabMismatch.Header = '{0} ({1})' -f $Lang.Tab4Header, $Lang.Loading
         $tabNoId.Header     = '{0} ({1})' -f $Lang.Tab5Header, $Lang.Loading
         $tabOrphan.Header   = '{0} ({1})' -f $Lang.Tab6Header, $Lang.Loading
+        $tabSetup.Header    = '{0} ({1})' -f $Lang.Tab7Header, $Lang.Loading
         # The window title repeats all five tab headers, so the taskbar entry alone says
         # how much is open in each list - without switching tabs or even focusing the
         # window. Built from the headers themselves, so it follows them automatically,
@@ -691,6 +740,7 @@ function Show-MissingWpf
         $view4 = $null
         $view5 = $null
         $view6 = $null
+        $view7 = $null
         $filter = $window.FindName('Filter')
         $sort   = $window.FindName('Sort')
         $status = $window.FindName('Status')
@@ -1129,6 +1179,19 @@ function Show-MissingWpf
             return $true
         }
         $filter6.Add_TextChanged({ if ($view6) { $view6.Refresh() } })
+
+        # Live filter for tab 7 (same AND-token search over the three visible columns).
+        $setupFilter = [Predicate[object]] {
+            param($item)
+            $q = $filter7.Text
+            if ([string]::IsNullOrWhiteSpace($q)) { return $true }
+            foreach ($term in ($q -split '\s+'))
+            {
+                if ($term -and ($item.Series -notlike "*$term*") -and ($item.Finding -notlike "*$term*") -and ($item.JellyfinFolder -notlike "*$term*")) { return $false }
+            }
+            return $true
+        }
+        $filter7.Add_TextChanged({ if ($view7) { $view7.Refresh() } })
 
         # Tab 4 (name-vs-folder mismatch): no sort combobox - the DataGrid's own column-header
         # sorting drives it (see the Sorting handler below). $applySort4 applies a sort by any
@@ -2537,6 +2600,88 @@ function Show-MissingWpf
             } | Sort-Object Kind, JellyfinName)
         }
 
+        # Tab 7: faults in how the library is laid out rather than in a single file. All three
+        # checks come out of ONE query over every Season, so the tab costs one request (8.6 s
+        # for 9,906 seasons, measured). Deliberately NOT user-scoped, like tabs 4 and 5:
+        # merged and orphaned entries are exactly what this tab is looking for.
+        $scanSetupScript = {
+            param($ServerUrl, $ApiKey, $UserId, $State, $Extra, $Lang)
+            Set-StrictMode -Version Latest
+            # A StrictMode violation is a NON-terminating error by default: inside a
+            # Where-Object it drops that one row and the scan carries on, so the tab ends
+            # up short and nothing looks broken. 'Stop' makes it kill the scan instead.
+            $ErrorActionPreference = 'Stop'
+            $headers = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
+            $State.Total = -1
+            $seasons = @()
+            try {
+                $seasons = @((Invoke-RestMethod -Uri "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Season&Fields=Path&EnableImages=false&Limit=100000" -Headers $headers -ErrorAction Stop).Items)
+            } catch { }
+            # Jellyfin leaves absent fields out entirely; reading one under StrictMode would
+            # kill the scan on exactly the rows this tab is about (a season with no number).
+            $needed = 'IndexNumber', 'Path', 'Name', 'SeriesName', 'SeriesId', 'Id'
+            $seasons = @($seasons | ForEach-Object {
+                foreach ($f in $needed) { if (-not $_.PSObject.Properties[$f]) { $_ | Add-Member -NotePropertyName $f -NotePropertyValue $null } }
+                $_
+            })
+            $State.Total = [Math]::Max($seasons.Count, 1)
+            $State.Done = $seasons.Count
+
+            $rows = [System.Collections.Generic.List[object]]::new()
+            $add = {
+                param($group, $series, $finding, $path)
+                $rows.Add([pscustomobject]@{
+                    Group = $group; Series = $series; Finding = $finding
+                    JellyfinFolder = $path; IsPlaceholder = $false })
+            }
+
+            # 1. A season with a real folder but no number. That is a per-episode release
+            #    folder Jellyfin took for a season: the series then carries one empty season
+            #    per episode. The cure is to flatten - videos one level up, folders gone.
+            $phantom = @($seasons | Where-Object { $null -eq $_.IndexNumber -and $_.Path } | Sort-Object SeriesName, Name)
+            foreach ($p in $phantom) { & $add $Lang.Tab7GroupPhantom $p.SeriesName $p.Name $p.Path }
+
+            # 2. The same season number twice in one series - usually two folders that should
+            #    have been merged, or one that was merged only halfway.
+            $dupes = @($seasons | Where-Object { $null -ne $_.IndexNumber } |
+                Group-Object SeriesId, IndexNumber | Where-Object { $_.Count -gt 1 })
+            foreach ($d in $dupes)
+            {
+                foreach ($s in $d.Group)
+                {
+                    & $add $Lang.Tab7GroupDupSeason $s.SeriesName ($Lang.SetupSeasonNo -f $s.IndexNumber, $d.Count) $s.Path
+                }
+            }
+
+            # 3. A season with neither number nor folder: Jellyfin's placeholder for episodes
+            #    it could not place. Same underlying cases as tab 2, but one row per SERIES -
+            #    tab 2 showed 1 of 12 broken episodes for The Promised Neverland, this shows
+            #    the series once and says the whole thing is off.
+            $unknown = @($seasons | Where-Object { $null -eq $_.IndexNumber -and -not $_.Path } | Sort-Object SeriesName)
+            foreach ($u in $unknown) { & $add $Lang.Tab7GroupNoSeason $u.SeriesName $u.Name '' }
+
+            # An empty check still gets a header, so its group needs one row. Marked as a
+            # placeholder so it cannot inflate the tab's count.
+            foreach ($g in @($Lang.Tab7GroupPhantom, $Lang.Tab7GroupDupSeason, $Lang.Tab7GroupNoSeason))
+            {
+                if (-not @($rows | Where-Object { $_.Group -eq $g }).Count)
+                {
+                    $rows.Add([pscustomobject]@{ Group = $g; Series = $Lang.Tab7Empty; Finding = ''; JellyfinFolder = ''; IsPlaceholder = $true })
+                }
+            }
+            # The count belongs in the group NAME, not an ItemCount binding: an empty group
+            # carries a placeholder row, and ItemCount would then read (1) where it is (0).
+            # Every group is seeded with 0 so a group that only has its placeholder still
+            # formats, and the {0} in the label is filled exactly once per row.
+            $proReal = @{}
+            foreach ($g in @($Lang.Tab7GroupPhantom, $Lang.Tab7GroupDupSeason, $Lang.Tab7GroupNoSeason)) { $proReal[$g] = 0 }
+            foreach ($r in $rows) { if (-not $r.IsPlaceholder) { $proReal[$r.Group] = [int]$proReal[$r.Group] + 1 } }
+            foreach ($r in $rows) { $r.Group = $r.Group -f $proReal[$r.Group] }
+            # Emitted one by one, like every other scan: the driver does
+            # @($ps.EndInvoke(...)), so a comma-wrapped array would arrive as ONE row.
+            @($rows)
+        }
+
         $scanOrphanDirsScript = {
             param($ServerUrl, $ApiKey, $UserId, $State, $Extra, $Lang)
             Set-StrictMode -Version Latest
@@ -2683,6 +2828,7 @@ function Show-MissingWpf
             @{ Script = $scanMismatchScript; State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabMismatch; Label = $Lang.Tab4Header; LabelEn = $LangEn.Tab4Header }
             @{ Script = $scanNoIdScript;     State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabNoId;     Label = $Lang.Tab5Header; LabelEn = $LangEn.Tab5Header }
             @{ Script = $scanOrphanDirsScript; State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = @{ Mappings = $PathMappings; BaseFolders = $MediaFolders }; Tab = $tabOrphan; Label = $Lang.Tab6Header; LabelEn = $LangEn.Tab6Header }
+            @{ Script = $scanSetupScript;    State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            Tab = $tabSetup;    Label = $Lang.Tab7Header; LabelEn = $LangEn.Tab7Header }
         )
 
         # Bind one finished scan's rows. ALWAYS assign ItemsSource BEFORE sorting: replacing
@@ -2764,6 +2910,16 @@ function Show-MissingWpf
                     # Placeholder rows exist so an empty group still shows a header - they
                     # are not findings and must not inflate the tab's count.
                     $tabOrphan.Header = '{0} ({1})' -f $Lang.Tab6Header, @($rows | Where-Object { -not $_.IsPlaceholder }).Count
+                }
+                6 {
+                    # Same shape as tab 6: bind flat first so the DataGrid can measure its
+                    # columns on realized rows, then add the grouping.
+                    $script:view7 = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)
+                    $script:view7.Filter = $setupFilter
+                    $grid7.ItemsSource = $script:view7
+                    $grid7.UpdateLayout()
+                    $script:view7.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('Group'))
+                    $tabSetup.Header = '{0} ({1})' -f $Lang.Tab7Header, @($rows | Where-Object { -not $_.IsPlaceholder }).Count
                 }
             }
             & $updateTitle
@@ -2896,7 +3052,7 @@ function Show-MissingWpf
                 Set-Status 'StRefreshDone' (Get-Date -Format 'HH:mm:ss')
             }
         })
-        & $startScans 0, 5, 1, 2, 3, 4
+        & $startScans 0, 5, 1, 2, 3, 4, 6
 
         # Best-effort cleanup if the window is closed while scans are still running.
         $window.Add_Closing({

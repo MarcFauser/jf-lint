@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **New tab 7 "Setup"** - faults in how the library is laid out rather than in single files.
+  Three checks out of **one** query over every Season (9,906 of them, 8.6 s): release folders
+  Jellyfin took for a season (**348** across 20 series), the same season number used more than
+  once (6 rows, one series), and seasons with neither number nor path (6). The last group
+  overlaps tab 2 deliberately, but per **series** instead of per file - and that is the point:
+  for The Promised Neverland tab 2 showed 1 of 12 broken episodes, because the other 11 had
+  been pulled into season 1 by the provider while still hanging off their phantom season. One
+  row here says the whole series is off.
+
 ### Changed
 - **Tab 4 ("Name ≠ folder") got noticeably faster: 5.3 s -> 3.1 s**, with byte-identical
   output (72 rows compared row by row over every column, 0 differences).
