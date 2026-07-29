@@ -463,7 +463,8 @@ function Show-MissingWpf
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="{{ColOverlap}}" Binding="{Binding Overlap}" SortMemberPath="OverlapVal" Width="70" MinWidth="60"/>
                                 <DataGridTextColumn Header="{{ColType}}" Binding="{Binding Kind}" Width="60" MinWidth="50"/>
-                                <DataGridTextColumn Header="{{ColName}}" Binding="{Binding JellyfinName}" Width="*" MinWidth="170"/>
+                                <DataGridTextColumn Header="{{ColNameNoUser}}" Binding="{Binding JellyfinName}" Width="*" MinWidth="170"/>
+                                <DataGridTextColumn Header="{{ColNameUser}}" Binding="{Binding JellyfinNameUser}" Width="*" MinWidth="170"/>
                                 <DataGridTextColumn Header="{{ColFolder}}" Binding="{Binding Folder}" Width="*" MinWidth="170"/>
                             </DataGrid.Columns>
                         </DataGrid>
@@ -1162,7 +1163,7 @@ function Show-MissingWpf
             if ([string]::IsNullOrWhiteSpace($q)) { return $true }
             foreach ($term in ($q -split '\s+'))
             {
-                if ($term -and ($item.JellyfinName -notlike "*$term*") -and ($item.Folder -notlike "*$term*")) { return $false }
+                if ($term -and ($item.JellyfinName -notlike "*$term*") -and ($item.JellyfinNameUser -notlike "*$term*") -and ($item.Folder -notlike "*$term*")) { return $false }
             }
             return $true
         }
@@ -1240,6 +1241,7 @@ function Show-MissingWpf
                     Kind             = ('{0} ({1})' -f $e.Kind, $Lang.Missing)
                     Type             = [string]$e.Type
                     JellyfinName     = [string]$e.Name
+                    JellyfinNameUser = [string]$e.Name
                     Folder           = [string]$e.Folder
                     Reason           = [string]$e.Reason
                     Added            = [string]$e.Added
@@ -1324,12 +1326,19 @@ function Show-MissingWpf
                 catch { }
             }
             $lines = [System.Collections.Generic.List[string]]::new()
-            # $item is queried fresh above, so this name is the current one even when the row
-            # was built from a stale flat list - which is what the second, user-scoped name
-            # used to be here for. It never once differed (0 of 2,911 measured), so that
-            # query is gone; the fresh lookup answers "is it already fixed?" on its own.
+            # The user-scoped name only says something where merging can happen (tab 4): blank
+            # there means "merged non-survivor". Tab 5 rows have no provider id, so they are
+            # never merged - those rows omit the property entirely and the line is left out,
+            # rather than printing a field that can only ever be empty.
             $name = if ($item) { $item.Name } else { $row.JellyfinName }
-            $lines.Add(('[{0}] Name: {1}' -f $row.Type, $name))
+            if ($row.PSObject.Properties.Name -contains 'JellyfinNameUser')
+            {
+                $lines.Add(('[{0}] Name (no user): {1} | Name (user): {2}' -f $row.Type, $name, $row.JellyfinNameUser))
+            }
+            else
+            {
+                $lines.Add(('[{0}] Name: {1}' -f $row.Type, $name))
+            }
             if ($item -and $item.OriginalTitle) { $lines.Add(('Original : {0} ({1})' -f $item.OriginalTitle, $item.ProductionYear)) }
             $lines.Add(('Folder   : {0}' -f $row.Folder))
             $win = if ($row.FolderPath) { ConvertTo-LocalPath $row.FolderPath $PathMappings } else { $null }
@@ -2385,13 +2394,22 @@ function Show-MissingWpf
             try {
                 $items = @((Invoke-RestMethod -Uri "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Series,Movie&Fields=Path,OriginalTitle&EnableImages=false&Limit=100000" -Headers $headers -ErrorAction Stop).Items | Where-Object { $_.Path -and $_.Name })
             } catch { }
-            # A second, user-scoped query used to build an id -> UI-name map for a comparison
-            # column, meant to show an item already fixed but still stale in the flat list.
-            # Dropped: measured over the whole library it NEVER differed - 2,911 identical,
-            # 0 different, 1,063 blank (merged non-survivors, which have no user-scoped entry
-            # at all). It cost 1.17 s, five times the unscoped query, for a column that only
-            # ever repeated the name beside it or stayed empty. The Ctrl+D diagnosis still
-            # answers the same question, and better: it re-queries the item live.
+            # id -> user-scoped (UI) name, for the comparison column. Merged series collapse
+            # under a userId, so only survivors/movies get an entry; others stay blank.
+            # This costs 1.17 s, five times the unscoped query, and in a library where
+            # nothing is mid-repair it shows nothing new: measured 2,911 identical, 0
+            # different, 1,063 blank. That measurement is of the RESTING state, though - the
+            # column earns its keep in the minutes after a fix, when the flat list is still
+            # stale and this is what tells you the item is already done. Which is exactly
+            # when this tab is open. So it stays.
+            $userName = @{}
+            if ($UserId) {
+                try {
+                    foreach ($u in @((Invoke-RestMethod -Uri "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Series,Movie&Fields=Path&EnableImages=false&Limit=100000&userId=$UserId" -Headers $headers -ErrorAction Stop).Items)) {
+                        if ($u.Id) { $userName[$u.Id] = $u.Name }
+                    }
+                } catch { }
+            }
 
             # OriginalTitle in particular is absent on most items; under StrictMode reading it
             # would abort this row and the item would never be compared at all.
@@ -2428,7 +2446,8 @@ function Show-MissingWpf
                 # Path is synthesised so the shared "open folder" helper (which opens the
                 # PARENT of Path) lands on the item's OWN folder for both movies and series.
                 [pscustomobject]@{
-                    JellyfinName = $it.Name
+                    JellyfinName     = $it.Name
+                    JellyfinNameUser = if ($userName.ContainsKey($it.Id)) { $userName[$it.Id] } else { '' }
                     Folder       = $leaf
                     Kind         = if ($it.Type -eq 'Movie') { $Lang.KindMovie } else { $Lang.KindSeries }
                     # Kind is the translated label; Type stays the language-independent
@@ -2502,6 +2521,9 @@ function Show-MissingWpf
                     Kind         = if ($it.Type -eq 'Movie') { $Lang.KindMovie } else { $Lang.KindSeries }
                     Type         = $it.Type
                     JellyfinName = $it.Name
+                    # No JellyfinNameUser on purpose: an item without a provider id is never
+                    # merged, so a user-scoped name says nothing here. Its absence makes the
+                    # shared diagnosis drop that field instead of printing an empty one.
                     Year         = $it.ProductionYear
                     Folder       = $leaf
                     # Same trick as tab 4: "open folder" opens the PARENT of Path, so append

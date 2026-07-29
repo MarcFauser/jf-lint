@@ -8,8 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Changed
-- **Tab 4 ("Name ≠ folder") is roughly twice as fast: 5.3 s -> 2.3 s**, with byte-identical
-  output (72 rows compared row by row over all ten remaining columns, 0 differences).
+- **Tab 4 ("Name ≠ folder") got noticeably faster: 5.3 s -> 3.1 s**, with byte-identical
+  output (72 rows compared row by row over every column, 0 differences).
   Two changes, both measured before being made:
   - **Diacritics are stripped with one regex over the whole string** instead of walking the
     characters in PowerShell. `FormD` splits an accented letter into letter + combining
@@ -22,15 +22,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     tokenize calls per item, ~11,600 strings per run.
   - **`$jaccard` uses a `HashSet`** instead of two `Select-Object -Unique` pipelines. Only
     1.35x on its own, but after the fix above it is the largest remaining item.
-- **The user-scoped query in tab 4 is gone (-1.17 s).** It built an id -> UI-name map for a
-  second name column, meant to reveal an item already fixed but still stale in the flat
-  list. Measured across the whole library it **never once differed**: 2,911 identical, 0
-  different, 1,063 blank (merged non-survivors have no user-scoped entry at all). So the
-  column either repeated the name next to it or stayed empty, for five times the cost of
-  the unscoped query (1.17 s vs 0.24 s). The Ctrl+D diagnosis still answers "is this
-  already fixed?", and better - it re-queries the item live. The now-empty column, its two
-  language keys and the filter's reference to it went with it; the remaining name column
-  uses the plain `ColName` label.
+  The user-scoped "Name (user)" column was briefly dropped along the way and is **kept**:
+  it costs 1.17 s of the 3.1 s, five times the unscoped query, and across the resting
+  library it never differs (2,911 identical, 0 different, 1,063 blank) - but that measures
+  the wrong moment. It earns its keep in the minutes after a fix, when the flat list is
+  still stale and this column is what says the item is already done, which is exactly when
+  this tab is open. And a blank is not nothing: it marks a merged non-survivor, true of 15
+  of the 72 rows.
 - **Tab 2 ("Episodes without a season") now asks the JFLint plugin, and got 200x faster:
   47 s -> 0.2 s.** What the tab looks for - episodes with no `ParentIndexNumber` - is not
   expressible through `/Items` (the parameter is `int?`, so `null` means "do not filter"),
