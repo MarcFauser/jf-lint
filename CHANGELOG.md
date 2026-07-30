@@ -36,6 +36,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   the comment-based help used to carry a second copy that was already a release behind.
 
 ### Fixed
+- **The dead-end check never looked at `ParentId`, and never at virtual rows.** Both were
+  gaps that found nothing today and would have found nothing on the day it mattered either.
+  Raised by the instance building the plugin, which spotted that `DanglingLink` is a single
+  value while a vanished series makes **two** links dangle at once. Measured, and it does:
+  the Young Sheldon row has `SeriesId` **and** `ParentId` pointing at the same missing
+  series, so counting per link gives 2 where the answer is 1. It is now one finding per
+  **item**, naming the first dangling link in the order `SeriesId` → `SeasonId` →
+  `ParentId`. Nothing is lost - no item in the library dangles on `ParentId` or `SeasonId`
+  alone, and one that did would still report, carrying that name.
+  The scan also asked the server for `IsMissing=false`, which put the 4,648 virtual rows
+  outside the orphan check although a virtual row can dangle just as well. It now fetches
+  all 30,088 and decides "real" locally on `Path != null` - measured to be exactly the same
+  25,440 rows, so the server-side filter bought nothing and cost completeness. Costs 3.9 s.
+- **A season has no `SeasonId`, and reading it killed the whole scan silently.** Introduced
+  by the fix above and caught the same evening: the link loop read each name off every item,
+  which under StrictMode is an *error* rather than `$null`, and the driver's `catch` around
+  `EndInvoke` turned that into three tabs reporting **0 findings** with no message anywhere.
+  Now via `PSObject.Properties[...]`. Worth remembering that the symptom of a scan that
+  throws is identical to one that finds nothing.
 - **Toolbar icons sat 2.6 px higher than their labels.** A horizontal `StackPanel` stretches
   its children, and a stretched `TextBlock` draws its text at the TOP of the space it got;
   the glyph box was 16 px for a 12 px glyph. `VerticalAlignment="Center"` makes it size to

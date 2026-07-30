@@ -97,7 +97,7 @@ Set-StrictMode -Version Latest
 # The single place the version is written down. It goes into the window title, so a
 # screenshot says which build it came from. Keep it in step with the top heading of
 # CHANGELOG.md; the comment-based help above deliberately carries no second copy.
-$script:Version = '1.2.0'
+$script:Version = '1.2.1'
 
 # Jellyfin OMITS a property instead of sending it as null, and the config object only
 # carries the keys someone actually wrote. Under StrictMode a plain $item.Foo is
@@ -3152,16 +3152,21 @@ function Show-MissingWpf
             {
                 $State.Phase = $Lang.PhaseRows
                 $get = {
-                    param($type, $extra)
-                    $u = "$ServerUrl/Items?Recursive=true&IncludeItemTypes=$type&Fields=Path&EnableImages=false&Limit=200000$extra"
+                    param($type)
+                    $u = "$ServerUrl/Items?Recursive=true&IncludeItemTypes=$type&Fields=Path,ParentId&EnableImages=false&Limit=200000"
                     try { @((Invoke-RestMethod -Uri $u -Headers $headers -ErrorAction Stop).Items) } catch { @() }
                 }
-                # IsMissing=false drops the 4,648 virtual rows the Missing Episode Fetcher
-                # creates. They must not count as content anywhere below - if they do, every
-                # one of these findings evaporates, because "has no real file" is the point.
-                $series  = & $get 'Series'  ''
-                $seasons = & $get 'Season'  ''
-                $eps     = & $get 'Episode' '&IsMissing=false'
+                # ALL episode rows, virtual ones included, and "real" is decided here by the
+                # presence of a Path. Measured: of 30,088 rows exactly 25,440 carry one, which
+                # is precisely what IsMissing=false returns - the two are equivalent, so the
+                # server-side filter buys nothing and costs the orphan check its completeness.
+                # A virtual row can dangle just as well as a real one, and asking the server
+                # for the smaller set would hide that for 3.9 s of saved transfer.
+                # The 4,648 virtual rows must never count as CONTENT, though: every check
+                # below that means "has a file" goes through $realBy*, never $anyBy*.
+                $series  = & $get 'Series'
+                $seasons = & $get 'Season'
+                $eps     = & $get 'Episode'
                 # Jellyfin leaves absent fields out entirely; reading one under StrictMode
                 # would kill the scan on exactly the rows this scan is about (a season with
                 # no number, an episode with no path).
@@ -3172,14 +3177,18 @@ function Show-MissingWpf
                         $_
                     })
                 }
-                $series  = & $fill $series  @('Id', 'Name', 'Path')
-                $seasons = & $fill $seasons @('Id', 'Name', 'Path', 'IndexNumber', 'SeriesId', 'SeriesName')
-                $eps     = & $fill $eps     @('Id', 'Name', 'Path', 'SeriesId', 'SeasonId', 'SeriesName')
+                $series  = & $fill $series  @('Id', 'Name', 'Path', 'ParentId')
+                $seasons = & $fill $seasons @('Id', 'Name', 'Path', 'IndexNumber', 'SeriesId', 'SeriesName', 'ParentId')
+                $eps     = & $fill $eps     @('Id', 'Name', 'Path', 'SeriesId', 'SeasonId', 'SeriesName', 'ParentId')
                 $State.Total = [Math]::Max($series.Count + $seasons.Count + $eps.Count, 1)
                 $State.Done = $State.Total
 
                 $seriesIds = [System.Collections.Generic.HashSet[string]]::new([string[]]@($series  | ForEach-Object { [string]$_.Id }))
                 $seasonIds = [System.Collections.Generic.HashSet[string]]::new([string[]]@($seasons | ForEach-Object { [string]$_.Id }))
+                # ParentId does not point at one KIND of thing - a season's parent is a
+                # series, an episode's is a season - so it is checked against everything.
+                $allIds    = [System.Collections.Generic.HashSet[string]]::new([string[]]@(
+                    @($series) + @($seasons) + @($eps) | ForEach-Object { [string]$_.Id }))
                 $realBySeason = @{}
                 $realBySeries = @{}
                 $anyBySeries  = @{}
@@ -3249,21 +3258,40 @@ function Show-MissingWpf
                     # A child whose parent is simply not there any more. Rare - one hit in a
                     # library of 30,000 episodes - but nothing else shows it at all: the API
                     # lists the row without ever revealing that its parent is gone.
-                    $dangling = {
-                        param($items, $linkName, $known)
-                        @($items | Where-Object { (& $isSet $_.$linkName) -and -not $known.Contains([string]$_.$linkName) } |
-                            ForEach-Object {
-                                $f = & $finding 'OrphanedItem' $_.Name $_.SeriesName $_.Path
-                                $f.DanglingLink = $linkName
-                                $f.DanglingId = [string]$_.$linkName
-                                $f
-                            })
+                    #
+                    # ONE finding per ITEM, not per link. A vanished series takes BOTH of its
+                    # child's links with it: the Young Sheldon row has SeriesId *and* ParentId
+                    # pointing at the same missing series (measured), so counting per link
+                    # would report it twice and the expected 1 would be a 2. Fixed precedence
+                    # SeriesId > SeasonId > ParentId, so the answer is stable and the most
+                    # telling link is the one named. Nothing is lost: an item whose ONLY
+                    # dangling link is ParentId still reports, carrying that name.
+                    $linkOrder = @(@('SeriesId', $seriesIds), @('SeasonId', $seasonIds), @('ParentId', $allIds))
+                    $firstDangling = {
+                        param($items)
+                        @($items | ForEach-Object {
+                            $item = $_
+                            foreach ($pair in $linkOrder)
+                            {
+                                # Not every kind carries every link - a Season has no
+                                # SeasonId at all - and under StrictMode reading it is an
+                                # ERROR, not a $null. That killed the whole scan and the
+                                # driver's catch turned it into a silent "0 findings".
+                                $prop = $item.PSObject.Properties[$pair[0]]
+                                if (-not $prop) { continue }
+                                $value = $prop.Value
+                                if ((& $isSet $value) -and -not $pair[1].Contains([string]$value))
+                                {
+                                    $f = & $finding 'OrphanedItem' $item.Name $item.SeriesName $item.Path
+                                    $f.DanglingLink = $pair[0]
+                                    $f.DanglingId = [string]$value
+                                    $f
+                                    break
+                                }
+                            }
+                        })
                     }
-                    $found['OrphanedItem'] = @(
-                        & $dangling $seasons 'SeriesId' $seriesIds
-                        & $dangling $eps     'SeriesId' $seriesIds
-                        & $dangling $eps     'SeasonId' $seasonIds
-                    )
+                    $found['OrphanedItem'] = @(@(& $firstDangling $seasons) + @(& $firstDangling $eps))
                 }
             }
             else
