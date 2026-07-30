@@ -97,7 +97,7 @@ Set-StrictMode -Version Latest
 # The single place the version is written down. It goes into the window title, so a
 # screenshot says which build it came from. Keep it in step with the top heading of
 # CHANGELOG.md; the comment-based help above deliberately carries no second copy.
-$script:Version = '1.3.1'
+$script:Version = '1.3.2'
 
 # Jellyfin OMITS a property instead of sending it as null, and the config object only
 # carries the keys someone actually wrote. Under StrictMode a plain $item.Foo is
@@ -1047,10 +1047,45 @@ function Show-MissingWpf
         # "already re-applied" marker per grid. Filled by the restore block below.
         $script:stored_widths = @{}
         $script:widths_done   = @{}
-        # A stored width below the column's own MinWidth can only be stale or bogus - WPF
-        # cannot produce one by dragging. Applying it would peg the column at MinWidth while
-        # the too-small value gets saved back on every close, so the column never recovers.
-        $width_usable = { param($w, $c) ([double]$w -ge 20) -and ([double]$w -ge $c.MinWidth) }
+        # A stored width is written the way XAML writes one: "190" for pixels, "1.192*" for
+        # a star column, "*" for a plain star. Parsed back into a DataGridLength here, or
+        # $null when the text is unusable.
+        #
+        # The star case is the whole point. **A star column stays star when it is dragged** -
+        # WPF changes its FACTOR (1 -> 1.192) and leaves the unit alone; the pixel size lives
+        # only in ActualWidth. This used to store 0 for any star column, which threw the drag
+        # away. On the "Unassigned" tab BOTH wide columns are star, so nothing dragged there
+        # ever came back. Measured through the real gripper Thumb, not assumed.
+        #
+        # Invariant parsing, and invariant formatting on the way out: under de-DE
+        # [double]'1.192' is 1192, so a star factor would come back a thousand times too big.
+        $parse_width = {
+            param([string]$text)
+            if ([string]::IsNullOrWhiteSpace($text)) { return $null }
+            $text = $text.Trim()
+            $inv = [System.Globalization.CultureInfo]::InvariantCulture
+            if ($text.EndsWith('*'))
+            {
+                $factorText = $text.Substring(0, $text.Length - 1)
+                $factor = 1.0
+                if ($factorText -and -not [double]::TryParse($factorText, [System.Globalization.NumberStyles]::Float, $inv, [ref]$factor)) { return $null }
+                if ($factor -le 0) { return $null }
+                return [System.Windows.Controls.DataGridLength]::new($factor, [System.Windows.Controls.DataGridLengthUnitType]::Star)
+            }
+            $pixels = 0.0
+            if (-not [double]::TryParse($text, [System.Globalization.NumberStyles]::Float, $inv, [ref]$pixels)) { return $null }
+            return [System.Windows.Controls.DataGridLength]::new($pixels)
+        }
+        # A stored PIXEL width below the column's own MinWidth can only be stale or bogus -
+        # WPF cannot produce one by dragging. Applying it would peg the column at MinWidth
+        # while the too-small value gets saved back on every close, so the column never
+        # recovers. A star factor has no such floor; it is a ratio, not a size.
+        $width_usable = {
+            param($len, $c)
+            if ($null -eq $len) { return $false }
+            if ($len.IsStar) { return $true }
+            ([double]$len.Value -ge 20) -and ([double]$len.Value -ge $c.MinWidth)
+        }
 
         # Restore the last window position, size and zoom level (saved on close below).
         # Set before ShowDialog so it overrides the XAML defaults. Bad/partial files are
@@ -1138,11 +1173,11 @@ function Show-MissingWpf
                         $widths = @(for ($i = 0; $i -lt $cols.Count; $i++)
                         {
                             $colKey = [string]$cols[$i].Binding.Path.Path
-                            if ($stored -and $stored.PSObject.Properties[$colKey]) { [double]$stored.$colKey } else { 0 }
+                            if ($stored -and $stored.PSObject.Properties[$colKey]) { & $parse_width ([string]$stored.$colKey) } else { $null }
                         })
                         for ($i = 0; $i -lt $cols.Count; $i++)
                         {
-                            if (& $width_usable $widths[$i] $cols[$i]) { $cols[$i].Width = [System.Windows.Controls.DataGridLength]::new($widths[$i]) }
+                            if (& $width_usable $widths[$i] $cols[$i]) { $cols[$i].Width = $widths[$i] }
                         }
                         $script:stored_widths[$pair[0]] = $widths
                     }
@@ -1174,7 +1209,7 @@ function Show-MissingWpf
             $widths = @($script:stored_widths[$g.Name])
             for ($i = 0; $i -lt [Math]::Min($widths.Count, $g.Columns.Count); $i++)
             {
-                if (& $width_usable $widths[$i] $g.Columns[$i]) { $g.Columns[$i].Width = [System.Windows.Controls.DataGridLength]::new([double]$widths[$i]) }
+                if (& $width_usable $widths[$i] $g.Columns[$i]) { $g.Columns[$i].Width = $widths[$i] }
             }
         }
         foreach ($g in $script:all_grids)
@@ -2486,9 +2521,18 @@ function Show-MissingWpf
             $col_widths = {
                 param($g)
                 $o = [ordered]@{}
+                $inv = [System.Globalization.CultureInfo]::InvariantCulture
                 foreach ($c in $g.Columns)
                 {
-                    $o[[string]$c.Binding.Path.Path] = if ($c.Width.IsStar) { 0 } else { [math]::Round($c.Width.Value) }
+                    # Written the way XAML writes a width: "190", "*", "1.192*". A star column
+                    # keeps its FACTOR rather than being flattened to a pixel count, so it goes
+                    # on stretching with the window at the proportion the user dragged it to.
+                    # Storing 0 for star, as this used to, silently discarded every drag on a
+                    # star column - and on the Unassigned tab that is both wide columns.
+                    # Invariant, or a German decimal comma makes 1.192 into 1192 on the way back.
+                    $o[[string]$c.Binding.Path.Path] =
+                        if ($c.Width.IsStar) { $c.Width.Value.ToString('0.###', $inv) + '*' }
+                        else                 { [math]::Round($c.Width.Value).ToString($inv) }
                 }
                 [PSCustomObject]$o
             }

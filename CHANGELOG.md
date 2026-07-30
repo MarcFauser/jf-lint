@@ -54,6 +54,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   well still prints the previous run's warnings and the plugin looks broken when it is not.
 
 ### Fixed
+- **A star column's width was never remembered.** Reported for the "Unassigned" tab, where
+  it is most visible: **both** of its wide columns (folder and Jellyfin path) are `Width="*"`,
+  so nothing dragged there ever came back. The other four columns of that tab restored
+  correctly all along, which is what made it look like the tab was singled out.
+  The cause: **a star column stays star when it is dragged.** WPF adjusts its *factor* -
+  measured through the real gripper Thumb, `1` → `1.192` for a +40 px drag - and leaves the
+  unit alone; the pixel size exists only in `ActualWidth`. The save path wrote `0` for any
+  star column, deliberately, so it would keep stretching with the window - and threw the
+  drag away with it.
+  Widths are now stored the way XAML writes them: `"190"`, `"*"`, `"0.865*"`. A star column
+  keeps its factor, so it still stretches, at the proportion it was dragged to. Formatted
+  and parsed **invariant**: under de-DE `[double]'1.192'` is 1192, so a factor would come
+  back a thousand times too big, and `"1,192*"` is now rejected rather than misread.
+  No migration needed - the old format is a special case of the new one (`291` reads as
+  291 px, `0` reads as 0 px and is rejected as below `MinWidth`, which is exactly the old
+  behaviour). Verified by a round trip against the real XAML: drag two columns through the
+  real gripper, save, parse back into a fresh window, compare - all six match.
+  Worth knowing separately: with two star columns, dragging one changes the *other* one's
+  factor (`JellyfinFolder` went 1 → 0.865 when `Folder` was dragged). That is the rubbery
+  feel documented elsewhere, and it is now at least persisted faithfully.
 - **The "Finding" column sorted its numbers as text.** `150` came between `13` and `190`,
   which is correct for a dictionary and useless for a count. The rows now carry a numeric
   `SortKey` and the column sorts on that (`SortMemberPath`, the same mechanism the overlap
