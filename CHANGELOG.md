@@ -24,6 +24,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   transliteration tables, where they are the data.
 
 ### Fixed
+- **An unreadable companion file now stops the tool instead of being overwritten.** The state
+  file and tab 4's "checked & OK" list were each read inside a `try { … } catch { }` that
+  swallowed everything. Carrying on with the defaults is the dangerous half: closing the window
+  then writes those defaults **straight over the file**, so a damaged but repairable one is gone
+  - and the OK list is hand-curated, which makes it the worse loss. Both now stop with a message
+  naming the file, the reason and what to do; nothing is written and the file is left exactly as
+  it was. Verified: exit code 1, a clean message without a stack trace, the file byte-identical
+  afterwards, and a normal start unaffected.
+  Two things had to be fixed to get there. **Neither the file scope nor the STA runspace sets
+  `$ErrorActionPreference = 'Stop'`** - only the six scan blocks do - so `ConvertFrom-Json` on a
+  broken file left a *non-terminating* error behind, `$st` as `$null`, and every read below
+  quietly returning nothing: the `catch` never fired. Both reads pass `-ErrorAction Stop`
+  explicitly now; the missing preference in the STA runspace is a wider gap left for its own
+  change. And a terminating error inside the runspace reaches the caller wrapped in a
+  `MethodInvocationException`, which printed a stack trace and still **exited 0**; the caller
+  unwraps the inner message and exits 1.
 - **One missing key in the state file used to discard the entire restore.** Under `StrictMode`
   reading an absent property throws, and the restore block's single `catch` then threw away
   window size, zoom, splitter position **and** every column width - silently, over one key.

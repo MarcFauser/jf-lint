@@ -908,6 +908,15 @@ function Show-MissingWpf
         # window can never open where it cannot be reached (e.g. a detached monitor).
         if ($StatePath -and (Test-Path -LiteralPath $StatePath -PathType Leaf))
         {
+        # A companion file that cannot be read STOPS the tool. Carrying on with the defaults
+        # would be worse than not starting: closing the window writes those defaults straight
+        # over the file, so a damaged one that could still be repaired by hand would be gone.
+        # Stopping leaves it untouched and says what to do.
+        $fail_unreadable_file = {
+            param([string]$path, [string]$what, [string]$reason)
+            throw ("{0} could not be read: {1}`n{2}`nFix or delete the file, then start again. Nothing was written." -f $what, $path, $reason)
+        }
+
             # Read one key, or $null if the file does not have it. Necessary because under
             # StrictMode reading an absent property THROWS, and the single catch below would
             # then discard the whole restore - window size, zoom, splitter and every column
@@ -919,7 +928,13 @@ function Show-MissingWpf
             }
             try
             {
-                $st = Get-Content -LiteralPath $StatePath -Raw | ConvertFrom-Json
+                # -ErrorAction Stop, and it matters: this runspace does NOT have
+                # $ErrorActionPreference = 'Stop', so a broken file would otherwise leave a
+                # non-terminating error behind, $st as $null, and every read below silently
+                # returning nothing - the catch would never fire and nobody would learn why
+                # the window forgot its size.
+                $st = Get-Content -LiteralPath $StatePath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+                if ($null -eq $st) { throw 'the file parsed to nothing' }
                 $sWidth  = & $state_value $st 'Width'
                 $sHeight = & $state_value $st 'Height'
                 $sLeft   = & $state_value $st 'Left'
@@ -983,7 +998,15 @@ function Show-MissingWpf
                     }
                 }
             }
-            catch { }
+            catch
+            {
+                # The try is here for ONE case: a state file that cannot be read or parsed.
+                # Then the XAML defaults simply stand and the window still opens. It used to
+                # swallow every other fault too, which is how a restore that quietly gave up
+                # on one renamed key went unnoticed. Set-Status does not exist yet at this
+                # point, so this goes straight to the console.
+                & $fail_unreadable_file $StatePath 'The window state file' $_.Exception.Message
+            }
         }
         Update-ZoomLabel
 
@@ -1352,12 +1375,20 @@ function Show-MissingWpf
         {
             try
             {
-                foreach ($e in @(Get-Content -LiteralPath $OkListPath -Raw | ConvertFrom-Json))
+                # -ErrorAction Stop for the same reason as the state file: this runspace has no
+                # $ErrorActionPreference = 'Stop', so a broken file would otherwise leave an
+                # empty list behind without a word - and the first "mark as OK" would write
+                # that empty list straight over a hand-curated one.
+                $ok_raw = Get-Content -LiteralPath $OkListPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+                foreach ($e in @($ok_raw))
                 {
                     if ($e.FolderPath) { $script:ok_map[$e.FolderPath.ToLowerInvariant()] = $e }
                 }
             }
-            catch { }
+            catch
+            {
+                & $fail_unreadable_file $OkListPath 'The "checked & OK" list of tab 4' $_.Exception.Message
+            }
         }
         $save_ok_list = {
             if (-not $OkListPath) { return }
@@ -2218,7 +2249,14 @@ function Show-MissingWpf
                     # Depth 5: state -> Columns -> one grid -> one column -> its width.
                     $st | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $StatePath -Encoding UTF8
                 }
-                catch { }
+                catch
+                {
+                    # Closing must never fail because of this, but a state file that cannot be
+                    # written is worth knowing about - otherwise the window silently forgets
+                    # its size and nobody finds out why.
+                    $line = "[jf-lint] Window state not saved ({0}): {1}" -f (Split-Path $StatePath -Leaf), $_.Exception.Message
+                    try { [Console]::WriteLine($line) } catch { }
+                }
             })
         }
 
@@ -3520,7 +3558,19 @@ function Show-MissingWpf
     $ps.Runspace = $rs
     $null = $ps.AddScript($sta.ToString()).AddArgument($Title).
         AddArgument($ServerUrl).AddArgument($ApiKey).AddArgument($UserId).AddArgument($ServerId).AddArgument($PathMappings).AddArgument($EverythingPath).AddArgument($StatePath).AddArgument($IconPath).AddArgument($OkListPath).AddArgument([bool]$IncludeSpecials).AddArgument($Lang).AddArgument($LangEn).AddArgument($MediaFolders).AddArgument([bool]$SequentialScans)
-    $null = $ps.Invoke()
+    # A terminating error inside the STA runspace - an unreadable companion file is the one
+    # we raise on purpose - arrives here wrapped in a MethodInvocationException. Unwrapped it
+    # reads like the message it is, and the exit code says something went wrong; without this
+    # the tool ended with a stack trace and exit code 0.
+    try { $null = $ps.Invoke() }
+    catch
+    {
+        $msg = if ($_.Exception.InnerException) { $_.Exception.InnerException.Message } else { $_.Exception.Message }
+        try { $ps.Dispose(); $rs.Close() } catch { }
+        Write-Host ''
+        Write-Host $msg -ForegroundColor Red
+        exit 1
+    }
     $ps.Dispose()
     $rs.Close()
 }
