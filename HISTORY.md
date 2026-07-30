@@ -1,0 +1,154 @@
+# History
+
+A narrative log of how this project came to be. The structured, versioned list of changes
+lives in `CHANGELOG.md`; this file records the reasoning - in particular the paths that were
+tried and abandoned, which is the part nobody can reconstruct from the code afterwards.
+
+Paths here are placeholders (`nas-example`, `_jellyfin.example`). The real ones live in
+`jf-lint-config.ps1`, which is not in the repo.
+
+## 2026-07-14 - one question, one script
+
+It started as a single question: *which episodes does Jellyfin itself think are missing?*
+Jellyfin already knows - with "Display missing episodes within seasons" enabled it creates a
+virtual item for every episode the provider lists but the disk does not have. Those greyed-
+out entries are visible in the web UI one series at a time, which is useless for deciding
+what to go and find. `GET /Items?IsMissing=true` returns all of them at once.
+
+Two things were decided on the first day and have held since.
+
+**Movies are out of scope, and that is not laziness.** A series has a numbered episode list
+at the provider, so Jellyfin can fill the gaps with virtual items. A movie has no such
+container - Jellyfin does not treat TMDB collection membership as a target set. Checked
+rather than assumed: `IsMissing` for `Movie` returns 0, and the children of every BoxSet are
+exclusively present files. Finding missing sequels needs an external source (what Radarr
+does) and would be a different tool.
+
+**Future and TBA episodes are filtered out client-side.** `IsMissing=true` is documented to
+mean aired episodes, and does not: it also returns episodes dated in the future and ones
+with no date at all. Left in, the counts are meaningless - whole series show up as
+"missing" that simply have not been broadcast yet.
+
+## 2026-07 - from one list to a window with tabs
+
+The console output answered the original question and immediately raised others. Every time
+a number looked wrong the cause turned out to be a *different* fault in the library, and each
+one wanted its own list. That is where the tabs come from; they were not designed as a set,
+they accumulated one investigation at a time:
+
+- *Episodes without a season* - files that are present but that Jellyfin could not place.
+- *Orphaned extras* - extra videos attached to no series, visible nowhere in the UI.
+- *Name ≠ folder* - a detected name that barely matches the folder, i.e. a probable
+  mis-identification.
+- *No provider id* - found at no provider at all, usually because of the folder name. These
+  fall through every other check: with no provider there is no target list, so nothing is
+  ever "missing"; the files sit in tidy seasons; and the folder name matches the derived
+  name, which is precisely why the lookup failed.
+- *Unassigned* - folders on the disks that no library covers, and library paths that are
+  gone from the disks. Two directions of the same fault.
+
+## 2026-07-29 - the tab that could not be asked for
+
+"Episodes without a season" looks for episodes with **no** `ParentIndexNumber`, and `/Items`
+cannot express that. The parameter is `int?`, where `null` means "do not filter", so there
+is no value that means "is null". A sentinel like `-1` does not help either: the comparison
+is a plain equality test, and `NULL = -1` is never true in SQL. `ParentIndexNumberNotEquals`
+does handle NULL explicitly but is not reachable over HTTP - checked against the running
+server's OpenAPI, `/Items` has 86 parameters and none of them is it.
+
+So the tab had to fetch the entire library and filter locally: ~47 s for 30,000 episodes,
+by far the most expensive thing the tool did, to find five rows.
+
+That is what the [JFLint plugin](https://github.com/MarcFauser/jellyfin-plugin-jflint) was
+built for, in a separate repository: answer the question on the server, where it is a
+database query. 47 s became 0.2 s.
+
+**The three-stage fallback was designed at the same time, and it is not belt-and-braces.**
+Stage 1 reads the database directly; stage 2 goes through `ILibraryManager`; stage 3 is the
+old local computation. Stage 2 exists because `JellyfinDbContext` is not a promised plugin
+contract - a schema change between major versions can take stage 1 away, and stage 2 keeps
+working. Stage 3 carries a server that has no plugin at all. The pairing has a second use
+that turned out to matter more: the implementations must return the same set for the same
+library, so each is a check on the other.
+
+**And a stage that is skipped has to say so.** The rows are identical whichever stage
+answered - only the clock differs, and nobody times a tab they are not waiting for. Without
+a message a degraded run just looks inexplicably slow, and the reason (an expired key, a
+plugin that failed to load) stays invisible. Hence the coloured console line, and the rule
+that `401`/`403` **abort** rather than fall through: an expired key should look broken, not
+slow.
+
+## 2026-07-30 - the tab that promised the wrong thing
+
+A tab called "Setup" had grown three unrelated checks under a name that suggested a
+configuration review. Pulling it apart produced the more interesting question: *what does
+each of these findings actually mean?*
+
+- Two of them turned out to be **the same illness**. "Release folders Jellyfin took for a
+  season" and "the same season number twice" both come from one folder per episode; the
+  difference is only whether the folder name happened to contain a readable season number.
+  They kept separate tabs, but the fix is the same for both: flatten.
+- One of them was **a duplicate**. "Episodes that were given no season" repeated an existing
+  tab, one row per series instead of per file. That aggregation had been worth something
+  when a single series had twelve broken files; once every affected series had exactly one,
+  it was noise. Deleted.
+- And one **new** check paid for the whole exercise. "A folder in the library out of which
+  Jellyfin read no file at all" found seven: two series where every episode sits in its own
+  sub-folder and the video file itself carries no `SxxExx`. 142 episode rows, 64 files -
+  four whole seasons on the disk, reported as missing, and nothing in the tool had shown it.
+
+**The checks that look for this must not be user-scoped, and that is the subtle part.** With
+a user context Jellyfin merges the per-folder series entries: 1,585 series without a user
+against 522 with one. Six of the seven findings disappear in that merge, and the seventh
+then reports a healthy-looking child count. The cheap shortcut - asking the server for
+`ChildCount` - is only available *with* a user id, which is exactly why it cannot be used.
+
+## Things that were tried and dropped
+
+**Per-season totals.** Season headers showing `<missing> / <total>` would be nice. One query
+per series averages 136 ms, which is ~71 s for 522 series. Asking for all seasons at once
+completes in 56.6 s and returns `RecursiveItemCount = 0` - it does not answer the question
+at any speed. Season headers therefore show the missing count only, and this stays a
+candidate for a plugin endpoint rather than an HTTP one.
+
+**A version number in the config.** Proposed as a way to notice when a config file predates
+the script. It only works if someone remembers to raise it, and nothing enforces that. What
+replaced it is a start-up check listing the settings the script actually uses, standing next
+to the code that uses them, where it cannot drift. A version *would* be right for one case -
+if the **meaning** of a setting changed rather than its existence - which has not happened
+yet.
+
+**Sorting a column that holds a sentence.** Findings read like "150 subtitle file(s) next to
+26 video(s)", and sorting that text puts 150 between 13 and 190. The first instinct - parse
+the number back out of the string for sorting - is the wrong direction. The number is known
+when the row is built; it is kept as a separate numeric key and the column sorts on that.
+
+**Hand-written lists of controls.** Several loops over "all the grids" were written out by
+hand, and every one of them silently skipped the next tab that was added - one tab ended up
+with no ellipsis, no zoomed context menu and no stored column widths, three separate times.
+They all derive from one table per tab now, and two guards throw at start-up rather than
+fail quietly: an unknown language key, and a tab that no scan fills.
+
+**Naming anything after its position.** `Grid4`, `Tab7Header`, `Split4Top` - all gone. A
+position-based name is wrong the moment something moves, and it stops the compiler, the
+reader and the state file from noticing. Everything is named after what it *is*.
+
+## Rules the hard way
+
+Three that cost enough to be worth writing down.
+
+**A measurement without a repeat is not a measurement.** A single sample said one tab took
+17.4 s; five said 5.3-8.9 s. A conclusion was drawn from the first number and had to be
+withdrawn.
+
+**Measure the thing, not a proxy for it.** Toolbar glyphs sat visibly too high. `PointToScreen`
+reported the two boxes perfectly centred - both before and after the fix - because it
+measures the line box and the fault was inside it. Rendering at 6× and counting dark pixels
+showed -2.58 px before and -0.58 px after. The box measurement had briefly "proved" that a
+working fix did nothing.
+
+**A scan that throws looks exactly like a scan that finds nothing.** The driver wraps
+`EndInvoke` in a `try/catch`, so a StrictMode violation inside a scan turned into three tabs
+calmly reporting 0 findings, with nothing on stderr. Finding it meant extracting the scan
+block and running it on its own. Any silent zero is now checked against an expected number
+before it is believed.

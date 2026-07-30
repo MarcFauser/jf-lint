@@ -112,6 +112,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   start-up, and so does a tab that no scan fills.
 
 ### Changed
+- **`ARCHITECTURE.md` is English, and current.** It was the last German document in the repo
+  and carried its own carve-out saying so. Besides the translation it had gone stale in
+  places worth correcting: "five tabs" (there are ten), the pre-rename variable names
+  (`$startScans`, `$view2`, `$applySort2`), and a tab-2 fallback description that now
+  applies to every plugin-backed check. Real paths replaced by placeholders throughout.
+- **`HISTORY.md` added.** The changelog says what changed; this says why the project exists
+  and why it is built this way - including the paths that were tried and dropped, which is
+  the part nobody can reconstruct from the code afterwards.
 - **One naming convention, `Area_Role`, for all 46 `x:Name`s and the variables behind them.**
   `Grid_Unknown`, `Grid_Mismatch_Ok`, `Filter_Extras`, `Sort_Unknown`, `Warn_Unknown`,
   `Row_Mismatch_Top`, `Tab_Setup`, `Btn_Scan_Folders`, `Zoom_Label`, `Ok_Reason` - all verified
@@ -374,7 +382,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   anything was missing. Applied from code to every `DataGridTextColumn` of every grid
   (**28 columns across 7 grids**) rather than as 28 identical XAML attributes, so a column
   added later is covered too. Verified by rendering the grid offscreen and looking at it:
-  `Disk 1 - 18 TB…` and `/_jellyfin.example/library-mnt/nas-example/S…`.
+  `Disk 1 - 18 TB - …` and `/_jellyfin.example/library-mnt/nas-example/S…`.
   Two nearby ideas are **not** possible here, measured rather than assumed: a *faded* edge
   instead of the ellipsis would need an `OpacityMask`, which replaces the ellipsis rather
   than complementing it and would blur short text as well; and a tooltip *only* where the
