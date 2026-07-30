@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **The window title carries the version:** `Jellyfin Lint v1.1.0 - Missing episodes, …`.
+  It comes from `$script:Version`, which is the only place the number is written down -
+  the comment-based help used to carry a second copy that was already a release behind.
+
 ### Changed
 - **One naming convention, `Area_Role`, for all 46 `x:Name`s and the variables behind them.**
   `Grid_Unknown`, `Grid_Mismatch_Ok`, `Filter_Extras`, `Sort_Unknown`, `Warn_Unknown`,

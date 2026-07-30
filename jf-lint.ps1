@@ -65,7 +65,8 @@
     without the others competing for the server.
 
 .NOTES
-    Version: 1.0.0
+    The version is $script:Version below - one place, so it cannot drift from what
+    the window title shows.
     Requires: PowerShell 7+, "Display missing episodes within seasons" enabled on
     the TV library and a metadata refresh so the virtual items exist.
 #>
@@ -92,6 +93,11 @@ param(
 # same line appears at the top of those scriptblocks as well. Without it there, the
 # strictness would stop exactly where most of the code lives.
 Set-StrictMode -Version Latest
+
+# The single place the version is written down. It goes into the window title, so a
+# screenshot says which build it came from. Keep it in step with the top heading of
+# CHANGELOG.md; the comment-based help above deliberately carries no second copy.
+$script:Version = '1.1.0'
 
 # Jellyfin OMITS a property instead of sending it as null, and the config object only
 # carries the keys someone actually wrote. Under StrictMode a plain $item.Foo is
@@ -4015,7 +4021,7 @@ if ($OutView -eq 'WPF')
         Select-Object -First 1
 
     Write-Host '  Opening window...' -ForegroundColor DarkGray
-    Show-MissingWpf -Title 'Jellyfin Lint' -ServerUrl $ServerUrl -ApiKey $ApiKey `
+    Show-MissingWpf -Title "Jellyfin Lint v$($script:Version)" -ServerUrl $ServerUrl -ApiKey $ApiKey `
         -UserId $jellyfinUserId -ServerId $systemInfo.Id -PathMappings $pathMappings `
         -MediaFolders $config.MediaFolders `
         -EverythingPath $config.EverythingPath `
