@@ -36,12 +36,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   the comment-based help used to carry a second copy that was already a release behind.
 
 ### Fixed
-- **Toolbar icons sat higher than their labels.** A horizontal `StackPanel` stretches its
-  children and a stretched `TextBlock` draws at the top of the space it got; the glyph font
-  and the UI font have different ascents, so the two boxes came out different heights. Both
-  halves now carry `VerticalAlignment="Center"` through two keyed styles, which also
-  replaced the `FontFamily` and `Margin` repeated on 16 elements. The three ComboBox item
-  templates deliberately keep their own - they already centred correctly and use a wider gap.
+- **Toolbar icons sat 2.6 px higher than their labels.** A horizontal `StackPanel` stretches
+  its children, and a stretched `TextBlock` draws its text at the TOP of the space it got;
+  the glyph box was 16 px for a 12 px glyph. `VerticalAlignment="Center"` makes it size to
+  content instead, which drops the glyph by 2 px. Applied through two keyed styles, which
+  also replaced the `FontFamily` and `Margin` repeated on 16 elements. The three ComboBox
+  item templates keep their own - they were already centred and use a wider gap.
+  Measured by rendering the real XAML offscreen at 6x and comparing the **ink**, not the
+  boxes: glyph centre against text centre went from **-2.58 px** to **-0.58 px**. The box
+  measurement says 0.0 both times and is worthless here - `PointToScreen` sees the line box,
+  and the whole fault lives inside it. Two renders and a pixel scan were what settled it.
 
 ### Changed
 - **Language keys are named after their tab, not its position.** `Tab1Header` … `Tab7Hint`
