@@ -8,9 +8,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
-- **The window title carries the version:** `Jellyfin Lint v1.1.0 - Missing episodes, …`.
+- **Three tabs out of the old "Setup" tab, and a new check that had been finding nothing.**
+  Setup mixed a layout fault, a duplicate-detection and a copy of tab 2 under a name that
+  promised a configuration check. It is now four honest tabs:
+  - **Phantom seasons (332)** - release folders Jellyfin took for a season.
+  - **Season number twice (6)** - measured to be the *same* illness (one folder per episode,
+    KontaktLos), only with a season number Jellyfin could read, so it gets a numbered season
+    instead of a nameless one. Same cure: flatten.
+  - **Dead ends (12)** - new. Three findings: a folder in the library out of which Jellyfin
+    read **no file at all** (7), a season folder holding no video (4), and a row whose parent
+    no longer exists (1). The seven are the ones that cost episodes: 9-1-1 S01-S04 and Lone
+    Star S01-S03 sit on the disk with every episode in its own sub-folder and no `SxxExx` in
+    the video file, so **142 episode rows carry only 64 files** and four whole seasons are
+    reported missing while they are right there. Nothing in the tool showed that before.
+  - **Subtitles** - what was left of Setup, under the name it always deserved.
+  The old "Episodes without a season" group is gone: five of its six rows duplicated tab 2,
+  and the sixth was a database leftover, now covered by Dead ends.
+- **All three new tabs come out of ONE scan.** The same Series/Season/Episode lists answer
+  all of them, so the rows carry the key of the tab they belong to and the bind splits them.
+  22 s of HTTP once instead of three times - and per finding it tries the JFLint plugin
+  first (`XDB`, then `X`), so the tabs drop to milliseconds once the endpoint exists.
+  Deliberately **not** user-scoped: with a `userId` Jellyfin merges the per-folder series
+  entries (measured 1,585 → 522) and six of the seven blind folders vanish, the seventh
+  then reporting `ChildCount=10` and looking healthy.
+- **The window title carries the version:** `Jellyfin Lint v1.2.0 - Missing episodes, …`.
   It comes from `$script:Version`, which is the only place the number is written down -
   the comment-based help used to carry a second copy that was already a release behind.
+
+### Fixed
+- **Toolbar icons sat higher than their labels.** A horizontal `StackPanel` stretches its
+  children and a stretched `TextBlock` draws at the top of the space it got; the glyph font
+  and the UI font have different ascents, so the two boxes came out different heights. Both
+  halves now carry `VerticalAlignment="Center"` through two keyed styles, which also
+  replaced the `FontFamily` and `Margin` repeated on 16 elements. The three ComboBox item
+  templates deliberately keep their own - they already centred correctly and use a wider gap.
+
+### Changed
+- **Language keys are named after their tab, not its position.** `Tab1Header` … `Tab7Hint`
+  were the last thing in the tool still numbered by where it happens to sit; they are
+  `TabMissingHeader`, `TabSubsScanTip`, `TabDeadEndGroupOrphan` and so on - **37 keys**
+  renamed in both language files and every reference, verified by a growth count against
+  the substitutions. Both files hold 155 keys, no gaps in either direction, and the format
+  placeholders match key for key.
+- **Six hand-written lists are gone.** The tab headers, the search-box lookup, the
+  double-click / Ctrl+D / type-to-filter handlers and the auto-scan list all derive from
+  `$script:tab_ui` now. Every one of them had already skipped a tab at least once. Two new
+  guards make the next omission loud instead of silent: an unknown language key throws at
+  start-up, and so does a tab that no scan fills.
 
 ### Changed
 - **One naming convention, `Area_Role`, for all 46 `x:Name`s and the variables behind them.**
