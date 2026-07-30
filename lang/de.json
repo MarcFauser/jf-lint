@@ -151,6 +151,8 @@
   "ToolbarRefreshAllTip": "Alle Daten neu von Jellyfin laden (Fenster wird neu geöffnet)",
   "ToolbarRefreshTab": "Tab aktualisieren",
   "ToolbarRefreshTabTip": "Nur den aktiven Tab neu laden (ohne alles neu einzulesen)",
+  "WarnRouteLib": "⚠ {0}: Der schnelle Datenbank-Weg des Plugins hat nicht geantwortet ({1}) - genommen wurde der Weg über ILibraryManager. Dasselbe Ergebnis, rund hundertmal langsamer.",
+  "WarnRouteSlow": "✖ {0}: Das JFLint-Plugin hat nicht geantwortet ({1}) - diese Prüfung wurde hier selbst gerechnet. Das war die Wartezeit.",
   "WarnScan": "⚠ Library-Scan läuft…",
   "WarnScanPercent": "⚠ Library-Scan läuft… {0} %",
   "WarnScanTip": "Ein Jellyfin-Bibliotheks-Scan läuft – die Zahlen können unvollständig sein. Nach dem Scan im Tool auf Aktualisieren klicken."

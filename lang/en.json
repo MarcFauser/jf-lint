@@ -151,6 +151,8 @@
   "ToolbarRefreshAllTip": "Reload everything from Jellyfin",
   "ToolbarRefreshTab": "Refresh tab",
   "ToolbarRefreshTabTip": "Reload only the active tab",
+  "WarnRouteLib": "⚠ {0}: the plugin's fast database route did not answer ({1}) - used the ILibraryManager route instead. Same result, about a hundred times slower.",
+  "WarnRouteSlow": "✖ {0}: the JFLint plugin did not answer ({1}) - this check was computed here instead. That is what the waiting was.",
   "WarnScan": "⚠ Library scan running…",
   "WarnScanPercent": "⚠ Library scan running… {0} %",
   "WarnScanTip": "A Jellyfin library scan is running - the numbers can be incomplete. Click Refresh once the scan has finished."

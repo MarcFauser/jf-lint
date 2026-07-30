@@ -97,7 +97,7 @@ Set-StrictMode -Version Latest
 # The single place the version is written down. It goes into the window title, so a
 # screenshot says which build it came from. Keep it in step with the top heading of
 # CHANGELOG.md; the comment-based help above deliberately carries no second copy.
-$script:Version = '1.2.1'
+$script:Version = '1.3.0'
 
 # Jellyfin OMITS a property instead of sending it as null, and the config object only
 # carries the keys someone actually wrote. Under StrictMode a plain $item.Foo is
@@ -1192,6 +1192,43 @@ function Show-MissingWpf
             if ($Fmt) { $en = $en -f $Fmt; $ui = $ui -f $Fmt }
             $status.Text = $ui
             try { [Console]::WriteLine("[jf-lint] $en") } catch { }
+        }
+
+        # A coloured console line. Write-Host is no use in here: this whole block runs in a
+        # runspace with no host attached, so Write-Host goes to the information stream and
+        # nowhere a person can see it. [Console] writes to the process's own stdout, which
+        # is the window the tool was started from.
+        # ALWAYS English, like every console line - the window gets the translation, a
+        # pasted log should read the same for everyone.
+        function Write-ConsoleLine([string]$Text, [System.ConsoleColor]$Colour)
+        {
+            try
+            {
+                $old = [Console]::ForegroundColor
+                [Console]::ForegroundColor = $Colour
+                [Console]::WriteLine($Text)
+                [Console]::ForegroundColor = $old
+            }
+            catch
+            {
+                # No console attached (started with -WindowStyle Hidden, output redirected
+                # to a place that has no colour): the text still matters more than the ink.
+                try { [Console]::WriteLine($Text) } catch { }
+            }
+        }
+
+        # Which stage a check ended up on, on the console, in colour. Stage 2 is a warning -
+        # the answer is right, it merely took the slow supported route. Stage 3 is red: the
+        # plugin did not answer at all and the tool computed it itself, which is the
+        # difference between milliseconds and half a minute.
+        function Write-FallbackLines($Fallbacks)
+        {
+            foreach ($f in @($Fallbacks))
+            {
+                $reason = if ($f.Reason) { [string]$f.Reason } else { 'no answer' }
+                if ($f.Stage -eq 2) { Write-ConsoleLine ("[jf-lint] " + ($LangEn.WarnRouteLib  -f $f.Kind, $reason)) ([System.ConsoleColor]::Yellow) }
+                else                { Write-ConsoleLine ("[jf-lint] " + ($LangEn.WarnRouteSlow -f $f.Kind, $reason)) ([System.ConsoleColor]::Red) }
+            }
         }
 
         # The Jellyfin web link to the row's season, or $null.
@@ -3122,8 +3159,17 @@ function Show-MissingWpf
             $kinds = 'PhantomSeason', 'SeasonFolderWithoutVideo', 'DuplicateSeasonNumber',
                      'SeriesWithoutFiles', 'OrphanedItem'
             $found = @{}
+            # Which checks had to drop a stage, RECORDED rather than printed: there is no
+            # host in this runspace, so anything written here would go to a stream nobody
+            # reads. The driver prints them in colour once the scan binds.
+            $fallbacks = [System.Collections.Generic.List[object]]::new()
+            $State.Fallbacks = @()
             foreach ($kind in $kinds)
             {
+                # Stage 1: "…DB", straight off the database. Stage 2: the bare name, via
+                # ILibraryManager - same answer, far slower, but it survives a schema change
+                # that takes the database route away. Stage 3 is below: compute it here.
+                $reason = $null
                 foreach ($route in "${kind}DB", $kind)
                 {
                     try
@@ -3133,6 +3179,9 @@ function Show-MissingWpf
                         # second time and Count comes out 1 instead of N. Measured.
                         $body = (Invoke-WebRequest -Uri "$ServerUrl/JFLint/$route" -Headers $headers).Content
                         $found[$kind] = @($body | ConvertFrom-Json)
+                        # Answered, but only by the slow route - say so, or the tool merely
+                        # looks sluggish and nobody learns why.
+                        if ($route -eq $kind) { $fallbacks.Add([pscustomobject]@{ Kind = $kind; Stage = 2; Reason = $reason }) }
                         break
                     }
                     catch
@@ -3144,9 +3193,12 @@ function Show-MissingWpf
                         # A rejected key must NOT quietly drop the run onto the slow path:
                         # the tool would then look merely slow instead of misconfigured.
                         if ($status -eq 401 -or $status -eq 403) { throw }
+                        $reason = if ($status) { "HTTP $status" } else { $_.Exception.GetType().Name }
                     }
                 }
+                if (-not $found.ContainsKey($kind)) { $fallbacks.Add([pscustomobject]@{ Kind = $kind; Stage = 3; Reason = $reason }) }
             }
+            $State.Fallbacks = @($fallbacks)
 
             if ($found.Count -lt $kinds.Count)
             {
@@ -3310,6 +3362,11 @@ function Show-MissingWpf
                                    'EpisodeRowCount', 'DanglingLink', 'DanglingId') {
                         if (-not $_.PSObject.Properties[$f]) { $_ | Add-Member -NotePropertyName $f -NotePropertyValue $null }
                     }
+                    # A SERIES has no SeriesName - it IS the series - so SeriesWithoutFiles
+                    # comes back without one and the column showed blank rows. Not a fault of
+                    # the plugin, which is right to omit it; the caller has to know that the
+                    # name of the thing is in Name when SeriesName is empty.
+                    if ([string]::IsNullOrWhiteSpace([string]$_.SeriesName)) { $_.SeriesName = $_.Name }
                     $_
                 })
             }
@@ -3717,6 +3774,10 @@ function Show-MissingWpf
             $entry = $script:scans[$k]
             foreach ($f in 'Handle', 'Ps', 'Rs', 'Started') { if (-not $entry.ContainsKey($f)) { $entry[$f] = $null } }
             if (-not $entry.ContainsKey('Bound')) { $entry['Bound'] = $false }
+            # The same rule one level down: a scan that died before its first line never
+            # set these, and reading one under StrictMode is an error, not a $null.
+            foreach ($f in 'WarnKey', 'WarnArg') { if (-not $entry.State.ContainsKey($f)) { $entry.State[$f] = $null } }
+            if (-not $entry.State.ContainsKey('Fallbacks')) { $entry.State['Fallbacks'] = @() }
         }
 
         # Which SCAN the tab in front belongs to. Two steps, because they are two questions
@@ -3808,6 +3869,12 @@ function Show-MissingWpf
                     {
                         $warn_unknown.Text = $Lang[$warnKey] -f $script:scans['Unknown'].State.WarnArg
                         $warn_unknown.Visibility = 'Visible'
+                        # ...and on the console too, in colour, so a run started from a
+                        # .cmd shows it without anyone having to notice a grey banner.
+                        Write-FallbackLines @([pscustomobject]@{
+                            Kind   = 'EpisodesWithoutSeason'
+                            Stage  = if ($warnKey -eq 'TabUnknownWarnLib') { 2 } else { 3 }
+                            Reason = $script:scans['Unknown'].State.WarnArg })
                     }
                     else { $warn_unknown.Visibility = 'Collapsed' }
                 }
@@ -3851,6 +3918,10 @@ function Show-MissingWpf
                     $script:view_layout    = & $bind_finding_tab 'Layout'    @($all | Where-Object { $_.TabKey -eq 'Layout' })    $layoutFilter
                     $script:view_dupseason = & $bind_finding_tab 'DupSeason' @($all | Where-Object { $_.TabKey -eq 'DupSeason' }) $dupSeasonFilter
                     $script:view_deadend   = & $bind_finding_tab 'DeadEnd'   @($all | Where-Object { $_.TabKey -eq 'DeadEnd' })   $deadEndFilter
+                    # One line per check that had to drop a stage. Silence means all five
+                    # came off the database route, which is the only outcome not worth
+                    # saying anything about.
+                    Write-FallbackLines $script:scans['Layout'].State.Fallbacks
                 }
                 'SubsFolders' {
                     $script:view_subs = & $bind_finding_tab 'Subs' @($rows) $subsFilter
@@ -3872,6 +3943,11 @@ function Show-MissingWpf
             $s.State.Done = 0
             $s.State.Total = -1
             $s.State.Phase = $null
+            # Cleared too, or a refresh that goes well still prints the previous run's
+            # warnings and the plugin looks broken when it is not.
+            $s.State.Fallbacks = @()
+            $s.State.WarnKey = $null
+            $s.State.WarnArg = $null
             $s.Bound = $false
             foreach ($e in & $scan_tabs $key) { $e.Tab.Header = '{0} ({1})' -f $Lang[$e.LabelKey], $Lang.Loading }
             $rs = [runspacefactory]::CreateRunspace(); $rs.ApartmentState = 'MTA'; $rs.Open()

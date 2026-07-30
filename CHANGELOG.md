@@ -35,7 +35,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   It comes from `$script:Version`, which is the only place the number is written down -
   the comment-based help used to carry a second copy that was already a release behind.
 
+### Added
+- **The three-stage fallback now says so, on the console, in colour.** The stages were
+  always there - `XDB`, then `X`, then compute it here - but a run that had silently
+  dropped to stage 3 looked merely slow. Each check that drops a stage now prints one line:
+  **yellow** for stage 2 (right answer, slow route) and **red** for stage 3 (the plugin did
+  not answer at all). Silence means all five came off the database route. The same line is
+  printed for "Episodes without a season", which until now only had the grey banner in the
+  window. `Write-Host` is no use for this - the scans and the window run in runspaces with
+  no host attached, so it would go to the information stream and nowhere a person can see
+  it; `[Console]::ForegroundColor` writes to the process's own stdout.
+  Verified by pointing the plugin calls at routes that cannot exist: all five recorded
+  `stage 3, HTTP 404`, and the locally computed result was **the same 350 rows, split
+  332 / 6 / 12** - which is the cross-check the paired routes exist for.
+- **The state a scan records is cleared when it restarts.** Otherwise a refresh that goes
+  well still prints the previous run's warnings and the plugin looks broken when it is not.
+
 ### Fixed
+- **A series has no `SeriesName`, so seven rows showed a blank name.** The plugin is right
+  to omit the field - a Series *is* the series - and the caller has to know that the name
+  is then in `Name`. Fell out of running against the finished plugin rather than against
+  the local fallback, which had been filling both fields from the same value.
 - **The dead-end check never looked at `ParentId`, and never at virtual rows.** Both were
   gaps that found nothing today and would have found nothing on the day it mattered either.
   Raised by the instance building the plugin, which spotted that `DanglingLink` is a single
