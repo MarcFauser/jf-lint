@@ -97,7 +97,7 @@ Set-StrictMode -Version Latest
 # The single place the version is written down. It goes into the window title, so a
 # screenshot says which build it came from. Keep it in step with the top heading of
 # CHANGELOG.md; the comment-based help above deliberately carries no second copy.
-$script:Version = '1.4.0'
+$script:Version = '1.4.1'
 
 # Jellyfin OMITS a property instead of sending it as null, and the config object only
 # carries the keys someone actually wrote. Under StrictMode a plain $item.Foo is
@@ -329,59 +329,67 @@ function Show-MissingWpf
                     <!-- IsVirtualizingWhenGrouping is REQUIRED here: WPF turns UI virtualization
                          OFF for a grouped ItemsControl by default, and grouping these ~5k rows
                          then took 9.2 s instead of 1.2 s. Same on the other grouped grids. -->
-                    <DataGrid x:Name="Grid_Missing" AutoGenerateColumns="False" IsReadOnly="True"
-                              HeadersVisibility="Column" CanUserSortColumns="False" CanUserAddRows="False"
-                              VirtualizingPanel.IsVirtualizingWhenGrouping="True"
-                              GridLinesVisibility="Horizontal">
-                        <DataGrid.Columns>
-                            <!-- MinWidth is required: with groups collapsed at load, the DataGrid
-                                 realizes no rows and otherwise collapses every column to the 20px
-                                 default minimum when expanded. MinWidth keeps the intended sizes. -->
-                            <DataGridTextColumn Header="{{ColEpisode}}" Binding="{Binding Code}" Width="100" MinWidth="100"/>
-                            <DataGridTextColumn Header="{{ColTitle}}" Binding="{Binding Title}" Width="700" MinWidth="300"/>
-                            <DataGridTextColumn Header="{{ColAired}}" Binding="{Binding Aired}" Width="100" MinWidth="100"/>
-                        </DataGrid.Columns>
-                        <DataGrid.GroupStyle>
-                            <!-- Level 0: series. Expand to reveal its seasons. -->
-                            <GroupStyle>
-                                <GroupStyle.ContainerStyle>
-                                    <Style TargetType="{x:Type GroupItem}">
-                                        <Setter Property="Template">
-                                            <Setter.Value>
-                                                <ControlTemplate TargetType="{x:Type GroupItem}">
-                                                    <Expander IsExpanded="False" Margin="0,1,0,0">
-                                                        <Expander.Header>
-                                                            <TextBlock Text="{Binding Name}" FontWeight="Bold"/>
-                                                        </Expander.Header>
-                                                        <ItemsPresenter/>
-                                                    </Expander>
-                                                </ControlTemplate>
-                                            </Setter.Value>
-                                        </Setter>
-                                    </Style>
-                                </GroupStyle.ContainerStyle>
-                            </GroupStyle>
-                            <!-- Level 1: season. Expand to reveal its episodes. -->
-                            <GroupStyle>
-                                <GroupStyle.ContainerStyle>
-                                    <Style TargetType="{x:Type GroupItem}">
-                                        <Setter Property="Template">
-                                            <Setter.Value>
-                                                <ControlTemplate TargetType="{x:Type GroupItem}">
-                                                    <Expander IsExpanded="False" Margin="16,1,0,0">
-                                                        <Expander.Header>
-                                                            <TextBlock Text="{Binding Name}"/>
-                                                        </Expander.Header>
-                                                        <ItemsPresenter/>
-                                                    </Expander>
-                                                </ControlTemplate>
-                                            </Setter.Value>
-                                        </Setter>
-                                    </Style>
-                                </GroupStyle.ContainerStyle>
-                            </GroupStyle>
-                        </DataGrid.GroupStyle>
-                    </DataGrid>
+                    <!-- The groups of this tab start COLLAPSED, and a DataGrid measures its scroll extent
+                         from its ROWS - with none realized it reports ~72 px and hides the horizontal
+                         scrollbar, so the right-hand column headers cannot be reached at all, let alone
+                         dragged. Measured: extent 72 collapsed against 902 expanded. This wrapper scrolls
+                         instead; the grid keeps its own vertical scrolling and its virtualization
+                         (measured: 0 of 2000 rows realized while collapsed). -->
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                        <DataGrid ScrollViewer.HorizontalScrollBarVisibility="Disabled" x:Name="Grid_Missing" AutoGenerateColumns="False" IsReadOnly="True"
+                                  HeadersVisibility="Column" CanUserSortColumns="False" CanUserAddRows="False"
+                                  VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                                  GridLinesVisibility="Horizontal">
+                            <DataGrid.Columns>
+                                <!-- MinWidth is required: with groups collapsed at load, the DataGrid
+                                     realizes no rows and otherwise collapses every column to the 20px
+                                     default minimum when expanded. MinWidth keeps the intended sizes. -->
+                                <DataGridTextColumn Header="{{ColEpisode}}" Binding="{Binding Code}" Width="100" MinWidth="100"/>
+                                <DataGridTextColumn Header="{{ColTitle}}" Binding="{Binding Title}" Width="700" MinWidth="300"/>
+                                <DataGridTextColumn Header="{{ColAired}}" Binding="{Binding Aired}" Width="100" MinWidth="100"/>
+                            </DataGrid.Columns>
+                            <DataGrid.GroupStyle>
+                                <!-- Level 0: series. Expand to reveal its seasons. -->
+                                <GroupStyle>
+                                    <GroupStyle.ContainerStyle>
+                                        <Style TargetType="{x:Type GroupItem}">
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="{x:Type GroupItem}">
+                                                        <Expander IsExpanded="False" Margin="0,1,0,0">
+                                                            <Expander.Header>
+                                                                <TextBlock Text="{Binding Name}" FontWeight="Bold"/>
+                                                            </Expander.Header>
+                                                            <ItemsPresenter/>
+                                                        </Expander>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </GroupStyle.ContainerStyle>
+                                </GroupStyle>
+                                <!-- Level 1: season. Expand to reveal its episodes. -->
+                                <GroupStyle>
+                                    <GroupStyle.ContainerStyle>
+                                        <Style TargetType="{x:Type GroupItem}">
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="{x:Type GroupItem}">
+                                                        <Expander IsExpanded="False" Margin="16,1,0,0">
+                                                            <Expander.Header>
+                                                                <TextBlock Text="{Binding Name}"/>
+                                                            </Expander.Header>
+                                                            <ItemsPresenter/>
+                                                        </Expander>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </GroupStyle.ContainerStyle>
+                                </GroupStyle>
+                            </DataGrid.GroupStyle>
+                        </DataGrid>
+                    </ScrollViewer>
                 </DockPanel>
             </TabItem>
             <!-- Tab 2: present files Jellyfin could not assign a season to. -->
@@ -408,42 +416,50 @@ function Show-MissingWpf
                         </ComboBox>
                         <TextBox x:Name="Filter_Unknown" Margin="8,0,0,0" Padding="4"/>
                     </DockPanel>
-                    <DataGrid x:Name="Grid_Unknown" AutoGenerateColumns="False" IsReadOnly="True"
-                              HeadersVisibility="Column" CanUserSortColumns="False" CanUserAddRows="False"
-                              VirtualizingPanel.IsVirtualizingWhenGrouping="True"
-                              GridLinesVisibility="Horizontal">
-                        <DataGrid.ContextMenu>
-                            <ContextMenu>
-                                <MenuItem Header="{{CtxCopyDiag}}" InputGestureText="{{CtxCopyDiagGesture}}"/>
-                            </ContextMenu>
-                        </DataGrid.ContextMenu>
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="{{ColEpisode}}" Binding="{Binding EpisodeLabel}" Width="90" MinWidth="90"/>
-                            <DataGridTextColumn Header="{{ColTitleName}}" Binding="{Binding Title}" Width="500" MinWidth="250"/>
-                            <DataGridTextColumn Header="{{ColFile}}" Binding="{Binding File}" Width="360" MinWidth="200"/>
-                        </DataGrid.Columns>
-                        <DataGrid.GroupStyle>
-                            <!-- One level: series. Expand to reveal its unassigned files. -->
-                            <GroupStyle>
-                                <GroupStyle.ContainerStyle>
-                                    <Style TargetType="{x:Type GroupItem}">
-                                        <Setter Property="Template">
-                                            <Setter.Value>
-                                                <ControlTemplate TargetType="{x:Type GroupItem}">
-                                                    <Expander IsExpanded="False" Margin="0,1,0,0">
-                                                        <Expander.Header>
-                                                            <TextBlock Text="{Binding Name}" FontWeight="Bold"/>
-                                                        </Expander.Header>
-                                                        <ItemsPresenter/>
-                                                    </Expander>
-                                                </ControlTemplate>
-                                            </Setter.Value>
-                                        </Setter>
-                                    </Style>
-                                </GroupStyle.ContainerStyle>
-                            </GroupStyle>
-                        </DataGrid.GroupStyle>
-                    </DataGrid>
+                    <!-- The groups of this tab start COLLAPSED, and a DataGrid measures its scroll extent
+                         from its ROWS - with none realized it reports ~72 px and hides the horizontal
+                         scrollbar, so the right-hand column headers cannot be reached at all, let alone
+                         dragged. Measured: extent 72 collapsed against 902 expanded. This wrapper scrolls
+                         instead; the grid keeps its own vertical scrolling and its virtualization
+                         (measured: 0 of 2000 rows realized while collapsed). -->
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                        <DataGrid ScrollViewer.HorizontalScrollBarVisibility="Disabled" x:Name="Grid_Unknown" AutoGenerateColumns="False" IsReadOnly="True"
+                                  HeadersVisibility="Column" CanUserSortColumns="False" CanUserAddRows="False"
+                                  VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                                  GridLinesVisibility="Horizontal">
+                            <DataGrid.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="{{CtxCopyDiag}}" InputGestureText="{{CtxCopyDiagGesture}}"/>
+                                </ContextMenu>
+                            </DataGrid.ContextMenu>
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="{{ColEpisode}}" Binding="{Binding EpisodeLabel}" Width="90" MinWidth="90"/>
+                                <DataGridTextColumn Header="{{ColTitleName}}" Binding="{Binding Title}" Width="500" MinWidth="250"/>
+                                <DataGridTextColumn Header="{{ColFile}}" Binding="{Binding File}" Width="360" MinWidth="200"/>
+                            </DataGrid.Columns>
+                            <DataGrid.GroupStyle>
+                                <!-- One level: series. Expand to reveal its unassigned files. -->
+                                <GroupStyle>
+                                    <GroupStyle.ContainerStyle>
+                                        <Style TargetType="{x:Type GroupItem}">
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="{x:Type GroupItem}">
+                                                        <Expander IsExpanded="False" Margin="0,1,0,0">
+                                                            <Expander.Header>
+                                                                <TextBlock Text="{Binding Name}" FontWeight="Bold"/>
+                                                            </Expander.Header>
+                                                            <ItemsPresenter/>
+                                                        </Expander>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </GroupStyle.ContainerStyle>
+                                </GroupStyle>
+                            </DataGrid.GroupStyle>
+                        </DataGrid>
+                    </ScrollViewer>
                 </DockPanel>
             </TabItem>
             <!-- Tab 3: extras/special-feature videos not attached to any series. -->
@@ -465,37 +481,45 @@ function Show-MissingWpf
                         </ComboBox>
                         <TextBox x:Name="Filter_Extras" Margin="8,0,0,0" Padding="4"/>
                     </DockPanel>
-                    <DataGrid x:Name="Grid_Extras" AutoGenerateColumns="False" IsReadOnly="True"
-                              HeadersVisibility="Column" CanUserSortColumns="False" CanUserAddRows="False"
-                              VirtualizingPanel.IsVirtualizingWhenGrouping="True"
-                              GridLinesVisibility="Horizontal">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="{{ColType}}" Binding="{Binding ExtraType}" Width="110" MinWidth="90"/>
-                            <DataGridTextColumn Header="{{ColTitleName}}" Binding="{Binding Title}" Width="500" MinWidth="250"/>
-                            <DataGridTextColumn Header="{{ColFile}}" Binding="{Binding File}" Width="360" MinWidth="200"/>
-                        </DataGrid.Columns>
-                        <DataGrid.GroupStyle>
-                            <!-- One level: the release folder. Expand to reveal its orphaned extras. -->
-                            <GroupStyle>
-                                <GroupStyle.ContainerStyle>
-                                    <Style TargetType="{x:Type GroupItem}">
-                                        <Setter Property="Template">
-                                            <Setter.Value>
-                                                <ControlTemplate TargetType="{x:Type GroupItem}">
-                                                    <Expander IsExpanded="False" Margin="0,1,0,0">
-                                                        <Expander.Header>
-                                                            <TextBlock Text="{Binding Name}" FontWeight="Bold"/>
-                                                        </Expander.Header>
-                                                        <ItemsPresenter/>
-                                                    </Expander>
-                                                </ControlTemplate>
-                                            </Setter.Value>
-                                        </Setter>
-                                    </Style>
-                                </GroupStyle.ContainerStyle>
-                            </GroupStyle>
-                        </DataGrid.GroupStyle>
-                    </DataGrid>
+                    <!-- The groups of this tab start COLLAPSED, and a DataGrid measures its scroll extent
+                         from its ROWS - with none realized it reports ~72 px and hides the horizontal
+                         scrollbar, so the right-hand column headers cannot be reached at all, let alone
+                         dragged. Measured: extent 72 collapsed against 902 expanded. This wrapper scrolls
+                         instead; the grid keeps its own vertical scrolling and its virtualization
+                         (measured: 0 of 2000 rows realized while collapsed). -->
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                        <DataGrid ScrollViewer.HorizontalScrollBarVisibility="Disabled" x:Name="Grid_Extras" AutoGenerateColumns="False" IsReadOnly="True"
+                                  HeadersVisibility="Column" CanUserSortColumns="False" CanUserAddRows="False"
+                                  VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                                  GridLinesVisibility="Horizontal">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="{{ColType}}" Binding="{Binding ExtraType}" Width="110" MinWidth="90"/>
+                                <DataGridTextColumn Header="{{ColTitleName}}" Binding="{Binding Title}" Width="500" MinWidth="250"/>
+                                <DataGridTextColumn Header="{{ColFile}}" Binding="{Binding File}" Width="360" MinWidth="200"/>
+                            </DataGrid.Columns>
+                            <DataGrid.GroupStyle>
+                                <!-- One level: the release folder. Expand to reveal its orphaned extras. -->
+                                <GroupStyle>
+                                    <GroupStyle.ContainerStyle>
+                                        <Style TargetType="{x:Type GroupItem}">
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="{x:Type GroupItem}">
+                                                        <Expander IsExpanded="False" Margin="0,1,0,0">
+                                                            <Expander.Header>
+                                                                <TextBlock Text="{Binding Name}" FontWeight="Bold"/>
+                                                            </Expander.Header>
+                                                            <ItemsPresenter/>
+                                                        </Expander>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </GroupStyle.ContainerStyle>
+                                </GroupStyle>
+                            </DataGrid.GroupStyle>
+                        </DataGrid>
+                    </ScrollViewer>
                 </DockPanel>
             </TabItem>
             <!-- Tab 4: items whose on-disk folder name doesn't match the recognized name. -->
