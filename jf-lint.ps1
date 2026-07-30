@@ -97,7 +97,7 @@ Set-StrictMode -Version Latest
 # The single place the version is written down. It goes into the window title, so a
 # screenshot says which build it came from. Keep it in step with the top heading of
 # CHANGELOG.md; the comment-based help above deliberately carries no second copy.
-$script:Version = '1.3.2'
+$script:Version = '1.4.0'
 
 # Jellyfin OMITS a property instead of sending it as null, and the config object only
 # carries the keys someone actually wrote. Under StrictMode a plain $item.Foo is
@@ -338,7 +338,7 @@ function Show-MissingWpf
                                  realizes no rows and otherwise collapses every column to the 20px
                                  default minimum when expanded. MinWidth keeps the intended sizes. -->
                             <DataGridTextColumn Header="{{ColEpisode}}" Binding="{Binding Code}" Width="100" MinWidth="100"/>
-                            <DataGridTextColumn Header="{{ColTitle}}" Binding="{Binding Title}" Width="*" MinWidth="300"/>
+                            <DataGridTextColumn Header="{{ColTitle}}" Binding="{Binding Title}" Width="700" MinWidth="300"/>
                             <DataGridTextColumn Header="{{ColAired}}" Binding="{Binding Aired}" Width="100" MinWidth="100"/>
                         </DataGrid.Columns>
                         <DataGrid.GroupStyle>
@@ -419,7 +419,7 @@ function Show-MissingWpf
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="{{ColEpisode}}" Binding="{Binding EpisodeLabel}" Width="90" MinWidth="90"/>
-                            <DataGridTextColumn Header="{{ColTitleName}}" Binding="{Binding Title}" Width="*" MinWidth="250"/>
+                            <DataGridTextColumn Header="{{ColTitleName}}" Binding="{Binding Title}" Width="500" MinWidth="250"/>
                             <DataGridTextColumn Header="{{ColFile}}" Binding="{Binding File}" Width="360" MinWidth="200"/>
                         </DataGrid.Columns>
                         <DataGrid.GroupStyle>
@@ -471,7 +471,7 @@ function Show-MissingWpf
                               GridLinesVisibility="Horizontal">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="{{ColType}}" Binding="{Binding ExtraType}" Width="110" MinWidth="90"/>
-                            <DataGridTextColumn Header="{{ColTitleName}}" Binding="{Binding Title}" Width="*" MinWidth="250"/>
+                            <DataGridTextColumn Header="{{ColTitleName}}" Binding="{Binding Title}" Width="500" MinWidth="250"/>
                             <DataGridTextColumn Header="{{ColFile}}" Binding="{Binding File}" Width="360" MinWidth="200"/>
                         </DataGrid.Columns>
                         <DataGrid.GroupStyle>
@@ -524,9 +524,9 @@ function Show-MissingWpf
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="{{ColOverlap}}" Binding="{Binding Overlap}" SortMemberPath="OverlapVal" Width="70" MinWidth="60"/>
                                 <DataGridTextColumn Header="{{ColType}}" Binding="{Binding Kind}" Width="60" MinWidth="50"/>
-                                <DataGridTextColumn Header="{{ColNameNoUser}}" Binding="{Binding JellyfinName}" Width="*" MinWidth="170"/>
-                                <DataGridTextColumn Header="{{ColNameUser}}" Binding="{Binding JellyfinNameUser}" Width="*" MinWidth="170"/>
-                                <DataGridTextColumn Header="{{ColFolder}}" Binding="{Binding Folder}" Width="*" MinWidth="170"/>
+                                <DataGridTextColumn Header="{{ColNameNoUser}}" Binding="{Binding JellyfinName}" Width="300" MinWidth="170"/>
+                                <DataGridTextColumn Header="{{ColNameUser}}" Binding="{Binding JellyfinNameUser}" Width="300" MinWidth="170"/>
+                                <DataGridTextColumn Header="{{ColFolder}}" Binding="{Binding Folder}" Width="400" MinWidth="170"/>
                             </DataGrid.Columns>
                         </DataGrid>
                         <!-- Drag to change how the two lists share the height; the ratio is saved on close. -->
@@ -564,9 +564,9 @@ function Show-MissingWpf
                                 </DataGrid.RowStyle>
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="{{ColType}}" Binding="{Binding Kind}" Width="90" MinWidth="70"/>
-                                    <DataGridTextColumn Header="{{ColName}}" Binding="{Binding JellyfinName}" Width="*" MinWidth="150"/>
-                                    <DataGridTextColumn Header="{{ColFolder}}" Binding="{Binding Folder}" Width="*" MinWidth="150"/>
-                                    <DataGridTextColumn Header="{{ColReason}}" Binding="{Binding Reason}" Width="*" MinWidth="150"/>
+                                    <DataGridTextColumn Header="{{ColName}}" Binding="{Binding JellyfinName}" Width="280" MinWidth="150"/>
+                                    <DataGridTextColumn Header="{{ColFolder}}" Binding="{Binding Folder}" Width="340" MinWidth="150"/>
+                                    <DataGridTextColumn Header="{{ColReason}}" Binding="{Binding Reason}" Width="260" MinWidth="150"/>
                                     <DataGridTextColumn Header="{{ColSince}}" Binding="{Binding Added}" Width="90" MinWidth="80"/>
                                 </DataGrid.Columns>
                             </DataGrid>
@@ -595,8 +595,8 @@ function Show-MissingWpf
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="{{ColType}}" Binding="{Binding Kind}" Width="60" MinWidth="50"/>
-                            <DataGridTextColumn Header="{{ColName}}" Binding="{Binding JellyfinName}" Width="*" MinWidth="200"/>
-                            <DataGridTextColumn Header="{{ColFolder}}" Binding="{Binding Folder}" Width="*" MinWidth="200"/>
+                            <DataGridTextColumn Header="{{ColName}}" Binding="{Binding JellyfinName}" Width="380" MinWidth="200"/>
+                            <DataGridTextColumn Header="{{ColFolder}}" Binding="{Binding Folder}" Width="620" MinWidth="200"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </DockPanel>
@@ -629,8 +629,8 @@ function Show-MissingWpf
                                  is what Explorer opens, the Jellyfin one is the string that
                                  stands in the library settings and is the only one findable
                                  there. -->
-                            <DataGridTextColumn Header="{{ColFolder}}" Binding="{Binding Folder}" Width="*" MinWidth="180"/>
-                            <DataGridTextColumn Header="{{ColJellyfinPath}}" Binding="{Binding JellyfinFolder}" Width="*" MinWidth="180"/>
+                            <DataGridTextColumn Header="{{ColFolder}}" Binding="{Binding Folder}" Width="360" MinWidth="180"/>
+                            <DataGridTextColumn Header="{{ColJellyfinPath}}" Binding="{Binding JellyfinFolder}" Width="420" MinWidth="180"/>
                             <DataGridTextColumn Header="{{ColSubFolders}}" Binding="{Binding SubFolders}" Width="80" MinWidth="60"/>
                             <DataGridTextColumn Header="{{ColVideos}}" Binding="{Binding Videos}" Width="80" MinWidth="60"/>
                         </DataGrid.Columns>
@@ -702,7 +702,7 @@ function Show-MissingWpf
                                  rubber. With one star column a drag simply works. -->
                             <DataGridTextColumn Header="{{ColSeries}}" Binding="{Binding Series}" Width="300" MinWidth="120"/>
                             <DataGridTextColumn Header="{{ColFinding}}" Binding="{Binding Finding}" Width="330" MinWidth="120"/>
-                            <DataGridTextColumn Header="{{ColPath}}" Binding="{Binding JellyfinFolder}" Width="*" MinWidth="200"/>
+                            <DataGridTextColumn Header="{{ColPath}}" Binding="{Binding JellyfinFolder}" Width="500" MinWidth="200"/>
                         </DataGrid.Columns>
                         <DataGrid.GroupStyle>
                             <GroupStyle ContainerStyle="{StaticResource GroupExpander}"/>
@@ -730,7 +730,7 @@ function Show-MissingWpf
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="{{ColSeries}}" Binding="{Binding Series}" Width="300" MinWidth="120"/>
                             <DataGridTextColumn Header="{{ColFinding}}" Binding="{Binding Finding}" SortMemberPath="SortKey" Width="330" MinWidth="120"/>
-                            <DataGridTextColumn Header="{{ColPath}}" Binding="{Binding JellyfinFolder}" Width="*" MinWidth="200"/>
+                            <DataGridTextColumn Header="{{ColPath}}" Binding="{Binding JellyfinFolder}" Width="500" MinWidth="200"/>
                         </DataGrid.Columns>
                         <DataGrid.GroupStyle>
                             <GroupStyle ContainerStyle="{StaticResource GroupExpander}"/>
@@ -758,7 +758,7 @@ function Show-MissingWpf
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="{{ColSeries}}" Binding="{Binding Series}" Width="300" MinWidth="120"/>
                             <DataGridTextColumn Header="{{ColFinding}}" Binding="{Binding Finding}" SortMemberPath="SortKey" Width="330" MinWidth="120"/>
-                            <DataGridTextColumn Header="{{ColPath}}" Binding="{Binding JellyfinFolder}" Width="*" MinWidth="200"/>
+                            <DataGridTextColumn Header="{{ColPath}}" Binding="{Binding JellyfinFolder}" Width="500" MinWidth="200"/>
                         </DataGrid.Columns>
                         <DataGrid.GroupStyle>
                             <GroupStyle ContainerStyle="{StaticResource GroupExpander}"/>
@@ -794,7 +794,7 @@ function Show-MissingWpf
                             <DataGridTextColumn Header="{{ColFinding}}" Binding="{Binding Finding}" SortMemberPath="SortKey" Width="330" MinWidth="120"/>
                             <!-- Neutral header: the rows of this tab carry a WINDOWS path,
                                  because the checks behind them read the disk directly. -->
-                            <DataGridTextColumn Header="{{ColPath}}" Binding="{Binding JellyfinFolder}" Width="*" MinWidth="200"/>
+                            <DataGridTextColumn Header="{{ColPath}}" Binding="{Binding JellyfinFolder}" Width="500" MinWidth="200"/>
                         </DataGrid.Columns>
                         <DataGrid.GroupStyle>
                             <GroupStyle ContainerStyle="{StaticResource GroupExpander}"/>
@@ -1047,43 +1047,34 @@ function Show-MissingWpf
         # "already re-applied" marker per grid. Filled by the restore block below.
         $script:stored_widths = @{}
         $script:widths_done   = @{}
-        # A stored width is written the way XAML writes one: "190" for pixels, "1.192*" for
-        # a star column, "*" for a plain star. Parsed back into a DataGridLength here, or
-        # $null when the text is unusable.
+        # A stored width is a plain pixel count as text: "190". Parsed back into a
+        # DataGridLength here, or $null when the text is unusable.
         #
-        # The star case is the whole point. **A star column stays star when it is dragged** -
-        # WPF changes its FACTOR (1 -> 1.192) and leaves the unit alone; the pixel size lives
-        # only in ActualWidth. This used to store 0 for any star column, which threw the drag
-        # away. On the "Unassigned" tab BOTH wide columns are star, so nothing dragged there
-        # ever came back. Measured through the real gripper Thumb, not assumed.
+        # **There are no star columns any more.** A star column could not be dragged
+        # predictably - dragging one changed its NEIGHBOUR's factor - and its size lived only
+        # in ActualWidth, so a drag on it was never remembered. Every column is a fixed
+        # width now and you scroll sideways instead. A "*" or "1.192*" in the file can
+        # therefore only come from an older version: rejected, so the XAML width stands and
+        # the entry is overwritten with a real number on the next close.
         #
-        # Invariant parsing, and invariant formatting on the way out: under de-DE
-        # [double]'1.192' is 1192, so a star factor would come back a thousand times too big.
+        # Parsed INVARIANT, always. The file has to mean the same thing on any machine, and
+        # this is the direction that bites: under de-DE [double]'1.192' is 1192.
         $parse_width = {
             param([string]$text)
             if ([string]::IsNullOrWhiteSpace($text)) { return $null }
             $text = $text.Trim()
-            $inv = [System.Globalization.CultureInfo]::InvariantCulture
-            if ($text.EndsWith('*'))
-            {
-                $factorText = $text.Substring(0, $text.Length - 1)
-                $factor = 1.0
-                if ($factorText -and -not [double]::TryParse($factorText, [System.Globalization.NumberStyles]::Float, $inv, [ref]$factor)) { return $null }
-                if ($factor -le 0) { return $null }
-                return [System.Windows.Controls.DataGridLength]::new($factor, [System.Windows.Controls.DataGridLengthUnitType]::Star)
-            }
+            if ($text.EndsWith('*')) { return $null }
             $pixels = 0.0
-            if (-not [double]::TryParse($text, [System.Globalization.NumberStyles]::Float, $inv, [ref]$pixels)) { return $null }
+            if (-not [double]::TryParse($text, [System.Globalization.NumberStyles]::Float,
+                                        [System.Globalization.CultureInfo]::InvariantCulture, [ref]$pixels)) { return $null }
             return [System.Windows.Controls.DataGridLength]::new($pixels)
         }
-        # A stored PIXEL width below the column's own MinWidth can only be stale or bogus -
-        # WPF cannot produce one by dragging. Applying it would peg the column at MinWidth
-        # while the too-small value gets saved back on every close, so the column never
-        # recovers. A star factor has no such floor; it is a ratio, not a size.
+        # A stored width below the column's own MinWidth can only be stale or bogus - WPF
+        # cannot produce one by dragging. Applying it would peg the column at MinWidth while
+        # the too-small value gets saved back on every close, so the column never recovers.
         $width_usable = {
             param($len, $c)
             if ($null -eq $len) { return $false }
-            if ($len.IsStar) { return $true }
             ([double]$len.Value -ge 20) -and ([double]$len.Value -ge $c.MinWidth)
         }
 
@@ -1896,7 +1887,12 @@ function Show-MissingWpf
             $sel = @($grid_mismatch.SelectedItems)
             if ($sel.Count -eq 0) { Set-Status 'StSelectRowUpper'; return }
             $reason = $ok_reason.Text.Trim()
-            $today  = (Get-Date).ToString('yyyy-MM-dd')
+            # InvariantCulture is not decoration here: this date goes into the OK list on
+            # disk, and ToString('yyyy-MM-dd') formats in the machine's CALENDAR. Measured
+            # under ar-SA it writes 1448-02-16 for the same instant, which would sort and
+            # compare as nonsense on any other machine. Anything persisted or handed on gets
+            # the invariant culture, on the way out and on the way back.
+            $today  = (Get-Date).ToString('yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture)
             foreach ($r in $sel)
             {
                 if (-not $r.FolderPath) { continue }
@@ -2524,15 +2520,14 @@ function Show-MissingWpf
                 $inv = [System.Globalization.CultureInfo]::InvariantCulture
                 foreach ($c in $g.Columns)
                 {
-                    # Written the way XAML writes a width: "190", "*", "1.192*". A star column
-                    # keeps its FACTOR rather than being flattened to a pixel count, so it goes
-                    # on stretching with the window at the proportion the user dragged it to.
-                    # Storing 0 for star, as this used to, silently discarded every drag on a
-                    # star column - and on the Unassigned tab that is both wide columns.
-                    # Invariant, or a German decimal comma makes 1.192 into 1192 on the way back.
-                    $o[[string]$c.Binding.Path.Path] =
-                        if ($c.Width.IsStar) { $c.Width.Value.ToString('0.###', $inv) + '*' }
-                        else                 { [math]::Round($c.Width.Value).ToString($inv) }
+                    # A plain pixel count as text, formatted INVARIANT so the file means the
+                    # same on any machine - ToString() without a culture writes a German
+                    # decimal comma, and an Arabic-Indic digit under ar-SA.
+                    # Every column is fixed now, so Width.Value is always a pixel count. Read
+                    # Width.Value and NOT ActualWidth: ActualWidth is only computed once the
+                    # grid has been laid out, so a tab never opened in this session would
+                    # report its MinWidth and overwrite the stored width with the minimum.
+                    $o[[string]$c.Binding.Path.Path] = [math]::Round($c.Width.Value).ToString($inv)
                 }
                 [PSCustomObject]$o
             }
@@ -2698,7 +2693,7 @@ function Show-MissingWpf
                     Episode     = $epNo
                     Code        = 'S{0:D2}E{1}' -f $seasonNo, $epLabel
                     Title       = $_.Name
-                    Aired       = if ($_.PremiereDate) { ([datetime]$_.PremiereDate).ToString('yyyy-MM-dd') } else { '' }
+                    Aired       = if ($_.PremiereDate) { ([datetime]$_.PremiereDate).ToString('yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture) } else { '' }
                     # Group headers carry the counts: the view groups by these label strings.
                     SeriesLabel = $Lang.GroupMissing -f $sName, (& $fmt $missBySeries[$sName] $totalBySeries[$sName])
                     SeasonLabel = $Lang.GroupSeason -f $seasonNo, (& $fmt $missByKey["$sName|$seasonNo"] $totalByKey["$sName|$seasonNo"])
@@ -4495,7 +4490,7 @@ function Get-MissingData
                     Episode     = $epNo
                     Code        = 'S{0:D2}E{1}' -f $seasonNo, $epLabel
                     Title       = $_.Name
-                    Aired       = if ($_.PremiereDate) { ([datetime]$_.PremiereDate).ToString('yyyy-MM-dd') } else { '' }
+                    Aired       = if ($_.PremiereDate) { ([datetime]$_.PremiereDate).ToString('yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture) } else { '' }
                     SeriesLabel = $seriesLabel
                     SeasonLabel = $seasonLabel
                     # Series-level numbers the WPF sort bar orders the series groups by.
@@ -4608,7 +4603,7 @@ foreach ($series in $bySeries)
             $epNo = if ($null -ne $epIndex) { '{0:D2}' -f [int]$epIndex } else { '??' }
             $code = 'S{0:D2}E{1}' -f $seasonNo, $epNo
             $epAired = Get-Prop $ep 'PremiereDate'
-            $aired = if ($epAired) { ([datetime]$epAired).ToString('yyyy-MM-dd') } else { '' }
+            $aired = if ($epAired) { ([datetime]$epAired).ToString('yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture) } else { '' }
             $line  = "    {0}  {1}" -f $code, (Get-Prop $ep 'Name')
             if ($aired) { $line += "  ($aired)" }
             Write-Host $line

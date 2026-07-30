@@ -53,27 +53,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **The state a scan records is cleared when it restarts.** Otherwise a refresh that goes
   well still prints the previous run's warnings and the plugin looks broken when it is not.
 
-### Fixed
-- **A star column's width was never remembered.** Reported for the "Unassigned" tab, where
-  it is most visible: **both** of its wide columns (folder and Jellyfin path) are `Width="*"`,
-  so nothing dragged there ever came back. The other four columns of that tab restored
-  correctly all along, which is what made it look like the tab was singled out.
-  The cause: **a star column stays star when it is dragged.** WPF adjusts its *factor* -
-  measured through the real gripper Thumb, `1` → `1.192` for a +40 px drag - and leaves the
-  unit alone; the pixel size exists only in `ActualWidth`. The save path wrote `0` for any
+### Changed
+- **No more `Width="*"` columns - all 17 are fixed pixel widths, and the grid scrolls
+  sideways instead.** Started as a bug report ("the Unassigned tab forgets its column
+  widths") and ended somewhere better.
+  The bug was real, and the diagnosis is worth keeping: **a star column stays star when it
+  is dragged.** Measured by raising `DragDelta` on the real gripper Thumb, not by assuming -
+  WPF adjusts the column's *factor* (`1` → `1.192` for a +40 px drag) and leaves the unit
+  alone, so the pixel size exists only in `ActualWidth`. The save path stored `0` for any
   star column, deliberately, so it would keep stretching with the window - and threw the
-  drag away with it.
-  Widths are now stored the way XAML writes them: `"190"`, `"*"`, `"0.865*"`. A star column
-  keeps its factor, so it still stretches, at the proportion it was dragged to. Formatted
-  and parsed **invariant**: under de-DE `[double]'1.192'` is 1192, so a factor would come
-  back a thousand times too big, and `"1,192*"` is now rejected rather than misread.
-  No migration needed - the old format is a special case of the new one (`291` reads as
-  291 px, `0` reads as 0 px and is rejected as below `MinWidth`, which is exactly the old
-  behaviour). Verified by a round trip against the real XAML: drag two columns through the
-  real gripper, save, parse back into a fresh window, compare - all six match.
-  Worth knowing separately: with two star columns, dragging one changes the *other* one's
-  factor (`JellyfinFolder` went 1 → 0.865 when `Folder` was dragged). That is the rubbery
-  feel documented elsewhere, and it is now at least persisted faithfully.
+  drag away with it. It showed up on "Unassigned" first because **both** of its wide columns
+  were star; its other four had been restoring correctly all along, which is what made the
+  tab look singled out.
+  A second measurement settled the design: with two star columns, dragging one changes the
+  *other* one's factor (`JellyfinFolder` went 1 → 0.865 when `Folder` was dragged). A column
+  that cannot be dragged predictably is not worth persisting cleverly, so the star columns
+  are gone. Widths are stored as plain pixel counts, and a `"*"` left in an older state file
+  is rejected so the XAML width stands until the next close overwrites it.
+  Verified end to end: a round trip against the real XAML (drag through the real gripper,
+  save, parse back into a fresh window, compare) and a real window closed with `WM_CLOSE`,
+  reading back `{"Level":"130","Drive":"291","Folder":"360",…}` - previously dragged columns
+  intact, no star anywhere.
+
+### Fixed
+- **Dates were formatted in the machine's own calendar.** `ToString('yyyy-MM-dd')` without a
+  culture is not a fixed format: measured under `ar-SA` it writes **`1448-02-16`** for the
+  same instant, in the Hijri calendar and with Arabic-Indic digits. Four places, one of them
+  the `Added` date persisted in the "checked & OK" list, which would then sort and compare
+  as nonsense on any other machine. All four take `InvariantCulture` now.
+  Checked at the same time, and these were already safe: `ConvertTo-Json` /
+  `ConvertFrom-Json` write and read numbers invariantly in every culture tested, and a
+  `[double]` cast on a string parses invariantly - `[double]'1.192'` is 1.192 under de-DE,
+  it is the *writing* side that turns 1.192 into `1,192`.
 - **The "Finding" column sorted its numbers as text.** `150` came between `13` and `190`,
   which is correct for a dictionary and useless for a count. The rows now carry a numeric
   `SortKey` and the column sorts on that (`SortMemberPath`, the same mechanism the overlap
