@@ -76,6 +76,7 @@
   "StRefreshDone": "Aktualisierung fertig ({0}).",
   "StRefreshTab": "Aktualisiere Tab…",
   "StScanFolders": "Durchsuche die Bibliothekswurzeln auf der Platte… das dauert rund zwei Minuten.",
+  "StStartFailed": "Konnte nicht gestartet werden: {0}",
   "StSelectEpisode":"Erst eine Episodenzeile auswählen.",
   "StSelectEpisodeUrl": "Erst eine Episodenzeile auswählen (keine Staffel-URL).",
   "StSelectFile": "Erst eine Dateizeile auswählen.",

@@ -133,6 +133,13 @@ function Show-MissingWpf
     $sta = {
         param($Title, $ServerUrl, $ApiKey, $UserId, $ServerId, $PathMappings, $EverythingPath, $StatePath, $IconPath, $OkListPath, $IncludeSpecials, $Lang, $LangEn, $MediaFolders, $SequentialScans)
         Set-StrictMode -Version Latest
+        # Both lines, per runspace - a runspace inherits NEITHER of them. Without 'Stop' a
+        # StrictMode violation is a non-terminating error: the statement is skipped, the code
+        # runs on, and the result is quietly wrong. That is how a broken state file went
+        # unnoticed here - ConvertFrom-Json left an error behind, $st stayed $null, and the
+        # catch never fired. Every scan block already sets both; this scope, where most of the
+        # code lives, was the one that did not.
+        $ErrorActionPreference = 'Stop'
 
         Add-Type -AssemblyName PresentationFramework
         # A real CLR type for the sort ComboBox items: WPF data-binding to
@@ -1106,6 +1113,23 @@ function Show-MissingWpf
             catch { Set-Status 'StClipboardError' $_.Exception.Message; return $false }
         }
 
+        # Launching something must never take the window down with it. Under
+        # $ErrorActionPreference = 'Stop' a failure throws - no handler registered for a URL,
+        # a folder that vanished between Test-Path and here, Everything not installed - and an
+        # exception inside a WPF event handler ends the PROCESS. So every launch goes through
+        # this one place and a failure lands in the status line, where the other diagnostics
+        # are. Deliberately not named $args: that is an automatic variable.
+        function Start-Detached([string]$file, [string[]]$arguments)
+        {
+            try
+            {
+                if ($arguments) { Start-Process -FilePath $file -ArgumentList $arguments }
+                else            { Start-Process -FilePath $file }
+                return $true
+            }
+            catch { Set-Status 'StStartFailed' $_.Exception.Message; return $false }
+        }
+
         # Series name from a release folder name: everything before the first year or
         # season token (e.g. "Mech-X4.S01.German..." -> "Mech-X4",
         # "Moonlight.2007.S01..." -> "Moonlight"). Falls back to the whole name.
@@ -1124,7 +1148,7 @@ function Show-MissingWpf
             if (-not (Test-Path -LiteralPath $EverythingPath)) { Set-Status 'StEverythingMissing' $EverythingPath; return }
             $query = "frfo:$term"
             Set-Status 'StEverythingSearch' $query
-            Start-Process -FilePath $EverythingPath -ArgumentList "-newwindow -search `"$query`""
+            $null = Start-Detached $EverythingPath @("-newwindow", "-search", $query)
         }
 
         # On-disk series name for the Everything search: derived from any present
@@ -1707,7 +1731,7 @@ function Show-MissingWpf
             if ($url) { try { [Console]::WriteLine("[jf-lint] Jellyfin: $url") } catch { } }
             $dir = Resolve-SeasonFolder $row
             if (-not $dir) { return }
-            if (Test-Path -LiteralPath $dir) { Set-Status 'StOpening' $dir; Start-Process explorer.exe -ArgumentList "`"$dir`"" }
+            if (Test-Path -LiteralPath $dir) { Set-Status 'StOpening' $dir; $null = Start-Detached 'explorer.exe' @($dir) }
             else { Set-Status 'StFolderUnreachable' $dir }
         }
 
@@ -1726,7 +1750,7 @@ function Show-MissingWpf
             if (-not $path) { Set-Status 'StNoFilePath'; return }
             $dir = ConvertTo-LocalFolder $path
             if (-not $dir) { Set-Status 'StNoMappingForPath' $path; return }
-            if (Test-Path -LiteralPath $dir) { Set-Status 'StOpening' $dir; Start-Process explorer.exe -ArgumentList "`"$dir`"" }
+            if (Test-Path -LiteralPath $dir) { Set-Status 'StOpening' $dir; $null = Start-Detached 'explorer.exe' @($dir) }
             else { Set-Status 'StFolderUnreachable' $dir }
         }
 
@@ -1813,7 +1837,7 @@ function Show-MissingWpf
             param($s, $e)
             $row = Get-RowFromEvent $e
             if (-not $row -or $row.IsPlaceholder -or -not $row.Folder) { Set-Status 'StDblRow'; return }
-            if (Test-Path -LiteralPath $row.Folder) { Set-Status 'StOpening' $row.Folder; Start-Process explorer.exe -ArgumentList "`"$($row.Folder)`"" }
+            if (Test-Path -LiteralPath $row.Folder) { Set-Status 'StOpening' $row.Folder; $null = Start-Detached 'explorer.exe' @($row.Folder) }
             else { Set-Status 'StFolderUnreachable' $row.Folder }
         })
         $grid_orphan.Add_PreviewTextInput({
@@ -1843,7 +1867,7 @@ function Show-MissingWpf
             $dir = if ($raw -match '^(\\\\|[A-Za-z]:)') { $raw } else { ConvertTo-LocalPath $raw $PathMappings }
             if (-not $dir) { Set-Status 'StNoMappingForPath' $raw; return }
             if (Test-Path -LiteralPath $dir -PathType Leaf) { $dir = Split-Path $dir -Parent }
-            if (Test-Path -LiteralPath $dir) { Set-Status 'StOpening' $dir; Start-Process explorer.exe -ArgumentList "`"$dir`"" }
+            if (Test-Path -LiteralPath $dir) { Set-Status 'StOpening' $dir; $null = Start-Detached 'explorer.exe' @($dir) }
             else { Set-Status 'StFolderUnreachable' $dir }
         }
         $grid_setup.Add_MouseDoubleClick({
@@ -2059,7 +2083,7 @@ function Show-MissingWpf
             {
                 $row = $grid_orphan.SelectedItem
                 if (-not $row -or $row.IsPlaceholder -or -not $row.Folder) { Set-Status 'StSelectFile'; return }
-                if (Test-Path -LiteralPath $row.Folder) { Set-Status 'StOpening' $row.Folder; Start-Process explorer.exe -ArgumentList "`"$($row.Folder)`"" }
+                if (Test-Path -LiteralPath $row.Folder) { Set-Status 'StOpening' $row.Folder; $null = Start-Detached 'explorer.exe' @($row.Folder) }
                 else { Set-Status 'StFolderUnreachable' $row.Folder }
                 return
             }
@@ -2104,7 +2128,7 @@ function Show-MissingWpf
                 # Tab 3 rows are orphaned (no SeriesId), so this returns null there and
                 # reports it - an unattached extra has no series page to open.
                 $url = Get-UnknownSeriesUrl (& $file_tab_row)
-                if ($url) { Set-Status 'StOpening' $url; Start-Process $url }
+                if ($url) { Set-Status 'StOpening' $url; $null = Start-Detached $url }
                 else { Set-Status 'StNoSeriesPage' }
                 return
             }
@@ -2112,7 +2136,7 @@ function Show-MissingWpf
             # nothing to do here; the status line would otherwise talk about episodes.
             if ($key -ne 'Missing') { Set-Status 'StNotOnThisTab'; return }
             $url = Get-SeasonUrl $grid_missing.SelectedItem
-            if ($url) { Set-Status 'StOpening' $url; Start-Process $url }
+            if ($url) { Set-Status 'StOpening' $url; $null = Start-Detached $url }
             else { Set-Status 'StSelectEpisodeUrl' }
         })
         $btn_copy_url.Add_Click({
@@ -3239,6 +3263,19 @@ function Show-MissingWpf
             # list: it walks every library root over SMB and takes about two minutes. The
             # "check folders" button starts it.
             SetupFolders = @{ Script = $scanSetupFoldersScript; State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = @{ Mappings = $PathMappings; BaseFolders = $MediaFolders }; Tab = $tab_setup; Label = $Lang.Tab7Header; LabelEn = $LangEn.Tab7Header }
+        }
+
+        # Every entry gets its full shape up front, including the fields only a running scan
+        # fills. $s.Handle on an entry that was never started is a StrictMode violation, and
+        # while this runspace had no $ErrorActionPreference = 'Stop' that was merely a silent
+        # $null - the timer loop below leaned on it. With 'Stop' it throws, and an exception
+        # in a DispatcherTimer tick ends the process. Same principle as the config class:
+        # declare everything, including what is not set yet.
+        foreach ($k in $script:scans.Keys)
+        {
+            $entry = $script:scans[$k]
+            foreach ($f in 'Handle', 'Ps', 'Rs', 'Started') { if (-not $entry.ContainsKey($f)) { $entry[$f] = $null } }
+            if (-not $entry.ContainsKey('Bound')) { $entry['Bound'] = $false }
         }
 
         # Which tab is in front, by NAME. The scans table already knows each tab's TabItem,

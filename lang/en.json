@@ -76,6 +76,7 @@
   "StRefreshDone": "Refresh finished ({0}).",
   "StRefreshTab": "Refreshing tab…",
   "StScanFolders": "Walking the library roots on disk… this takes about two minutes.",
+  "StStartFailed": "Could not be started: {0}",
   "StSelectEpisode":"Select an episode row first.",
   "StSelectEpisodeUrl": "Select an episode row first (no season URL).",
   "StSelectFile": "Select a file row first.",

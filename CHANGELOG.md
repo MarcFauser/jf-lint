@@ -24,6 +24,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   transliteration tables, where they are the data.
 
 ### Fixed
+- **`$ErrorActionPreference = 'Stop'` in the WPF runspace - and the two bugs it found.** That
+  scope had `Set-StrictMode` but not the preference; only the six scan blocks had both. A
+  runspace inherits neither, so where most of the code lives a StrictMode violation was a
+  **non-terminating** error: statement skipped, execution carried on, result quietly wrong.
+  It surfaced one immediately - the tool died after two scans with *"The property 'Handle'
+  cannot be found on this object"*. Scan entries get `Handle`, `Ps` and `Rs` only when a scan
+  is **started**, and `SetupFolders` never starts by itself, so the timer's
+  `if (-not $s.Handle -or $s.Bound)` had been reading a property that does not exist and
+  leaning on the silent `$null`. Every entry now gets its full shape up front - same principle
+  as the config class: declare everything, including what is not set yet.
+  And a risk rather than a symptom: **`Start-Process` was unguarded in eight places** inside
+  click handlers. Under `Stop` a failure throws, and an exception in a WPF event handler ends
+  the **process** - a URL with no registered handler, or a folder that vanished between
+  `Test-Path` and the call, would have taken the window down. All eight go through one
+  `Start-Detached` helper that reports to the status line instead.
+  Tested: seven scans bind, the window survives with both timers running, closing writes the
+  state, and splitter plus column widths round-trip (400/200 and `Grid_Setup.Series` 271 both
+  came back). **Not** tested, because it needs a mouse: toolbar buttons, context menus, Ctrl+D.
 - **An unreadable companion file now stops the tool instead of being overwritten.** The state
   file and tab 4's "checked & OK" list were each read inside a `try { … } catch { }` that
   swallowed everything. Carrying on with the defaults is the dangerous half: closing the window
