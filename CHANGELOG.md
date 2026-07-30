@@ -24,6 +24,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   transliteration tables, where they are the data.
 
 ### Fixed
+- **Ctrl+D on tab 2 took the window down with it.** `$copy_diag` serves tabs 2, 4 and 5 and
+  ended with `Set-Status 'StDiagCopied' $sel[0].Folder`. Tab 4 and 5 rows carry `Folder`; tab 2
+  rows carry `File` and `Series` instead. Until `$ErrorActionPreference = 'Stop'` reached this
+  runspace that was a silent `$null` and the status line just showed nothing - with `Stop` it
+  throws, and an exception in a key handler ends the **process**: the diagnosis was copied and
+  printed, then the window was gone. The label now takes whichever of `Folder`, `File` or
+  `Series` the row actually has, checked against all five row shapes the shared paths can see
+  (tab 2, tab 4, the tab 4 OK list, tab 5, tab 7) - the old expression threw on two of them.
+  This needed a `Get-Prop` **inside** the STA scriptblock: the file-scope one is invisible
+  there, because functions do not travel into a runspace.
+- **"Refreshing all tabs" was reported after the scans it announces.** The seven "scan started"
+  lines are printed from their runspaces as they launch, so a `Set-Status` placed after
+  `$start_scans` appeared below them. Status first, then start, for all three refresh buttons.
 - **`$ErrorActionPreference = 'Stop'` in the WPF runspace - and the two bugs it found.** That
   scope had `Set-StrictMode` but not the preference; only the six scan blocks had both. A
   runspace inherits neither, so where most of the code lives a StrictMode violation was a

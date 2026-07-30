@@ -141,6 +141,20 @@ function Show-MissingWpf
         # code lives, was the one that did not.
         $ErrorActionPreference = 'Stop'
 
+        # The file-scope Get-Prop cannot be used here - functions do not travel into a
+        # runspace - so this scope gets its own. Needed wherever one piece of code sees rows
+        # from SEVERAL tabs: their shapes differ, and under StrictMode reading a field the row
+        # does not carry is an error, not a $null. That is how Ctrl+D on tab 2 killed the
+        # window: the shared diagnosis ends with $sel[0].Folder, and tab 2's rows carry File
+        # and Series but no Folder.
+        function Get-Prop($Object, [string]$Name)
+        {
+            if ($null -eq $Object) { return $null }
+            $prop = $Object.PSObject.Properties[$Name]
+            if ($prop) { return $prop.Value }
+            return $null
+        }
+
         Add-Type -AssemblyName PresentationFramework
         # A real CLR type for the sort ComboBox items: WPF data-binding to
         # PSCustomObject is unreliable, so the Icon/Label bind to this instead.
@@ -1641,7 +1655,15 @@ function Show-MissingWpf
             try { [Console]::WriteLine("[jf-lint] Diagnosis:`n$text") } catch { }
             if (Set-Clipboard-Text $text)
             {
-                if ($blocks.Count -eq 1) { Set-Status 'StDiagCopied' $sel[0].Folder }
+                # $copy_diag serves tabs 2, 4 and 5, whose rows have different shapes: tab 4
+                # and 5 carry Folder, tab 2 carries File and Series instead. Take whichever
+                # is there rather than assuming one of them.
+                if ($blocks.Count -eq 1)
+                {
+                    $label = @('Folder', 'File', 'Series') | ForEach-Object { Get-Prop $sel[0] $_ } |
+                             Where-Object { $_ } | Select-Object -First 1
+                    Set-Status 'StDiagCopied' $label
+                }
                 else { Set-Status 'StDiagCopiedMany' $blocks.Count }
             }
         }
@@ -2043,19 +2065,22 @@ function Show-MissingWpf
         # scan has its own runspace and they run side by side.
         # Same list as the initial load below. 'SetupFolders' is left out on purpose: it
         # walks the shares and takes two minutes, it has its own button.
-        $btn_refresh.Add_Click({ & $start_scans $script:auto_scans; Set-Status 'StRefreshAll' })
+        # Set-Status BEFORE the scans start, not after: the scans print their own "started"
+        # line from the runspace, so reporting afterwards put the announcement below the seven
+        # lines it announces.
+        $btn_refresh.Add_Click({ Set-Status 'StRefreshAll'; & $start_scans $script:auto_scans })
         # Whichever tab is in front, by name - so this keeps working when the tabs move.
         $btn_refresh_tab.Add_Click({
             $key = & $selected_tab_key
-            if ($key) { & $start_scans $key; Set-Status 'StRefreshTab' }
+            if ($key) { Set-Status 'StRefreshTab'; & $start_scans $key }
         })
 
         # The Setup tab's folder checks. Disabled while running so a second click cannot
         # start a parallel walk over the same shares; re-enabled where that scan binds.
         $btn_scan_folders.Add_Click({
             $btn_scan_folders.IsEnabled = $false
-            & $start_scans 'SetupFolders'
             Set-Status 'StScanFolders'
+            & $start_scans 'SetupFolders'
         })
 
         # Toolbar buttons act on the selected row of the ACTIVE tab. Tab 1 (missing
