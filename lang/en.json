@@ -71,6 +71,7 @@
   "StNotOnThisTab": "This action does not exist on this tab.",
   "StNoSeriesPage": "No series page for this row.",
   "StOkListSaveFailed": "Could not save the OK list: {0}",
+  "StOpenedParent": "{0} does not exist — opened {1} instead",
   "StOpening": "Opening: {0}",
   "StRefreshAll": "Refreshing all tabs…",
   "StRefreshDone": "Refresh finished ({0}).",

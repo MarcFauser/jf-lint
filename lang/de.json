@@ -71,6 +71,7 @@
   "StNotOnThisTab": "Diese Aktion gibt es auf diesem Tab nicht.",
   "StNoSeriesPage": "Für diese Zeile gibt es keine Serienseite.",
   "StOkListSaveFailed": "Konnte die OK-Liste nicht speichern: {0}",
+  "StOpenedParent": "Es gibt {0} nicht — stattdessen geöffnet: {1}",
   "StOpening": "Öffne: {0}",
   "StRefreshAll": "Aktualisiere alle Tabs…",
   "StRefreshDone": "Aktualisierung fertig ({0}).",

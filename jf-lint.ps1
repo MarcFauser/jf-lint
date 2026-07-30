@@ -1544,12 +1544,23 @@ function Show-MissingWpf
             if (-not (Test-Path -LiteralPath $winFolder)) { return '(folder not reachable)' }
             $nfos = @(Get-ChildItem -LiteralPath $winFolder -File -Filter '*.nfo' -ErrorAction SilentlyContinue)
             if ($nfos.Count -eq 0) { return '(none)' }
-            (@($nfos | ForEach-Object {
+            # Collapsed by (size, kind, imdb id). A season folder holds one scene .nfo per
+            # episode, all byte-identical in shape - listing twelve of them spelled out gave a
+            # 1,700-character line that hid every other field of the diagnosis. What matters is
+            # how many there are and what is IN them, not each file name.
+            $described = @($nfos | ForEach-Object {
                 $c = ''
                 try { $c = Get-Content -LiteralPath $_.FullName -Raw -ErrorAction Stop } catch { }
                 $kind = if ($c -match '</(movie|tvshow|episodedetails)>') { 'XML' } else { 'Text' }
                 $tt = if ($c) { (@([regex]::Matches($c, 'tt\d{7,8}') | ForEach-Object { $_.Value }) | Select-Object -Unique) -join ',' } else { '' }
-                '{0} ({1:N0} B, {2}{3})' -f $_.Name, $_.Length, $kind, $(if ($tt) { ", contains $tt" } else { '' })
+                [pscustomobject]@{
+                    Name = $_.Name
+                    Sig  = '{0:N0} B, {1}{2}' -f $_.Length, $kind, $(if ($tt) { ", contains $tt" } else { '' })
+                }
+            })
+            (@($described | Group-Object Sig | ForEach-Object {
+                if ($_.Count -eq 1) { '{0} ({1})' -f $_.Group[0].Name, $_.Name }
+                else { '{0}x ({1}), e.g. {2}' -f $_.Count, $_.Name, $_.Group[0].Name }
             })) -join ' | '
         }
         # $libs (the /Library/VirtualFolders response) is passed in when several rows are
@@ -1746,6 +1757,38 @@ function Show-MissingWpf
             if ($dep) { $dep.Item } else { $null }
         }
 
+        # Open a folder - or, if it is gone, the nearest ancestor that still exists. A path
+        # that no longer resolves is usually only wrong in its last part or two: a release
+        # folder renamed, a season folder never created, a quality subfolder removed. Landing
+        # in the parent puts you where you can look, which beats a message saying nothing is
+        # there. The status line names both, so it stays obvious that the exact folder was
+        # missing.
+        function Open-FolderOrParent([string]$dir)
+        {
+            if (-not $dir) { Set-Status 'StNoFilePath'; return }
+            if (Test-Path -LiteralPath $dir)
+            {
+                Set-Status 'StOpening' $dir
+                $null = Start-Detached 'explorer.exe' @($dir)
+                return
+            }
+            $up = $dir
+            while ($true)
+            {
+                $parent = Split-Path $up -Parent
+                # Stops at the UNC share root: Split-Path '\\host\I$' returns nothing.
+                if (-not $parent -or $parent -eq $up) { break }
+                $up = $parent
+                if (Test-Path -LiteralPath $up)
+                {
+                    Set-Status 'StOpenedParent' $dir, $up
+                    $null = Start-Detached 'explorer.exe' @($up)
+                    return
+                }
+            }
+            Set-Status 'StFolderUnreachable' $dir
+        }
+
         # Open the row's season folder in Explorer (also logs the season URL).
         function Open-SeasonFolder($row)
         {
@@ -1753,8 +1796,7 @@ function Show-MissingWpf
             if ($url) { try { [Console]::WriteLine("[jf-lint] Jellyfin: $url") } catch { } }
             $dir = Resolve-SeasonFolder $row
             if (-not $dir) { return }
-            if (Test-Path -LiteralPath $dir) { Set-Status 'StOpening' $dir; $null = Start-Detached 'explorer.exe' @($dir) }
-            else { Set-Status 'StFolderUnreachable' $dir }
+            Open-FolderOrParent $dir
         }
 
         # Double-click an episode row opens its season folder (same as the button).
@@ -1772,8 +1814,7 @@ function Show-MissingWpf
             if (-not $path) { Set-Status 'StNoFilePath'; return }
             $dir = ConvertTo-LocalFolder $path
             if (-not $dir) { Set-Status 'StNoMappingForPath' $path; return }
-            if (Test-Path -LiteralPath $dir) { Set-Status 'StOpening' $dir; $null = Start-Detached 'explorer.exe' @($dir) }
-            else { Set-Status 'StFolderUnreachable' $dir }
+            Open-FolderOrParent $dir
         }
 
         # The Jellyfin web page for a tab 2 row's series (these episodes have no season,
@@ -1859,8 +1900,7 @@ function Show-MissingWpf
             param($s, $e)
             $row = Get-RowFromEvent $e
             if (-not $row -or $row.IsPlaceholder -or -not $row.Folder) { Set-Status 'StDblRow'; return }
-            if (Test-Path -LiteralPath $row.Folder) { Set-Status 'StOpening' $row.Folder; $null = Start-Detached 'explorer.exe' @($row.Folder) }
-            else { Set-Status 'StFolderUnreachable' $row.Folder }
+            Open-FolderOrParent $row.Folder
         })
         $grid_orphan.Add_PreviewTextInput({
             param($s, $e)
@@ -1889,8 +1929,7 @@ function Show-MissingWpf
             $dir = if ($raw -match '^(\\\\|[A-Za-z]:)') { $raw } else { ConvertTo-LocalPath $raw $PathMappings }
             if (-not $dir) { Set-Status 'StNoMappingForPath' $raw; return }
             if (Test-Path -LiteralPath $dir -PathType Leaf) { $dir = Split-Path $dir -Parent }
-            if (Test-Path -LiteralPath $dir) { Set-Status 'StOpening' $dir; $null = Start-Detached 'explorer.exe' @($dir) }
-            else { Set-Status 'StFolderUnreachable' $dir }
+            Open-FolderOrParent $dir
         }
         $grid_setup.Add_MouseDoubleClick({
             param($s, $e)
@@ -2108,8 +2147,7 @@ function Show-MissingWpf
             {
                 $row = $grid_orphan.SelectedItem
                 if (-not $row -or $row.IsPlaceholder -or -not $row.Folder) { Set-Status 'StSelectFile'; return }
-                if (Test-Path -LiteralPath $row.Folder) { Set-Status 'StOpening' $row.Folder; $null = Start-Detached 'explorer.exe' @($row.Folder) }
-                else { Set-Status 'StFolderUnreachable' $row.Folder }
+                Open-FolderOrParent $row.Folder
                 return
             }
             $key = & $selected_tab_key; if ($key -in $file_tab_keys)

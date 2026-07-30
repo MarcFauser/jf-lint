@@ -23,6 +23,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   umlaut-free German words, and a scan for umlauts. The only umlauts left are the two
   transliteration tables, where they are the data.
 
+### Changed
+- **A folder that no longer exists opens its nearest existing parent.** "Folder does not exist
+  / not reachable" was all six open-folder paths had to say, which leaves you nowhere. Such a
+  path is usually wrong only in its last part or two - a release folder renamed, a season
+  folder never created, a quality subfolder removed - so the tool climbs to the nearest
+  ancestor that does exist and opens that, naming both in the status line. Measured:
+  `I$\Docus\720p` → opens `I$`; `I$\Series\720p\Gibt.Es.Nicht.S01\Season 3` → opens
+  `I$\Series\720p`; an existing folder opens directly; an unreachable host still reports. It
+  stops at the share root (`Split-Path` on `\\host\I$` returns nothing). All six call sites go
+  through one `Open-FolderOrParent`.
+- **The NFO line of the diagnosis is collapsed.** A season folder holds one scene `.nfo` per
+  episode, all identical in size, kind and embedded id; spelling out twelve of them produced a
+  **1,700-character** line that buried every other field. Grouped by (size, kind, IMDb id) it is
+  **122** characters: `12x (6.880 B, Text, contains tt11418344), e.g. Queen.Zaza…S01E01…nfo`.
+  A single file prints exactly as before, and genuinely different files still get their own
+  entry - only the repetition is gone.
+
 ### Fixed
 - **Ctrl+D on tab 2 took the window down with it.** `$copy_diag` serves tabs 2, 4 and 5 and
   ended with `Set-Status 'StDiagCopied' $sel[0].Folder`. Tab 4 and 5 rows carry `Folder`; tab 2
