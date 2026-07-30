@@ -27,7 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **All three new tabs come out of ONE scan.** The same Series/Season/Episode lists answer
   all of them, so the rows carry the key of the tab they belong to and the bind splits them.
   22 s of HTTP once instead of three times - and per finding it tries the JFLint plugin
-  first (`XDB`, then `X`), so the tabs drop to milliseconds once the endpoint exists.
+  first (`XDB`, then `X`). The endpoint now exists, and that is what it is worth: the whole
+  scan takes **1.6 s** where the plain-HTTP route takes 22 s, which makes these the fastest
+  of the ten tabs rather than the slowest.
   Deliberately **not** user-scoped: with a `userId` Jellyfin merges the per-folder series
   entries (measured 1,585 → 522) and six of the seven blind folders vanish, the seventh
   then reporting `ChildCount=10` and looking healthy.
