@@ -97,7 +97,7 @@ Set-StrictMode -Version Latest
 # The single place the version is written down. It goes into the window title, so a
 # screenshot says which build it came from. Keep it in step with the top heading of
 # CHANGELOG.md; the comment-based help above deliberately carries no second copy.
-$script:Version = '1.4.1'
+$script:Version = '1.4.2'
 
 # Jellyfin OMITS a property instead of sending it as null, and the config object only
 # carries the keys someone actually wrote. Under StrictMode a plain $item.Foo is
@@ -537,22 +537,24 @@ function Show-MissingWpf
                             <RowDefinition Height="Auto"/>
                             <RowDefinition x:Name="Row_Mismatch_Bottom" Height="1*" MinHeight="60"/>
                         </Grid.RowDefinitions>
-                        <DataGrid Grid.Row="0" x:Name="Grid_Mismatch" AutoGenerateColumns="False" IsReadOnly="True"
-                                  HeadersVisibility="All" RowHeaderWidth="40" CanUserAddRows="False"
-                                  GridLinesVisibility="Horizontal">
-                            <DataGrid.ContextMenu>
-                                <ContextMenu>
-                                    <MenuItem Header="{{CtxCopyDiag}}" InputGestureText="{{CtxCopyDiagGesture}}"/>
-                                </ContextMenu>
-                            </DataGrid.ContextMenu>
-                            <DataGrid.Columns>
-                                <DataGridTextColumn Header="{{ColOverlap}}" Binding="{Binding Overlap}" SortMemberPath="OverlapVal" Width="70" MinWidth="60"/>
-                                <DataGridTextColumn Header="{{ColType}}" Binding="{Binding Kind}" Width="60" MinWidth="50"/>
-                                <DataGridTextColumn Header="{{ColNameNoUser}}" Binding="{Binding JellyfinName}" Width="300" MinWidth="170"/>
-                                <DataGridTextColumn Header="{{ColNameUser}}" Binding="{Binding JellyfinNameUser}" Width="300" MinWidth="170"/>
-                                <DataGridTextColumn Header="{{ColFolder}}" Binding="{Binding Folder}" Width="400" MinWidth="170"/>
-                            </DataGrid.Columns>
-                        </DataGrid>
+                        <ScrollViewer Grid.Row="0" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                            <DataGrid ScrollViewer.HorizontalScrollBarVisibility="Disabled" x:Name="Grid_Mismatch" AutoGenerateColumns="False" IsReadOnly="True"
+                                      HeadersVisibility="All" RowHeaderWidth="40" CanUserAddRows="False"
+                                      GridLinesVisibility="Horizontal">
+                                <DataGrid.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="{{CtxCopyDiag}}" InputGestureText="{{CtxCopyDiagGesture}}"/>
+                                    </ContextMenu>
+                                </DataGrid.ContextMenu>
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="{{ColOverlap}}" Binding="{Binding Overlap}" SortMemberPath="OverlapVal" Width="70" MinWidth="60"/>
+                                    <DataGridTextColumn Header="{{ColType}}" Binding="{Binding Kind}" Width="60" MinWidth="50"/>
+                                    <DataGridTextColumn Header="{{ColNameNoUser}}" Binding="{Binding JellyfinName}" Width="300" MinWidth="170"/>
+                                    <DataGridTextColumn Header="{{ColNameUser}}" Binding="{Binding JellyfinNameUser}" Width="300" MinWidth="170"/>
+                                    <DataGridTextColumn Header="{{ColFolder}}" Binding="{Binding Folder}" Width="400" MinWidth="170"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </ScrollViewer>
                         <!-- Drag to change how the two lists share the height; the ratio is saved on close. -->
                         <GridSplitter Grid.Row="1" Height="5" HorizontalAlignment="Stretch" VerticalAlignment="Center"
                                       ResizeBehavior="PreviousAndNext" ResizeDirection="Rows" Background="#FFD0D0D0"
@@ -567,33 +569,35 @@ function Show-MissingWpf
                                 <TextBlock Text="{{TabMismatchReasonLabel}}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                 <TextBox x:Name="Ok_Reason" Padding="4" ToolTip="{{TabMismatchReasonTip}}"/>
                             </DockPanel>
-                            <DataGrid x:Name="Grid_Mismatch_Ok" AutoGenerateColumns="False" IsReadOnly="True"
-                                      HeadersVisibility="Column" CanUserAddRows="False"
-                                      GridLinesVisibility="Horizontal">
-                                <DataGrid.ContextMenu>
-                                    <ContextMenu>
-                                        <MenuItem Header="{{CtxCopyDiag}}" InputGestureText="{{CtxCopyDiagGesture}}"/>
-                                    </ContextMenu>
-                                </DataGrid.ContextMenu>
-                                <!-- Entries whose folder the scan no longer returns: greyed out. -->
-                                <DataGrid.RowStyle>
-                                    <Style TargetType="DataGridRow">
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsMissing}" Value="True">
-                                                <Setter Property="Foreground" Value="Gray"/>
-                                                <Setter Property="FontStyle" Value="Italic"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </DataGrid.RowStyle>
-                                <DataGrid.Columns>
-                                    <DataGridTextColumn Header="{{ColType}}" Binding="{Binding Kind}" Width="90" MinWidth="70"/>
-                                    <DataGridTextColumn Header="{{ColName}}" Binding="{Binding JellyfinName}" Width="280" MinWidth="150"/>
-                                    <DataGridTextColumn Header="{{ColFolder}}" Binding="{Binding Folder}" Width="340" MinWidth="150"/>
-                                    <DataGridTextColumn Header="{{ColReason}}" Binding="{Binding Reason}" Width="260" MinWidth="150"/>
-                                    <DataGridTextColumn Header="{{ColSince}}" Binding="{Binding Added}" Width="90" MinWidth="80"/>
-                                </DataGrid.Columns>
-                            </DataGrid>
+                            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                                <DataGrid ScrollViewer.HorizontalScrollBarVisibility="Disabled" x:Name="Grid_Mismatch_Ok" AutoGenerateColumns="False" IsReadOnly="True"
+                                          HeadersVisibility="Column" CanUserAddRows="False"
+                                          GridLinesVisibility="Horizontal">
+                                    <DataGrid.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="{{CtxCopyDiag}}" InputGestureText="{{CtxCopyDiagGesture}}"/>
+                                        </ContextMenu>
+                                    </DataGrid.ContextMenu>
+                                    <!-- Entries whose folder the scan no longer returns: greyed out. -->
+                                    <DataGrid.RowStyle>
+                                        <Style TargetType="DataGridRow">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsMissing}" Value="True">
+                                                    <Setter Property="Foreground" Value="Gray"/>
+                                                    <Setter Property="FontStyle" Value="Italic"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </DataGrid.RowStyle>
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="{{ColType}}" Binding="{Binding Kind}" Width="90" MinWidth="70"/>
+                                        <DataGridTextColumn Header="{{ColName}}" Binding="{Binding JellyfinName}" Width="280" MinWidth="150"/>
+                                        <DataGridTextColumn Header="{{ColFolder}}" Binding="{Binding Folder}" Width="340" MinWidth="150"/>
+                                        <DataGridTextColumn Header="{{ColReason}}" Binding="{Binding Reason}" Width="260" MinWidth="150"/>
+                                        <DataGridTextColumn Header="{{ColSince}}" Binding="{Binding Added}" Width="90" MinWidth="80"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </ScrollViewer>
                         </DockPanel>
                     </Grid>
                 </DockPanel>
@@ -609,20 +613,22 @@ function Show-MissingWpf
                         <TextBlock Text="{{SearchLabel}}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                         <TextBox x:Name="Filter_NoId" Padding="4"/>
                     </DockPanel>
-                    <DataGrid x:Name="Grid_NoId" AutoGenerateColumns="False" IsReadOnly="True"
-                              HeadersVisibility="Column" CanUserAddRows="False"
-                              GridLinesVisibility="Horizontal">
-                        <DataGrid.ContextMenu>
-                            <ContextMenu>
-                                <MenuItem Header="{{CtxCopyDiag}}" InputGestureText="{{CtxCopyDiagGesture}}"/>
-                            </ContextMenu>
-                        </DataGrid.ContextMenu>
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="{{ColType}}" Binding="{Binding Kind}" Width="60" MinWidth="50"/>
-                            <DataGridTextColumn Header="{{ColName}}" Binding="{Binding JellyfinName}" Width="380" MinWidth="200"/>
-                            <DataGridTextColumn Header="{{ColFolder}}" Binding="{Binding Folder}" Width="620" MinWidth="200"/>
-                        </DataGrid.Columns>
-                    </DataGrid>
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                        <DataGrid ScrollViewer.HorizontalScrollBarVisibility="Disabled" x:Name="Grid_NoId" AutoGenerateColumns="False" IsReadOnly="True"
+                                  HeadersVisibility="Column" CanUserAddRows="False"
+                                  GridLinesVisibility="Horizontal">
+                            <DataGrid.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="{{CtxCopyDiag}}" InputGestureText="{{CtxCopyDiagGesture}}"/>
+                                </ContextMenu>
+                            </DataGrid.ContextMenu>
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="{{ColType}}" Binding="{Binding Kind}" Width="60" MinWidth="50"/>
+                                <DataGridTextColumn Header="{{ColName}}" Binding="{Binding JellyfinName}" Width="380" MinWidth="200"/>
+                                <DataGridTextColumn Header="{{ColFolder}}" Binding="{Binding Folder}" Width="620" MinWidth="200"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </ScrollViewer>
                 </DockPanel>
             </TabItem>
             <!-- Tab 6: folders that exist on the disks but no library covers. Two levels:
@@ -642,52 +648,54 @@ function Show-MissingWpf
                          drag re-measures every realized row. Measured at 348 rows: 148 ms per
                          drag step against 9 ms - a factor of 16, and it feels exactly that
                          sluggish. Cheap to miss here because this tab usually holds 4 rows. -->
-                    <DataGrid x:Name="Grid_Orphan" AutoGenerateColumns="False" IsReadOnly="True"
-                              HeadersVisibility="Column" CanUserAddRows="False"
-                              VirtualizingPanel.IsVirtualizingWhenGrouping="True"
-                              GridLinesVisibility="Horizontal">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="{{ColLevel}}" Binding="{Binding Level}" Width="130" MinWidth="80"/>
-                            <DataGridTextColumn Header="{{ColDrive}}" Binding="{Binding Drive}" Width="150" MinWidth="90"/>
-                            <!-- Both paths, because neither replaces the other: the Windows one
-                                 is what Explorer opens, the Jellyfin one is the string that
-                                 stands in the library settings and is the only one findable
-                                 there. -->
-                            <DataGridTextColumn Header="{{ColFolder}}" Binding="{Binding Folder}" Width="360" MinWidth="180"/>
-                            <DataGridTextColumn Header="{{ColJellyfinPath}}" Binding="{Binding JellyfinFolder}" Width="420" MinWidth="180"/>
-                            <DataGridTextColumn Header="{{ColSubFolders}}" Binding="{Binding SubFolders}" Width="80" MinWidth="60"/>
-                            <DataGridTextColumn Header="{{ColVideos}}" Binding="{Binding Videos}" Width="80" MinWidth="60"/>
-                        </DataGrid.Columns>
-                        <!-- Two directions of the same fault, so one grid with two groups
-                             rather than two grids: folders Jellyfin cannot see, and library
-                             paths that no longer exist. Expanded by default - both lists are
-                             short by nature, and a collapsed group hides the very thing the
-                             tab exists to show. -->
-                        <DataGrid.GroupStyle>
-                            <GroupStyle>
-                                <GroupStyle.ContainerStyle>
-                                    <Style TargetType="{x:Type GroupItem}">
-                                        <Setter Property="Template">
-                                            <Setter.Value>
-                                                <ControlTemplate TargetType="{x:Type GroupItem}">
-                                                    <Expander IsExpanded="True" Margin="0,1,0,0">
-                                                        <!-- The count is part of the group NAME, not an ItemCount
-                                                             binding: an empty category carries one placeholder row
-                                                             so its header shows at all, and ItemCount would then
-                                                             read (1) where the truth is (0). -->
-                                                        <Expander.Header>
-                                                            <TextBlock Text="{Binding Name}" FontWeight="Bold"/>
-                                                        </Expander.Header>
-                                                        <ItemsPresenter/>
-                                                    </Expander>
-                                                </ControlTemplate>
-                                            </Setter.Value>
-                                        </Setter>
-                                    </Style>
-                                </GroupStyle.ContainerStyle>
-                            </GroupStyle>
-                        </DataGrid.GroupStyle>
-                    </DataGrid>
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                        <DataGrid ScrollViewer.HorizontalScrollBarVisibility="Disabled" x:Name="Grid_Orphan" AutoGenerateColumns="False" IsReadOnly="True"
+                                  HeadersVisibility="Column" CanUserAddRows="False"
+                                  VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                                  GridLinesVisibility="Horizontal">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="{{ColLevel}}" Binding="{Binding Level}" Width="130" MinWidth="80"/>
+                                <DataGridTextColumn Header="{{ColDrive}}" Binding="{Binding Drive}" Width="150" MinWidth="90"/>
+                                <!-- Both paths, because neither replaces the other: the Windows one
+                                     is what Explorer opens, the Jellyfin one is the string that
+                                     stands in the library settings and is the only one findable
+                                     there. -->
+                                <DataGridTextColumn Header="{{ColFolder}}" Binding="{Binding Folder}" Width="360" MinWidth="180"/>
+                                <DataGridTextColumn Header="{{ColJellyfinPath}}" Binding="{Binding JellyfinFolder}" Width="420" MinWidth="180"/>
+                                <DataGridTextColumn Header="{{ColSubFolders}}" Binding="{Binding SubFolders}" Width="80" MinWidth="60"/>
+                                <DataGridTextColumn Header="{{ColVideos}}" Binding="{Binding Videos}" Width="80" MinWidth="60"/>
+                            </DataGrid.Columns>
+                            <!-- Two directions of the same fault, so one grid with two groups
+                                 rather than two grids: folders Jellyfin cannot see, and library
+                                 paths that no longer exist. Expanded by default - both lists are
+                                 short by nature, and a collapsed group hides the very thing the
+                                 tab exists to show. -->
+                            <DataGrid.GroupStyle>
+                                <GroupStyle>
+                                    <GroupStyle.ContainerStyle>
+                                        <Style TargetType="{x:Type GroupItem}">
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="{x:Type GroupItem}">
+                                                        <Expander IsExpanded="True" Margin="0,1,0,0">
+                                                            <!-- The count is part of the group NAME, not an ItemCount
+                                                                 binding: an empty category carries one placeholder row
+                                                                 so its header shows at all, and ItemCount would then
+                                                                 read (1) where the truth is (0). -->
+                                                            <Expander.Header>
+                                                                <TextBlock Text="{Binding Name}" FontWeight="Bold"/>
+                                                            </Expander.Header>
+                                                            <ItemsPresenter/>
+                                                        </Expander>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </GroupStyle.ContainerStyle>
+                                </GroupStyle>
+                            </DataGrid.GroupStyle>
+                        </DataGrid>
+                    </ScrollViewer>
                 </DockPanel>
             </TabItem>
             <!-- The next three tabs all come from ONE scan: the same Series/Season/Episode
@@ -710,28 +718,30 @@ function Show-MissingWpf
                     <!-- IsVirtualizingWhenGrouping: WPF turns UI virtualization OFF as soon
                          as an ItemsControl is grouped, and this grid holds 332 rows. Without
                          it a column drag costs 148 ms per step instead of 9 ms. -->
-                    <DataGrid x:Name="Grid_Layout" AutoGenerateColumns="False" IsReadOnly="True"
-                              HeadersVisibility="Column" CanUserAddRows="False"
-                              VirtualizingPanel.IsVirtualizingWhenGrouping="True"
-                              GridLinesVisibility="Horizontal">
-                        <DataGrid.ContextMenu>
-                            <ContextMenu>
-                                <MenuItem Header="{{CtxCopyDiag}}" InputGestureText="{{CtxCopyDiagGesture}}"/>
-                            </ContextMenu>
-                        </DataGrid.ContextMenu>
-                        <DataGrid.Columns>
-                            <!-- Fixed pixel widths, only the LAST column is star. Several star
-                                 columns fight back while being dragged: every pixel taken from
-                                 one is redistributed over the others, so the grip feels like
-                                 rubber. With one star column a drag simply works. -->
-                            <DataGridTextColumn Header="{{ColSeries}}" Binding="{Binding Series}" Width="300" MinWidth="120"/>
-                            <DataGridTextColumn Header="{{ColFinding}}" Binding="{Binding Finding}" Width="330" MinWidth="120"/>
-                            <DataGridTextColumn Header="{{ColPath}}" Binding="{Binding JellyfinFolder}" Width="500" MinWidth="200"/>
-                        </DataGrid.Columns>
-                        <DataGrid.GroupStyle>
-                            <GroupStyle ContainerStyle="{StaticResource GroupExpander}"/>
-                        </DataGrid.GroupStyle>
-                    </DataGrid>
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                        <DataGrid ScrollViewer.HorizontalScrollBarVisibility="Disabled" x:Name="Grid_Layout" AutoGenerateColumns="False" IsReadOnly="True"
+                                  HeadersVisibility="Column" CanUserAddRows="False"
+                                  VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                                  GridLinesVisibility="Horizontal">
+                            <DataGrid.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="{{CtxCopyDiag}}" InputGestureText="{{CtxCopyDiagGesture}}"/>
+                                </ContextMenu>
+                            </DataGrid.ContextMenu>
+                            <DataGrid.Columns>
+                                <!-- Fixed pixel widths, only the LAST column is star. Several star
+                                     columns fight back while being dragged: every pixel taken from
+                                     one is redistributed over the others, so the grip feels like
+                                     rubber. With one star column a drag simply works. -->
+                                <DataGridTextColumn Header="{{ColSeries}}" Binding="{Binding Series}" Width="300" MinWidth="120"/>
+                                <DataGridTextColumn Header="{{ColFinding}}" Binding="{Binding Finding}" Width="330" MinWidth="120"/>
+                                <DataGridTextColumn Header="{{ColPath}}" Binding="{Binding JellyfinFolder}" Width="500" MinWidth="200"/>
+                            </DataGrid.Columns>
+                            <DataGrid.GroupStyle>
+                                <GroupStyle ContainerStyle="{StaticResource GroupExpander}"/>
+                            </DataGrid.GroupStyle>
+                        </DataGrid>
+                    </ScrollViewer>
                 </DockPanel>
             </TabItem>
             <TabItem x:Name="Tab_DupSeason" Header="{{TabDupSeasonHeader}}">
@@ -742,24 +752,26 @@ function Show-MissingWpf
                         <TextBlock Text="{{SearchLabel}}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                         <TextBox x:Name="Filter_DupSeason" Padding="4"/>
                     </DockPanel>
-                    <DataGrid x:Name="Grid_DupSeason" AutoGenerateColumns="False" IsReadOnly="True"
-                              HeadersVisibility="Column" CanUserAddRows="False"
-                              VirtualizingPanel.IsVirtualizingWhenGrouping="True"
-                              GridLinesVisibility="Horizontal">
-                        <DataGrid.ContextMenu>
-                            <ContextMenu>
-                                <MenuItem Header="{{CtxCopyDiag}}" InputGestureText="{{CtxCopyDiagGesture}}"/>
-                            </ContextMenu>
-                        </DataGrid.ContextMenu>
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="{{ColSeries}}" Binding="{Binding Series}" Width="300" MinWidth="120"/>
-                            <DataGridTextColumn Header="{{ColFinding}}" Binding="{Binding Finding}" SortMemberPath="SortKey" Width="330" MinWidth="120"/>
-                            <DataGridTextColumn Header="{{ColPath}}" Binding="{Binding JellyfinFolder}" Width="500" MinWidth="200"/>
-                        </DataGrid.Columns>
-                        <DataGrid.GroupStyle>
-                            <GroupStyle ContainerStyle="{StaticResource GroupExpander}"/>
-                        </DataGrid.GroupStyle>
-                    </DataGrid>
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                        <DataGrid ScrollViewer.HorizontalScrollBarVisibility="Disabled" x:Name="Grid_DupSeason" AutoGenerateColumns="False" IsReadOnly="True"
+                                  HeadersVisibility="Column" CanUserAddRows="False"
+                                  VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                                  GridLinesVisibility="Horizontal">
+                            <DataGrid.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="{{CtxCopyDiag}}" InputGestureText="{{CtxCopyDiagGesture}}"/>
+                                </ContextMenu>
+                            </DataGrid.ContextMenu>
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="{{ColSeries}}" Binding="{Binding Series}" Width="300" MinWidth="120"/>
+                                <DataGridTextColumn Header="{{ColFinding}}" Binding="{Binding Finding}" SortMemberPath="SortKey" Width="330" MinWidth="120"/>
+                                <DataGridTextColumn Header="{{ColPath}}" Binding="{Binding JellyfinFolder}" Width="500" MinWidth="200"/>
+                            </DataGrid.Columns>
+                            <DataGrid.GroupStyle>
+                                <GroupStyle ContainerStyle="{StaticResource GroupExpander}"/>
+                            </DataGrid.GroupStyle>
+                        </DataGrid>
+                    </ScrollViewer>
                 </DockPanel>
             </TabItem>
             <TabItem x:Name="Tab_DeadEnd" Header="{{TabDeadEndHeader}}">
@@ -770,24 +782,26 @@ function Show-MissingWpf
                         <TextBlock Text="{{SearchLabel}}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                         <TextBox x:Name="Filter_DeadEnd" Padding="4"/>
                     </DockPanel>
-                    <DataGrid x:Name="Grid_DeadEnd" AutoGenerateColumns="False" IsReadOnly="True"
-                              HeadersVisibility="Column" CanUserAddRows="False"
-                              VirtualizingPanel.IsVirtualizingWhenGrouping="True"
-                              GridLinesVisibility="Horizontal">
-                        <DataGrid.ContextMenu>
-                            <ContextMenu>
-                                <MenuItem Header="{{CtxCopyDiag}}" InputGestureText="{{CtxCopyDiagGesture}}"/>
-                            </ContextMenu>
-                        </DataGrid.ContextMenu>
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="{{ColSeries}}" Binding="{Binding Series}" Width="300" MinWidth="120"/>
-                            <DataGridTextColumn Header="{{ColFinding}}" Binding="{Binding Finding}" SortMemberPath="SortKey" Width="330" MinWidth="120"/>
-                            <DataGridTextColumn Header="{{ColPath}}" Binding="{Binding JellyfinFolder}" Width="500" MinWidth="200"/>
-                        </DataGrid.Columns>
-                        <DataGrid.GroupStyle>
-                            <GroupStyle ContainerStyle="{StaticResource GroupExpander}"/>
-                        </DataGrid.GroupStyle>
-                    </DataGrid>
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                        <DataGrid ScrollViewer.HorizontalScrollBarVisibility="Disabled" x:Name="Grid_DeadEnd" AutoGenerateColumns="False" IsReadOnly="True"
+                                  HeadersVisibility="Column" CanUserAddRows="False"
+                                  VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                                  GridLinesVisibility="Horizontal">
+                            <DataGrid.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="{{CtxCopyDiag}}" InputGestureText="{{CtxCopyDiagGesture}}"/>
+                                </ContextMenu>
+                            </DataGrid.ContextMenu>
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="{{ColSeries}}" Binding="{Binding Series}" Width="300" MinWidth="120"/>
+                                <DataGridTextColumn Header="{{ColFinding}}" Binding="{Binding Finding}" SortMemberPath="SortKey" Width="330" MinWidth="120"/>
+                                <DataGridTextColumn Header="{{ColPath}}" Binding="{Binding JellyfinFolder}" Width="500" MinWidth="200"/>
+                            </DataGrid.Columns>
+                            <DataGrid.GroupStyle>
+                                <GroupStyle ContainerStyle="{StaticResource GroupExpander}"/>
+                            </DataGrid.GroupStyle>
+                        </DataGrid>
+                    </ScrollViewer>
                 </DockPanel>
             </TabItem>
             <!-- The only tab whose data comes from the DISK rather than the API. -->
@@ -804,26 +818,28 @@ function Show-MissingWpf
                                 Content="{{TabSubsScan}}" ToolTip="{{TabSubsScanTip}}"/>
                         <TextBox x:Name="Filter_Subs" Padding="4"/>
                     </DockPanel>
-                    <DataGrid x:Name="Grid_Subs" AutoGenerateColumns="False" IsReadOnly="True"
-                              HeadersVisibility="Column" CanUserAddRows="False"
-                              VirtualizingPanel.IsVirtualizingWhenGrouping="True"
-                              GridLinesVisibility="Horizontal">
-                        <DataGrid.ContextMenu>
-                            <ContextMenu>
-                                <MenuItem Header="{{CtxCopyDiag}}" InputGestureText="{{CtxCopyDiagGesture}}"/>
-                            </ContextMenu>
-                        </DataGrid.ContextMenu>
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="{{ColSeries}}" Binding="{Binding Series}" Width="300" MinWidth="120"/>
-                            <DataGridTextColumn Header="{{ColFinding}}" Binding="{Binding Finding}" SortMemberPath="SortKey" Width="330" MinWidth="120"/>
-                            <!-- Neutral header: the rows of this tab carry a WINDOWS path,
-                                 because the checks behind them read the disk directly. -->
-                            <DataGridTextColumn Header="{{ColPath}}" Binding="{Binding JellyfinFolder}" Width="500" MinWidth="200"/>
-                        </DataGrid.Columns>
-                        <DataGrid.GroupStyle>
-                            <GroupStyle ContainerStyle="{StaticResource GroupExpander}"/>
-                        </DataGrid.GroupStyle>
-                    </DataGrid>
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                        <DataGrid ScrollViewer.HorizontalScrollBarVisibility="Disabled" x:Name="Grid_Subs" AutoGenerateColumns="False" IsReadOnly="True"
+                                  HeadersVisibility="Column" CanUserAddRows="False"
+                                  VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                                  GridLinesVisibility="Horizontal">
+                            <DataGrid.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="{{CtxCopyDiag}}" InputGestureText="{{CtxCopyDiagGesture}}"/>
+                                </ContextMenu>
+                            </DataGrid.ContextMenu>
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="{{ColSeries}}" Binding="{Binding Series}" Width="300" MinWidth="120"/>
+                                <DataGridTextColumn Header="{{ColFinding}}" Binding="{Binding Finding}" SortMemberPath="SortKey" Width="330" MinWidth="120"/>
+                                <!-- Neutral header: the rows of this tab carry a WINDOWS path,
+                                     because the checks behind them read the disk directly. -->
+                                <DataGridTextColumn Header="{{ColPath}}" Binding="{Binding JellyfinFolder}" Width="500" MinWidth="200"/>
+                            </DataGrid.Columns>
+                            <DataGrid.GroupStyle>
+                                <GroupStyle ContainerStyle="{StaticResource GroupExpander}"/>
+                            </DataGrid.GroupStyle>
+                        </DataGrid>
+                    </ScrollViewer>
                 </DockPanel>
             </TabItem>
         </TabControl>

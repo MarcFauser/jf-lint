@@ -76,22 +76,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   intact, no star anywhere.
 
 ### Fixed
-- **Three tabs showed no horizontal scrollbar, however wide the columns got.** Missing
-  episodes, Episodes without a season and Orphaned extras - and it was not a leftover star
-  column, they had none. Those three are the tabs whose groups start **collapsed**, and a
-  `DataGrid` measures its scroll extent from its ROWS: with none realized it reports **72 px**
-  against a 900 px column set, so the scrollbar stays hidden and the right-hand column
-  headers cannot be reached, let alone dragged. Expanding a group makes it right again -
-  measured, 72 collapsed against 902 expanded - which is why it looked intermittent.
-  Those three grids now sit in a `ScrollViewer` that does the horizontal scrolling. The
-  DataGrid keeps its own vertical scrolling and its virtualization: measured **0 of 2,000
-  rows realized** while collapsed, before and after. The other five tabs are untouched -
-  their groups start expanded, so they always had the extent right.
-  Verified three ways because two of my own probes lied first: the wrapper is a *parent* of
-  the DataGrid, so a walk starting at the grid never sees it, and a `TabItem` carries only
-  its header in the visual tree, not its content. Both wrong probes reported a clean "no
-  scrollbar". The measurement that counts walks the `TabControl`, and the rendered PNG shows
-  the bar.
+- **No horizontal scrollbar whenever a grid had no realized rows - all eleven grids.**
+  A `DataGrid` measures its scroll extent from its ROWS, not from its header row. With no
+  rows it reports **0** (or 72 px when collapsed group headers are all there is) against a
+  900-1,200 px column set, so the scrollbar stays hidden and the right-hand column headers
+  cannot be reached at all, let alone dragged.
+  **It is the header widths that decide what is scrollable, not the content**, and every
+  grid was wrong about that in some state:
+  | state | before | after |
+  |---|---|---|
+  | grouped, all collapsed | extent 72, no bar | bar |
+  | empty (before a scan, or nothing found) | extent 0, no bar | bar |
+  | rows on screen | correct already | unchanged |
+  All eleven grids now sit in a `ScrollViewer` that does the horizontal scrolling. Each
+  DataGrid keeps its own vertical scrolling and its virtualization - measured **0 of 2,000
+  rows realized** while collapsed, before and after - and `Grid.Row` moved to the wrapper on
+  the one grid that had it, checked by rendering that tab.
+  Reported as "still a star column somewhere"; there was none. My first pass fixed only the
+  three collapsed-group tabs and explained the rest away with "an empty grid has nothing to
+  scroll", which is wrong, and the owner said so. The measurement that settled it binds
+  **no rows at all** - the earlier probes always bound two, so the case never came up.
+  Two of those probes had also lied by reporting a clean result: the wrapper is a *parent*
+  of the DataGrid, so a walk starting at the grid never sees it, and a `TabItem` carries
+  only its header in the visual tree, not its content. The one that counts walks the
+  `TabControl`.
 - **Dates were formatted in the machine's own calendar.** `ToString('yyyy-MM-dd')` without a
   culture is not a fixed format: measured under `ar-SA` it writes **`1448-02-16`** for the
   same instant, in the Hijri calendar and with Arabic-Indic digits. Four places, one of them
