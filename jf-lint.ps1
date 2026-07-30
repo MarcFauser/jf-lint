@@ -97,7 +97,7 @@ Set-StrictMode -Version Latest
 # The single place the version is written down. It goes into the window title, so a
 # screenshot says which build it came from. Keep it in step with the top heading of
 # CHANGELOG.md; the comment-based help above deliberately carries no second copy.
-$script:Version = '1.3.0'
+$script:Version = '1.3.1'
 
 # Jellyfin OMITS a property instead of sending it as null, and the config object only
 # carries the keys someone actually wrote. Under StrictMode a plain $item.Foo is
@@ -729,7 +729,7 @@ function Show-MissingWpf
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="{{ColSeries}}" Binding="{Binding Series}" Width="300" MinWidth="120"/>
-                            <DataGridTextColumn Header="{{ColFinding}}" Binding="{Binding Finding}" Width="330" MinWidth="120"/>
+                            <DataGridTextColumn Header="{{ColFinding}}" Binding="{Binding Finding}" SortMemberPath="SortKey" Width="330" MinWidth="120"/>
                             <DataGridTextColumn Header="{{ColPath}}" Binding="{Binding JellyfinFolder}" Width="*" MinWidth="200"/>
                         </DataGrid.Columns>
                         <DataGrid.GroupStyle>
@@ -757,7 +757,7 @@ function Show-MissingWpf
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="{{ColSeries}}" Binding="{Binding Series}" Width="300" MinWidth="120"/>
-                            <DataGridTextColumn Header="{{ColFinding}}" Binding="{Binding Finding}" Width="330" MinWidth="120"/>
+                            <DataGridTextColumn Header="{{ColFinding}}" Binding="{Binding Finding}" SortMemberPath="SortKey" Width="330" MinWidth="120"/>
                             <DataGridTextColumn Header="{{ColPath}}" Binding="{Binding JellyfinFolder}" Width="*" MinWidth="200"/>
                         </DataGrid.Columns>
                         <DataGrid.GroupStyle>
@@ -791,7 +791,7 @@ function Show-MissingWpf
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="{{ColSeries}}" Binding="{Binding Series}" Width="300" MinWidth="120"/>
-                            <DataGridTextColumn Header="{{ColFinding}}" Binding="{Binding Finding}" Width="330" MinWidth="120"/>
+                            <DataGridTextColumn Header="{{ColFinding}}" Binding="{Binding Finding}" SortMemberPath="SortKey" Width="330" MinWidth="120"/>
                             <!-- Neutral header: the rows of this tab carry a WINDOWS path,
                                  because the checks behind them read the disk directly. -->
                             <DataGridTextColumn Header="{{ColPath}}" Binding="{Binding JellyfinFolder}" Width="*" MinWidth="200"/>
@@ -3372,11 +3372,15 @@ function Show-MissingWpf
             }
 
             $rows = [System.Collections.Generic.List[object]]::new()
+            # $sortKey is what the Finding column sorts on. Sorting the SENTENCE compares
+            # text, so 150 lands between 13 and 190 - right for a dictionary, wrong for
+            # everything else. 0 where the finding carries no number, which leaves those
+            # groups in the order they were built.
             $add = {
-                param($tabKey, $group, $series, $finding, $path)
+                param($tabKey, $group, $series, $finding, $path, $sortKey = 0)
                 $rows.Add([pscustomobject]@{
                     TabKey = $tabKey; Group = $group; Series = $series; Finding = $finding
-                    JellyfinFolder = $path; IsPlaceholder = $false })
+                    SortKey = [int]$sortKey; JellyfinFolder = $path; IsPlaceholder = $false })
             }
             # Layout and DupSeason group by SERIES - one series can own dozens of these
             # folders, and the count per series is the number worth seeing. DeadEnd groups by
@@ -3396,11 +3400,11 @@ function Show-MissingWpf
             foreach ($f in @($found['DuplicateSeasonNumber'] | Sort-Object SeriesName, SeasonNumber, Name))
             {
                 & $add 'DupSeason' ($Lang.TabDupSeasonGroup -f $f.SeriesName, $dupPer[[string]$f.SeriesName]) `
-                    $f.SeriesName ($Lang.TabDupSeasonFinding -f $f.SeasonNumber, $f.GroupSize) $f.Path
+                    $f.SeriesName ($Lang.TabDupSeasonFinding -f $f.SeasonNumber, $f.GroupSize) $f.Path $f.SeasonNumber
             }
             foreach ($f in @($found['SeriesWithoutFiles'] | Sort-Object Name))
             {
-                & $add 'DeadEnd' $Lang.TabDeadEndGroupNoFiles $f.SeriesName ($Lang.TabDeadEndNoFiles -f $f.EpisodeRowCount) $f.Path
+                & $add 'DeadEnd' $Lang.TabDeadEndGroupNoFiles $f.SeriesName ($Lang.TabDeadEndNoFiles -f $f.EpisodeRowCount) $f.Path $f.EpisodeRowCount
             }
             foreach ($f in @($found['SeasonFolderWithoutVideo'] | Sort-Object SeriesName, Name))
             {
@@ -3420,7 +3424,7 @@ function Show-MissingWpf
             $placeholder = {
                 param($tabKey, $group, $text)
                 $rows.Add([pscustomobject]@{ TabKey = $tabKey; Group = $group; Series = $text
-                                             Finding = ''; JellyfinFolder = ''; IsPlaceholder = $true })
+                                             Finding = ''; SortKey = 0; JellyfinFolder = ''; IsPlaceholder = $true })
             }
             foreach ($g in $deadEndGroups)
             {
@@ -3532,6 +3536,11 @@ function Show-MissingWpf
                                 Group  = $Lang.TabSubsGroupFolder
                                 Series = $parent.Name
                                 Finding = $finding
+                                # The column sorts on THIS, not on the text. Sorting the
+                                # sentence puts 150 between 13 and 190, which is what a
+                                # string comparison does and never what anyone wants.
+                                # Files plus videos: the size of the job in that folder.
+                                SortKey = $subs.Count + $videos.Count
                                 JellyfinFolder = $d.FullName
                                 IsPlaceholder = $false })
                         }
@@ -3573,6 +3582,9 @@ function Show-MissingWpf
                             Group  = $Lang.TabSubsGroupLang
                             Series = $f.Directory.Name
                             Finding = $finding
+                            # No number in this finding - it names two languages. 0 keeps
+                            # the group in its natural order when the column is sorted.
+                            SortKey = 0
                             JellyfinFolder = $f.FullName
                             IsPlaceholder = $false })
                     }
@@ -3585,7 +3597,7 @@ function Show-MissingWpf
             {
                 if (-not @($rows | Where-Object { $_.Group -eq $g }).Count)
                 {
-                    $rows.Add([pscustomobject]@{ Group = $g; Series = $Lang.TabSubsEmpty; Finding = ''; JellyfinFolder = ''; IsPlaceholder = $true })
+                    $rows.Add([pscustomobject]@{ Group = $g; Series = $Lang.TabSubsEmpty; Finding = ''; SortKey = 0; JellyfinFolder = ''; IsPlaceholder = $true })
                 }
             }
             $proReal = @{}

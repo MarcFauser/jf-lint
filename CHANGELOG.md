@@ -54,6 +54,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   well still prints the previous run's warnings and the plugin looks broken when it is not.
 
 ### Fixed
+- **The "Finding" column sorted its numbers as text.** `150` came between `13` and `190`,
+  which is correct for a dictionary and useless for a count. The rows now carry a numeric
+  `SortKey` and the column sorts on that (`SortMemberPath`, the same mechanism the overlap
+  column on "Name ≠ folder" has always used). Per tab: subtitle files **plus** videos for
+  Subtitles - the size of the job in that folder - the season number for "Season number
+  twice", and the episode-row count for "Dead ends". "Phantom seasons" keeps text sorting,
+  because its finding is a folder name and there alphabetical is the right answer.
+  Measured over the real 3,010 subtitle findings: `SortKey` comes out `Int32`, 0 to 370,
+  and the top of the list is now 310+60, 208+52, 190+34, 150+26. Sorted as text the same
+  eight rows were all `header says "en"…`, which never reached a number at all.
 - **A series has no `SeriesName`, so seven rows showed a blank name.** The plugin is right
   to omit the field - a Series *is* the series - and the caller has to know that the name
   is then in `Name`. Fell out of running against the finished plugin rather than against
