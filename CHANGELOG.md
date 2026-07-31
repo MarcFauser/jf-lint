@@ -32,8 +32,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     tell "already gone" apart from "plugin absent". With both as `404` a missing plugin
     would have read as a clean removal. Learned once per run, not per item.
   - The window says which route will be tried; the status line afterwards says which one
-    did the work, split by count. "Removed via Jellyfin's own route" means the file would
-    have gone too had it been there.
+    did the work, split by count. What the fallback would do to a file that is unexpectedly
+    back depends on the share: it deletes it on a writable one, and on a read-only one
+    `DeleteItemPath` throws for the first path (always `isRequiredForDelete`), so the call
+    aborts and the entry stays. The hint says both rather than only the alarming half.
   - The disk check stays either way - now as a second line of defence, and because it still
     catches a row that is stale for a different reason.
   - The route name lives in one place (`$script:remove_route`); `tmp/check-remove-route.ps1`
