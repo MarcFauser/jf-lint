@@ -100,7 +100,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   - **"Remove from Jellyfin" is now on the Dead-ends tab too — but only for the orphan rows.**
     An entry whose parent no longer exists is a database leftover with nothing on disk
     behind it, which is exactly what the action is for; it never showed up on "Gone from
-    disk" because it has no path at all. The tab''s other two groups are the opposite —
+    disk" because it has no path at all. The tab's other two groups are the opposite —
     healthy folders that were read badly — and removing one of those would throw away a
     working series, so the scan marks a row `Removable` rather than the handler guessing.
     The whole removal (expand, disk gate, confirmation window, passes, reporting) was
