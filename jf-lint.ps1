@@ -789,7 +789,12 @@ function Show-MissingWpf
                                   GridLinesVisibility="Horizontal">
                             <DataGrid.ContextMenu>
                                 <ContextMenu>
+                                    <!-- Copy stays FIRST: the shared loop wires Items[0]. -->
                                     <MenuItem Header="{{CtxCopyDiag}}" InputGestureText="{{CtxCopyDiagGesture}}"/>
+                                    <Separator/>
+                                    <!-- Acts on the orphan rows only; the other two groups of
+                                         this tab are healthy folders that were read badly. -->
+                                    <MenuItem x:Name="Ctx_DeadEnd_Remove" Header="{{CtxRemoveOrphan}}"/>
                                 </ContextMenu>
                             </DataGrid.ContextMenu>
                             <DataGrid.Columns>
@@ -2873,9 +2878,14 @@ function Show-MissingWpf
             $script:remove_result
         }
 
-        $ctx_stale_remove = $window.FindName('Ctx_Stale_Remove')
-        $ctx_stale_remove.Add_Click({
-            $sel = @($grid_stale.SelectedItems | Where-Object { $_ -and -not $_.IsPlaceholder })
+        # Shared by every tab that offers the removal. Written ONCE rather than per tab -
+        # the alternative is the copy-paste that left the Setup tab without ellipsis, a
+        # zoomed context menu and stored column widths, three separate times.
+        #
+        # $ScanKey names the scan to restart afterwards, because that is the only part that
+        # differs between the tabs.
+        $remove_rows = {
+            param($sel, [string]$ScanKey)
             if ($sel.Count -eq 0) { Set-Status 'StSelectRow'; return }
 
             # Selecting a parent AND something below it would queue the same id twice; the
@@ -2909,7 +2919,25 @@ function Show-MissingWpf
             # the stock route means the file was deleted too had it been there, and that is
             # worth seeing afterwards, not only guessing at.
             Set-Status 'StRemoveDone' @($subject, ($result.Safe + $result.Stock), $result.Safe, $result.Stock, $result.Already, $result.Failed)
-            & $start_scans 'Stale'
+            & $start_scans $ScanKey
+        }
+
+        $ctx_stale_remove = $window.FindName('Ctx_Stale_Remove')
+        $ctx_stale_remove.Add_Click({
+            & $remove_rows @($grid_stale.SelectedItems | Where-Object { $_ -and -not $_.IsPlaceholder }) 'Stale'
+        })
+
+        # The same action on the Dead-ends tab, but ONLY for the orphan rows: an entry whose
+        # parent no longer exists is a database corpse with nothing on disk behind it. The
+        # other two categories of that tab are the opposite - a folder full of videos that
+        # Jellyfin read badly - and removing one of those would throw away a perfectly good
+        # series. Hence the Removable flag set by the scan rather than a check here.
+        $ctx_deadend_remove = $window.FindName('Ctx_DeadEnd_Remove')
+        $ctx_deadend_remove.Add_Click({
+            $sel = @($grid_deadend.SelectedItems | Where-Object { $_ -and -not $_.IsPlaceholder })
+            $removable = @($sel | Where-Object { $_.PSObject.Properties['Removable'] -and $_.Removable })
+            if ($sel.Count -gt 0 -and $removable.Count -eq 0) { Set-Status 'StRemoveNotOrphan'; return }
+            & $remove_rows $removable 'Layout'
         })
 
         # Toolbar buttons act on the selected row of the ACTIVE tab. Tab 1 (missing
@@ -3985,11 +4013,15 @@ function Show-MissingWpf
             # text, so 150 lands between 13 and 190 - right for a dictionary, wrong for
             # everything else. 0 where the finding carries no number, which leaves those
             # groups in the order they were built.
+            # Removable/Victims are on EVERY row, not only the orphans: under StrictMode the
+            # removal handler reading a property that some rows lack would throw, and the
+            # rows of this scan all end up in the same grids.
             $add = {
-                param($tabKey, $group, $series, $finding, $path, $sortKey = 0)
+                param($tabKey, $group, $series, $finding, $path, $sortKey = 0, $victims = @())
                 $rows.Add([pscustomobject]@{
                     TabKey = $tabKey; Group = $group; Series = $series; Finding = $finding
-                    SortKey = [int]$sortKey; JellyfinFolder = $path; IsPlaceholder = $false })
+                    SortKey = [int]$sortKey; JellyfinFolder = $path; IsPlaceholder = $false
+                    Removable = ($victims.Count -gt 0); Victims = $victims })
             }
             # Layout and DupSeason group by SERIES - one series can own dozens of these
             # folders, and the count per series is the number worth seeing. DeadEnd groups by
@@ -4021,8 +4053,16 @@ function Show-MissingWpf
             }
             foreach ($f in @($found['OrphanedItem'] | Sort-Object SeriesName, Name))
             {
+                # These rows CAN be removed: the entry points at a parent that no longer
+                # exists, so it is a database leftover. WinPath stays empty - the disk gate
+                # then skips it, correctly, because there is no file behind it. Where the
+                # plugin did report a path, it is carried so the diagnosis can show it.
+                $orphanPath = if ($f.PSObject.Properties['Path']) { [string]$f.Path } else { '' }
+                $victim = , [pscustomobject]@{
+                    Id = [string]$f.ItemId; Type = [string]$f.ItemType
+                    Name = [string]$f.Name; Path = $orphanPath; WinPath = '' }
                 & $add 'DeadEnd' $Lang.TabDeadEndGroupOrphan $f.SeriesName `
-                    ($Lang.TabDeadEndOrphan -f $f.DanglingLink, $f.DanglingId) $f.Path
+                    ($Lang.TabDeadEndOrphan -f $f.DanglingLink, $f.DanglingId) $f.Path 0 $victim
             }
 
             # An empty check still gets a header, so its group needs one row - marked as a

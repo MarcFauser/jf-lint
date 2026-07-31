@@ -97,7 +97,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     `Psych The Movie: 3 entry/entries removed (…)` instead of a bare count. A removal cannot
     be undone, so a log pasted afterwards has to name which entry it was; the numbers alone
     do not. Several rows at once read as `<first> +N`.
-  - The confirmation window inherits the main window's icon, and remembers its size across
+  - **"Remove from Jellyfin" is now on the Dead-ends tab too — but only for the orphan rows.**
+    An entry whose parent no longer exists is a database leftover with nothing on disk
+    behind it, which is exactly what the action is for; it never showed up on "Gone from
+    disk" because it has no path at all. The tab''s other two groups are the opposite —
+    healthy folders that were read badly — and removing one of those would throw away a
+    working series, so the scan marks a row `Removable` rather than the handler guessing.
+    The whole removal (expand, disk gate, confirmation window, passes, reporting) was
+    factored into one scriptblock both tabs call, instead of a second copy.
+  - The confirmation window inherits the main window''s icon, and remembers its size across
     runs. It is a second `Window`, so it has no state of its own: the size is measured from
     `RestoreBounds` (maximised or snapped, `Width`/`Height` report the screen instead) and
     stored in the state file the main window writes on close. Read defensively — a state
