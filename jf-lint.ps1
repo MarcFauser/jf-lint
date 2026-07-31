@@ -97,7 +97,7 @@ Set-StrictMode -Version Latest
 # The single place the version is written down. It goes into the window title, so a
 # screenshot says which build it came from. Keep it in step with the top heading of
 # CHANGELOG.md; the comment-based help above deliberately carries no second copy.
-$script:Version = '1.4.2'
+$script:Version = '1.4.3'
 
 # Jellyfin OMITS a property instead of sending it as null, and the config object only
 # carries the keys someone actually wrote. Under StrictMode a plain $item.Foo is
@@ -338,7 +338,7 @@ function Show-MissingWpf
                     <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                         <DataGrid ScrollViewer.HorizontalScrollBarVisibility="Disabled" x:Name="Grid_Missing" AutoGenerateColumns="False" IsReadOnly="True"
                                   HeadersVisibility="Column" CanUserSortColumns="False" CanUserAddRows="False"
-                                  VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                                  VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.VirtualizationMode="Standard"
                                   GridLinesVisibility="Horizontal">
                             <DataGrid.Columns>
                                 <!-- MinWidth is required: with groups collapsed at load, the DataGrid
@@ -425,7 +425,7 @@ function Show-MissingWpf
                     <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                         <DataGrid ScrollViewer.HorizontalScrollBarVisibility="Disabled" x:Name="Grid_Unknown" AutoGenerateColumns="False" IsReadOnly="True"
                                   HeadersVisibility="Column" CanUserSortColumns="False" CanUserAddRows="False"
-                                  VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                                  VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.VirtualizationMode="Standard"
                                   GridLinesVisibility="Horizontal">
                             <DataGrid.ContextMenu>
                                 <ContextMenu>
@@ -490,7 +490,7 @@ function Show-MissingWpf
                     <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                         <DataGrid ScrollViewer.HorizontalScrollBarVisibility="Disabled" x:Name="Grid_Extras" AutoGenerateColumns="False" IsReadOnly="True"
                                   HeadersVisibility="Column" CanUserSortColumns="False" CanUserAddRows="False"
-                                  VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                                  VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.VirtualizationMode="Standard"
                                   GridLinesVisibility="Horizontal">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="{{ColType}}" Binding="{Binding ExtraType}" Width="110" MinWidth="90"/>
@@ -651,7 +651,7 @@ function Show-MissingWpf
                     <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                         <DataGrid ScrollViewer.HorizontalScrollBarVisibility="Disabled" x:Name="Grid_Orphan" AutoGenerateColumns="False" IsReadOnly="True"
                                   HeadersVisibility="Column" CanUserAddRows="False"
-                                  VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                                  VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.VirtualizationMode="Standard"
                                   GridLinesVisibility="Horizontal">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="{{ColLevel}}" Binding="{Binding Level}" Width="130" MinWidth="80"/>
@@ -721,7 +721,7 @@ function Show-MissingWpf
                     <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                         <DataGrid ScrollViewer.HorizontalScrollBarVisibility="Disabled" x:Name="Grid_Layout" AutoGenerateColumns="False" IsReadOnly="True"
                                   HeadersVisibility="Column" CanUserAddRows="False"
-                                  VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                                  VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.VirtualizationMode="Standard"
                                   GridLinesVisibility="Horizontal">
                             <DataGrid.ContextMenu>
                                 <ContextMenu>
@@ -755,7 +755,7 @@ function Show-MissingWpf
                     <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                         <DataGrid ScrollViewer.HorizontalScrollBarVisibility="Disabled" x:Name="Grid_DupSeason" AutoGenerateColumns="False" IsReadOnly="True"
                                   HeadersVisibility="Column" CanUserAddRows="False"
-                                  VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                                  VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.VirtualizationMode="Standard"
                                   GridLinesVisibility="Horizontal">
                             <DataGrid.ContextMenu>
                                 <ContextMenu>
@@ -785,7 +785,7 @@ function Show-MissingWpf
                     <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                         <DataGrid ScrollViewer.HorizontalScrollBarVisibility="Disabled" x:Name="Grid_DeadEnd" AutoGenerateColumns="False" IsReadOnly="True"
                                   HeadersVisibility="Column" CanUserAddRows="False"
-                                  VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                                  VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.VirtualizationMode="Standard"
                                   GridLinesVisibility="Horizontal">
                             <DataGrid.ContextMenu>
                                 <ContextMenu>
@@ -821,7 +821,7 @@ function Show-MissingWpf
                     <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                         <DataGrid ScrollViewer.HorizontalScrollBarVisibility="Disabled" x:Name="Grid_Subs" AutoGenerateColumns="False" IsReadOnly="True"
                                   HeadersVisibility="Column" CanUserAddRows="False"
-                                  VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                                  VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.VirtualizationMode="Standard"
                                   GridLinesVisibility="Horizontal">
                             <DataGrid.ContextMenu>
                                 <ContextMenu>

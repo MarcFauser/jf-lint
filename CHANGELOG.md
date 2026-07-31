@@ -76,6 +76,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   intact, no star anywhere.
 
 ### Fixed
+- **A single row was drawn indented, now and then.** `VirtualizingPanel.VirtualizationMode`
+  defaults to `Recycling`: WPF reuses `DataGridRow` containers as rows scroll in and out, and
+  a recycled container can carry visual state onto the next row it is handed. The eight
+  grouped grids are now on `Standard`, which still virtualizes but builds a fresh container
+  per row. Measured, it costs nothing: **9.0 ms** per column drag against 9.9 ms, and 52 of
+  332 rows realized either way.
+  **The evidence is behavioural, not a reproduction** - worth being honest about. It could
+  not be triggered offscreen in three attempts (an inactive window takes no keyboard focus),
+  so the cause was narrowed by what the owner could observe: the indent stuck to its row
+  when another was clicked (so not selection or focus), sat on a *different* row after a
+  rebind (so not the data - checked anyway, the row was byte-identical to its neighbours),
+  and appeared only sometimes. That is the signature of a stale recycled container. After
+  the change the owner could no longer reproduce it; for something intermittent that is
+  weaker evidence than a repro, which is why this note says so.
+  My own reading of the screenshots claimed "exactly one per group" from three samples. It
+  was wrong - Death Note showed it on the second-to-last of 37 - and inferring a rule from
+  three pictures was the mistake.
 - **No horizontal scrollbar whenever a grid had no realized rows - all eleven grids.**
   A `DataGrid` measures its scroll extent from its ROWS, not from its header row. With no
   rows it reports **0** (or 72 px when collapsed group headers are all there is) against a
