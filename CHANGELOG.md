@@ -97,7 +97,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     `Psych The Movie: 3 entry/entries removed (…)` instead of a bare count. A removal cannot
     be undone, so a log pasted afterwards has to name which entry it was; the numbers alone
     do not. Several rows at once read as `<first> +N`.
-  - The confirmation window inherits the main window's icon.
+  - The confirmation window inherits the main window's icon, and remembers its size across
+    runs. It is a second `Window`, so it has no state of its own: the size is measured from
+    `RestoreBounds` (maximised or snapped, `Width`/`Height` report the screen instead) and
+    stored in the state file the main window writes on close. Read defensively — a state
+    file from an older version has neither key, which under StrictMode would throw.
 - **"Remove from Jellyfin" on the Gone-from-disk tab** - right-click, and a separate window
   lists every entry that would go, with type, name and path, before anything happens.
   The one destructive thing this tool can do, so it is built to be hard to regret:

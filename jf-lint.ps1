@@ -1113,6 +1113,12 @@ function Show-MissingWpf
         $script:view_subs      = $null
         $script:view_stale     = $null
         $script:view_log       = $null
+        # Size of the "Remove from Jellyfin" window, remembered across runs. It is a second
+        # Window and has no state of its own. Declared HERE, before the state file is read a
+        # few lines below - declaring it further down (next to the removal code) meant the
+        # loaded values were overwritten with zeros immediately afterwards, and the size was
+        # never restored. 0 means "nothing stored yet"; then the XAML default applies.
+        $script:remove_win = @{ W = 0.0; H = 0.0 }
         $filter_missing = $window.FindName('Filter_Missing')
         $sort   = $window.FindName('Sort')
         $status = $window.FindName('Status')
@@ -1250,6 +1256,10 @@ function Show-MissingWpf
                 $sColumns     = & $state_value $st 'Columns'
                 if ($sWidth  -gt 0) { $window.Width  = [double]$sWidth }
                 if ($sHeight -gt 0) { $window.Height = [double]$sHeight }
+                # Read defensively: a state file written by an older version has neither key,
+                # and under StrictMode a plain $st.Remove_Width would throw.
+                if ($st.PSObject.Properties['Remove_Width'])  { $script:remove_win.W = [double]$st.Remove_Width }
+                if ($st.PSObject.Properties['Remove_Height']) { $script:remove_win.H = [double]$st.Remove_Height }
                 if ($null -ne $sLeft -and $null -ne $sTop)
                 {
                     $vx = [System.Windows.SystemParameters]::VirtualScreenLeft
@@ -2509,6 +2519,9 @@ function Show-MissingWpf
         #   404  no such ROUTE -> plugin absent, fall back to DELETE /Items/{id}
         $script:remove_route = 'DeleteItemKeepFile'
 
+        # ($script:remove_win is declared up with the other window state, before the state
+        # file is read - see the comment there.)
+
         # Children before parents. The route answers 409 for a folder that still has
         # descendants, so this order is a requirement and not a preference - and the type
         # is what says it, not the path: a virtual season has no path to be longer or
@@ -2676,6 +2689,20 @@ function Show-MissingWpf
             # A Window does NOT inherit its owner's icon - without this it shows the WPF
             # default in the title bar and in Alt+Tab.
             if ($window.Icon) { $cw.Icon = $window.Icon }
+            # Restore the size the user last left it at, and record it again on close.
+            # RestoreBounds rather than Width/Height, for the same reason as the main
+            # window: maximised or snapped, the latter two report the screen, not the size
+            # to come back to.
+            if ($script:remove_win.W -gt 0) { $cw.Width = $script:remove_win.W }
+            if ($script:remove_win.H -gt 0) { $cw.Height = $script:remove_win.H }
+            $cw.Add_Closing({
+                $rb = $cw.RestoreBounds
+                if ($rb.Width -gt 0 -and $rb.Height -gt 0)
+                {
+                    $script:remove_win.W = [math]::Round($rb.Width)
+                    $script:remove_win.H = [math]::Round($rb.Height)
+                }
+            })
             # A separate Window is not a visual child of the zoomed panel, so it would sit at
             # 100 % while everything behind it is scaled. Same ScaleTransform, not a copy - a
             # Transform may have several parents, and nothing here is scaled twice.
@@ -3083,6 +3110,9 @@ function Show-MissingWpf
                         Height    = [math]::Round($rb.Height)
                         Zoom      = $zoom.ScaleX
                         Maximized = ($window.WindowState -eq 'Maximized')
+                        # The "Remove from Jellyfin" window, which has no state of its own.
+                        Remove_Width  = $script:remove_win.W
+                        Remove_Height = $script:remove_win.H
                         # Tab 4 splitter: the two rows' star weights (ratio, not pixels).
                         Split_Mismatch_Top    = $row_mismatch_top.Height.Value
                         Split_Mismatch_Bottom = $row_mismatch_bottom.Height.Value
