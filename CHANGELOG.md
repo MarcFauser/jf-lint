@@ -85,6 +85,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     route finds what has a path, the `ParentId` walk finds what has none (virtual seasons).
     Ordering falls back to the Jellyfin path length when there is no Windows path, so an
     episode cannot sort after the folder holding it.
+  - **Items found by the parent walk are dropped when their path lies outside what was
+    approved.** A series split across several release folders is merged by provider id, and
+    `ParentId` on one of those Series items answers for the *whole* show: measured on a
+    four-folder series, `ParentId` on the S02 item returned **106** items — all 90 episodes
+    of all four folders — while that folder holds 24. Walking from a dead folder would drag
+    in items from folders that are perfectly healthy, and the disk gate would then block the
+    removal correctly but incomprehensibly. Path-less items are kept: they are the virtual
+    entries the walk exists for and have nothing on disk.
   - The confirmation window inherits the main window's icon.
 - **"Remove from Jellyfin" on the Gone-from-disk tab** - right-click, and a separate window
   lists every entry that would go, with type, name and path, before anything happens.

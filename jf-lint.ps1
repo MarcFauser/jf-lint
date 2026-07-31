@@ -2577,6 +2577,11 @@ function Show-MissingWpf
                 }
             }
 
+            # The paths the user actually approved. Anything the ParentId walk turns up that
+            # sits OUTSIDE them belongs to a different release folder and is none of our
+            # business - see the filter below.
+            $approved = @($victims | Where-Object { $_.Path } | ForEach-Object { ([string]$_.Path).TrimEnd('/') })
+
             $queue = New-Object System.Collections.Generic.Queue[string]
             foreach ($v in @($victims | Where-Object { $_.Type -in @('Series', 'Season') })) { $queue.Enqueue($v.Id) }
             while ($queue.Count -gt 0)
@@ -2587,8 +2592,33 @@ function Show-MissingWpf
                 catch { continue }   # unreachable: the 409 will catch what this misses
                 foreach ($k in $kids)
                 {
-                    if (-not $known.Add([string]$k.Id)) { continue }
                     $kp = if ($k.PSObject.Properties['Path']) { [string]$k.Path } else { '' }
+                    # A series split across several release folders is merged by provider
+                    # id, and ParentId on ONE of those Series items answers for the WHOLE
+                    # show. Measured 2026-08-01 on "Allein gegen die Zukunft", which lives
+                    # in four folders: ParentId on the S02 item returned 106 items - all 90
+                    # episodes of all four - while the S02 folder itself holds 24.
+                    #
+                    # So a walk from a dead folder would drag in items belonging to folders
+                    # that are perfectly healthy. The disk gate would then block the whole
+                    # removal, correctly but incomprehensibly. An item with a path outside
+                    # what was approved is therefore dropped here.
+                    #
+                    # Path-LESS items are kept: they are the virtual entries this walk
+                    # exists for, they have nothing on disk, and they hang off the approved
+                    # parent by definition.
+                    if ($kp)
+                    {
+                        $inside = $false
+                        foreach ($a in $approved)
+                        {
+                            if ($kp.Equals($a, [StringComparison]::OrdinalIgnoreCase) -or
+                                $kp.StartsWith($a + '/', [StringComparison]::OrdinalIgnoreCase)) { $inside = $true; break }
+                        }
+                        # The separator matters: without it "/x/Ring" would swallow "/x/Ring2".
+                        if (-not $inside) { continue }
+                    }
+                    if (-not $known.Add([string]$k.Id)) { continue }
                     $extra.Add([pscustomobject]@{
                         Id = [string]$k.Id; Type = [string]$k.Type; Name = [string]$k.Name
                         Path = $kp
