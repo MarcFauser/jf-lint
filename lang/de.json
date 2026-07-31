@@ -86,6 +86,7 @@
   "StRefreshAll": "Aktualisiere alle Tabs…",
   "StRefreshDone": "Aktualisierung fertig ({0}).",
   "StRefreshTab": "Aktualisiere Tab…",
+  "StRemoveChecking": "Prüfe, was unter den gewählten Einträgen noch hängt…",
   "StRemoveCancelled": "Nichts entfernt.",
   "StRemoveDone": "{0} Einträge entfernt ({1} über das Plugin, Datei unberührt; {2} über Jellyfins eigene Route), {3} waren schon weg, {4} fehlgeschlagen.",
   "StScanFolders": "Durchsuche die Bibliothekswurzeln auf der Platte… das dauert rund zwei Minuten.",

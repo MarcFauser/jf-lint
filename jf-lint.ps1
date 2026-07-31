@@ -2507,7 +2507,55 @@ function Show-MissingWpf
         # Contract, from HANDOVER-jflint-delete-keep-file.md:
         #   204  removed          410  no such item ("already gone")
         #   404  no such ROUTE -> plugin absent, fall back to DELETE /Items/{id}
-        $script:remove_route = 'ItemsKeepFile'
+        $script:remove_route = 'DeleteItemKeepFile'
+
+        # Children before parents. The route answers 409 for a folder that still has
+        # descendants, so this order is a requirement and not a preference - and the type
+        # is what says it, not the path: a virtual season has no path to be longer or
+        # shorter than anything. Path length only breaks ties within one type.
+        $script:type_rank = @{ Episode = 0; Season = 1; Series = 2 }
+        $order_victims = {
+            param($list)
+            @($list | Sort-Object `
+                @{ Expression = { if ($script:type_rank.ContainsKey($_.Type)) { $script:type_rank[$_.Type] } else { 0 } } },
+                @{ Expression = { "$($_.WinPath)".Length }; Descending = $true })
+        }
+
+        # Everything Jellyfin holds below a folder, whether or not it has a path.
+        #
+        # The scan cannot supply this. It lists items whose PATH is gone, and a virtual item
+        # has no path at all - so a stale series keeps its virtual seasons, and the route
+        # rightly refuses to delete a parent that still has children. Measured on live data
+        # before the first run: Royal Pains had 14 descendants against 13 in the scan's list,
+        # the odd one out being a virtual "Season 1". Two of four folder rows would have
+        # failed.
+        #
+        # Fetched HERE rather than during the scan, for the same reason the disk check sits
+        # here: what matters is the state at the moment of acting, not minutes earlier.
+        $expand_victims = {
+            param($victims)
+            $known = New-Object System.Collections.Generic.HashSet[string]
+            foreach ($v in $victims) { $null = $known.Add($v.Id) }
+            $extra = [System.Collections.Generic.List[object]]::new()
+            foreach ($v in @($victims | Where-Object { $_.Type -in @('Series', 'Season') }))
+            {
+                $kids = @()
+                try { $kids = @((Invoke-RestMethod -Uri "$ServerUrl/Items?ParentId=$($v.Id)&Recursive=true&Fields=Path&Limit=100000" -Headers @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" } -ErrorAction Stop).Items) }
+                catch { continue }   # unreachable: the 409 will catch what this misses
+                foreach ($k in $kids)
+                {
+                    if (-not $known.Add([string]$k.Id)) { continue }
+                    $kp = if ($k.PSObject.Properties['Path']) { [string]$k.Path } else { '' }
+                    $extra.Add([pscustomobject]@{
+                        Id = [string]$k.Id; Type = [string]$k.Type; Name = [string]$k.Name
+                        Path = $kp
+                        # No path means nothing on disk to protect, so the gate below skips
+                        # it - correctly, there is no file that could have come back.
+                        WinPath = '' })
+                }
+            }
+            & $order_victims @($victims + $extra)
+        }
 
         $do_events = {
             $frame = [System.Windows.Threading.DispatcherFrame]::new()
@@ -2614,6 +2662,16 @@ function Show-MissingWpf
                             if ($status -eq 410) { $already++; $handled = $true }
                             elseif ($status -eq 404) { $pluginAbsent = $true }
                             elseif ($status -eq 401 -or $status -eq 403) { throw }
+                            elseif ($status -eq 409)
+                            {
+                                # The route refused a parent that still has children, so
+                                # this list was incomplete or mis-ordered. Do NOT fall
+                                # through to the stock route: that one would accept it and
+                                # delete the whole subtree as one batch - the #16120 case
+                                # this refusal exists to prevent. Count it and say so.
+                                $failed++; $handled = $true
+                                [Console]::WriteLine("[jf-lint] refused (409), item still has children: $($v.Name)")
+                            }
                             else
                             {
                                 $failed++; $handled = $true
@@ -2667,6 +2725,11 @@ function Show-MissingWpf
                 foreach ($v in @($row.Victims)) { if ($seen.Add($v.Id)) { $victims.Add($v) } }
             }
             if ($victims.Count -eq 0) { Set-Status 'StSelectRow'; return }
+
+            # Pull in whatever else hangs below the folders - virtual seasons above all -
+            # and put the whole list in child-before-parent order.
+            Set-Status 'StRemoveChecking'
+            $victims = @(& $expand_victims $victims)
 
             # The gate. Checked NOW, not when the scan ran - the tab may be minutes old and
             # a restored folder must not be deleted off the disk by a stale row.

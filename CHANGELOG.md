@@ -37,7 +37,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   - The disk check stays either way - now as a second line of defence, and because it still
     catches a row that is stale for a different reason.
   - The route name lives in one place (`$script:remove_route`); `tmp/check-remove-route.ps1`
-    asks the server whether it matches.
+    asks the server whether it matches. It is `DeleteItemKeepFile`, and the plugin requires
+    elevation for it — stricter than the stock delete, and satisfied by the API key the
+    tool already uses for the other JFLint routes.
+  - **The plugin answers `409` for a folder that still has descendants, and that found a
+    real bug here before the first run.** The scan lists items whose *path* is gone, but a
+    virtual item has no path at all, so a stale series kept its virtual seasons and would
+    have been refused: Royal Pains had 14 descendants against 13 in the list, Psych The
+    Movie 2 against 1 — two of four folder rows. The removal now asks Jellyfin what really
+    hangs below each folder, at the moment of the click rather than during the scan, and
+    sorts the result child-before-parent by item type (a virtual season has no path to sort
+    by). Measured after the fix: 19 entries became 21, nothing would be refused, and every
+    child precedes its parent.
+  - A `409` is **not** retried on the stock route. That route would accept it and delete
+    the whole subtree as one batch — the #16120 case the refusal exists to prevent.
 - **"Remove from Jellyfin" on the Gone-from-disk tab** - right-click, and a separate window
   lists every entry that would go, with type, name and path, before anything happens.
   The one destructive thing this tool can do, so it is built to be hard to regret:
