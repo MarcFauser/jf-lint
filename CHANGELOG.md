@@ -93,6 +93,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     in items from folders that are perfectly healthy, and the disk gate would then block the
     removal correctly but incomprehensibly. Path-less items are kept: they are the virtual
     entries the walk exists for and have nothing on disk.
+  - **The console says what the removal was about.** Both lines now lead with the entry —
+    `Psych The Movie: 3 entry/entries removed (…)` instead of a bare count. A removal cannot
+    be undone, so a log pasted afterwards has to name which entry it was; the numbers alone
+    do not. Several rows at once read as `<first> +N`.
   - The confirmation window inherits the main window's icon.
 - **"Remove from Jellyfin" on the Gone-from-disk tab** - right-click, and a separate window
   lists every entry that would go, with type, name and path, before anything happens.

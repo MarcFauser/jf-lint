@@ -2861,9 +2861,14 @@ function Show-MissingWpf
             }
             if ($victims.Count -eq 0) { Set-Status 'StSelectRow'; return }
 
+            # What this is about, for the console. A removal is irreversible, so the log a
+            # user pastes later has to say WHICH entry it was - the counts alone do not.
+            $subject = if ($sel.Count -eq 1) { [string]$sel[0].Series }
+                       else { '{0} +{1}' -f $sel[0].Series, ($sel.Count - 1) }
+
             # Pull in whatever else hangs below the folders - virtual seasons above all -
             # and put the whole list in child-before-parent order.
-            Set-Status 'StRemoveChecking'
+            Set-Status 'StRemoveChecking' @($subject)
             $victims = @(& $expand_victims $victims)
 
             # The gate. Checked NOW, not when the scan ran - the tab may be minutes old and
@@ -2876,7 +2881,7 @@ function Show-MissingWpf
             # between the two routes is reported rather than just the total: "removed" via
             # the stock route means the file was deleted too had it been there, and that is
             # worth seeing afterwards, not only guessing at.
-            Set-Status 'StRemoveDone' @(($result.Safe + $result.Stock), $result.Safe, $result.Stock, $result.Already, $result.Failed)
+            Set-Status 'StRemoveDone' @($subject, ($result.Safe + $result.Stock), $result.Safe, $result.Stock, $result.Already, $result.Failed)
             & $start_scans 'Stale'
         })
 
