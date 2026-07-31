@@ -63,6 +63,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     It stops when nothing is refused, when a pass turns up nothing new (a real failure
     rather than the race), or after three passes. Nothing outside the approved subtree can
     be pulled in: every added item is a descendant of something already refused.
+  - **The child walk uses flat queries, never `Recursive=true`.** Measured on the stale
+    series right after its season had been recreated by the fetcher:
+    `ParentId=<series>&Recursive=true` returned **0** children while the plain
+    `ParentId=<series>` returned **1**, the virtual "Season 1" — and
+    `/Shows/<series>/Episodes?IsMissing=true` returned 12 below it. The recursive form does
+    not show a virtual season, so the retry pass was told "nothing new" and treated a race
+    it could have won as a real failure. It now walks level by level with a queue.
+    Verified: 19 victims become 33, and nothing would be refused.
   - The confirmation window inherits the main window's icon.
 - **"Remove from Jellyfin" on the Gone-from-disk tab** - right-click, and a separate window
   lists every entry that would go, with type, name and path, before anything happens.

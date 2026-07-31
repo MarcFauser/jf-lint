@@ -2537,10 +2537,20 @@ function Show-MissingWpf
             $known = New-Object System.Collections.Generic.HashSet[string]
             foreach ($v in $victims) { $null = $known.Add($v.Id) }
             $extra = [System.Collections.Generic.List[object]]::new()
-            foreach ($v in @($victims | Where-Object { $_.Type -in @('Series', 'Season') }))
+            # Level by level with FLAT queries, never Recursive=true. Measured on the stale
+            # Royal Pains series after its season had just been recreated by the fetcher:
+            #   ParentId=<series>&Recursive=true   ->  0 children
+            #   ParentId=<series>                  ->  1 child, the virtual "Season 1"
+            # The recursive form does not show a virtual season, so the walk would report
+            # "nothing new" while the route rightly refused the parent for having children.
+            # That is what made the second run give up on the series.
+            $queue = New-Object System.Collections.Generic.Queue[string]
+            foreach ($v in @($victims | Where-Object { $_.Type -in @('Series', 'Season') })) { $queue.Enqueue($v.Id) }
+            while ($queue.Count -gt 0)
             {
+                $parentId = $queue.Dequeue()
                 $kids = @()
-                try { $kids = @((Invoke-RestMethod -Uri "$ServerUrl/Items?ParentId=$($v.Id)&Recursive=true&Fields=Path&Limit=100000" -Headers @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" } -ErrorAction Stop).Items) }
+                try { $kids = @((Invoke-RestMethod -Uri "$ServerUrl/Items?ParentId=$parentId&Fields=Path&Limit=100000" -Headers @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" } -ErrorAction Stop).Items) }
                 catch { continue }   # unreachable: the 409 will catch what this misses
                 foreach ($k in $kids)
                 {
@@ -2552,6 +2562,8 @@ function Show-MissingWpf
                         # No path means nothing on disk to protect, so the gate below skips
                         # it - correctly, there is no file that could have come back.
                         WinPath = '' })
+                    # $known already stops a cycle from looping for ever.
+                    if ([string]$k.Type -in @('Series', 'Season')) { $queue.Enqueue([string]$k.Id) }
                 }
             }
             & $order_victims @($victims + $extra)
