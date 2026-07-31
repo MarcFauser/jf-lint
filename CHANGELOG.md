@@ -20,6 +20,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   constraint, fixed in v12 only) - which is exactly how seven Royal Pains season folders
   stayed out of the library. Nothing in the tool showed that, and the scan aborting is
   silent. Only the topmost entry is listed; anything below went the same way.
+- **The removal prefers a route that cannot delete files.** `DELETE /Items/{itemId}` passes
+  `DeleteFileLocation = true` and there is no way round it from outside - checked against
+  the running server's own `openapi.json`, where the route takes exactly one parameter and
+  nothing anywhere exposes the flag. A JFLint plugin route can pass `false` instead
+  (`DeleteOptions.DeleteFileLocation` defaults to `false`; the database removal, the cache
+  eviction and the event all happen regardless of it). So the click now tries
+  `DELETE /JFLint/ItemsKeepFile/{itemId}` first and only falls back to Jellyfin's own route
+  when the plugin does not answer - **structurally safe instead of safe-by-checking**.
+  - `410` means "no such item" and `404` means "no such route", which is what lets the tool
+    tell "already gone" apart from "plugin absent". With both as `404` a missing plugin
+    would have read as a clean removal. Learned once per run, not per item.
+  - The window says which route will be tried; the status line afterwards says which one
+    did the work, split by count. "Removed via Jellyfin's own route" means the file would
+    have gone too had it been there.
+  - The disk check stays either way - now as a second line of defence, and because it still
+    catches a row that is stale for a different reason.
+  - The route name lives in one place (`$script:remove_route`); `tmp/check-remove-route.ps1`
+    asks the server whether it matches.
 - **"Remove from Jellyfin" on the Gone-from-disk tab** - right-click, and a separate window
   lists every entry that would go, with type, name and path, before anything happens.
   The one destructive thing this tool can do, so it is built to be hard to regret:

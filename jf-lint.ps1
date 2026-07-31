@@ -2500,6 +2500,15 @@ function Show-MissingWpf
         # Order is deepest-first (built in the scan): children go one call at a time before
         # their parent. Handing Jellyfin the parent alone would make IT delete the children
         # as one batch, which is the case that trips #16120 on 10.11.x.
+        # The JFLint route that removes the entry and leaves the file alone, because it
+        # passes DeleteOptions { DeleteFileLocation = false, DeleteFromExternalProvider =
+        # false }. Written down ONCE: the plugin side is being built as this is written, and
+        # if it ends up under a different name this is the single line to change.
+        # Contract, from HANDOVER-jflint-delete-keep-file.md:
+        #   204  removed          410  no such item ("already gone")
+        #   404  no such ROUTE -> plugin absent, fall back to DELETE /Items/{id}
+        $script:remove_route = 'ItemsKeepFile'
+
         $do_events = {
             $frame = [System.Windows.Threading.DispatcherFrame]::new()
             $null = [System.Windows.Threading.Dispatcher]::CurrentDispatcher.BeginInvoke(
@@ -2516,6 +2525,8 @@ function Show-MissingWpf
         Width="900" Height="520" MinWidth="500" MinHeight="300">
     <DockPanel x:Name="Root" Margin="12">
         <TextBlock x:Name="Intro" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,8"/>
+        <TextBlock x:Name="Route" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,8"
+                   Foreground="Gray"/>
         <TextBlock x:Name="Warn" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,8"
                    Foreground="#FFB00020" FontWeight="Bold" Visibility="Collapsed"/>
         <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
@@ -2544,6 +2555,11 @@ function Show-MissingWpf
             # Transform may have several parents, and nothing here is scaled twice.
             $cw.FindName('Root').LayoutTransform = $zoom
             $cw.FindName('Intro').Text = $Lang.RemoveIntro -f $victims.Count
+            # Which route will be tried, said out loud: with the plugin the file CANNOT be
+            # deleted, without it the disk check is the only thing standing in the way.
+            # That is a real difference in what is being agreed to, so it belongs in the
+            # window rather than only in the source.
+            $cw.FindName('Route').Text = $Lang.RemoveRoute
             $cw.FindName('List').ItemsSource = @($victims)
             $cw.FindName('CType').Header = $Lang.ColType
             $cw.FindName('CName').Header = $Lang.ColName
@@ -2564,26 +2580,73 @@ function Show-MissingWpf
             $script:remove_result = $null
             $ok.Add_Click({
                 $ok.IsEnabled = $false
-                $done = 0; $failed = 0; $gone404 = 0
+                $hdr = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
+                $safe = 0; $stock = 0; $already = 0; $failed = 0
+                # Learned once, not per item: after the first 404 the plugin is known to be
+                # absent, and re-asking 300 times would be 300 pointless round trips.
+                $pluginAbsent = $false
+
                 foreach ($v in $victims)
                 {
-                    $progress.Text = $Lang.RemoveProgress -f ($done + $failed + $gone404 + 1), $victims.Count, $v.Name
+                    $progress.Text = $Lang.RemoveProgress -f ($safe + $stock + $already + $failed + 1), $victims.Count, $v.Name
                     & $do_events
-                    try
+
+                    # Stage 1: the JFLint route, which passes DeleteFileLocation = false and
+                    # therefore CANNOT touch the file. Skipped once known to be absent.
+                    $handled = $false
+                    if (-not $pluginAbsent)
                     {
-                        $null = Invoke-WebRequest -Uri "$ServerUrl/Items/$($v.Id)" -Headers @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" } -Method Delete -ErrorAction Stop
-                        $done++
+                        try
+                        {
+                            $null = Invoke-WebRequest -Uri "$ServerUrl/JFLint/$script:remove_route/$($v.Id)" -Headers $hdr -Method Delete -ErrorAction Stop
+                            $safe++; $handled = $true
+                        }
+                        catch
+                        {
+                            # Only HttpResponseException carries a status; a network-level
+                            # failure has no .Response at all and reading it blind is a
+                            # StrictMode error. Same shape as the scan routes.
+                            $status = if ($_.Exception.PSObject.Properties['Response'] -and $_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { 0 }
+                            # This is the whole point of the 410/404 split: 410 means the
+                            # route ran and the item was not there, 404 means there is no
+                            # such route. Without it both would read as "already gone" and
+                            # a missing plugin would look like a clean removal.
+                            if ($status -eq 410) { $already++; $handled = $true }
+                            elseif ($status -eq 404) { $pluginAbsent = $true }
+                            elseif ($status -eq 401 -or $status -eq 403) { throw }
+                            else
+                            {
+                                $failed++; $handled = $true
+                                [Console]::WriteLine("[jf-lint] JFLint remove failed for $($v.Name): $($_.Exception.Message)")
+                            }
+                        }
                     }
-                    catch
+
+                    # Stage 2: the stock route. It deletes the file as well - which is why
+                    # nothing gets here unless every path was checked missing a moment ago.
+                    if (-not $handled)
                     {
-                        # Deleting the children can make Jellyfin drop an emptied parent by
-                        # itself; a 404 then means "already gone", which is the goal, not a
-                        # failure. Anything else is one.
-                        if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 404) { $gone404++ }
-                        else { $failed++; [Console]::WriteLine("[jf-lint] remove failed for $($v.Name): $($_.Exception.Message)") }
+                        try
+                        {
+                            $null = Invoke-WebRequest -Uri "$ServerUrl/Items/$($v.Id)" -Headers $hdr -Method Delete -ErrorAction Stop
+                            $stock++
+                        }
+                        catch
+                        {
+                            $status = if ($_.Exception.PSObject.Properties['Response'] -and $_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { 0 }
+                            # Here 404 DOES mean "already gone": emptying a parent can make
+                            # Jellyfin drop it by itself, and this route certainly exists.
+                            if ($status -eq 404) { $already++ }
+                            elseif ($status -eq 401 -or $status -eq 403) { throw }
+                            else
+                            {
+                                $failed++
+                                [Console]::WriteLine("[jf-lint] remove failed for $($v.Name): $($_.Exception.Message)")
+                            }
+                        }
                     }
                 }
-                $script:remove_result = @{ Done = $done; Failed = $failed; Already = $gone404 }
+                $script:remove_result = @{ Safe = $safe; Stock = $stock; Already = $already; Failed = $failed }
                 $cw.DialogResult = $true
             })
             $null = $cw.ShowDialog()
@@ -2611,8 +2674,11 @@ function Show-MissingWpf
             $result = & $confirm_remove $victims $blocked
             if ($null -eq $result) { Set-Status 'StRemoveCancelled'; return }
 
-            # One array, not three loose arguments - Set-Status takes [object[]]$Fmt.
-            Set-Status 'StRemoveDone' @($result.Done, $result.Already, $result.Failed)
+            # One array, not loose arguments - Set-Status takes [object[]]$Fmt. The split
+            # between the two routes is reported rather than just the total: "removed" via
+            # the stock route means the file was deleted too had it been there, and that is
+            # worth seeing afterwards, not only guessing at.
+            Set-Status 'StRemoveDone' @(($result.Safe + $result.Stock), $result.Safe, $result.Stock, $result.Already, $result.Failed)
             & $start_scans 'Stale'
         })
 
