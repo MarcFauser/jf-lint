@@ -2516,9 +2516,14 @@ function Show-MissingWpf
         $script:type_rank = @{ Episode = 0; Season = 1; Series = 2 }
         $order_victims = {
             param($list)
+            # Depth by path length, falling back to the Jellyfin path: items picked up by
+            # ItemsByPathDB carry no Windows path, and without the fallback every one of
+            # them would tie at length 0 - so an episode could sort after the folder holding
+            # it. A generic Folder ranks 0 like a leaf, which is right: what matters is that
+            # it precedes its Series, and the path length settles the rest.
             @($list | Sort-Object `
                 @{ Expression = { if ($script:type_rank.ContainsKey($_.Type)) { $script:type_rank[$_.Type] } else { 0 } } },
-                @{ Expression = { "$($_.WinPath)".Length }; Descending = $true })
+                @{ Expression = { if ($_.WinPath) { "$($_.WinPath)".Length } else { "$($_.Path)".Length } }; Descending = $true })
         }
 
         # Everything Jellyfin holds below a folder, whether or not it has a path.
@@ -2544,6 +2549,34 @@ function Show-MissingWpf
             # The recursive form does not show a virtual season, so the walk would report
             # "nothing new" while the route rightly refused the parent for having children.
             # That is what made the second run give up on the series.
+            # ...and by PATH, which is the only way to reach a generic Folder item. Measured
+            # 2026-08-01 on a series whose twelve per-episode folders were blocking it:
+            #   ParentId=<series>            flat / recursive / IncludeItemTypes=Folder -> 0
+            #   Items?Ids=<blocker>                                                     -> 1
+            #   JFLint/ItemsByPathDB?path=<series folder>            -> 13 (1 Series + 12)
+            # The items exist and /Items hands them over by id, but NO ParentId-based query
+            # returns them. So the two routes are complementary and both are needed: the
+            # path route finds what has a path, the ParentId walk finds what has none.
+            $hdr = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
+            foreach ($v in @($victims | Where-Object { $_.Path }))
+            {
+                $byPath = @()
+                try
+                {
+                    $body = (Invoke-WebRequest -Uri "$ServerUrl/JFLint/ItemsByPathDB?path=$([uri]::EscapeDataString($v.Path))" -Headers $hdr -ErrorAction Stop).Content
+                    $byPath = @($body | ConvertFrom-Json)
+                }
+                catch { continue }   # plugin absent or older: the ParentId walk still runs
+                foreach ($k in $byPath)
+                {
+                    if (-not $known.Add([string]$k.Id)) { continue }
+                    # This route names the field ItemType, not Type.
+                    $extra.Add([pscustomobject]@{
+                        Id = [string]$k.Id; Type = [string]$k.ItemType; Name = [string]$k.Name
+                        Path = [string]$k.Path; WinPath = '' })
+                }
+            }
+
             $queue = New-Object System.Collections.Generic.Queue[string]
             foreach ($v in @($victims | Where-Object { $_.Type -in @('Series', 'Season') })) { $queue.Enqueue($v.Id) }
             while ($queue.Count -gt 0)
@@ -4300,7 +4333,12 @@ function Show-MissingWpf
 
             # Plain assignment, NOT @(Invoke-RestMethod ...) - the call already returns an
             # object and @() would wrap it into a single element.
-            $response = Invoke-RestMethod -Uri "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Series,Season,Episode,Movie&Fields=Path&Limit=200000" -Headers $headers -ErrorAction Stop
+            # 'Folder' is in that list for a reason. A release that puts every episode in
+            # its own sub-folder gives Jellyfin a generic Folder item per episode, and
+            # without them the scan reported the dead series but not the twelve dead folders
+            # under it - which is what made the removal fail. Measured 2026-08-01 on one
+            # stale series: 1 item found without 'Folder', 13 with it.
+            $response = Invoke-RestMethod -Uri "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Series,Season,Episode,Movie,Folder&Fields=Path&Limit=200000" -Headers $headers -ErrorAction Stop
             # Items without a path are virtual provider entries (the "missing episodes" the
             # first tab is about). They cannot be stale - there is nothing to be stale.
             $items = @($response.Items | Where-Object {

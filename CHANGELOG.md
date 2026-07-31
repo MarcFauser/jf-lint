@@ -71,6 +71,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     not show a virtual season, so the retry pass was told "nothing new" and treated a race
     it could have won as a real failure. It now walks level by level with a queue.
     Verified: 19 victims become 33, and nothing would be refused.
+  - **The scan now asks for `Folder` items too, and that was the root cause all along.**
+    A release that puts every episode in its own sub-folder gives Jellyfin a generic
+    `Folder` item per episode. The scan asked for `Series,Season,Episode,Movie`, so it
+    reported the dead series but not the twelve dead folders beneath it — and the plugin
+    rightly refused to delete a parent that still had children. Measured on one stale
+    series: **1 item found without `Folder` in the list, 13 with it.**
+  - **The child walk also goes by path, not only by parent.** Measured on those blockers:
+    `ParentId=<series>` returns 0 in every variant — flat, recursive, even with an explicit
+    `IncludeItemTypes=Folder` — while `Items?Ids=<blocker>` returns the item and
+    `JFLint/ItemsByPathDB?path=<folder>` returns all 13. The items exist and their parent
+    link is intact; no `ParentId`-based query reaches them. So both routes run: the path
+    route finds what has a path, the `ParentId` walk finds what has none (virtual seasons).
+    Ordering falls back to the Jellyfin path length when there is no Windows path, so an
+    episode cannot sort after the folder holding it.
   - The confirmation window inherits the main window's icon.
 - **"Remove from Jellyfin" on the Gone-from-disk tab** - right-click, and a separate window
   lists every entry that would go, with type, name and path, before anything happens.
