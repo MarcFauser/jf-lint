@@ -53,6 +53,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     child precedes its parent.
   - A `409` is **not** retried on the stock route. That route would accept it and delete
     the whole subtree as one batch — the #16120 case the refusal exists to prevent.
+  - **The removal runs in passes, because deleting children creates new ones.** Found on the
+    first live run: the 13 Royal Pains episodes went, the season was then wholly without
+    files, and Jellyfin's Missing Episode Fetcher materialised **12 virtual episodes** for
+    the TVDB entries. The season could no longer be deleted, and the series could not be
+    deleted for still having the season — both refusals correct, and no list computed up
+    front could have survived it, because the subtree grows while it is taken apart.
+    So a `409` now sends the item into another pass, which asks what it has below it *now*.
+    It stops when nothing is refused, when a pass turns up nothing new (a real failure
+    rather than the race), or after three passes. Nothing outside the approved subtree can
+    be pulled in: every added item is a descendant of something already refused.
+  - The confirmation window inherits the main window's icon.
 - **"Remove from Jellyfin" on the Gone-from-disk tab** - right-click, and a separate window
   lists every entry that would go, with type, name and path, before anything happens.
   The one destructive thing this tool can do, so it is built to be hard to regret:

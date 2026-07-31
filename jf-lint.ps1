@@ -2598,6 +2598,9 @@ function Show-MissingWpf
             $cw = [System.Windows.Markup.XamlReader]::Load([System.Xml.XmlNodeReader]::new([xml]$confirmXaml))
             $cw.Owner = $window
             $cw.Title = $Lang.RemoveTitle
+            # A Window does NOT inherit its owner's icon - without this it shows the WPF
+            # default in the title bar and in Alt+Tab.
+            if ($window.Icon) { $cw.Icon = $window.Icon }
             # A separate Window is not a visual child of the zoomed panel, so it would sit at
             # 100 % while everything behind it is scaled. Same ScaleTransform, not a copy - a
             # Transform may have several parents, and nothing here is scaled twice.
@@ -2629,25 +2632,50 @@ function Show-MissingWpf
             $ok.Add_Click({
                 $ok.IsEnabled = $false
                 $hdr = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
-                $safe = 0; $stock = 0; $already = 0; $failed = 0
+                $safe = 0; $stock = 0; $already = 0; $failed = 0; $grown = 0
                 # Learned once, not per item: after the first 404 the plugin is known to be
                 # absent, and re-asking 300 times would be 300 pointless round trips.
                 $pluginAbsent = $false
 
-                foreach ($v in $victims)
+                # Removing the real episodes MAKES JELLYFIN CREATE NEW ONES. Measured on
+                # Royal Pains: the 13 files went, the season was then wholly without files,
+                # and the Missing Episode Fetcher materialised 12 virtual episodes for the
+                # TVDB entries - so the season could not be deleted, and the series could
+                # not be deleted for having the season. Both refusals were correct.
+                #
+                # No list computed up front can survive that: the subtree grows while it is
+                # being taken apart. So this runs in passes - delete what is known, ask the
+                # refused items what they have below them NOW, repeat. It stops when nothing
+                # is refused any more, or when a pass turns up nothing new (a genuine
+                # failure rather than the race), or after three passes.
+                #
+                # Nothing outside the approved subtree can be pulled in: every added item is
+                # a descendant of something refused, and the refused items are what the user
+                # already agreed to remove.
+                $handled = New-Object System.Collections.Generic.HashSet[string]
+                $queue = @($victims)
+                $total = $victims.Count
+                $stillRefused = @()
+
+                for ($pass = 1; $pass -le 3; $pass++)
                 {
-                    $progress.Text = $Lang.RemoveProgress -f ($safe + $stock + $already + $failed + 1), $victims.Count, $v.Name
+                $refused = [System.Collections.Generic.List[object]]::new()
+                foreach ($v in $queue)
+                {
+                    if ($handled.Contains($v.Id)) { continue }
+                    $progress.Text = $Lang.RemoveProgress -f ($handled.Count + 1), $total, $v.Name
                     & $do_events
 
                     # Stage 1: the JFLint route, which passes DeleteFileLocation = false and
                     # therefore CANNOT touch the file. Skipped once known to be absent.
-                    $handled = $false
+                    $settled = $false      # this item needs no further route this pass
+                    $wasRefused = $false   # ...but a 409 must stay open for the next one
                     if (-not $pluginAbsent)
                     {
                         try
                         {
                             $null = Invoke-WebRequest -Uri "$ServerUrl/JFLint/$script:remove_route/$($v.Id)" -Headers $hdr -Method Delete -ErrorAction Stop
-                            $safe++; $handled = $true
+                            $safe++; $settled = $true
                         }
                         catch
                         {
@@ -2659,22 +2687,22 @@ function Show-MissingWpf
                             # route ran and the item was not there, 404 means there is no
                             # such route. Without it both would read as "already gone" and
                             # a missing plugin would look like a clean removal.
-                            if ($status -eq 410) { $already++; $handled = $true }
+                            if ($status -eq 410) { $already++; $settled = $true }
                             elseif ($status -eq 404) { $pluginAbsent = $true }
                             elseif ($status -eq 401 -or $status -eq 403) { throw }
                             elseif ($status -eq 409)
                             {
-                                # The route refused a parent that still has children, so
-                                # this list was incomplete or mis-ordered. Do NOT fall
-                                # through to the stock route: that one would accept it and
-                                # delete the whole subtree as one batch - the #16120 case
-                                # this refusal exists to prevent. Count it and say so.
-                                $failed++; $handled = $true
-                                [Console]::WriteLine("[jf-lint] refused (409), item still has children: $($v.Name)")
+                                # Refused for still having children. NOT counted as failed
+                                # here and NOT retried on the stock route - that one would
+                                # accept it and delete the whole subtree as one batch, the
+                                # #16120 case this refusal exists to prevent. It goes to the
+                                # next pass instead, which asks what it has below it now.
+                                $refused.Add($v)
+                                $settled = $true; $wasRefused = $true
                             }
                             else
                             {
-                                $failed++; $handled = $true
+                                $failed++; $settled = $true
                                 [Console]::WriteLine("[jf-lint] JFLint remove failed for $($v.Name): $($_.Exception.Message)")
                             }
                         }
@@ -2682,7 +2710,7 @@ function Show-MissingWpf
 
                     # Stage 2: the stock route. It deletes the file as well - which is why
                     # nothing gets here unless every path was checked missing a moment ago.
-                    if (-not $handled)
+                    if (-not $settled)
                     {
                         try
                         {
@@ -2703,7 +2731,39 @@ function Show-MissingWpf
                             }
                         }
                     }
+
+                    # Everything except a 409 is finished with; a refused item stays open.
+                    if (-not $wasRefused) { $null = $handled.Add($v.Id) }
                 }
+
+                if ($refused.Count -eq 0) { $stillRefused = @(); break }
+
+                # Ask the refused items what hangs below them NOW. Anything new is a child
+                # that appeared while this ran - the virtual episodes Jellyfin creates once
+                # a season loses its files.
+                $again = @(& $expand_victims $refused)
+                $fresh = @($again | Where-Object { -not $handled.Contains($_.Id) -and $_.Id -notin @($refused | ForEach-Object { $_.Id }) })
+                if ($fresh.Count -eq 0)
+                {
+                    # Refused, but nothing new below them - not the race, a real failure.
+                    $stillRefused = @($refused)
+                    break
+                }
+                $grown += $fresh.Count
+                $total += $fresh.Count
+                [Console]::WriteLine("[jf-lint] pass $pass`: $($refused.Count) refused, $($fresh.Count) new child item(s) appeared - retrying")
+                $queue = $again
+                $stillRefused = @($refused)
+                }
+
+                foreach ($r in $stillRefused)
+                {
+                    $failed++
+                    [Console]::WriteLine("[jf-lint] still refused (409), gave up: $($r.Name)")
+                }
+
+                # $grown is reported per pass on the console rather than in the summary -
+                # the status line already carries five numbers.
                 $script:remove_result = @{ Safe = $safe; Stock = $stock; Already = $already; Failed = $failed }
                 $cw.DialogResult = $true
             })
