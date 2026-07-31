@@ -97,7 +97,7 @@ Set-StrictMode -Version Latest
 # The single place the version is written down. It goes into the window title, so a
 # screenshot says which build it came from. Keep it in step with the top heading of
 # CHANGELOG.md; the comment-based help above deliberately carries no second copy.
-$script:Version = '1.4.3'
+$script:Version = '1.5.0'
 
 # Jellyfin OMITS a property instead of sending it as null, and the config object only
 # carries the keys someone actually wrote. Under StrictMode a plain $item.Foo is
@@ -804,7 +804,7 @@ function Show-MissingWpf
                     </ScrollViewer>
                 </DockPanel>
             </TabItem>
-            <!-- The only tab whose data comes from the DISK rather than the API. -->
+            <!-- Reads the DISK rather than the API, like Tab_Subs and Tab_Stale. -->
             <TabItem x:Name="Tab_Subs" Header="{{TabSubsHeader}}">
                 <DockPanel Margin="4">
                     <TextBlock DockPanel.Dock="Top" Margin="2,0,2,6" Foreground="Gray" TextWrapping="Wrap"
@@ -834,6 +834,78 @@ function Show-MissingWpf
                                 <!-- Neutral header: the rows of this tab carry a WINDOWS path,
                                      because the checks behind them read the disk directly. -->
                                 <DataGridTextColumn Header="{{ColPath}}" Binding="{Binding JellyfinFolder}" Width="500" MinWidth="200"/>
+                            </DataGrid.Columns>
+                            <DataGrid.GroupStyle>
+                                <GroupStyle ContainerStyle="{StaticResource GroupExpander}"/>
+                            </DataGrid.GroupStyle>
+                        </DataGrid>
+                    </ScrollViewer>
+                </DockPanel>
+            </TabItem>
+            <!-- Compares the library against the DISK the other way round from Tab_Orphan:
+                 that one finds folders Jellyfin cannot see, this one finds paths Jellyfin
+                 still believes in. Cheap enough to load by itself - see the scan. -->
+            <TabItem x:Name="Tab_Stale" Header="{{TabStaleHeader}}">
+                <DockPanel Margin="4">
+                    <TextBlock DockPanel.Dock="Top" Margin="2,0,2,6" Foreground="Gray" TextWrapping="Wrap"
+                               Text="{{TabStaleHint}}"/>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <TextBlock Text="{{SearchLabel}}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBox x:Name="Filter_Stale" Padding="4"/>
+                    </DockPanel>
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                        <DataGrid ScrollViewer.HorizontalScrollBarVisibility="Disabled" x:Name="Grid_Stale" AutoGenerateColumns="False" IsReadOnly="True"
+                                  HeadersVisibility="Column" CanUserAddRows="False"
+                                  VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.VirtualizationMode="Standard"
+                                  GridLinesVisibility="Horizontal">
+                            <DataGrid.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="{{CtxCopyDiag}}" InputGestureText="{{CtxCopyDiagGesture}}"/>
+                                </ContextMenu>
+                            </DataGrid.ContextMenu>
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="{{ColSeries}}" Binding="{Binding Series}" Width="300" MinWidth="120"/>
+                                <DataGridTextColumn Header="{{ColFinding}}" Binding="{Binding Finding}" SortMemberPath="SortKey" Width="330" MinWidth="120"/>
+                                <!-- The JELLYFIN path on purpose: it is what stands in the
+                                     database and what the diagnosis translates back. -->
+                                <DataGridTextColumn Header="{{ColPath}}" Binding="{Binding JellyfinFolder}" Width="500" MinWidth="200"/>
+                            </DataGrid.Columns>
+                            <DataGrid.GroupStyle>
+                                <GroupStyle ContainerStyle="{StaticResource GroupExpander}"/>
+                            </DataGrid.GroupStyle>
+                        </DataGrid>
+                    </ScrollViewer>
+                </DockPanel>
+            </TabItem>
+            <!-- The server's own log, not the API. Behind a button: 7 days is ~30 MB over
+                 HTTP, and a log is something you go and look at, not something you want
+                 fetched on every start. -->
+            <TabItem x:Name="Tab_Log" Header="{{TabLogHeader}}">
+                <DockPanel Margin="4">
+                    <TextBlock DockPanel.Dock="Top" Margin="2,0,2,6" Foreground="Gray" TextWrapping="Wrap"
+                               Text="{{TabLogHint}}"/>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <TextBlock Text="{{SearchLabel}}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <Button x:Name="Btn_Scan_Log" DockPanel.Dock="Right" Margin="8,0,0,0" Padding="8,2"
+                                Content="{{TabLogScan}}" ToolTip="{{TabLogScanTip}}"/>
+                        <TextBox x:Name="Filter_Log" Padding="4"/>
+                    </DockPanel>
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                        <DataGrid ScrollViewer.HorizontalScrollBarVisibility="Disabled" x:Name="Grid_Log" AutoGenerateColumns="False" IsReadOnly="True"
+                                  HeadersVisibility="Column" CanUserAddRows="False"
+                                  VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.VirtualizationMode="Standard"
+                                  GridLinesVisibility="Horizontal">
+                            <DataGrid.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="{{CtxCopyDiag}}" InputGestureText="{{CtxCopyDiagGesture}}"/>
+                                </ContextMenu>
+                            </DataGrid.ContextMenu>
+                            <DataGrid.Columns>
+                                <!-- Same row shape as every other findings tab, only the two
+                                     headers differ: a log line has a time, not a series. -->
+                                <DataGridTextColumn Header="{{ColWhen}}" Binding="{Binding Series}" SortMemberPath="SortKey" Width="190" MinWidth="120"/>
+                                <DataGridTextColumn Header="{{ColMessage}}" Binding="{Binding Finding}" Width="620" MinWidth="200"/>
+                                <DataGridTextColumn Header="{{ColPath}}" Binding="{Binding JellyfinFolder}" Width="420" MinWidth="200"/>
                             </DataGrid.Columns>
                             <DataGrid.GroupStyle>
                                 <GroupStyle ContainerStyle="{StaticResource GroupExpander}"/>
@@ -896,6 +968,8 @@ function Show-MissingWpf
             DupSeason = @{ TabName = 'Tab_DupSeason'; GridName = 'Grid_DupSeason'; FilterName = 'Filter_DupSeason'; LabelKey = 'TabDupSeasonHeader'; Auto = $true }
             DeadEnd   = @{ TabName = 'Tab_DeadEnd';   GridName = 'Grid_DeadEnd';   FilterName = 'Filter_DeadEnd';   LabelKey = 'TabDeadEndHeader';   Auto = $true }
             Subs      = @{ TabName = 'Tab_Subs';      GridName = 'Grid_Subs';      FilterName = 'Filter_Subs';      LabelKey = 'TabSubsHeader';      Auto = $false }
+            Stale     = @{ TabName = 'Tab_Stale';     GridName = 'Grid_Stale';     FilterName = 'Filter_Stale';     LabelKey = 'TabStaleHeader';     Auto = $true }
+            Log       = @{ TabName = 'Tab_Log';       GridName = 'Grid_Log';       FilterName = 'Filter_Log';       LabelKey = 'TabLogHeader';       Auto = $false }
         }
         # Resolve every x:Name once. A typo here is a hard stop rather than a $null that only
         # shows up as a dead button much later. Only the *Name roles are x:Names - without
@@ -938,13 +1012,20 @@ function Show-MissingWpf
         $filter_deadend  = $script:tab_ui['DeadEnd'].Filter
         $grid_subs       = $script:tab_ui['Subs'].Grid
         $filter_subs     = $script:tab_ui['Subs'].Filter
+        $grid_stale      = $script:tab_ui['Stale'].Grid
+        $filter_stale    = $script:tab_ui['Stale'].Filter
+        $grid_log        = $script:tab_ui['Log'].Grid
+        $filter_log      = $script:tab_ui['Log'].Filter
         # The order the tab headers appear in. THIS is the only place it is written down:
         # WPF lays them out in the order of TabControl.Items, and that collection can be
         # reordered at runtime (verified: headers A,B,C become C,A,B, FindName still
         # resolves, content and selection survive). TabIndex does NOT do it - that only
         # steers the Tab key.
-        $script:tab_order = @('Missing', 'Unknown', 'Extras', 'Mismatch', 'NoId', 'Orphan',
-                              'Layout', 'DupSeason', 'DeadEnd', 'Subs')
+        # Stale sits next to Orphan on purpose: they are the SAME comparison in opposite
+        # directions - folder on disk the library does not know, against library path that
+        # is no longer on disk. Log goes last, it is the only tab not about the library.
+        $script:tab_order = @('Missing', 'Unknown', 'Extras', 'Mismatch', 'NoId', 'Orphan', 'Stale',
+                              'Layout', 'DupSeason', 'DeadEnd', 'Subs', 'Log')
 
         # Name-and-grid pairs, for the column widths in the state file.
         $script:grids_by_name = @(foreach ($e in $script:tab_ui.Values) {
@@ -1026,6 +1107,8 @@ function Show-MissingWpf
         $script:view_dupseason = $null
         $script:view_deadend   = $null
         $script:view_subs      = $null
+        $script:view_stale     = $null
+        $script:view_log       = $null
         $filter_missing = $window.FindName('Filter_Missing')
         $sort   = $window.FindName('Sort')
         $status = $window.FindName('Status')
@@ -1038,6 +1121,7 @@ function Show-MissingWpf
         $btn_everything_series   = $window.FindName('Btn_Everything_Series')
         $btn_everything_season   = $window.FindName('Btn_Everything_Season')
         $btn_scan_folders = $window.FindName('Btn_Scan_Folders')
+        $btn_scan_log     = $window.FindName('Btn_Scan_Log')
         $zoom          = $window.FindName('Zoom')
         $zoom_label     = $window.FindName('Zoom_Label')
 
@@ -1595,10 +1679,14 @@ function Show-MissingWpf
         $dupSeasonFilter = [Predicate[object]] { param($item) Test-FindingRow $item $filter_dupseason.Text }
         $deadEndFilter   = [Predicate[object]] { param($item) Test-FindingRow $item $filter_deadend.Text }
         $subsFilter      = [Predicate[object]] { param($item) Test-FindingRow $item $filter_subs.Text }
+        $staleFilter     = [Predicate[object]] { param($item) Test-FindingRow $item $filter_stale.Text }
+        $logFilter       = [Predicate[object]] { param($item) Test-FindingRow $item $filter_log.Text }
         $filter_layout.Add_TextChanged({    if ($script:view_layout)    { $script:view_layout.Refresh() } })
         $filter_dupseason.Add_TextChanged({ if ($script:view_dupseason) { $script:view_dupseason.Refresh() } })
         $filter_deadend.Add_TextChanged({   if ($script:view_deadend)   { $script:view_deadend.Refresh() } })
         $filter_subs.Add_TextChanged({      if ($script:view_subs)      { $script:view_subs.Refresh() } })
+        $filter_stale.Add_TextChanged({     if ($script:view_stale)     { $script:view_stale.Refresh() } })
+        $filter_log.Add_TextChanged({       if ($script:view_log)       { $script:view_log.Refresh() } })
 
         # Tab 4 (name-vs-folder mismatch): no sort combobox - the DataGrid's own column-header
         # sorting drives it (see the Sorting handler below). $apply_sort_mismatch applies a sort by any
@@ -2159,16 +2247,17 @@ function Show-MissingWpf
             }
         })
 
-        # ---- The four findings tabs: Layout, DupSeason, DeadEnd, Subs ----
+        # ---- The findings tabs: Layout, DupSeason, DeadEnd, Subs, Stale, Log ----
         # Same row shape, same behaviour, so they are wired ONCE in a loop over the table
-        # instead of four times by hand. Four hand-written copies is precisely how the Setup
-        # tab ended up without a zoomed context menu and without stored column widths.
+        # instead of once per tab by hand. Hand-written copies is precisely how the Setup
+        # tab ended up without a zoomed context menu and without stored column widths - and
+        # why adding two tabs here costs one entry in this list rather than six new blocks.
         #
         # None of the handlers captures its grid: the three input events get it as $s, and
         # the context menu carries it in the MenuItem's Tag. A loop that captured $g in the
-        # scriptblock would give all four the LAST grid - the classic loop-capture bug, and
+        # scriptblock would give them all the LAST grid - the classic loop-capture bug, and
         # a silent one, because the menu would still open.
-        $finding_tab_keys = @('Layout', 'DupSeason', 'DeadEnd', 'Subs')
+        $finding_tab_keys = @('Layout', 'DupSeason', 'DeadEnd', 'Subs', 'Stale', 'Log')
 
         # Their rows come from different scans, so the path is a Jellyfin one (the API
         # checks) or already a Windows one (the disk checks) - and a language-mismatch row
@@ -2365,8 +2454,9 @@ function Show-MissingWpf
         # second, while the others query Jellyfin. Starting it second means its count is
         # there almost immediately instead of last, and it costs the others nothing - each
         # scan has its own runspace and they run side by side.
-        # Same list as the initial load below. 'SubsFolders' is left out on purpose: it
-        # walks the shares and takes two minutes, it has its own button.
+        # Same list as the initial load below. 'SubsFolders' and 'LogErrors' are left out on
+        # purpose - the first walks the shares and takes two minutes, the second pulls 30 MB
+        # of log over HTTP. Both have their own button.
         # Set-Status BEFORE the scans start, not after: the scans print their own "started"
         # line from the runspace, so reporting afterwards put the announcement below the seven
         # lines it announces.
@@ -2383,6 +2473,14 @@ function Show-MissingWpf
             $btn_scan_folders.IsEnabled = $false
             Set-Status 'StScanFolders'
             & $start_scans 'SubsFolders'
+        })
+
+        # The Log tab's fetch. Same shape as the button above: disabled while it runs, and
+        # re-enabled where that scan binds.
+        $btn_scan_log.Add_Click({
+            $btn_scan_log.IsEnabled = $false
+            Set-Status 'StScanLog'
+            & $start_scans 'LogErrors'
         })
 
         # Toolbar buttons act on the selected row of the ACTIVE tab. Tab 1 (missing
@@ -3820,6 +3918,300 @@ function Show-MissingWpf
             @($rows | Sort-Object Sort1, Drive, Folder)
         }
 
+        # Every path the library believes in, held against the disk. The inverse of the
+        # Orphan scan, and the check that would have caught every corpse of 2026-07-31:
+        # renamed release folders whose old items stayed behind, a series moved to another
+        # share, a file lifted out of its season folder.
+        #
+        # It is not academic. A stale item can take the whole server down with it: on
+        # 10.11.x, deleting one during a scan hits the UserData UNIQUE constraint
+        # (jellyfin/jellyfin#16120, fixed in v12 only) and the scan aborts - which is how
+        # seven Royal Pains season folders stayed out of the library for weeks.
+        #
+        # Two measurements shaped this, both taken 2026-07-31 against 29.760 items:
+        #   - one Test-Path per item would be 29.760 SMB round trips. Grouping by PARENT
+        #     directory and listing each parent ONCE brings that down to 8.242 listings,
+        #     and folders and files fall out of the same listing - so episodes cost nothing
+        #     on top of their season folder.
+        #   - over those 8.242 directories COLD: Get-ChildItem 220 s, [IO.Directory] 12,4 s.
+        #     Factor 18, and it is PowerShell object construction rather than the network -
+        #     a second pass over the same directories took 10,7 s, so SMB caches next to
+        #     nothing (factor 1,2) and the cold figure is the real one.
+        # Mapping through parallel string[] instead of PSCustomObjects saves another 79 s.
+        #
+        # End to end in a runspace: ~36 s against an idle server, ~75 s while it was busy
+        # serving something else. That is slower than a click feels but far below the two
+        # minutes of the Subs scan, and it runs in its own runspace beside the others - so
+        # it loads automatically. A warning behind a button is a warning nobody sees.
+        #
+        # Beware when re-measuring: the first comparison here was rigged without my
+        # noticing, because Get-ChildItem ran over the sample FIRST and left the directories
+        # warm for [IO.Directory]. It reported factor 33 and a 6,6 s walk, both wrong. One
+        # method per process, cold, or the number means nothing.
+        $scanStaleScript = {
+            param($ServerUrl, $ApiKey, $UserId, $State, $Extra, $Lang)
+            Set-StrictMode -Version Latest
+            $ErrorActionPreference = 'Stop'
+            $headers = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
+
+            # Filtered, not just wrapped: @($null) is a ONE-element array holding $null.
+            $mappings = @($Extra.Mappings | Where-Object { $null -ne $_ })
+            if ($mappings.Count -eq 0) { $State.Total = 1; $State.Done = 1; return @() }
+            # Longest prefix first, so a mapping nested inside another one still wins.
+            $prefixes = @($mappings | Sort-Object { $_.JellyfinPath.Length } -Descending)
+
+            $State.Total = 3
+            $State.Done = 0
+            $State.Phase = $Lang.TabStalePhaseFetch
+
+            # Plain assignment, NOT @(Invoke-RestMethod ...) - the call already returns an
+            # object and @() would wrap it into a single element.
+            $response = Invoke-RestMethod -Uri "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Series,Season,Episode,Movie&Fields=Path&Limit=200000" -Headers $headers -ErrorAction Stop
+            # Items without a path are virtual provider entries (the "missing episodes" the
+            # first tab is about). They cannot be stale - there is nothing to be stale.
+            $items = @($response.Items | Where-Object {
+                $_.PSObject.Properties['Path'] -and -not [string]::IsNullOrWhiteSpace($_.Path) })
+            $State.Done = 1
+
+            $State.Phase = $Lang.TabStalePhaseMap
+            # Parallel arrays rather than objects: 1,7 s instead of 81 s at this size.
+            $count = $items.Count
+            $winPaths = [string[]]::new($count)
+            $parentOf = [string[]]::new($count)
+            $leafOf   = [string[]]::new($count)
+            for ($n = 0; $n -lt $count; $n++)
+            {
+                $p = [string]$items[$n].Path
+                foreach ($m in $prefixes)
+                {
+                    if ($p.StartsWith($m.JellyfinPath, [StringComparison]::OrdinalIgnoreCase))
+                    {
+                        # A path no mapping covers is left at $null and never checked:
+                        # Jellyfin's own data directory and mounts outside the shares are
+                        # unreachable from here, and calling them gone would be a false alarm.
+                        $w = ($m.LocalPath + $p.Substring($m.JellyfinPath.Length)).Replace('/', '\').TrimEnd('\')
+                        $winPaths[$n] = $w
+                        $parentOf[$n] = [System.IO.Path]::GetDirectoryName($w)
+                        $leafOf[$n]   = [System.IO.Path]::GetFileName($w)
+                        break
+                    }
+                }
+            }
+            $State.Done = 2
+
+            # One listing per distinct parent, names into a case-insensitive set. Windows
+            # paths are case-insensitive, and Jellyfin's stored casing does not always match
+            # what is on the disk - an ordinal comparison would report healthy items as gone.
+            $State.Phase = $Lang.TabStalePhaseDisk
+            $byParent = @{}
+            for ($n = 0; $n -lt $count; $n++)
+            {
+                if (-not $parentOf[$n]) { continue }
+                if (-not $byParent.ContainsKey($parentOf[$n])) { $byParent[$parentOf[$n]] = [System.Collections.Generic.List[int]]::new() }
+                $byParent[$parentOf[$n]].Add($n)
+            }
+
+            $goneIdx = [System.Collections.Generic.List[int]]::new()
+            foreach ($parent in $byParent.Keys)
+            {
+                $names = $null
+                try
+                {
+                    $names = New-Object System.Collections.Generic.HashSet[string] ([StringComparer]::OrdinalIgnoreCase)
+                    foreach ($e in [System.IO.Directory]::GetFileSystemEntries($parent))
+                    {
+                        $null = $names.Add([System.IO.Path]::GetFileName($e))
+                    }
+                }
+                catch { $names = $null }   # parent itself is gone, or the share is not reachable
+                foreach ($n in $byParent[$parent])
+                {
+                    if ($null -eq $names -or -not $names.Contains($leafOf[$n])) { $goneIdx.Add($n) }
+                }
+            }
+
+            # A gone series folder drags its seasons and episodes with it. Reporting all 14
+            # would bury the one line that matters, so only the TOPMOST gone path becomes a
+            # row and the rest are counted into it.
+            $goneSet = New-Object System.Collections.Generic.HashSet[string] ([StringComparer]::OrdinalIgnoreCase)
+            foreach ($n in $goneIdx) { $null = $goneSet.Add($winPaths[$n]) }
+            $hiddenBelow = @{}
+            $tops = [System.Collections.Generic.List[int]]::new()
+            foreach ($n in $goneIdx)
+            {
+                $ancestor = $null
+                $walk = [System.IO.Path]::GetDirectoryName($winPaths[$n])
+                while ($walk)
+                {
+                    if ($goneSet.Contains($walk)) { $ancestor = $walk; break }
+                    $next = [System.IO.Path]::GetDirectoryName($walk)
+                    if ($next -eq $walk) { break }
+                    $walk = $next
+                }
+                if ($ancestor) { $hiddenBelow[$ancestor] = 1 + [int]$hiddenBelow[$ancestor] }
+                else { $tops.Add($n) }
+            }
+
+            $rows = [System.Collections.Generic.List[object]]::new()
+            foreach ($n in $tops)
+            {
+                $type = [string]$items[$n].Type
+                $isFolder = $type -in @('Series', 'Season')
+                $below = [int]$hiddenBelow[$winPaths[$n]]
+                $finding = if ($below -gt 0) { $Lang.TabStaleGoneWith -f $type, $below }
+                           else { $Lang.TabStaleGone -f $type }
+                # Built here, NOT inline below: inside a method call's argument list the
+                # parser splits at the comma before -f ever runs, so the operator would see
+                # only the first value and throw a FormatException.
+                # Sorts the ones that hide the most behind them to the top.
+                $sortKey = '{0:D6} {1}' -f (999999 - $below), $type
+                $rows.Add([pscustomobject]@{
+                    Group = ''
+                    Series = [string]$items[$n].Name
+                    Finding = $finding
+                    SortKey = $sortKey
+                    # The Jellyfin path, not the Windows one: this is the string that stands
+                    # in the database, and the diagnosis translates it back on demand.
+                    JellyfinFolder = [string]$items[$n].Path
+                    Sort1 = $(if ($isFolder) { 0 } else { 1 })
+                    IsPlaceholder = $false
+                })
+            }
+            $State.Done = 3
+
+            # Both categories always show, even empty ones: a group that is simply absent
+            # looks exactly like a check that was never made. WPF drops empty groups, so an
+            # empty one gets a placeholder row - and because that row would falsify an
+            # ItemCount in the header, the count travels in the group name.
+            $folderCount = @($rows | Where-Object { $_.Sort1 -eq 0 }).Count
+            $fileCount   = @($rows | Where-Object { $_.Sort1 -eq 1 }).Count
+            $folderTitle = $Lang.TabStaleGroupFolder -f $folderCount
+            $fileTitle   = $Lang.TabStaleGroupFile -f $fileCount
+            foreach ($row in $rows) { $row.Group = if ($row.Sort1 -eq 0) { $folderTitle } else { $fileTitle } }
+            if ($folderCount -eq 0) {
+                $rows.Add([pscustomobject]@{ Group = $folderTitle; Series = ''; Finding = $Lang.TabStaleEmpty; SortKey = ''; JellyfinFolder = ''; Sort1 = 0; IsPlaceholder = $true })
+            }
+            if ($fileCount -eq 0) {
+                $rows.Add([pscustomobject]@{ Group = $fileTitle; Series = ''; Finding = $Lang.TabStaleEmpty; SortKey = ''; JellyfinFolder = ''; Sort1 = 1; IsPlaceholder = $true })
+            }
+            @($rows | Sort-Object Sort1, SortKey, Series)
+        }
+
+        # The server's own errors and warnings. jf-lint asks the API what the library looks
+        # like; this asks the server what went wrong while building it - which is a different
+        # question, and the only one that catches a scan that died halfway.
+        #
+        # Measured 2026-07-31: 7 days of server logs are ~30 MB. Fetching is cheap (153 ms
+        # for 10 MB), the regex over every line is not (~1,1 s per 10 MB), so a Contains()
+        # pre-filter decides first and the regex only ever sees lines that already matched.
+        # End to end that comes to 2,5 s for 8 files, against ~4 s without the pre-filter.
+        $scanLogScript = {
+            param($ServerUrl, $ApiKey, $UserId, $State, $Extra, $Lang)
+            Set-StrictMode -Version Latest
+            $ErrorActionPreference = 'Stop'
+            $headers = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
+            $inv = [System.Globalization.CultureInfo]::InvariantCulture
+
+            $days = [int]$Extra.Days
+            $logs = Invoke-RestMethod -Uri "$ServerUrl/System/Logs" -Headers $headers -ErrorAction Stop
+            # Only the server's own logs. The FFmpeg ones are transcode noise and would
+            # drown everything worth reading.
+            $cutoff = (Get-Date).AddDays(-$days)
+            $wanted = @($logs |
+                Where-Object { $_.Name -like 'jellyfin*.log' } |
+                Where-Object { [datetime]$_.DateModified -ge $cutoff } |
+                Sort-Object { [datetime]$_.DateModified } -Descending)
+
+            $State.Total = [Math]::Max($wanted.Count, 1)
+            $State.Done = 0
+            if ($wanted.Count -eq 0)
+            {
+                $State.Done = 1
+                $title = $Lang.TabLogGroupErr -f 0
+                return @([pscustomobject]@{ Group = $title; Series = ''; Finding = $Lang.TabLogEmpty; SortKey = ''; JellyfinFolder = ''; Sort1 = 0; IsPlaceholder = $true })
+            }
+
+            # Serilog's default layout: [<timestamp>] [<level>] [<thread>] <source>: <message>
+            $rx = [regex]::new('^\[(?<ts>[^\]]+)\]\s+\[(?<lvl>ERR|WRN)\]\s+(?<rest>.*)$', 'Compiled')
+            # Jellyfin quotes paths, so the row can carry one and double-click can open it.
+            $rxPath = [regex]::new('"(?<p>(?:/|[A-Za-z]:\\|\\\\)[^"]+)"', 'Compiled')
+
+            $hits = [System.Collections.Generic.List[object]]::new()
+            foreach ($f in $wanted)
+            {
+                $State.Phase = $Lang.TabLogPhase -f $f.Name
+                $text = $null
+                try { $text = Invoke-RestMethod -Uri "$ServerUrl/System/Logs/Log?name=$([uri]::EscapeDataString($f.Name))" -Headers $headers -ErrorAction Stop }
+                catch { $State.Done++; continue }
+                if (-not $text) { $State.Done++; continue }
+
+                foreach ($line in ($text -split "`r?`n"))
+                {
+                    # The cheap test first. A regex over all 92.000 lines of a 10 MB file
+                    # costs about a second; this costs almost nothing and rejects 99,9 %.
+                    if (-not ($line.Contains('] [ERR] ') -or $line.Contains('] [WRN] '))) { continue }
+                    $m = $rx.Match($line)
+                    if (-not $m.Success) { continue }
+                    $rest = $m.Groups['rest'].Value
+                    $pm = $rxPath.Match($rest)
+                    $hits.Add([pscustomobject]@{
+                        Level = $m.Groups['lvl'].Value
+                        Ts    = $m.Groups['ts'].Value
+                        Msg   = $rest
+                        Path  = $(if ($pm.Success) { $pm.Groups['p'].Value } else { '' })
+                    })
+                }
+                $State.Done++
+            }
+
+            # The same message repeats hundreds of times - once per item of a failed scan.
+            # Collapsing on the message with its variable parts blanked turns that into one
+            # row with a count, which is the difference between a readable tab and a dump.
+            $rows = [System.Collections.Generic.List[object]]::new()
+            $groups = $hits | Group-Object { $_.Level + '|' + (($_.Msg -replace '"[^"]*"', '"*"') -replace '\d+', '#') }
+            foreach ($g in $groups)
+            {
+                $newest = @($g.Group | Sort-Object Ts -Descending)[0]
+                $isErr = $newest.Level -eq 'ERR'
+                # Timestamp shortened to the minute: the seconds of one sample out of 400
+                # occurrences pretend to a precision that is not there.
+                $when = $newest.Ts
+                if ($when.Length -ge 16) { $when = $when.Substring(0, 16) }
+                $count = $g.Count
+                # Both built here, NOT inline below: inside a method call's argument list the
+                # parser splits at the comma before -f ever runs, so the operator would see
+                # only the first value and throw a FormatException.
+                $label = if ($count -gt 1) { '{0}  ({1}x)' -f $when, $count } else { $when }
+                # Most frequent first, then newest - a message seen 400 times is the one
+                # that broke something.
+                $sortKey = '{0:D6} {1}' -f (999999 - $count), $newest.Ts
+                $rows.Add([pscustomobject]@{
+                    Group = ''
+                    Series = $label
+                    # The newest occurrence verbatim, not the collapsed pattern: the pattern
+                    # is for grouping, the real line is what one has to act on.
+                    Finding = $newest.Msg
+                    SortKey = $sortKey
+                    JellyfinFolder = $newest.Path
+                    Sort1 = $(if ($isErr) { 0 } else { 1 })
+                    IsPlaceholder = $false
+                })
+            }
+
+            $errCount  = @($rows | Where-Object { $_.Sort1 -eq 0 }).Count
+            $warnCount = @($rows | Where-Object { $_.Sort1 -eq 1 }).Count
+            $errTitle  = $Lang.TabLogGroupErr -f $errCount
+            $warnTitle = $Lang.TabLogGroupWarn -f $warnCount
+            foreach ($row in $rows) { $row.Group = if ($row.Sort1 -eq 0) { $errTitle } else { $warnTitle } }
+            if ($errCount -eq 0) {
+                $rows.Add([pscustomobject]@{ Group = $errTitle; Series = ''; Finding = $Lang.TabLogEmpty; SortKey = ''; JellyfinFolder = ''; Sort1 = 0; IsPlaceholder = $true })
+            }
+            if ($warnCount -eq 0) {
+                $rows.Add([pscustomobject]@{ Group = $warnTitle; Series = ''; Finding = $Lang.TabLogEmpty; SortKey = ''; JellyfinFolder = ''; Sort1 = 1; IsPlaceholder = $true })
+            }
+            @($rows | Sort-Object Sort1, SortKey)
+        }
+
         # ---- One scan pipeline for every tab ----
         # Per scan: its scriptblock, its thread-safe progress state, the tab header to label,
         # and - while it runs - its runspace and handle. Driving everything from one table is
@@ -3843,6 +4235,13 @@ function Show-MissingWpf
             # NOT in any automatic start list: it walks every library root over SMB and takes
             # about two minutes. The "check folders" button on the Subtitles tab starts it.
             SubsFolders = @{ Script = $scanSubsScript;     State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = @{ Mappings = $PathMappings; BaseFolders = $MediaFolders }; TabKeys = @('Subs') }
+            # Touches the disk like SubsFolders, but only the parent directory of each item
+            # instead of walking whole shares: ~18 s measured, so it loads automatically.
+            # A warning nobody clicks is a warning nobody sees.
+            Stale     = @{ Script = $scanStaleScript;     State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = @{ Mappings = $PathMappings }; TabKeys = @('Stale') }
+            # NOT automatic: 7 days of logs are ~30 MB over HTTP, and a log is something one
+            # goes and looks at. The button on the tab starts it.
+            LogErrors = @{ Script = $scanLogScript;       State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = @{ Days = 7 }; TabKeys = @('Log') }
         }
         # Every tab a scan owns, as $script:tab_ui entries - so a caller gets the TabItem and
         # the label key together and cannot pick up one without the other.
@@ -3894,14 +4293,14 @@ function Show-MissingWpf
         # from starting early, then whatever else there is.
         $script:auto_scans = @(
             'Missing', 'Orphan'
-            $script:scans.Keys | Where-Object { $_ -notin @('Missing', 'Orphan', 'SubsFolders') }
+            $script:scans.Keys | Where-Object { $_ -notin @('Missing', 'Orphan', 'SubsFolders', 'LogErrors') }
         )
 
         # Bind one finished scan's rows. ALWAYS assign ItemsSource BEFORE sorting: replacing
         # an already-bound ItemsSource makes the DataGrid discard the incoming view's
         # SortDescriptions, so sorting first silently loses the order on every refresh.
-        # The four findings tabs bind identically, so this is one routine rather than four
-        # near-identical branches. Grid, header and label all come out of $script:tab_ui via
+        # The findings tabs bind identically, so this is one routine rather than one
+        # near-identical branch each. Grid, header and label all come out of $script:tab_ui via
         # the tab key, so none of them can end up wired to a different tab than the rows.
         # Returns the view, because the search box's TextChanged handler needs to refresh it.
         $bind_finding_tab = {
@@ -4017,6 +4416,13 @@ function Show-MissingWpf
                 'SubsFolders' {
                     $script:view_subs = & $bind_finding_tab 'Subs' @($rows) $subsFilter
                     $btn_scan_folders.IsEnabled = $true
+                }
+                'Stale' {
+                    $script:view_stale = & $bind_finding_tab 'Stale' @($rows) $staleFilter
+                }
+                'LogErrors' {
+                    $script:view_log = & $bind_finding_tab 'Log' @($rows) $logFilter
+                    $btn_scan_log.IsEnabled = $true
                 }
             }
             & $update_title

@@ -8,6 +8,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **"Gone from disk" - the check that would have caught every corpse of this week.** The
+  exact reverse of "Unassigned": that tab finds folders on the disk the library does not
+  know, this one finds paths the library still believes in that are no longer there. Left
+  behind by a renamed release folder, a series moved to another disk, a file lifted out of
+  its season. It found eight, and every single one was a real leftover from this week's
+  clean-up: Royal Pains (with 13 entries hanging below it), both Farscape 720p folders,
+  Psych The Movie, the ER retrospective, and three movie files.
+  This is not cosmetic. On Jellyfin 10.11.x such an entry can abort a whole library scan
+  ([#16120](https://github.com/jellyfin/jellyfin/issues/16120), a `UserData` UNIQUE
+  constraint, fixed in v12 only) - which is exactly how seven Royal Pains season folders
+  stayed out of the library. Nothing in the tool showed that, and the scan aborting is
+  silent. Only the topmost entry is listed; anything below went the same way.
+- **"Server log" - Jellyfin's own errors and warnings of the last 7 days.** jf-lint asks
+  the API what the library *looks like*; this asks the server what went *wrong* building
+  it, which is a different question and the only one that catches a scan that died halfway.
+  Identical messages collapse into one row with a count, newest occurrence shown, most
+  frequent first - 833 rows out of ~30 MB of log, and the top entry named the Royal Pains
+  folder 103 times. Behind a button, like the subtitle checks: it is 30 MB over HTTP.
 - **Three tabs out of the old "Setup" tab, and a new check that had been finding nothing.**
   Setup mixed a layout fault, a duplicate-detection and a copy of tab 2 under a name that
   promised a configuration check. It is now four honest tabs:
