@@ -105,7 +105,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     working series, so the scan marks a row `Removable` rather than the handler guessing.
     The whole removal (expand, disk gate, confirmation window, passes, reporting) was
     factored into one scriptblock both tabs call, instead of a second copy.
-  - The confirmation window inherits the main window''s icon, and remembers its size across
+  - **A right-click selects the row under the cursor** on every findings tab, and gives the
+    grid focus. WPF does neither by itself: the context menu opened on a row that was never
+    left-clicked, `SelectedItems` stayed empty, and every entry acted on nothing — it looked
+    like a broken menu rather than a missing selection. Focus matters too, because without
+    it the row is drawn in the near-invisible "inactive selection" grey and the menu acts on
+    a row nobody can see is chosen. A multi-row selection survives a click inside it.
+  - The confirmation window inherits the main window's icon, and remembers its size across
     runs. It is a second `Window`, so it has no state of its own: the size is measured from
     `RestoreBounds` (maximised or snapped, `Width`/`Height` report the screen instead) and
     stored in the state file the main window writes on close. Read defensively — a state

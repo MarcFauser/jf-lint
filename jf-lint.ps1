@@ -2337,6 +2337,27 @@ function Show-MissingWpf
         {
             $g = $script:tab_ui[$k].Grid
             $g.Add_MouseDoubleClick({ param($s, $e) Open-FindingRowFolder (Get-RowFromEvent $e) })
+            # A right-click does NOT select a row in a WPF DataGrid. Without this, opening
+            # the context menu on an unselected row leaves SelectedItems empty, so every
+            # entry in that menu acts on nothing - it looks like the menu is broken rather
+            # than like a missing selection. Costly here because one of those entries is
+            # the removal.
+            #
+            # An existing multi-row selection is left alone: right-clicking INSIDE it must
+            # keep all of it, which is what one expects when removing several at once.
+            $g.Add_PreviewMouseRightButtonDown({
+                param($s, $e)
+                $item = Get-RowFromEvent $e
+                if ($null -eq $item) { return }        # header, scrollbar, empty space
+                if ($s.SelectedItems -contains $item) { return }
+                $s.SelectedItem = $item
+                # ...and take focus. Without it the grid selects the row but draws it in the
+                # "inactive selection" grey, which on this theme is almost invisible - the
+                # menu then acts on a row the user cannot see is chosen. Reported exactly
+                # that way: "the row is not highlighted, but the next window shows the right
+                # data".
+                $null = $s.Focus()
+            })
             $g.ContextMenu.Items[0].Tag = $g
             $g.ContextMenu.Items[0].Add_Click({ param($s, $e) & $copy_diag_finding $s.Tag.SelectedItems })
             $g.Add_PreviewTextInput({
