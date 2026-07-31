@@ -860,7 +860,11 @@ function Show-MissingWpf
                                   GridLinesVisibility="Horizontal">
                             <DataGrid.ContextMenu>
                                 <ContextMenu>
+                                    <!-- Copy stays FIRST: the shared loop over the findings
+                                         tabs wires Items[0] as the diagnosis entry. -->
                                     <MenuItem Header="{{CtxCopyDiag}}" InputGestureText="{{CtxCopyDiagGesture}}"/>
+                                    <Separator/>
+                                    <MenuItem x:Name="Ctx_Stale_Remove" Header="{{CtxRemoveFromJf}}"/>
                                 </ContextMenu>
                             </DataGrid.ContextMenu>
                             <DataGrid.Columns>
@@ -2483,6 +2487,135 @@ function Show-MissingWpf
             & $start_scans 'LogErrors'
         })
 
+        # ---- "Remove from Jellyfin", on the Gone-from-disk tab only ----
+        # The one destructive thing this tool can do, so it is built to be hard to regret.
+        #
+        # DELETE /Items/{id} passes DeleteOptions { DeleteFileLocation = true } (read in
+        # LibraryController.cs of release-10.11.z, 2026-07-31) - it deletes the FILE too.
+        # On this tab that is meant to be harmless because the path is gone by definition,
+        # but the rows are as old as the last scan and a folder can have come back since.
+        # So every path is re-checked against the disk immediately before anything happens,
+        # and one that exists again blocks the whole removal rather than skipping quietly.
+        #
+        # Order is deepest-first (built in the scan): children go one call at a time before
+        # their parent. Handing Jellyfin the parent alone would make IT delete the children
+        # as one batch, which is the case that trips #16120 on 10.11.x.
+        $do_events = {
+            $frame = [System.Windows.Threading.DispatcherFrame]::new()
+            $null = [System.Windows.Threading.Dispatcher]::CurrentDispatcher.BeginInvoke(
+                [System.Windows.Threading.DispatcherPriority]::Background, [action]{ $frame.Continue = $false })
+            [System.Windows.Threading.Dispatcher]::PushFrame($frame)
+        }
+
+        $confirm_remove = {
+            param($victims, $blocked)
+            $confirmXaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Width="900" Height="520" MinWidth="500" MinHeight="300">
+    <DockPanel x:Name="Root" Margin="12">
+        <TextBlock x:Name="Intro" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,8"/>
+        <TextBlock x:Name="Warn" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,8"
+                   Foreground="#FFB00020" FontWeight="Bold" Visibility="Collapsed"/>
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+            <TextBlock x:Name="Progress" VerticalAlignment="Center" Foreground="Gray"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="Ok" Padding="14,4" Margin="0,0,8,0"/>
+                <Button x:Name="Cancel" Padding="14,4" IsCancel="True"/>
+            </StackPanel>
+        </DockPanel>
+        <DataGrid x:Name="List" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
+                  CanUserAddRows="False" GridLinesVisibility="Horizontal">
+            <DataGrid.Columns>
+                <DataGridTextColumn x:Name="CType" Binding="{Binding Type}" Width="90"/>
+                <DataGridTextColumn x:Name="CName" Binding="{Binding Name}" Width="240"/>
+                <DataGridTextColumn x:Name="CPath" Binding="{Binding Path}" Width="*"/>
+            </DataGrid.Columns>
+        </DataGrid>
+    </DockPanel>
+</Window>
+'@
+            $cw = [System.Windows.Markup.XamlReader]::Load([System.Xml.XmlNodeReader]::new([xml]$confirmXaml))
+            $cw.Owner = $window
+            $cw.Title = $Lang.RemoveTitle
+            # A separate Window is not a visual child of the zoomed panel, so it would sit at
+            # 100 % while everything behind it is scaled. Same ScaleTransform, not a copy - a
+            # Transform may have several parents, and nothing here is scaled twice.
+            $cw.FindName('Root').LayoutTransform = $zoom
+            $cw.FindName('Intro').Text = $Lang.RemoveIntro -f $victims.Count
+            $cw.FindName('List').ItemsSource = @($victims)
+            $cw.FindName('CType').Header = $Lang.ColType
+            $cw.FindName('CName').Header = $Lang.ColName
+            $cw.FindName('CPath').Header = $Lang.ColPath
+            $ok = $cw.FindName('Ok')
+            $ok.Content = $Lang.RemoveBtnOk
+            $cw.FindName('Cancel').Content = $Lang.RemoveBtnCancel
+            $progress = $cw.FindName('Progress')
+
+            if ($blocked.Count -gt 0)
+            {
+                $w = $cw.FindName('Warn')
+                $w.Text = ($Lang.RemoveWarnExists -f $blocked.Count) + [Environment]::NewLine + (($blocked | ForEach-Object { $_.WinPath }) -join [Environment]::NewLine)
+                $w.Visibility = 'Visible'
+                $ok.IsEnabled = $false
+            }
+
+            $script:remove_result = $null
+            $ok.Add_Click({
+                $ok.IsEnabled = $false
+                $done = 0; $failed = 0; $gone404 = 0
+                foreach ($v in $victims)
+                {
+                    $progress.Text = $Lang.RemoveProgress -f ($done + $failed + $gone404 + 1), $victims.Count, $v.Name
+                    & $do_events
+                    try
+                    {
+                        $null = Invoke-WebRequest -Uri "$ServerUrl/Items/$($v.Id)" -Headers @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" } -Method Delete -ErrorAction Stop
+                        $done++
+                    }
+                    catch
+                    {
+                        # Deleting the children can make Jellyfin drop an emptied parent by
+                        # itself; a 404 then means "already gone", which is the goal, not a
+                        # failure. Anything else is one.
+                        if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 404) { $gone404++ }
+                        else { $failed++; [Console]::WriteLine("[jf-lint] remove failed for $($v.Name): $($_.Exception.Message)") }
+                    }
+                }
+                $script:remove_result = @{ Done = $done; Failed = $failed; Already = $gone404 }
+                $cw.DialogResult = $true
+            })
+            $null = $cw.ShowDialog()
+            $script:remove_result
+        }
+
+        $ctx_stale_remove = $window.FindName('Ctx_Stale_Remove')
+        $ctx_stale_remove.Add_Click({
+            $sel = @($grid_stale.SelectedItems | Where-Object { $_ -and -not $_.IsPlaceholder })
+            if ($sel.Count -eq 0) { Set-Status 'StSelectRow'; return }
+
+            # Selecting a parent AND something below it would queue the same id twice; the
+            # second call is a 404 and only looks like a failure. De-duplicated by id.
+            $victims = [System.Collections.Generic.List[object]]::new()
+            $seen = New-Object System.Collections.Generic.HashSet[string]
+            foreach ($row in $sel)
+            {
+                foreach ($v in @($row.Victims)) { if ($seen.Add($v.Id)) { $victims.Add($v) } }
+            }
+            if ($victims.Count -eq 0) { Set-Status 'StSelectRow'; return }
+
+            # The gate. Checked NOW, not when the scan ran - the tab may be minutes old and
+            # a restored folder must not be deleted off the disk by a stale row.
+            $blocked = @($victims | Where-Object { $_.WinPath -and (Test-Path -LiteralPath $_.WinPath) })
+            $result = & $confirm_remove $victims $blocked
+            if ($null -eq $result) { Set-Status 'StRemoveCancelled'; return }
+
+            # One array, not three loose arguments - Set-Status takes [object[]]$Fmt.
+            Set-Status 'StRemoveDone' @($result.Done, $result.Already, $result.Failed)
+            & $start_scans 'Stale'
+        })
+
         # Toolbar buttons act on the selected row of the ACTIVE tab. Tab 1 (missing
         # episodes) uses the season-based helpers; tabs 2 and 3 (files without a season /
         # orphaned extras) act on the file's real path, since those rows carry it directly.
@@ -4048,7 +4181,11 @@ function Show-MissingWpf
                     if ($next -eq $walk) { break }
                     $walk = $next
                 }
-                if ($ancestor) { $hiddenBelow[$ancestor] = 1 + [int]$hiddenBelow[$ancestor] }
+                if ($ancestor)
+                {
+                    if (-not $hiddenBelow.ContainsKey($ancestor)) { $hiddenBelow[$ancestor] = [System.Collections.Generic.List[int]]::new() }
+                    $hiddenBelow[$ancestor].Add($n)
+                }
                 else { $tops.Add($n) }
             }
 
@@ -4057,7 +4194,9 @@ function Show-MissingWpf
             {
                 $type = [string]$items[$n].Type
                 $isFolder = $type -in @('Series', 'Season')
-                $below = [int]$hiddenBelow[$winPaths[$n]]
+                $descendants = @()
+                if ($hiddenBelow.ContainsKey($winPaths[$n])) { $descendants = @($hiddenBelow[$winPaths[$n]]) }
+                $below = $descendants.Count
                 $finding = if ($below -gt 0) { $Lang.TabStaleGoneWith -f $type, $below }
                            else { $Lang.TabStaleGone -f $type }
                 # Built here, NOT inline below: inside a method call's argument list the
@@ -4065,6 +4204,25 @@ function Show-MissingWpf
                 # only the first value and throw a FormatException.
                 # Sorts the ones that hide the most behind them to the top.
                 $sortKey = '{0:D6} {1}' -f (999999 - $below), $type
+
+                # Everything this row stands for, DEEPEST FIRST, the row itself last. That
+                # order is what the removal needs: children before their parent, one call
+                # each. Deleting the parent in one go would take the children with it in a
+                # single batch, which is the exact case that trips #16120 on 10.11.x - and a
+                # failed delete mid-scan is what started this whole tab.
+                $victims = [System.Collections.Generic.List[object]]::new()
+                foreach ($d in ($descendants | Sort-Object { $winPaths[$_].Length } -Descending))
+                {
+                    $victims.Add([pscustomobject]@{
+                        Id = [string]$items[$d].Id; Type = [string]$items[$d].Type
+                        Name = [string]$items[$d].Name; Path = [string]$items[$d].Path
+                        WinPath = $winPaths[$d] })
+                }
+                $victims.Add([pscustomobject]@{
+                    Id = [string]$items[$n].Id; Type = $type
+                    Name = [string]$items[$n].Name; Path = [string]$items[$n].Path
+                    WinPath = $winPaths[$n] })
+
                 $rows.Add([pscustomobject]@{
                     Group = ''
                     Series = [string]$items[$n].Name
@@ -4075,6 +4233,9 @@ function Show-MissingWpf
                     JellyfinFolder = [string]$items[$n].Path
                     Sort1 = $(if ($isFolder) { 0 } else { 1 })
                     IsPlaceholder = $false
+                    # Carried for "Remove from Jellyfin". The WinPath of each is what gets
+                    # re-checked against the disk immediately before anything is deleted.
+                    Victims = $victims.ToArray()
                 })
             }
             $State.Done = 3
@@ -4088,11 +4249,13 @@ function Show-MissingWpf
             $folderTitle = $Lang.TabStaleGroupFolder -f $folderCount
             $fileTitle   = $Lang.TabStaleGroupFile -f $fileCount
             foreach ($row in $rows) { $row.Group = if ($row.Sort1 -eq 0) { $folderTitle } else { $fileTitle } }
+            # Victims on the placeholders too: under StrictMode a property that is merely
+            # absent throws, and the removal handler reads it on whatever is selected.
             if ($folderCount -eq 0) {
-                $rows.Add([pscustomobject]@{ Group = $folderTitle; Series = ''; Finding = $Lang.TabStaleEmpty; SortKey = ''; JellyfinFolder = ''; Sort1 = 0; IsPlaceholder = $true })
+                $rows.Add([pscustomobject]@{ Group = $folderTitle; Series = ''; Finding = $Lang.TabStaleEmpty; SortKey = ''; JellyfinFolder = ''; Sort1 = 0; IsPlaceholder = $true; Victims = @() })
             }
             if ($fileCount -eq 0) {
-                $rows.Add([pscustomobject]@{ Group = $fileTitle; Series = ''; Finding = $Lang.TabStaleEmpty; SortKey = ''; JellyfinFolder = ''; Sort1 = 1; IsPlaceholder = $true })
+                $rows.Add([pscustomobject]@{ Group = $fileTitle; Series = ''; Finding = $Lang.TabStaleEmpty; SortKey = ''; JellyfinFolder = ''; Sort1 = 1; IsPlaceholder = $true; Victims = @() })
             }
             @($rows | Sort-Object Sort1, SortKey, Series)
         }

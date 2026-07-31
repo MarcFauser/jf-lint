@@ -20,6 +20,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   constraint, fixed in v12 only) - which is exactly how seven Royal Pains season folders
   stayed out of the library. Nothing in the tool showed that, and the scan aborting is
   silent. Only the topmost entry is listed; anything below went the same way.
+- **"Remove from Jellyfin" on the Gone-from-disk tab** - right-click, and a separate window
+  lists every entry that would go, with type, name and path, before anything happens.
+  The one destructive thing this tool can do, so it is built to be hard to regret:
+  - **`DELETE /Items/{id}` passes `DeleteOptions { DeleteFileLocation = true }`** (read in
+    `LibraryController.cs` of `release-10.11.z`) - it deletes the **file** as well. On this
+    tab that is meant to be harmless because the path is gone by definition, but the rows
+    are only as fresh as the last scan. So every path is held against the disk again the
+    moment the menu is clicked, and one that has come back **blocks the whole removal**
+    instead of being skipped quietly - it is named in red in the window and the button
+    stays disabled.
+  - **Deepest first, one call each.** Handing Jellyfin a series and letting it delete the
+    children as one batch is the exact case that trips #16120 on 10.11.x. Children go
+    individually, the parent last; a 404 on the way counts as "already gone", not as a
+    failure, because emptying a parent can make Jellyfin drop it by itself.
+  - Selecting a parent and something below it queues each id once, not twice.
 - **"Server log" - Jellyfin's own errors and warnings of the last 7 days.** jf-lint asks
   the API what the library *looks like*; this asks the server what went *wrong* building
   it, which is a different question and the only one that catches a scan that died halfway.
