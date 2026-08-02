@@ -1,0 +1,338 @@
+#Requires -Version 7.0
+<#
+.SYNOPSIS
+    Dissolves a release that has one folder per episode into flat files.
+
+.DESCRIPTION
+    Scene releases often ship one folder per episode, each holding the video, the group's
+    .nfo and a Subs folder. Jellyfin reads those folders as SEASONS and stacks everything
+    onto season 1, so the files have to move up one level - and four things get lost on
+    the way if nobody takes care of them: the episode title (it only exists in the folder
+    name), the season number (the file often carries just Exx), the subtitles, and the
+    scene .nfo (which Jellyfin reads and mis-identifies the item from).
+
+    Naming follows the rules the user laid down, see the mediathek-flachmachen skill:
+      - release tags stay untouched, only the missing parts are added
+      - the episode token is replaced IN PLACE by SxxExx followed by the title
+      - three digits (SxxExxx) only when THIS season has more than 99 episodes
+      - case follows the file: an all-lowercase name gets s01e01, otherwise S01E01
+      - a redundant season marker in the release name is dropped (…live.2.e05 -> …s02e05)
+
+    Subtitle language is READ, never assumed: from the id: line of a VobSub .idx, or from
+    a language tag already in the name. If neither says anything, the run is refused.
+
+    Nothing is written before the whole plan validates. A plan that is only half valid
+    must not be half executed. Empty folders are reported, not deleted - that is the
+    user's call, and it has to happen BEFORE Jellyfin is notified.
+
+.PARAMETER Path
+    The release folder that contains one sub-folder per episode.
+
+.PARAMETER Season
+    Season number for these episodes. Defaults to the Sxx found in the folder name.
+
+.PARAMETER Apply
+    Actually move files. Without it the script only prints the plan.
+
+.PARAMETER Undo
+    Path to a journal written by an earlier -Apply run. Moves every file back to where
+    it came from and verifies the sizes, then leaves the journal alone.
+
+.EXAMPLE
+    .\Flatten-EpisodeFolders.ps1 -Path '\\server\share\Show.S02.German...'
+    .\Flatten-EpisodeFolders.ps1 -Path '...' -Apply
+    .\Flatten-EpisodeFolders.ps1 -Undo '.\tmp\flatten-Show.S02...-20260802-011530.json'
+
+.NOTES
+    Every -Apply run writes a journal of "from -> to" into tmp\ BEFORE the first file is
+    touched, so a rename is always reversible. Demanded by the user on 2026-08-02.
+#>
+[CmdletBinding(DefaultParameterSetName = 'Flatten')]
+param(
+    [Parameter(Mandatory, ParameterSetName = 'Flatten')]
+    [string]$Path,
+
+    [Parameter(ParameterSetName = 'Flatten')]
+    [ValidateRange(0, 99)]
+    [int]$Season = -1,
+
+    [Parameter(ParameterSetName = 'Flatten')]
+    [switch]$Apply,
+
+    [Parameter(Mandatory, ParameterSetName = 'Undo')]
+    [string]$Undo
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+# Where a release name starts. The episode title is whatever sits between the episode
+# token and the first of these - everything from here on is a tag and stays untouched.
+$script:TagWords = @(
+    'German', 'GERMAN', 'English', 'ENGLiSH', 'MULTi', 'DL', 'DUBBED', 'Dubbed',
+    'UNCUT', 'Uncut', 'COMPLETE', 'Complete', 'AC3', 'AC3D', 'DD51', 'DTS', 'EAC3',
+    '1080p', '720p', '2160p', '480p', 'WEB', 'WEBRip', 'BluRay', 'BDRip', 'DVDRip',
+    'HDTV', 'x264', 'x265', 'H264', 'H265', 'HEVC', 'XViD', 'ANiME', 'AmazonHD'
+)
+
+$subtitleExtensions = @('.idx', '.sub', '.srt', '.ass', '.ssa', '.sup', '.vtt')
+
+$script:JournalDir = Join-Path $PSScriptRoot 'tmp'
+
+# ---------------------------------------------------------------- undo
+
+if ($PSCmdlet.ParameterSetName -eq 'Undo')
+{
+    if (-not (Test-Path -LiteralPath $Undo -PathType Leaf)) { throw "journal not found: $Undo" }
+    $entries = @(Get-Content -LiteralPath $Undo -Raw | ConvertFrom-Json)
+
+    # Check the whole reversal before undoing anything - same rule as the forward run.
+    $trouble = [System.Collections.Generic.List[string]]::new()
+    foreach ($e in $entries)
+    {
+        if (-not (Test-Path -LiteralPath $e.To))   { $trouble.Add("gone, cannot move back: $(Split-Path $e.To -Leaf)") }
+        elseif (Test-Path -LiteralPath $e.From)    { $trouble.Add("original path is occupied again: $($e.From)") }
+    }
+    if ($trouble.Count -gt 0)
+    {
+        Write-Host 'REFUSED - nothing was touched:' -ForegroundColor Red
+        $trouble | ForEach-Object { "    $_" }
+        exit 1
+    }
+
+    foreach ($e in $entries)
+    {
+        $parent = Split-Path $e.From -Parent
+        if (-not (Test-Path -LiteralPath $parent)) { $null = New-Item -ItemType Directory -Path $parent }
+        Move-Item -LiteralPath $e.To -Destination $e.From
+        if ((Get-Item -LiteralPath $e.From).Length -ne $e.Size) { throw "size mismatch after undo: $($e.From)" }
+    }
+    Write-Host ("Undone: {0} file(s) moved back, every size verified." -f $entries.Count) -ForegroundColor Green
+    return
+}
+
+# ---------------------------------------------------------------- helpers
+
+function Get-SeasonFromName([string]$name)
+{
+    # Sxx anywhere in the release folder name, but not the SxxExx of a single episode.
+    $m = [regex]::Match($name, '(?i)\bS(\d{2})\b(?!E\d)')
+    if ($m.Success) { return [int]$m.Groups[1].Value }
+    return -1
+}
+
+function Get-EpisodeTitle([string]$folderName, [int]$tokenEnd)
+{
+    # Everything between the episode token and the first release tag.
+    $rest = $folderName.Substring($tokenEnd).Trim('.')
+    $cut = $rest.Length
+    foreach ($tag in $script:TagWords)
+    {
+        $i = $rest.IndexOf(".$tag.", [StringComparison]::Ordinal)
+        if ($i -lt 0 -and $rest.StartsWith("$tag.", [StringComparison]::Ordinal)) { $i = 0 }
+        if ($i -ge 0 -and $i -lt $cut) { $cut = $i }
+    }
+    return $rest.Substring(0, $cut).Trim('.')
+}
+
+function Get-SubtitleLanguage([System.IO.FileInfo]$file)
+{
+    # VobSub carries the language in the index file itself.
+    if ($file.Extension -eq '.idx')
+    {
+        $line = Select-String -LiteralPath $file.FullName -Pattern '^id:\s*([a-z]{2,3})' | Select-Object -First 1
+        if ($line) { return $line.Matches[0].Groups[1].Value.ToLowerInvariant() }
+    }
+    # A .sub belongs to its .idx and inherits from it.
+    if ($file.Extension -eq '.sub')
+    {
+        $idx = [System.IO.Path]::ChangeExtension($file.FullName, '.idx')
+        if (Test-Path -LiteralPath $idx) { return Get-SubtitleLanguage (Get-Item -LiteralPath $idx) }
+    }
+    # Otherwise: a language tag already present in the name.
+    $m = [regex]::Match($file.BaseName, '(?i)\.(de|deu|ger|german|en|eng|english|ja|jpn)(\.forced)?$')
+    if ($m.Success)
+    {
+        switch -Regex ($m.Groups[1].Value.ToLowerInvariant())
+        {
+            '^(de|deu|ger|german)$' { return 'de' }
+            '^(en|eng|english)$'    { return 'en' }
+            '^(ja|jpn)$'            { return 'ja' }
+        }
+    }
+    return $null   # unknown - the caller refuses, it does not guess
+}
+
+function Test-IsSceneNfo([string]$file)
+{
+    # Ours parse as <episodedetails>; the group's are ASCII art in CP437.
+    try
+    {
+        $xml = [xml](Get-Content -LiteralPath $file -Raw)
+        return ($xml.DocumentElement.Name -notin 'episodedetails', 'movie', 'tvshow')
+    }
+    catch { return $true }
+}
+
+# ---------------------------------------------------------------- build the plan
+
+if (-not (Test-Path -LiteralPath $Path -PathType Container)) { throw "not a folder: $Path" }
+$root = (Get-Item -LiteralPath $Path).FullName
+$rootName = Split-Path $root -Leaf
+
+if ($Season -lt 0)
+{
+    $Season = Get-SeasonFromName $rootName
+    if ($Season -lt 0) { throw "no season number in '$rootName' - pass -Season" }
+}
+
+$dirs = @(Get-ChildItem -LiteralPath $root -Directory | Where-Object Name -ne 'Subs' | Sort-Object Name)
+if ($dirs.Count -eq 0) { throw "no episode folders under '$rootName'" }
+
+# Episode count decides the width, and only for THIS season.
+$episodeFolders = @($dirs | Where-Object { $_.Name -match '(?i)(?<![a-z])E(\d{2,3})(?![\d])' })
+$width = if ($episodeFolders.Count -gt 99) { 3 } else { 2 }
+
+$plan     = [System.Collections.Generic.List[object]]::new()
+$skipped  = [System.Collections.Generic.List[string]]::new()
+$problems = [System.Collections.Generic.List[string]]::new()
+
+foreach ($dir in $dirs)
+{
+    $m = [regex]::Match($dir.Name, '(?i)(?<![a-z])(?:S\d{2})?E(\d{2,3})(?![\d])')
+    if (-not $m.Success)
+    {
+        # OVAs and specials do not belong in a season - they get their own S00 folder.
+        $skipped.Add($dir.Name)
+        continue
+    }
+    $epNo  = [int]$m.Groups[1].Value
+    $title = Get-EpisodeTitle $dir.Name ($m.Index + $m.Length)
+    if ([string]::IsNullOrWhiteSpace($title)) { $problems.Add("no title found in: $($dir.Name)"); continue }
+
+    $videos = @(Get-ChildItem -LiteralPath $dir.FullName -File | Where-Object Extension -in '.mkv', '.mp4', '.avi')
+    if ($videos.Count -ne 1) { $problems.Add("expected 1 video in '$($dir.Name)', found $($videos.Count)"); continue }
+    $video = $videos[0]
+    $stem  = $video.BaseName
+
+    # Find the episode token in the FILE name, with or without a season marker in front.
+    $t = [regex]::Match($stem, '(?i)(?<![a-z])(?:(\d{1,2})\.)?(S(\d{2}))?E(\d{2,3})(?![\d])')
+    if (-not $t.Success) { $problems.Add("no episode token in file: $($video.Name)"); continue }
+    if ([int]$t.Groups[4].Value -ne $epNo) { $problems.Add("folder says E$epNo but file says E$($t.Groups[4].Value): $($video.Name)"); continue }
+
+    # Case follows the file, as the user asked.
+    $lower = $stem -ceq $stem.ToLowerInvariant()
+    $token = if ($lower) { 's{0:d2}e{1}' -f $Season, ([int]$epNo).ToString("d$width") }
+             else        { 'S{0:d2}E{1}' -f $Season, ([int]$epNo).ToString("d$width") }
+
+    # The whole match goes, including a redundant season marker like the "2." in
+    # "…live.2.e05" - s02 already says it.
+    $newStem = $stem.Remove($t.Index, $t.Length).Insert($t.Index, "$token.$title")
+    if ($newStem -eq $stem) { $problems.Add("rename would change nothing: $($video.Name)"); continue }
+
+    $plan.Add([pscustomobject]@{ From = $video.FullName; To = Join-Path $root "$newStem$($video.Extension)"; Size = $video.Length; Kind = 'video' })
+
+    foreach ($file in Get-ChildItem -LiteralPath $dir.FullName -File | Where-Object { $_.FullName -ne $video.FullName })
+    {
+        $ext = $file.Extension.ToLowerInvariant()
+        if ($ext -eq '.nfo')
+        {
+            $target = if (Test-IsSceneNfo $file.FullName) { "$newStem.txt" } else { "$newStem.nfo" }
+            $plan.Add([pscustomobject]@{ From = $file.FullName; To = Join-Path $root $target; Size = $file.Length; Kind = 'nfo' })
+        }
+        elseif ($ext -in $subtitleExtensions)
+        {
+            $lang = Get-SubtitleLanguage $file
+            if (-not $lang) { $problems.Add("cannot determine subtitle language: $($file.Name)"); continue }
+            $forced = if ($file.BaseName -match '(?i)forced') { '.forced' } else { '' }
+            $plan.Add([pscustomobject]@{ From = $file.FullName; To = Join-Path $root "$newStem.$lang$forced$ext"; Size = $file.Length; Kind = "sub($lang)" })
+        }
+        else
+        {
+            $plan.Add([pscustomobject]@{ From = $file.FullName; To = Join-Path $root "$newStem$ext"; Size = $file.Length; Kind = 'extra' })
+        }
+    }
+
+    $subsDir = Join-Path $dir.FullName 'Subs'
+    if (Test-Path -LiteralPath $subsDir -PathType Container)
+    {
+        foreach ($file in Get-ChildItem -LiteralPath $subsDir -File)
+        {
+            $ext = $file.Extension.ToLowerInvariant()
+            if ($ext -notin $subtitleExtensions) { $problems.Add("unexpected file in Subs: $($file.Name)"); continue }
+            $lang = Get-SubtitleLanguage $file
+            if (-not $lang) { $problems.Add("cannot determine subtitle language: $($file.Name)"); continue }
+            $forced = if ($file.BaseName -match '(?i)forced') { '.forced' } else { '' }
+            $plan.Add([pscustomobject]@{ From = $file.FullName; To = Join-Path $root "$newStem.$lang$forced$ext"; Size = $file.Length; Kind = "sub($lang)" })
+        }
+    }
+}
+
+# ---------------------------------------------------------------- validate
+
+foreach ($dupe in @($plan | Group-Object To | Where-Object Count -gt 1)) { $problems.Add("target collision: $(Split-Path $dupe.Name -Leaf)") }
+foreach ($hit in @($plan | Where-Object { Test-Path -LiteralPath $_.To })) { $problems.Add("target exists: $(Split-Path $hit.To -Leaf)") }
+
+Write-Host ''
+Write-Host "Release : $rootName" -ForegroundColor Cyan
+$header = 'Season {0}, {1} episode folder(s), {2} file(s), episode numbers {3} digits' -f
+    $Season, ($plan | Where-Object Kind -eq 'video').Count, $plan.Count, $width
+Write-Host $header -ForegroundColor Cyan
+
+if ($skipped.Count -gt 0)
+{
+    Write-Host 'Skipped (no episode number - specials/OVAs belong in their own S00 folder):' -ForegroundColor Yellow
+    $skipped | ForEach-Object { "    $_" }
+}
+
+if ($problems.Count -gt 0)
+{
+    Write-Host ''
+    Write-Host 'REFUSED - fix these first, nothing was touched:' -ForegroundColor Red
+    $problems | ForEach-Object { "    $_" }
+    exit 1
+}
+
+$plan | Group-Object { Split-Path $_.From -Parent } | ForEach-Object {
+    $_.Group | ForEach-Object { '  {0,-11} {1}' -f $_.Kind, (Split-Path $_.To -Leaf) }
+}
+
+if (-not $Apply)
+{
+    Write-Host ''
+    Write-Host 'Dry run - nothing moved. Re-run with -Apply.' -ForegroundColor Yellow
+    return
+}
+
+# ---------------------------------------------------------------- apply
+
+# The journal goes down BEFORE the first move. A rename without a way back is a rename
+# you only get one attempt at.
+if (-not (Test-Path -LiteralPath $script:JournalDir)) { $null = New-Item -ItemType Directory -Path $script:JournalDir }
+$stamp   = [datetime]::UtcNow.ToString('yyyyMMdd-HHmmss', [cultureinfo]::InvariantCulture)
+$journal = Join-Path $script:JournalDir "flatten-$rootName-$stamp.json"
+$json = ConvertTo-Json -InputObject @($plan | Select-Object From, To, Size, Kind) -Depth 4
+[System.IO.File]::WriteAllText($journal, $json, [System.Text.UTF8Encoding]::new($false))
+$check = @(Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json)
+if ($check.Count -ne $plan.Count) { throw "journal did not round-trip ($($check.Count) of $($plan.Count)) - refusing to move anything" }
+Write-Host ''
+Write-Host "Journal: $journal  ($($check.Count) entries, read back and verified)" -ForegroundColor DarkCyan
+
+foreach ($step in $plan)
+{
+    Move-Item -LiteralPath $step.From -Destination $step.To
+    $after = (Get-Item -LiteralPath $step.To).Length
+    if ($after -ne $step.Size) { throw "size mismatch after move: $($step.To) - $after vs $($step.Size)" }
+}
+Write-Host ''
+Write-Host ("Moved {0} file(s), every size verified." -f $plan.Count) -ForegroundColor Green
+Write-Host ("Undo with:  .\Flatten-EpisodeFolders.ps1 -Undo '{0}'" -f $journal) -ForegroundColor DarkGray
+
+Write-Host ''
+Write-Host 'Now-empty folders. Delete them BEFORE telling Jellyfin anything -' -ForegroundColor Yellow
+Write-Host 'a refresh over a folder that is still there leaves a dead entry behind.' -ForegroundColor Yellow
+foreach ($dir in Get-ChildItem -LiteralPath $root -Directory)
+{
+    $left = @(Get-ChildItem -LiteralPath $dir.FullName -Recurse -File).Count
+    '  [{0,-14}] {1}' -f $(if ($left -eq 0) { 'empty' } else { "HAS $left FILE(S)" }), $dir.Name
+}

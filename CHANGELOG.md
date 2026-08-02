@@ -8,6 +8,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **`Flatten-EpisodeFolders.ps1` - dissolving a "one folder per episode" release, done once
+  instead of once per series.** Three times in four days (9-1-1 Lone Star, 9-1-1, Date a
+  Live) the same throwaway script got written again, and each rewrite was a fresh chance to
+  drop the episode title or the subtitles. Jellyfin reads those per-episode folders as
+  *seasons*, so everything piles onto season 1 - Date a Live had 34 episodes from three
+  release folders stacked on twelve slots.
+  It renames in place rather than by a house style: release tags stay untouched, the
+  episode token is replaced by `SxxExx` plus the title taken from the folder name, three
+  digits only when that one season has more than 99 episodes, and the case follows the file
+  (`s01e01` for an all-lowercase name). A redundant season marker in the release name is
+  dropped once `sXX` carries it. Subtitles travel next to the video with their language
+  **read** from the VobSub index or an existing tag - never guessed; if it cannot be
+  determined the run is refused. The group's scene `.nfo` becomes `.txt` (Jellyfin reads
+  every `.nfo` and mis-identifies items from the IMDb link inside), while an
+  `episodedetails` NFO we wrote ourselves stays `.nfo` - the two are told apart by content,
+  not by extension.
+  Nothing is written before the whole plan validates, every move is size-verified, and a
+  journal of all `from -> to` pairs goes into `tmp\` **before** the first file is touched,
+  so `-Undo <journal>` can put everything back. Empty folders are reported, not deleted:
+  that is the user's call and it has to happen before Jellyfin is notified, otherwise the
+  refresh leaves dead entries behind.
 - **"Gone from disk" - the check that would have caught every corpse of this week.** The
   exact reverse of "Unassigned": that tab finds folders on the disk the library does not
   know, this one finds paths the library still believes in that are no longer there. Left
