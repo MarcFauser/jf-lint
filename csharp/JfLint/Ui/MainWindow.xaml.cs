@@ -135,7 +135,7 @@ public partial class MainWindow : Window
                 TaskScheduler.Default);
     }
 
-    private void FinishScan(string scanKey, Task<IReadOnlyList<Row>> task)
+    private void FinishScan(string scanKey, Task<IReadOnlyList<IScanRow>> task)
     {
         _running.Remove(scanKey);
 
@@ -156,10 +156,11 @@ public partial class MainWindow : Window
         foreach (var tab in tabs)
         {
             // A scan that fills one tab does not tag its rows; one that fills several does.
-            // Filtering on the key when there is only one tab would drop everything.
+            // Filtering on the key when there is only one tab would drop everything - and
+            // only findings rows carry a key at all, which is why the cast is here.
             var mine = tabs.Count == 1
                 ? rows
-                : rows.Where(r => string.Equals(r.TabKey, tab.Key, StringComparison.Ordinal)).ToList();
+                : rows.Where(r => r is Row row && string.Equals(row.TabKey, tab.Key, StringComparison.Ordinal)).ToList();
             _pages[tab.Key].Bind(mine);
         }
 
@@ -216,7 +217,7 @@ public partial class MainWindow : Window
             _appLogHeader = new TextBlock();
             _appLogTab = item;
             item.Header = _appLogHeader;
-            page = new TabPage(Lang.T(tab.HeaderKey), item, grid, message, null);
+            page = new TabPage(Lang.T(tab.HeaderKey), item, grid, message, null, tab.GroupBy);
             UpdateAppLogHeader();
         }
         else
@@ -229,7 +230,8 @@ public partial class MainWindow : Window
             grid.MouseDoubleClick += OnRowDoubleClick;
             item.Header = Lang.T(tab.HeaderKey);
             page = new TabPage(
-                Lang.T(tab.HeaderKey), item, grid, message, (GroupStyle)FindResource("Group_Findings"));
+                Lang.T(tab.HeaderKey), item, grid, message,
+                (GroupStyle)FindResource("Group_Findings"), tab.GroupBy);
         }
 
         return page;
@@ -364,16 +366,39 @@ public partial class MainWindow : Window
     /// </remarks>
     private void OnRowDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
-        if (sender is not DataGrid grid || grid.SelectedItem is not Row row || row.IsPlaceholder)
+        if (sender is not DataGrid grid)
+        {
+            return;
+        }
+
+        // A missing episode has no file, so there is no path on the row - the folder to open
+        // is its season's, which only the server knows. Fetched off the UI thread, because a
+        // double-click that freezes the window for a round trip reads as a hang.
+        if (grid.SelectedItem is Scans.MissingRow missing)
+        {
+            var seasonId = missing.SeasonId;
+            Task.Run(() => _session.Client.GetJson<PathOnly>("/Items/" + seasonId + "?fields=Path").Path)
+                .ContinueWith(
+                    t => Dispatcher.InvokeAsync(() => OpenFolder(t.IsCompletedSuccessfully ? t.Result : null)),
+                    TaskScheduler.Default);
+            return;
+        }
+
+        if (grid.SelectedItem is not Row row || row.IsPlaceholder)
         {
             Status_Text.Text = Lang.T("StDblRow");
             return;
         }
 
-        var win = ToWindowsPath(row.JellyfinFolder);
+        OpenFolder(row.JellyfinFolder);
+    }
+
+    private void OpenFolder(string? jellyfinPath)
+    {
+        var win = ToWindowsPath(jellyfinPath ?? string.Empty);
         if (win is null)
         {
-            Status_Text.Text = Lang.T("StNoMapping", row.JellyfinFolder);
+            Status_Text.Text = Lang.T("StNoMapping", jellyfinPath ?? string.Empty);
             return;
         }
 
@@ -405,11 +430,21 @@ public partial class MainWindow : Window
         return null;
     }
 
+    private sealed class PathOnly
+    {
+        public string? Path { get; set; }
+    }
+
     /// <summary>
     /// One built tab, and everything needed to fill it again later.
     /// </summary>
     private sealed class TabPage(
-        string header, TabItem item, DataGrid grid, TextBlock message, GroupStyle? groupStyle)
+        string header,
+        TabItem item,
+        DataGrid grid,
+        TextBlock message,
+        GroupStyle? groupStyle,
+        IReadOnlyList<string> groupBy)
     {
         public void ShowMessage(string text)
         {
@@ -433,7 +468,7 @@ public partial class MainWindow : Window
         /// findings and must not inflate the count in the tab header.
         /// </para>
         /// </remarks>
-        public void Bind(IReadOnlyList<Row> rows)
+        public void Bind(IReadOnlyList<IScanRow> rows)
         {
             message.Visibility = Visibility.Collapsed;
             grid.Visibility = Visibility.Visible;
@@ -442,10 +477,17 @@ public partial class MainWindow : Window
             grid.ItemsSource = view;
             grid.UpdateLayout();
 
-            if (groupStyle is not null)
+            if (groupStyle is not null && groupBy.Count > 0)
             {
                 view.GroupDescriptions.Clear();
-                view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(Row.Group)));
+                foreach (var path in groupBy)
+                {
+                    view.GroupDescriptions.Add(new PropertyGroupDescription(path));
+                }
+
+                // One GroupStyle covers every level: WPF uses entry N for level N and falls
+                // back to the last one, so the season headings get the same expander as the
+                // series headings without a second copy of it.
                 if (grid.GroupStyle.Count == 0)
                 {
                     grid.GroupStyle.Add(groupStyle);

@@ -98,6 +98,19 @@ the one thing that does not survive a single-file publish.
 | **Duplicates** (`--scan duplicates`) | 0.9 s | **0.3 s** | 1,871, every field of every row identical |
 | **Gone from disk** (`--scan stale`) | 41.7 s | **7.7 s** | 2, every field and every victim identical |
 | **Layout** (`--scan layout`) | 0.5 s | **0.3 s** | 265 across three tabs, every field identical |
+| **Missing episodes** (`--scan missing`) | 3.7 s | **1.9 s** | 4,395 in 133 series, every field identical |
+
+**The missing-episode port needed a second row type**, and that decision is `IScanRow`. Its
+rows are an episode code, a title and an air date under **two** levels of grouping - series,
+then season - where every other tab is a finding under one. Forcing both into one class means
+a class that is the union of every tab's columns, and by the eleventh tab that is twenty
+properties of which each tab uses four. So each shape is its own small type, they agree on
+which groups a row belongs under and whether it is real, and WPF binds the columns by name.
+
+It also brought the first **user-scoped** query, and the first serialisation trap:
+`JsonSerializer.Serialize` writes the DECLARED type, so through `IReadOnlyList<IScanRow>`
+every row would have come out as three properties. Passed as `object` it uses the runtime
+type.
 
 Verified on 2026-08-02 by `..\tmp\check-csharp-log.ps1` and `check-csharp-duplicates.ps1`:
 both run against the same server minutes apart, then every field of every row is compared

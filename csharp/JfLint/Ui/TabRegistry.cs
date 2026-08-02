@@ -33,7 +33,17 @@ public sealed record TabDefinition(
     string? ScanKey,
     string HeaderKey,
     string HintKey,
-    IReadOnlyList<ColumnSpec> Columns);
+    IReadOnlyList<ColumnSpec> Columns)
+{
+    /// <summary>
+    /// Gets the row properties this tab groups by, outermost first.
+    /// </summary>
+    /// <remarks>
+    /// One level for the findings tabs, two for the missing-episode one - series, then
+    /// season. Empty means no grouping at all, which is the app log.
+    /// </remarks>
+    public IReadOnlyList<string> GroupBy { get; init; } = [nameof(IScanRow.Group)];
+}
 
 /// <summary>
 /// Every tab the window has, in the order they appear.
@@ -65,7 +75,20 @@ public static class TabRegistry
         // First on purpose, and with a background of its own. It is the tab that says whether
         // the numbers on all the others can be trusted - a run that fell back to a slower
         // route answers a slightly different question, and that is only visible here.
-        new("AppLog", null, "TabAppLogHeader", "TabAppLogHint", []),
+        new("AppLog", null, "TabAppLogHeader", "TabAppLogHint", []) { GroupBy = [] },
+
+        // The reason the tool exists, so it comes before the checks that look for damage.
+        // Two levels of grouping and its own columns - see IScanRow for why that is a
+        // different row type rather than four more properties on Row.
+        new("Missing", "missing", "TabMissingHeader", "TabMissingHint",
+        [
+            new("ColEpisode", nameof(MissingRow.Code), 100),
+            new("ColTitle", nameof(MissingRow.Title), 700),
+            new("ColAired", nameof(MissingRow.Aired), 100)
+        ])
+        {
+            GroupBy = [nameof(IScanRow.Group), nameof(IScanRow.Group2)]
+        },
 
         new("Layout", "layout", "TabLayoutHeader", "TabLayoutHint", FindingColumns),
         new("DupSeason", "layout", "TabDupSeasonHeader", "TabDupSeasonHint", FindingColumns),

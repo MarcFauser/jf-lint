@@ -20,6 +20,37 @@ namespace JfLint;
 public sealed record Victim(string Id, string Type, string Name, string Path, string? WinPath);
 
 /// <summary>
+/// What the window needs from a row, whatever shape the rest of it has.
+/// </summary>
+/// <remarks>
+/// <para>
+/// There is more than one kind of row and there was always going to be. The findings tabs
+/// all show series/finding/path under one group heading; the missing-episode tab shows an
+/// episode code, a title and an air date under TWO - series, then season. Forcing both into
+/// one class would mean a class that is the union of every tab's columns, and by the
+/// eleventh tab that is twenty properties of which each tab uses four.
+/// </para>
+/// <para>
+/// So each shape is its own small type and they agree on this much: which group or groups
+/// the row belongs under, and whether it is a real finding. WPF binds columns by property
+/// name at runtime, so nothing else has to be shared.
+/// </para>
+/// </remarks>
+public interface IScanRow
+{
+    /// <summary>Gets the outermost group heading.</summary>
+    string Group { get; }
+
+    /// <summary>Gets the second-level heading, or null when the tab groups once.</summary>
+    string? Group2 { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether this row only holds an empty group open.
+    /// </summary>
+    bool IsPlaceholder { get; }
+}
+
+/// <summary>
 /// One finding, in the shape every findings tab binds to.
 /// </summary>
 /// <remarks>
@@ -35,8 +66,11 @@ public sealed record Victim(string Id, string Type, string Name, string Path, st
 /// findings has to skip those.
 /// </para>
 /// </remarks>
-public sealed class Row
+public sealed class Row : IScanRow
 {
+    /// <summary>Gets null: the findings tabs group once.</summary>
+    public string? Group2 => null;
+
     /// <summary>
     /// Gets or sets which tab this row belongs to, when its scan fills more than one.
     /// Empty means the scan's only tab.

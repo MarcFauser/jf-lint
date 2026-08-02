@@ -107,7 +107,7 @@ public static class Program
         Log.Info("server " + session.Config.ServerUrl + ", language " + session.Lang.Code);
 
         var state = new ScanState();
-        System.Collections.Generic.IReadOnlyList<Row> rows;
+        System.Collections.Generic.IReadOnlyList<IScanRow> rows;
 
         if (string.Equals(scan, "paths", StringComparison.OrdinalIgnoreCase))
         {
@@ -142,9 +142,13 @@ public static class Program
             // UTF-8 without a BOM: the reader on the other side is PowerShell's
             // ConvertFrom-Json, and a BOM is exactly the kind of thing that makes a
             // comparison fail for a reason that has nothing to do with the rows.
+            // Serialized as object, NOT as IReadOnlyList<IScanRow>: System.Text.Json writes
+            // the DECLARED type, so through the interface every row would come out as three
+            // properties and the comparison would be against nothing. Passing it as object
+            // makes it use the runtime type instead.
             System.IO.File.WriteAllText(
                 outPath,
-                System.Text.Json.JsonSerializer.Serialize(rows, JsonOptions.Write),
+                System.Text.Json.JsonSerializer.Serialize<object>(rows, JsonOptions.Write),
                 new System.Text.UTF8Encoding(false));
             Log.Info("wrote " + outPath);
         }

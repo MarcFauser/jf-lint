@@ -10,7 +10,7 @@ namespace JfLint.Scans;
 /// </summary>
 /// <param name="Key">What it is called, on the command line and in the tab table.</param>
 /// <param name="Run">The check itself.</param>
-public sealed record ScanDefinition(string Key, Func<ScanContext, IReadOnlyList<Row>> Run);
+public sealed record ScanDefinition(string Key, Func<ScanContext, IReadOnlyList<IScanRow>> Run);
 
 /// <summary>
 /// Every check the tool knows, in one place.
@@ -57,5 +57,10 @@ public static class ScanRegistry
             // Three tabs from one pass, and five questions inside it. They belong together
             // because they all come out of the same look at the series, seasons and episodes.
             ["layout"] = new("layout", LayoutScan.Run),
+
+            // The one the tool was written for. Its rows are a different shape from every
+            // other check's - an episode code, a title and an air date under two levels of
+            // grouping rather than a finding under one - which is what IScanRow is for.
+            ["missing"] = new("missing", MissingScan.Run),
         };
 }

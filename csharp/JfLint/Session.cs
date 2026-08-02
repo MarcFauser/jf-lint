@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using JfLint.Scans;
 
 namespace JfLint;
@@ -28,13 +29,25 @@ namespace JfLint;
 /// </remarks>
 public sealed class Session : IDisposable
 {
-    private Session(IUserConfig user, Config config, Lang lang, JellyfinClient client)
+    private Session(IUserConfig user, Config config, Lang lang, JellyfinClient client, string userId)
     {
         User = user;
         Config = config;
         Lang = lang;
         Client = client;
+        UserId = userId;
     }
+
+    /// <summary>
+    /// Gets the user the library is queried through, or empty for no user context.
+    /// </summary>
+    /// <remarks>
+    /// It matters which: without a user context <c>/Items</c> lists one Series item per
+    /// FOLDER, so a series spread over several folders appears several times - measured,
+    /// 1,596 series items against 520 through a user. Some checks want that view and some
+    /// very much do not.
+    /// </remarks>
+    public string UserId { get; }
 
     /// <summary>Gets the user's config implementation, for the parts that are code.</summary>
     public IUserConfig User { get; }
@@ -59,7 +72,66 @@ public sealed class Session : IDisposable
         var config = user.Get();
         config.Validate();
         var lang = Lang.Load(languageOverride ?? config.Language);
-        return new Session(user, config, lang, new JellyfinClient(config.ServerUrl, config.ApiKey));
+        var client = new JellyfinClient(config.ServerUrl, config.ApiKey);
+        return new Session(user, config, lang, client, ResolveUser(client, config));
+    }
+
+    /// <summary>
+    /// Works out which user to query through.
+    /// </summary>
+    /// <param name="client">The server.</param>
+    /// <param name="config">The settings.</param>
+    /// <returns>A user id, or empty when none could be found.</returns>
+    /// <remarks>
+    /// <b>Exactly one</b> user, and that is the whole point of this method. The obvious
+    /// PowerShell spelling of it -
+    /// <c>(Invoke-RestMethod /Users | Where-Object { $_.Policy.IsAdministrator }).Id</c> -
+    /// returns the id of EVERY administrator, glued into one string by member enumeration.
+    /// Jellyfin answers that with a 400, and swallowing the error leaves the query running
+    /// without a user context, which is a different question with a plausible-looking answer.
+    /// The tell is a userId longer than a Guid.
+    /// </remarks>
+    private static string ResolveUser(JellyfinClient client, Config config)
+    {
+        if (!string.IsNullOrWhiteSpace(config.UserId))
+        {
+            return config.UserId.Trim();
+        }
+
+        try
+        {
+            var users = client.GetJson<List<JellyfinUser>>("/Users");
+            var match = string.IsNullOrWhiteSpace(config.UserName)
+                ? users.FirstOrDefault(u => u.Policy?.IsAdministrator == true)
+                : users.FirstOrDefault(u => string.Equals(u.Name, config.UserName.Trim(), StringComparison.OrdinalIgnoreCase));
+
+            if (match is null)
+            {
+                Log.Warn("no matching user - the library will be queried without a user context");
+                return string.Empty;
+            }
+
+            return match.Id ?? string.Empty;
+        }
+        catch (System.Net.Http.HttpRequestException ex)
+        {
+            Log.Warn("could not list users (" + ex.Message + ") - querying without a user context");
+            return string.Empty;
+        }
+    }
+
+    private sealed class JellyfinUser
+    {
+        public string? Id { get; set; }
+
+        public string? Name { get; set; }
+
+        public UserPolicy? Policy { get; set; }
+    }
+
+    private sealed class UserPolicy
+    {
+        public bool IsAdministrator { get; set; }
     }
 
     /// <summary>
@@ -70,7 +142,7 @@ public sealed class Session : IDisposable
     /// <param name="options">Per-run overrides, or null for the defaults.</param>
     /// <returns>Its rows.</returns>
     /// <exception cref="ArgumentException">There is no scan by that name.</exception>
-    public IReadOnlyList<Row> Run(string key, ScanState state, ScanOptions? options = null)
+    public IReadOnlyList<IScanRow> Run(string key, ScanState state, ScanOptions? options = null)
     {
         if (!ScanRegistry.All.TryGetValue(key, out var scan))
         {
@@ -136,4 +208,13 @@ public sealed record ScanOptions
     /// run is a branch nobody has tested.
     /// </remarks>
     public int FirstStage { get; init; } = 1;
+
+    /// <summary>
+    /// Gets a value indicating whether season 0 counts as missing too.
+    /// </summary>
+    /// <remarks>
+    /// Off by default. A special a provider lists is very often something that was never
+    /// released on its own, so counting them makes almost every series look incomplete.
+    /// </remarks>
+    public bool IncludeSpecials { get; init; }
 }
