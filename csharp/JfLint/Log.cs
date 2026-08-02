@@ -1,11 +1,21 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 
 namespace JfLint;
+
+/// <summary>
+/// One written line, kept so the window can show what the console already got.
+/// </summary>
+/// <param name="WhenUtc">When it was written.</param>
+/// <param name="Level">How bad it is.</param>
+/// <param name="Text">The message, always English.</param>
+public sealed record LogEntry(DateTime WhenUtc, LogLevel Level, string Text);
 
 /// <summary>
 /// The level a line is written at.
@@ -42,7 +52,41 @@ public enum LogLevel
 public static class Log
 {
     private static readonly object Gate = new();
+    private static readonly List<LogEntry> Entries = new();
     private static StreamWriter? _file;
+
+    /// <summary>
+    /// Raised after a line has been written, so a window can show it.
+    /// </summary>
+    /// <remarks>
+    /// A plain event and a plain <see cref="List{T}"/> rather than an
+    /// <c>ObservableCollection</c>: scans run on background threads, and an
+    /// ObservableCollection raising CollectionChanged off the UI thread throws. Marshalling
+    /// is the window's job because only the window knows its dispatcher - this class has to
+    /// work before there is one, and in the console-only case there never is.
+    /// </remarks>
+    public static event Action<LogEntry>? Written;
+
+    /// <summary>Gets how many lines have been written in total.</summary>
+    public static int Count { get { lock (Gate) { return Entries.Count; } } }
+
+    /// <summary>Gets how many warnings have been written.</summary>
+    public static int WarnCount { get; private set; }
+
+    /// <summary>Gets how many errors have been written.</summary>
+    public static int ErrCount { get; private set; }
+
+    /// <summary>
+    /// Gets a snapshot of everything written so far, for a grid to bind to on open.
+    /// </summary>
+    /// <returns>A copy, so the caller cannot be tripped by a scan writing while it reads.</returns>
+    public static IReadOnlyList<LogEntry> Snapshot()
+    {
+        lock (Gate)
+        {
+            return Entries.ToArray();
+        }
+    }
 
     /// <summary>
     /// Gets or sets a value indicating whether machine-readable JSON lines are written
@@ -92,8 +136,14 @@ public static class Log
                 $$"""{"ts":"{{DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)}}","level":"{{tag.Trim()}}","msg":{{Quote(text)}}}""")
             : "[jf-lint " + tag + "] " + text;
 
+        LogEntry entry;
         lock (Gate)
         {
+            entry = new LogEntry(DateTime.UtcNow, level, text);
+            Entries.Add(entry);
+            if (level == LogLevel.Warn) { WarnCount++; }
+            else if (level == LogLevel.Err) { ErrCount++; }
+
             _file?.WriteLine(line);
 
             // No console when started hidden or redirected somewhere without one - the
@@ -127,6 +177,45 @@ public static class Log
                 }
             }
         }
+
+        // Outside the lock: a subscriber marshalling onto the UI thread would otherwise
+        // hold this one while the dispatcher waits, and a scan writing a line at the same
+        // moment would deadlock against it.
+        Written?.Invoke(entry);
+    }
+
+    /// <summary>
+    /// The tab header, as "Tool log (412/3/1)" - lines, warnings, errors.
+    /// </summary>
+    /// <param name="label">The translated word for the tab.</param>
+    /// <returns>The header text.</returns>
+    /// <remarks>
+    /// All three numbers are always shown, zeros included: the position then always means
+    /// the same thing, where "(412/3)" would leave the reader guessing whether the 3 is
+    /// warnings or errors.
+    /// </remarks>
+    public static string Header(string label)
+    {
+        lock (Gate)
+        {
+            return string.Create(
+                CultureInfo.InvariantCulture,
+                $"{label} ({Entries.Count}/{WarnCount}/{ErrCount})");
+        }
+    }
+
+    /// <summary>
+    /// Gets the worst level written so far, which is what the tab header is coloured by.
+    /// </summary>
+    /// <returns>Err if anything failed, else Warn if anything was degraded, else Info.</returns>
+    /// <remarks>
+    /// Red beats orange: once something did not happen, that is the message, however many
+    /// warnings stand next to it.
+    /// </remarks>
+    public static LogLevel Worst()
+    {
+        if (ErrCount > 0) { return LogLevel.Err; }
+        return WarnCount > 0 ? LogLevel.Warn : LogLevel.Info;
     }
 
     private static ConsoleColor? TryGetColour()
