@@ -17,12 +17,13 @@
     This file holds no logic on purpose. Anything it did would be a second implementation
     to keep in step, which is the thing the rewrite exists to get rid of.
 #>
-[CmdletBinding()]
-param(
-    [Parameter(ValueFromRemainingArguments)]
-    [string[]]$Arguments = @()
-)
-
+# No param() block, on purpose, and this is not a style choice - measured 2026-08-02.
+# PowerShell binds named parameters BEFORE anything reaches ValueFromRemainingArguments, so
+# a "--out" argument is read as the parameter -out and dies with "the parameter name 'out'
+# is ambiguous, possible matches -OutVariable -OutBuffer". Dropping [CmdletBinding()] does
+# not help either; the binder tries the same thing. Only a script with no param() at all
+# passes every token through verbatim in $args - including --out, --verbose and anything
+# else that happens to prefix-match a common parameter.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
@@ -97,4 +98,4 @@ else
     }
 }
 
-exit ([JfLint.Program]::Run([string[]]$Arguments))
+exit ([JfLint.Program]::Run([string[]]@($args)))

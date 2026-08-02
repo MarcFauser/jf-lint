@@ -8,7 +8,15 @@
     <RootNamespace>JfLint</RootNamespace>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <InvariantGlobalization>true</InvariantGlobalization>
+
+    <!-- InvariantGlobalization is deliberately NOT set. It was, and it was wrong for the
+         same reason ImplicitUsings is off: Add-Type does not read this file, so PowerShell
+         always compiles with full globalization and the exe would have been the only build
+         where CurrentUICulture is invariant. That is not a theoretical difference - the UI
+         language is picked from it, so the exe would have come up English on a German
+         machine while the fallback came up German. Numbers are formatted with
+         InvariantCulture explicitly wherever it matters, which is the part that had to be
+         guaranteed. -->
 
     <!-- OFF on purpose, and this is load-bearing rather than a style choice.
          The same sources must also compile through Add-Type in the pwsh fallback, and
