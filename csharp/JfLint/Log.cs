@@ -185,7 +185,7 @@ public static class Log
     }
 
     /// <summary>
-    /// The tab header, as "Tool log (412/3/1)" - lines, warnings, errors.
+    /// The tab header, as "App log (412/3/1)" - lines, warnings, errors.
     /// </summary>
     /// <param name="label">The translated word for the tab.</param>
     /// <returns>The header text.</returns>

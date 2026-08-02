@@ -60,7 +60,7 @@ public static class Program
             // TODO: config, scans, window. Ported check by check, each one measured
             // against the existing tmp\check-*.ps1 harness before the next.
             Log.Warn("nothing ported yet - this is the scaffold");
-            Log.Info("tab header would read: " + Log.Header("Tool log") + ", coloured for " + Log.Worst());
+            Log.Info("tab header would read: " + Log.Header("App log") + ", coloured for " + Log.Worst());
             return 0;
         }
         catch (Exception ex)
