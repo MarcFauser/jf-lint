@@ -193,6 +193,51 @@ duplication is cheap - but if it is not wanted, `jf-lint-config.ps1` can become 
 reads the JSON and fills `[JFLintConfig]` from it, leaving one source of truth. That would
 touch the working PowerShell tool, which is why it has not been done.
 
+#### Where the path mappings go, since JSON cannot hold them
+
+Right: `GetPathMappings()` does not fit in the JSON, and it would not fit in any config
+format, because it is not configuration. Splitting it says so plainly - three values and
+one procedure:
+
+| today, in `GetPathMappings()` | goes to |
+|---|---|
+| the NAS host name | **config** |
+| the mount prefix Jellyfin sees the shares under | **config** |
+| the name of the marker file at each share root, today `drive-info.txt` | **config** |
+| enumerate the admin shares, read that file off each, pair the two paths, sort | **C# code** |
+
+So the procedure moves into the class that needs it and the three constants become three
+more properties on `Config`. They are **not** in `Config.cs` or the template yet, on
+purpose: nothing reads them until the tabs that resolve paths are ported, and a setting
+that exists before its reader does is a setting nobody can check is right.
+
+The `-Parallel` block does not survive either, and does not need to: the whole thing is
+~0.3 s of waiting on SMB, which is what `Parallel.ForEach` is for.
+
+## Where this ends up: the root, not a subdirectory
+
+`csharp/` is scaffolding for the port, not the shape of the finished thing. When the C#
+replaces the PowerShell it moves up and takes the names with it.
+
+The subdirectory exists for one concrete reason: **the names collide.** The root already
+has a `jf-lint.cmd` and a `jf-lint.ps1`, and they are the tool the user runs today. Two
+files cannot have one name, so until the C# can actually replace them, it lives one level
+down.
+
+What goes away at that point: `jf-lint.ps1` (368 KB), `jf-lint.cmd`, `jf-lint-types.ps1`
+and its DLL cache, `jf-lint-config.ps1`, and their two gitignore entries.
+
+Two things need touching in the same move, both cheap and both easy to forget:
+
+* `Paths.cs` finds the root by looking for `jf-lint.cmd` **and** `lang\en.json` together.
+  That test works today precisely because `csharp\` has the first and not the second - once
+  everything is in one directory it wants a different marker.
+* The paths in this file and in the check scripts are written relative to `csharp\`.
+
+**It is checked in from the first commit** because that is the rollback. A rewrite that
+lives only in the working directory has no way back to the last state that ran, and this
+one is going to be wrong several times before it is right.
+
 ## Cross-platform: no
 
 Avalonia XPF is commercial, from EUR 9,500 per application. Avalonia UI is free but a UI
