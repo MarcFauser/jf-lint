@@ -1,6 +1,23 @@
 #nullable enable
 
+using System.Collections.Generic;
+
 namespace JfLint;
+
+/// <summary>
+/// One library entry a row stands for, and would remove.
+/// </summary>
+/// <param name="Id">Its Jellyfin id.</param>
+/// <param name="Type">Series, Season, Episode, Movie or Folder.</param>
+/// <param name="Name">What it is called.</param>
+/// <param name="Path">The path as Jellyfin stores it.</param>
+/// <param name="WinPath">The same path translated for this machine, or null if unmapped.</param>
+/// <remarks>
+/// The <paramref name="WinPath"/> is what gets re-checked against the disk immediately
+/// before anything is deleted. The gap between "the scan said it was gone" and "delete it"
+/// can be minutes, and a folder can come back in that time.
+/// </remarks>
+public sealed record Victim(string Id, string Type, string Name, string Path, string? WinPath);
 
 /// <summary>
 /// One finding, in the shape every findings tab binds to.
@@ -58,4 +75,15 @@ public sealed class Row
     /// striping per row would say the opposite of what is true.
     /// </remarks>
     public bool Shade { get; set; }
+
+    /// <summary>
+    /// Gets or sets everything this row stands for, deepest first and the row itself last.
+    /// </summary>
+    /// <remarks>
+    /// That order is what a removal needs: children before their parent, one call each.
+    /// Deleting the parent in one go takes the children with it in a single batch, which is
+    /// the exact case that trips jellyfin/jellyfin#16120 on 10.11.x - and a delete that
+    /// failed halfway is what made this check exist in the first place.
+    /// </remarks>
+    public IReadOnlyList<Victim> Victims { get; set; } = [];
 }

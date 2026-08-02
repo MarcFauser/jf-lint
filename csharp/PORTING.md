@@ -96,6 +96,7 @@ the one thing that does not survive a single-file publish.
 |---|---:|---:|---|
 | **Server log** (`--scan log`) | 1.6 s | **0.3 s** | 49, every field of every row identical |
 | **Duplicates** (`--scan duplicates`) | 0.9 s | **0.3 s** | 1,871, every field of every row identical |
+| **Gone from disk** (`--scan stale`) | 41.7 s | **7.7 s** | 2, every field and every victim identical |
 
 Verified on 2026-08-02 by `..\tmp\check-csharp-log.ps1` and `check-csharp-duplicates.ps1`:
 both run against the same server minutes apart, then every field of every row is compared
@@ -110,6 +111,18 @@ it. The second was subtler: a group can carry two series names (one series to Je
 names on the two folder items), and both implementations attributed each group to a single
 one, so PowerShell printed a blank where the count belongs and C# would have printed a
 plausible zero. Neither would have been noticed alone.
+
+**The stale-path comparison checks the victims, not only the rows.** Each row carries the
+list a removal would delete - deepest first, the row itself last, because deleting a parent
+in one go takes its children in a single batch and that is the case that trips
+jellyfin/jellyfin#16120 on 10.11.x. Nine ids across two rows here, and both the set and the
+order are compared: a difference there is not cosmetic.
+
+It is also the first check where the port is faster for a reason other than the language.
+The disk phase is one directory listing per distinct parent, all of it waiting on SMB, so it
+runs at once instead of one after another - **18.6 s to 6.6 s**, output identical. The gone
+flags are collected per item and the list is built afterwards in index order, so which share
+answered first cannot leak into the row order.
 
 `--stage 1|2|3` exists because of the first of those. There was no way to reach the slower
 branches on a server where the plugin works, short of uninstalling it - and a branch nobody

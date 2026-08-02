@@ -48,5 +48,10 @@ public static class ScanRegistry
             // library, and asking twice would be absurd. The rows say which tab they belong
             // to in Row.TabKey.
             ["duplicates"] = new("duplicates", DuplicatesScan.Run),
+
+            // Touches the disk, but only the parent directory of each item rather than
+            // walking whole shares, so it is cheap enough to load on its own. A warning
+            // nobody clicks is a warning nobody sees.
+            ["stale"] = new("stale", StalePathScan.Run),
         };
 }
