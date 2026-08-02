@@ -8,6 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- **Every air date on the missing-episode tab was a day early.** `ConvertFrom-Json` turns the
+  ISO string into a `[DateTime]` with `Kind=Utc`, so reading the date off it gives the UTC
+  day - and Jellyfin stores a premiere as **midnight local** of the air date. Measured across
+  the whole payload: 2,281 values at 22:00Z and 2,229 at 23:00Z, which is midnight in
+  Europe/Berlin in summer and in winter, and **not one** at 00:00Z. So the UTC day was always
+  the day before the episode aired.
+  It was not only cosmetic: the same expression decides whether an episode counts as
+  obtainable, so an episode airing *tomorrow* read as having aired today. Both now convert to
+  local time. Found by porting the scan to C#, where the same value parsed to a
+  `DateTimeOffset` and came out one day later - 4,395 rows differing in exactly one field is
+  not a rounding error, it is a systematic one.
 - **Without the plugin, the first orphaned entry would have killed the whole layout scan.**
   The removal victim is built from `ItemId` and `ItemType`; the plugin sends both, and the
   objects the local fallback builds for itself had neither - so `$f.ItemId` was *"The property

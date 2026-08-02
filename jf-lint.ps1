@@ -3406,8 +3406,16 @@ function Show-MissingWpf
             # aired: despite IsMissing=true Jellyfin still returns future-dated episodes and
             # some with no date at all (TBA). You cannot obtain those yet.
             if (-not $IncludeSpecials) { $items = @($items | Where-Object { $_.ParentIndexNumber -ne 0 }) }
+            # ToLocalTime, and it is not decoration. ConvertFrom-Json turns the ISO string
+            # into a [DateTime] with Kind=Utc, so reading the date off it gives the UTC day -
+            # and Jellyfin stores a premiere as MIDNIGHT LOCAL of the air date, which lands
+            # at 22:00Z in summer and 23:00Z in winter. Measured over the whole payload:
+            # 2,281 values at 22:00Z, 2,229 at 23:00Z, not one at 00:00Z. So the UTC day is
+            # the day BEFORE the episode aired, every time.
+            # It matters here as well as in the display: without it, an episode airing
+            # tomorrow reads as having aired today and is listed as obtainable.
             $today = (Get-Date).Date
-            $items = @($items | Where-Object { $_.PremiereDate -and ([datetime]$_.PremiereDate).Date -le $today })
+            $items = @($items | Where-Object { $_.PremiereDate -and ([datetime]$_.PremiereDate).ToLocalTime().Date -le $today })
 
             $missBySeries = @{}; $missByKey = @{}
             $totalBySeries = @{}
@@ -3451,7 +3459,9 @@ function Show-MissingWpf
                     Episode     = $epNo
                     Code        = 'S{0:D2}E{1}' -f $seasonNo, $epLabel
                     Title       = $_.Name
-                    Aired       = if ($_.PremiereDate) { ([datetime]$_.PremiereDate).ToString('yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture) } else { '' }
+                    # ToLocalTime: the stored value is midnight LOCAL of the air date, so the
+                    # UTC day it parses to is one too early. See the filter above.
+                    Aired       = if ($_.PremiereDate) { ([datetime]$_.PremiereDate).ToLocalTime().ToString('yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture) } else { '' }
                     # Group headers carry the counts: the view groups by these label strings.
                     SeriesLabel = $Lang.GroupMissing -f $sName, (& $fmt $missBySeries[$sName] $totalBySeries[$sName])
                     SeasonLabel = $Lang.GroupSeason -f $seasonNo, (& $fmt $missByKey["$sName|$seasonNo"] $totalByKey["$sName|$seasonNo"])
@@ -5871,7 +5881,9 @@ function Get-MissingData
                     Episode     = $epNo
                     Code        = 'S{0:D2}E{1}' -f $seasonNo, $epLabel
                     Title       = $_.Name
-                    Aired       = if ($_.PremiereDate) { ([datetime]$_.PremiereDate).ToString('yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture) } else { '' }
+                    # ToLocalTime: the stored value is midnight LOCAL of the air date, so the
+                    # UTC day it parses to is one too early. See the filter above.
+                    Aired       = if ($_.PremiereDate) { ([datetime]$_.PremiereDate).ToLocalTime().ToString('yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture) } else { '' }
                     SeriesLabel = $seriesLabel
                     SeasonLabel = $seasonLabel
                     # Series-level numbers the WPF sort bar orders the series groups by.
