@@ -109,6 +109,36 @@ source: PowerShell's `Group-Object` is case-insensitive (matched with
 `StringComparer.OrdinalIgnoreCase`) and its `Sort-Object` is not stable, where LINQ's
 `OrderBy` is - so ties come out in a defined order now instead of an arbitrary one.
 
+### One table of checks, not two front-ends that each know the list
+
+The question that produced this: *should the command line just open the window and press
+"refresh all", so there is only one way to load anything?*
+
+The worry behind it is right, and this codebase has paid for it. The PowerShell tool kept
+four hand-written lists of grids; a seventh tab was added to one of them, so it silently had
+no ellipsis, no scaled context menu and no saved column widths, and nothing threw.
+
+But the cure is a **table**, and the PowerShell version already says so - `$script:scans` is
+keyed by name, and it throws at startup if any tab is fed by no scan:
+
+```powershell
+$tabsWithout = @($script:tab_ui.Keys | Where-Object { $_ -notin $tabsWithScan })
+if ($tabsWithout.Count) { throw "no scan fills these tabs: $($tabsWithout -join ', ')" }
+```
+
+Driving the window headlessly would be worse in three ways: it runs eleven scans to verify
+one (including the 30 MB log fetch), it puts a dispatcher and a binding between the harness
+and the rows it is comparing - so a difference could come from the UI rather than the check
+- and it **adds** a path rather than removing one, because something still has to say "run
+this and dump the rows".
+
+So `ScanRegistry` holds every check by key and `Session` builds the config, the language
+table and the client once. The command line is four lines on top of it; the window will be
+four different ones. An unknown name is answered out of the table
+(*"no scan 'quatsch' - known: log"*) rather than out of a `switch` someone has to remember
+to extend. When the tabs arrive, each entry grows its `TabKeys` and the assertion above
+comes with them.
+
 ## Still to port
 
 The other ten checks. One at a time, each measured against the harness before the next is
