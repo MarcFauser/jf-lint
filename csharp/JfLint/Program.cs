@@ -65,47 +65,35 @@ public static class Program
     /// <returns>0 if the check ran.</returns>
     private static int RunScan(string scan, string[] args)
     {
-        var user = ConfigLoader.Load();
-        var config = user.Get();
-        config.Validate();
-        var lang = Lang.Load(Argument(args, "--lang") ?? config.Language);
-        Log.Info("server " + config.ServerUrl + ", language " + lang.Code);
+        using var session = Session.Open(Argument(args, "--lang"));
+        Log.Info("server " + session.Config.ServerUrl + ", language " + session.Lang.Code);
 
         var state = new ScanState();
-        using var client = new JellyfinClient(config.ServerUrl, config.ApiKey);
-
-        var watch = System.Diagnostics.Stopwatch.StartNew();
         System.Collections.Generic.IReadOnlyList<Row> rows;
-        switch (scan)
+
+        if (string.Equals(scan, "paths", StringComparison.OrdinalIgnoreCase))
         {
-            case "log":
-                var days = int.Parse(
-                    Argument(args, "--days") ?? "7",
-                    System.Globalization.CultureInfo.InvariantCulture);
-                rows = Scans.ServerLogScan.Run(client, state, lang, days);
-                break;
-
-            // A diagnostic rather than a check: it lists what the config's own code found,
-            // which is the only way to see whether the share discovery still works after a
-            // disk is added or a NAS renamed. It is here because it needs no more than the
-            // machinery a scan already has.
-            case "paths":
-                rows = user.GetPathMappings()
-                    .Select(m => new Row { Series = m.LocalPath, Finding = m.JellyfinPath })
-                    .ToList();
-                state.Total = rows.Count;
-                state.Done = rows.Count;
-                break;
-
-            default:
-                Log.Err("unknown scan '" + scan + "'");
-                return 1;
+            // The one thing here that is NOT a registered check: it lists what the config's
+            // own code found, which is how one sees whether the share discovery still works
+            // after a disk is added or a NAS renamed. It fills no tab, so it does not belong
+            // in the table that the window's tabs are matched against.
+            rows = session.User.GetPathMappings()
+                .Select(m => new Row { Series = m.LocalPath, Finding = m.JellyfinPath })
+                .ToList();
+            state.Total = rows.Count;
+            state.Done = rows.Count;
+            Log.Info("the config's own code found " + rows.Count + " path mapping(s)");
         }
-
-        watch.Stop();
-        Log.Info(string.Create(
-            System.Globalization.CultureInfo.InvariantCulture,
-            $"scan '{scan}' finished in {watch.Elapsed.TotalSeconds:F1} s, {rows.Count} row(s), state {state.Done}/{state.Total}"));
+        else
+        {
+            var options = new ScanOptions
+            {
+                LogDays = int.Parse(
+                    Argument(args, "--days") ?? "7",
+                    System.Globalization.CultureInfo.InvariantCulture)
+            };
+            rows = session.Run(scan, state, options);
+        }
 
         var outPath = Argument(args, "--out");
         if (outPath is not null)

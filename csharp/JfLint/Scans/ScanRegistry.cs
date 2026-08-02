@@ -1,0 +1,47 @@
+#nullable enable
+
+using System;
+using System.Collections.Generic;
+
+namespace JfLint.Scans;
+
+/// <summary>
+/// One check: its name and how to run it.
+/// </summary>
+/// <param name="Key">What it is called, on the command line and in the tab table.</param>
+/// <param name="Run">The check itself.</param>
+public sealed record ScanDefinition(string Key, Func<ScanContext, IReadOnlyList<Row>> Run);
+
+/// <summary>
+/// Every check the tool knows, in one place.
+/// </summary>
+/// <remarks>
+/// <para>
+/// One table, because everything that needs to know "which checks are there" has to read the
+/// same answer: the command line, the window's tabs, the initial load, "refresh all". The
+/// PowerShell tool learned this the hard way - four hand-written lists of grids, and the
+/// seventh tab was added to one of them, so it silently had no ellipsis, no scaled context
+/// menu and no saved column widths, without a single error.
+/// </para>
+/// <para>
+/// When the window arrives, each entry grows a list of the tabs it fills, and the window
+/// asserts at startup that every tab is fed by exactly one scan - the same check the
+/// PowerShell version already makes, because a tab no scan fills says "loading..." for ever
+/// and that is the sort of fault that survives a whole session unnoticed.
+/// </para>
+/// <para>
+/// <c>--scan paths</c> is deliberately NOT in here. It lists what the config's own code
+/// found, which is a diagnostic rather than a check: it fills no tab, and putting it in the
+/// table would make it fail that very assertion.
+/// </para>
+/// </remarks>
+public static class ScanRegistry
+{
+    /// <summary>Gets every check, by key.</summary>
+    public static IReadOnlyDictionary<string, ScanDefinition> All { get; } =
+        new Dictionary<string, ScanDefinition>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["log"] = new("log", c => ServerLogScan.Run(
+                c.Session.Client, c.State, c.Session.Lang, c.Options.LogDays)),
+        };
+}
