@@ -7,50 +7,24 @@ using System.Threading;
 namespace JfLint;
 
 /// <summary>
-/// The entry point, and the one place that knows about apartments.
+/// The entry point.
 /// </summary>
 /// <remarks>
-/// <see cref="Run"/> is public and static on purpose: the exe calls <see cref="Main"/>,
-/// and the pwsh fallback compiles these same sources with <c>Add-Type</c> and calls
-/// <see cref="Run"/> directly. One code path, two ways in.
+/// There used to be a second, public way in - the pwsh fallback compiled these sources with
+/// <c>Add-Type</c> and called a <c>Run</c> that moved itself onto an STA thread first,
+/// because PowerShell's apartment is not reliably STA and <c>new DataGrid()</c> throws in
+/// its constructor off one. With that route gone there is one caller, and it is the runtime
+/// honouring <c>[STAThread]</c>.
 /// </remarks>
 public static class Program
 {
     /// <summary>
-    /// The exe entry point.
-    /// </summary>
-    /// <param name="args">Command line arguments.</param>
-    /// <returns>0 on success.</returns>
-    [STAThread]
-    public static int Main(string[] args) => Run(args);
-
-    /// <summary>
-    /// Runs the tool, moving onto an STA thread if the caller is not on one already.
+    /// The exe entry point. WPF needs STA, hence the attribute.
     /// </summary>
     /// <param name="args">Command line arguments.</param>
     /// <returns>0 on success, 1 if something threw.</returns>
-    /// <remarks>
-    /// WPF needs STA. The exe gets it from <c>[STAThread]</c>, but a file-based
-    /// <c>dotnet run</c> generates a <c>Main</c> without the attribute and PowerShell's
-    /// apartment is not reliably STA either - measured, in both cases <c>new DataGrid()</c>
-    /// throws in its constructor. So the check lives here rather than at each caller.
-    /// </remarks>
-    public static int Run(string[] args)
-    {
-        if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA)
-        {
-            return Start(args);
-        }
-
-        var result = 1;
-        var thread = new Thread(() => result = Start(args));
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-        return result;
-    }
-
-    private static int Start(string[] args)
+    [STAThread]
+    public static int Main(string[] args)
     {
         try
         {
@@ -173,8 +147,8 @@ public static class Program
     /// <para>
     /// The launcher runs the exe directly rather than building first, and the reason is
     /// measured: an incremental <c>dotnet build</c> that finds nothing to do still costs
-    /// 2.3-2.5 s, against 94 ms for starting the exe. Paying that on every launch to
-    /// guard against a case that only arises while editing is the wrong trade.
+    /// ~1.7 s, against ~0.3 s for starting the exe. Paying that on every launch to guard
+    /// against a case that only arises while editing is the wrong trade.
     /// </para>
     /// <para>
     /// So the check moves here, where it is three file times and free, and it only

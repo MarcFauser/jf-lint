@@ -50,9 +50,6 @@ public sealed class JellyfinClient : IDisposable
             "Authorization", "MediaBrowser Token=\"" + apiKey + "\"");
     }
 
-    /// <summary>Gets the base URL this client talks to.</summary>
-    public string ServerUrl => _baseUrl;
-
     /// <summary>Fetches a path and deserialises the JSON body.</summary>
     /// <typeparam name="T">What to read it as.</typeparam>
     /// <param name="path">Path and query, starting with a slash.</param>

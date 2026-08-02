@@ -73,10 +73,8 @@ public sealed class Config
         if (missing.Count > 0)
         {
             throw new InvalidOperationException(
-                "jf-lint-config.cs is incomplete, missing: " + string.Join(", ", missing));
+                ConfigLoader.FileName + " is incomplete, missing: " + string.Join(", ", missing));
         }
-
-        ServerUrl = ServerUrl.TrimEnd('/');
     }
 }
 

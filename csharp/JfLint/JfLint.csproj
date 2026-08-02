@@ -8,6 +8,9 @@
     <RootNamespace>JfLint</RootNamespace>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- Off. It was load-bearing while the Add-Type route existed; it is a style choice now,
+         and the same one jf-lint-config.csx has to make anyway - that file is compiled
+         without a csproj, so it writes its usings out. One convention across the lot. -->
     <ImplicitUsings>disable</ImplicitUsings>
 
     <!-- WPF is not supported with trimming (NETSDK1168). Stated so the build cannot drift

@@ -4,8 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Linq;
-using System.Text;
 
 namespace JfLint;
 
@@ -53,7 +51,6 @@ public static class Log
 {
     private static readonly object Gate = new();
     private static readonly List<LogEntry> Entries = new();
-    private static StreamWriter? _file;
 
     /// <summary>
     /// Raised after a line has been written, so a window can show it.
@@ -88,27 +85,6 @@ public static class Log
         }
     }
 
-    /// <summary>
-    /// Gets or sets a value indicating whether machine-readable JSON lines are written
-    /// instead of the human format. Off by default; a caller that pipes the output
-    /// somewhere turns it on.
-    /// </summary>
-    public static bool AsJson { get; set; }
-
-    /// <summary>
-    /// Also append every line to a file. The console stays authoritative; this is for the
-    /// runs nobody is watching.
-    /// </summary>
-    /// <param name="path">Where to append.</param>
-    public static void ToFile(string path)
-    {
-        lock (Gate)
-        {
-            _file?.Dispose();
-            _file = new StreamWriter(path, append: true, Encoding.UTF8) { AutoFlush = true };
-        }
-    }
-
     /// <summary>Writes an informational line.</summary>
     /// <param name="text">The message.</param>
     public static void Info(string text) => Write(LogLevel.Info, text);
@@ -130,11 +106,7 @@ public static class Log
             _ => "info"
         };
 
-        var line = AsJson
-            ? string.Create(
-                CultureInfo.InvariantCulture,
-                $$"""{"ts":"{{DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)}}","level":"{{tag.Trim()}}","msg":{{Quote(text)}}}""")
-            : "[jf-lint " + tag + "] " + text;
+        var line = "[jf-lint " + tag + "] " + text;
 
         LogEntry entry;
         lock (Gate)
@@ -144,15 +116,13 @@ public static class Log
             if (level == LogLevel.Warn) { WarnCount++; }
             else if (level == LogLevel.Err) { ErrCount++; }
 
-            _file?.WriteLine(line);
-
             // No console when started hidden or redirected somewhere without one - the
             // text still matters more than the ink, and the colour must be put back even
             // if writing throws.
             var previous = TryGetColour();
             try
             {
-                if (previous is not null && !AsJson)
+                if (previous is not null)
                 {
                     Console.ForegroundColor = level switch
                     {
@@ -222,29 +192,5 @@ public static class Log
     {
         try { return Console.ForegroundColor; }
         catch (IOException) { return null; }
-    }
-
-    // Small and local rather than dragging in a serializer for one field.
-    private static string Quote(string text)
-    {
-        var sb = new StringBuilder(text.Length + 2).Append('"');
-        foreach (var c in text)
-        {
-            switch (c)
-            {
-                case '"': sb.Append("\\\""); break;
-                case '\\': sb.Append("\\\\"); break;
-                case '\n': sb.Append("\\n"); break;
-                case '\r': sb.Append("\\r"); break;
-                case '\t': sb.Append("\\t"); break;
-                default:
-                    if (c < ' ') { sb.Append("\\u").Append(((int)c).ToString("x4", CultureInfo.InvariantCulture)); }
-                    else { sb.Append(c); }
-
-                    break;
-            }
-        }
-
-        return sb.Append('"').ToString();
     }
 }
