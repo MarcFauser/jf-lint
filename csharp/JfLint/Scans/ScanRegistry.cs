@@ -65,5 +65,12 @@ public static class ScanRegistry
             ["unknown"] = new("unknown", UnknownSeasonScan.Run),
             ["extras"] = new("extras", OrphanedExtrasScan.Run),
             ["noid"] = new("noid", NoProviderIdScan.Run),
+            ["mismatch"] = new("mismatch", MismatchScan.Run),
+            ["unassigned"] = new("unassigned", UnassignedScan.Run),
+
+            // The only one that walks whole shares rather than asking the server: about
+            // 13,000 directories over SMB. In the PowerShell tool it sits behind a button for
+            // that reason, and it will here too once there are buttons.
+            ["subtitles"] = new("subtitles", SubtitleScan.Run),
         };
 }

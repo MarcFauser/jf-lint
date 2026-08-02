@@ -99,6 +99,19 @@ the one thing that does not survive a single-file publish.
 | **Gone from disk** (`--scan stale`) | 41.7 s | **7.7 s** | 2, every field and every victim identical |
 | **Layout** (`--scan layout`) | 0.5 s | **0.3 s** | 265 across three tabs, every field identical |
 | **Missing episodes** (`--scan missing`) | 3.7 s | **1.9 s** | 4,395 in 133 series, every field identical |
+| **Episodes without a season** (`--scan unknown`) | 0.0 s | 0.0 s | 0 - see below |
+| **Orphaned extras** (`--scan extras`) | 0.1 s | 0.0 s | 0 - see below |
+| **Name != folder** (`--scan mismatch`) | 4.6 s | **1.0 s** | 72, every field identical |
+| **No provider id** (`--scan noid`) | 1.0 s | **0.1 s** | 149, every field identical |
+| **Unassigned** (`--scan unassigned`) | 0.5 s | **0.1 s** | 2 placeholders - see below |
+| **Subtitles** (`--scan subtitles`) | 57.9 s | **6.1 s** | 2,936, every field identical |
+
+**All eleven are ported.** Nine of them are compared against real rows; three return nothing
+on this library, and that is worth stating rather than counting as a pass - **0 == 0 proves a
+scan started and stopped, not that it builds the right row.** What could be checked was:
+forcing the no-season scan onto stage 3 made it fetch and filter all ~25,000 episodes in
+33.7 s, so its query and filter genuinely run. The row building of those three is unexercised
+until the library grows a case.
 
 **The missing-episode port needed a second row type**, and that decision is `IScanRow`. Its
 rows are an episode code, a title and an air date under **two** levels of grouping - series,
@@ -194,10 +207,25 @@ four different ones. An unknown name is answered out of the table
 to extend. When the tabs arrive, each entry grows its `TabKeys` and the assertion above
 comes with them.
 
+### Three sorts were not total, and one traversal was not ordered at all
+
+Four of the ports differed from the PowerShell only in the ORDER of otherwise identical rows,
+and each time the PowerShell was the one with no defined answer: `Sort-Object` is not a stable
+sort, `OrderBy` is, so a tie came out differently. Ties were real - two folders of one series
+share a kind and a name (15 of 149 on the no-id tab, and again on the mismatch tab).
+
+The subtitle scan had no sort at all, so its order was whatever the filesystem enumerated.
+The row SETS were identical - checked as sets before touching anything, because otherwise a
+sort would have hidden a real difference - so both sides now sort by group and full path.
+
+Which then made the walk safe to parallelise: **57.9 s to 6.1 s**, every second of it waiting
+on SMB. Same trick as the stale-path scan, and it was only safe because the order stopped
+depending on who answered first.
+
 ## Still to port
 
-The other ten checks. One at a time, each measured against the harness before the next is
-started.
+Nothing. The checks are done; what is missing is around them - see "Still missing from the
+window".
 
 **The harness is the reason this is feasible.** `..\tmp\check-xaml.ps1`,
 `check-scans.ps1` and `check-lang.ps1` test the *output* - row shape, group counts,

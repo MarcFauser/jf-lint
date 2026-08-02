@@ -104,6 +104,16 @@ public static class TabRegistry
             new("ColFile", nameof(ExtraRow.File), 360)
         ]),
 
+        // Not grouped either, and worst overlap first - the order IS the ranking.
+        new("Mismatch", "mismatch", "TabMismatchHeader", "TabMismatchHint",
+        [
+            new("ColOverlap", nameof(MismatchRow.Overlap), 70),
+            new("ColType", nameof(MismatchRow.Kind), 60),
+            new("ColNameNoUser", nameof(MismatchRow.JellyfinName), 300),
+            new("ColNameUser", nameof(MismatchRow.JellyfinNameUser), 300),
+            new("ColFolder", nameof(MismatchRow.Folder), 400)
+        ]) { GroupBy = [] },
+
         // Not grouped: without an id there is nothing to group BY that is not already the
         // row itself, and a heading per item is noise.
         new("NoId", "noid", "TabNoIdHeader", "TabNoIdHint",
@@ -116,6 +126,17 @@ public static class TabRegistry
         new("Layout", "layout", "TabLayoutHeader", "TabLayoutHint", FindingColumns),
         new("DupSeason", "layout", "TabDupSeasonHeader", "TabDupSeasonHint", FindingColumns),
         new("DeadEnd", "layout", "TabDeadEndHeader", "TabDeadEndHint", FindingColumns),
+        new("Orphan", "unassigned", "TabOrphanHeader", "TabOrphanHint",
+        [
+            new("ColLevel", nameof(UnassignedRow.Level), 130),
+            new("ColDrive", nameof(UnassignedRow.Drive), 150),
+            new("ColFolder", nameof(UnassignedRow.Folder), 360),
+            new("ColJellyfinPath", nameof(UnassignedRow.JellyfinFolder), 420),
+            new("ColSubFolders", nameof(UnassignedRow.SubFolders), 80),
+            new("ColVideos", nameof(UnassignedRow.Videos), 80)
+        ]),
+
+        new("Subs", "subtitles", "TabSubsHeader", "TabSubsHint", FindingColumns),
         new("Stale", "stale", "TabStaleHeader", "TabStaleHint", FindingColumns),
         new("DupEpisode", "duplicates", "TabDupEpisodeHeader", "TabDupEpisodeHint", FindingColumns),
         new("DupMovie", "duplicates", "TabDupMovieHeader", "TabDupMovieHint", FindingColumns),
