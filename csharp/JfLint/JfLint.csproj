@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>jf-lint</AssemblyName>
+    <RootNamespace>JfLint</RootNamespace>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <InvariantGlobalization>true</InvariantGlobalization>
+
+    <!-- OFF on purpose, and this is load-bearing rather than a style choice.
+         The same sources must also compile through Add-Type in the pwsh fallback, and
+         Add-Type has no implicit usings: with them enabled here a missing "using" would
+         build fine as an exe and fail only on the machine that has no SDK - the one case
+         the fallback exists for. Off means both paths see identical source. -->
+    <ImplicitUsings>disable</ImplicitUsings>
+
+    <!-- WPF is not supported with trimming (NETSDK1168), and a file-based "dotnet run"
+         turns trimming on by default. Stated here too so the exe build cannot drift. -->
+    <PublishTrimmed>false</PublishTrimmed>
+    <PublishAot>false</PublishAot>
+  </PropertyGroup>
+
+  <!-- No PackageReference. Deliberately: Add-Type cannot restore NuGet packages, so any
+       dependency would silently break the no-SDK route. Everything used lives in the
+       runtime - System.Text.Json, HttpClient, System.Text.RegularExpressions. -->
+
+</Project>
