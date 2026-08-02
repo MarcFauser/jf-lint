@@ -62,6 +62,11 @@ public static class TabRegistry
     /// <summary>Gets every tab, in display order.</summary>
     public static IReadOnlyList<TabDefinition> All { get; } =
     [
+        // First on purpose, and with a background of its own. It is the tab that says whether
+        // the numbers on all the others can be trusted - a run that fell back to a slower
+        // route answers a slightly different question, and that is only visible here.
+        new("AppLog", null, "TabAppLogHeader", "TabAppLogHint", []),
+
         new("Layout", "layout", "TabLayoutHeader", "TabLayoutHint", FindingColumns),
         new("DupSeason", "layout", "TabDupSeasonHeader", "TabDupSeasonHint", FindingColumns),
         new("DeadEnd", "layout", "TabDeadEndHeader", "TabDeadEndHint", FindingColumns),
@@ -73,12 +78,7 @@ public static class TabRegistry
             new("ColWhen", nameof(Row.Series), 190),
             new("ColMessage", nameof(Row.Finding), 620),
             new("ColPath", nameof(Row.JellyfinFolder), 420)
-        ]),
-
-        // The app's own log, filled by Log.Written rather than by a scan. Named "App log"
-        // because a "Server log" tab already exists, and two tabs with "log" in the name say
-        // nothing about whose log each one is.
-        new("AppLog", null, "TabAppLogHeader", "TabAppLogHint", [])
+        ])
     ];
 
     /// <summary>

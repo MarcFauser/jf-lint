@@ -33,6 +33,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private IReadOnlyList<PathMapping> _mappings = [];
     private TextBlock? _appLogHeader;
+    private TabItem? _appLogTab;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MainWindow"/> class.
@@ -213,6 +214,7 @@ public partial class MainWindow : Window
             BuildAppLogColumns(grid);
             grid.ItemsSource = _appLog;
             _appLogHeader = new TextBlock();
+            _appLogTab = item;
             item.Header = _appLogHeader;
             page = new TabPage(Lang.T(tab.HeaderKey), item, grid, message, null);
             UpdateAppLogHeader();
@@ -312,6 +314,19 @@ public partial class MainWindow : Window
             FontWeight = Log.ErrCount > 0 ? FontWeights.Bold : FontWeights.Normal
         });
         _appLogHeader.Inlines.Add(new Run(")"));
+
+        // A background of its own, so it reads as a different KIND of tab among seven that
+        // all list findings - and one that changes with the worst thing in it, because a
+        // number in a header is only noticed by someone already looking at it.
+        if (_appLogTab is not null)
+        {
+            _appLogTab.Background = Log.Worst() switch
+            {
+                LogLevel.Err => new SolidColorBrush(Color.FromRgb(0xFF, 0xCD, 0xD2)),
+                LogLevel.Warn => new SolidColorBrush(Color.FromRgb(0xFF, 0xE0, 0xB2)),
+                _ => new SolidColorBrush(Color.FromRgb(0xDC, 0xE6, 0xF2))
+            };
+        }
     }
 
     private void UpdateStatus()
