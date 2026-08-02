@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **The duplicate-episode and duplicate-movie tabs died the moment the plugin was
+  installed.** Every run ended with *"The property 'GroupSize' cannot be found on this
+  object"*. The three stages do not return the same fields: stage 3 builds its own objects
+  and sets `GroupSize`, the plugin does not send it at all - and neither does it send
+  `PrimaryVersionId`. The row code read both. So the tabs worked perfectly right up to the
+  point where the fast route started answering, because that route had never been run end to
+  end against a real plugin response.
+  The count is now **derived** from the result set rather than taken on trust from whichever
+  stage answered, which is also simply the right place for it: it is a property of the
+  result, and one place computing it cannot disagree with another. Fields the plugin does
+  not send are filled in, the same way every other scan already handles Jellyfin's habit of
+  omitting rather than nulling. Measured after the fix: 0.9 s, 1,598 episode rows and 273
+  movie rows, no fallback.
+  One consequence to note: `PrimaryVersionId` is what marks a copy already linked as an
+  alternate version, and the plugin does not return it, so that marking is currently
+  inactive. Nothing is wrong in the library today - there are no linked versions - but the
+  feature is not doing anything either.
+
 ### Added
 - **The C# rewrite has its first ported check.** The server-log tab now exists twice: as
   `$scanLogScript` in `jf-lint.ps1` and as `csharp/JfLint/Scans/ServerLogScan.cs`, and

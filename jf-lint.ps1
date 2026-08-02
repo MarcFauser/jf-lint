@@ -4962,14 +4962,13 @@ function Show-MissingWpf
                 $found['DuplicateEpisode'] = @(
                     $real | Group-Object { '{0}|{1}|{2}' -f $_.SeriesName, $_.ParentIndexNumber, $_.IndexNumber } |
                         Where-Object { $_.Count -gt 1 } | ForEach-Object {
-                            $n = $_.Count
                             foreach ($e in $_.Group)
                             {
                                 [pscustomobject]@{
                                     SeriesName = [string]$e.SeriesName; SeriesKey = [string]$e.SeriesName
                                     SeasonNumber = $e.ParentIndexNumber; EpisodeNumber = $e.IndexNumber
                                     Name = [string]$e.Name; Path = [string]$e.Path
-                                    Size = $null; Width = $e.Width; Height = $e.Height; GroupSize = $n
+                                    Size = $null; Width = $e.Width; Height = $e.Height
                                 }
                             }
                         })
@@ -4998,18 +4997,38 @@ function Show-MissingWpf
                 $found['DuplicateMovie'] = @(
                     $real | Where-Object { & $key $_ } | Group-Object { & $key $_ } |
                         Where-Object { $_.Count -gt 1 } | ForEach-Object {
-                            $k = $_.Name; $n = $_.Count
+                            $k = $_.Name
                             foreach ($m in $_.Group)
                             {
                                 [pscustomobject]@{
                                     Name = [string]$m.Name; ProductionYear = $m.ProductionYear
                                     IdentityKey = $k; Path = [string]$m.Path
                                     Size = $null; Width = $m.Width; Height = $m.Height
-                                    PrimaryVersionId = $null; GroupSize = $n
                                 }
                             }
                         })
             }
+
+            # ---- one shape, whatever answered --------------------------------------
+            # The three stages do NOT return the same fields, and until 2026-08-02 the row
+            # code below simply assumed they did. It read $f.GroupSize, which stage 3 sets
+            # itself - so the tab worked perfectly until the plugin was installed and the
+            # fast route started answering, at which point every run died with "The property
+            # 'GroupSize' cannot be found on this object". The fast path had never been run
+            # end to end against a real plugin response.
+            #
+            # So: fill what the plugin does not send, and DERIVE the group size here instead
+            # of trusting any stage to supply it. Deriving is also simply better - the count
+            # is a property of the result set, and one place that computes it cannot
+            # disagree with another.
+            $found['DuplicateEpisode'] = & $fill $found['DuplicateEpisode'] @('SeriesName', 'SeriesKey', 'SeasonNumber', 'EpisodeNumber', 'Name', 'Path', 'Size', 'Width', 'Height')
+            $found['DuplicateMovie']   = & $fill $found['DuplicateMovie']   @('Name', 'ProductionYear', 'IdentityKey', 'Path', 'Size', 'Width', 'Height', 'PrimaryVersionId')
+
+            $epKey = { param($f) '{0}|{1}|{2}' -f $f.SeriesKey, $f.SeasonNumber, $f.EpisodeNumber }
+            $epSize = @{}
+            foreach ($f in $found['DuplicateEpisode']) { $k = & $epKey $f; $epSize[$k] = [int]$epSize[$k] + 1 }
+            $mvSize = @{}
+            foreach ($f in $found['DuplicateMovie']) { $k = [string]$f.IdentityKey; $mvSize[$k] = [int]$mvSize[$k] + 1 }
 
             # ---- rows --------------------------------------------------------------
             $rows = [System.Collections.Generic.List[object]]::new()
@@ -5047,7 +5066,7 @@ function Show-MissingWpf
             $epGroups = @{}
             foreach ($f in $found['DuplicateEpisode'])
             {
-                $epGroups['{0}|{1}|{2}' -f $f.SeriesKey, $f.SeasonNumber, $f.EpisodeNumber] = $f.SeriesName
+                $epGroups[(& $epKey $f)] = $f.SeriesName
             }
             $epPer = @{}
             foreach ($v in $epGroups.Values) { $epPer[[string]$v] = [int]$epPer[[string]$v] + 1 }
@@ -5055,13 +5074,13 @@ function Show-MissingWpf
             $lastKey = $null; $shade = $false; $copy = 0
             foreach ($f in @($found['DuplicateEpisode'] | Sort-Object SeriesName, SeasonNumber, EpisodeNumber, Path))
             {
-                $key = '{0}|{1}|{2}' -f $f.SeriesKey, $f.SeasonNumber, $f.EpisodeNumber
+                $key = & $epKey $f
                 if ($key -ne $lastKey) { $shade = -not $shade; $copy = 0; $lastKey = $key }
                 $copy++
                 $season = if ($null -ne $f.SeasonNumber) { ([int]$f.SeasonNumber).ToString('d2', $inv) } else { '??' }
                 $ep     = if ($null -ne $f.EpisodeNumber) { ([int]$f.EpisodeNumber).ToString('d2', $inv) } else { '??' }
                 & $add 'DupEpisode' ($Lang.TabDupEpisodeGroup -f $f.SeriesName, $epPer[[string]$f.SeriesName]) `
-                    $f.SeriesName ($Lang.TabDupEpisodeFinding -f $season, $ep, $copy, $f.GroupSize, (& $detail $f)) `
+                    $f.SeriesName ($Lang.TabDupEpisodeFinding -f $season, $ep, $copy, $epSize[$key], (& $detail $f)) `
                     $f.Path ([int]$f.SeasonNumber * 1000 + [int]$f.EpisodeNumber) $shade
             }
 
@@ -5075,7 +5094,7 @@ function Show-MissingWpf
             {
                 if (-not $movieLabel.ContainsKey([string]$f.IdentityKey))
                 {
-                    $movieLabel[[string]$f.IdentityKey] = $Lang.TabDupMovieGroup -f $f.Name, $f.GroupSize
+                    $movieLabel[[string]$f.IdentityKey] = $Lang.TabDupMovieGroup -f $f.Name, $mvSize[[string]$f.IdentityKey]
                 }
             }
             # No shade here: a movie group is exactly one identity, so every row in it
