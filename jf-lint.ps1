@@ -3932,7 +3932,12 @@ function Show-MissingWpf
                     Series       = $leaf
                     SeriesId     = $it.Id
                 }
-            } | Sort-Object Kind, JellyfinName)
+            # Path as a third key, and it is not decoration: two folders of one series carry
+            # the SAME Kind and the SAME JellyfinName, so Kind+Name is a tie for them - and
+            # Sort-Object is not a stable sort, so those rows swapped places between runs for
+            # no reason anyone could see. Measured: 15 of 149 rows sat in a tie. Path is
+            # unique, so the order is now defined.
+            } | Sort-Object Kind, JellyfinName, Path)
         }
 
         # ONE scan, THREE tabs: Layout, DupSeason and DeadEnd all fall out of the same

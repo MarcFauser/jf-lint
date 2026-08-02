@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- **Rows on the "no provider id" tab swapped places between runs.** Two folders of one series
+  carry the same kind and the same Jellyfin name, so sorting by those two leaves them tied -
+  15 of 149 rows here - and `Sort-Object` is not a stable sort. The path is now the third key,
+  which is unique, so the order is defined. Found by the ported C#, whose `OrderBy` *is*
+  stable: the two disagreed on exactly the tied rows and on nothing else.
 - **Every air date on the missing-episode tab was a day early.** `ConvertFrom-Json` turns the
   ISO string into a `[DateTime]` with `Kind=Utc`, so reading the date off it gives the UTC
   day - and Jellyfin stores a premiere as **midnight local** of the air date. Measured across
