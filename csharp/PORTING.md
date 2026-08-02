@@ -95,11 +95,28 @@ the one thing that does not survive a single-file publish.
 | check | PowerShell | C# | rows |
 |---|---:|---:|---|
 | **Server log** (`--scan log`) | 1.6 s | **0.3 s** | 49, every field of every row identical |
+| **Duplicates** (`--scan duplicates`) | 0.9 s | **0.3 s** | 1,871, every field of every row identical |
 
-Verified on 2026-08-02 by `..\tmp\check-csharp-log.ps1`: both run against the same server
-minutes apart, then all seven fields of all 49 rows are compared with `-cne`, which is
-case-sensitive - `-ne` on strings is not, and would have hidden exactly the kind of
-difference this is looking for.
+Verified on 2026-08-02 by `..\tmp\check-csharp-log.ps1` and `check-csharp-duplicates.ps1`:
+both run against the same server minutes apart, then every field of every row is compared
+with `-cne`, which is case-sensitive - `-ne` on strings is not, and would have hidden
+exactly the kind of difference this is looking for.
+
+**The duplicates comparison found two defects, and one of them was live.** The tabs had been
+dead since the day the plugin was installed - every run ended with *"The property 'GroupSize'
+cannot be found on this object"* - because the three stages do not return the same fields and
+the row code assumed they did. Only the endpoint had ever been checked, never the rows behind
+it. The second was subtler: a group can carry two series names (one series to Jellyfin, two
+names on the two folder items), and both implementations attributed each group to a single
+one, so PowerShell printed a blank where the count belongs and C# would have printed a
+plausible zero. Neither would have been noticed alone.
+
+`--stage 1|2|3` exists because of the first of those. There was no way to reach the slower
+branches on a server where the plugin works, short of uninstalling it - and a branch nobody
+can run is a branch nobody has tested. With it: stage 1 and stage 2 come out element for
+element identical, and stage 3 answers 1,699 episode rows instead of 1,598, which is correct
+rather than a defect - without the plugin the grouping key has to be the series name, because
+`SeriesPresentationUniqueKey` is a column on `BaseItemEntity` and not in `BaseItemDto`.
 
 **Details that look arbitrary are load-bearing** and were kept deliberately: the two spaces
 before the repeat count, the timestamp cut to the minute, the count sorted as
