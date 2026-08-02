@@ -1,5 +1,3 @@
-# Build output and the Add-Type cache: both are derived from the sources and both are
-# rebuilt automatically when a .cs is newer.
+# Build output. Derived from the sources and rebuilt whenever a .cs is newer.
 bin/
 obj/
-jf-lint.cache.dll

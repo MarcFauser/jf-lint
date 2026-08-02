@@ -1,22 +1,22 @@
 @echo off
 setlocal
 rem ---------------------------------------------------------------------------
-rem  Three ways in, cheapest first. Each stage has its own precondition, so this
-rem  is a chain rather than a set of retries.
+rem  Two ways in, cheapest first.
 rem
-rem    1. jf-lint.exe        94 ms   - the normal case
-rem    2. dotnet build       6.2 s first, 2.4 s incremental - needs the SDK
-rem    3. pwsh + Add-Type    ~0.5 s  - needs no SDK at all, Roslyn ships with pwsh 7
+rem    1. jf-lint.exe    ~190 ms  - the normal case
+rem    2. dotnet build   6.2 s first, 2.4 s incremental - needs the SDK, once
 rem
-rem  Stage 1 does NOT check whether the sources are newer: an incremental build
-rem  that finds nothing to do still costs 2.4 s against 94 ms for the start, so
-rem  paying it on every launch to catch a case that only happens while editing is
-rem  the wrong trade. The exe compares its own timestamp against the .cs files and
-rem  says so instead - free, and it cannot be forgotten.
+rem  There used to be a third stage: pwsh compiling the sources with Add-Type, so
+rem  the tool would run on a machine with PowerShell and no SDK. It is gone, and
+rem  not as a simplification - it was the thing standing in the way. Add-Type
+rem  cannot restore NuGet packages, so keeping that route banned EVERY dependency,
+rem  including Roslyn - and Roslyn is what lets the tool compile the user's config
+rem  at startup instead of at build time. The fallback cost more than it bought.
 rem
-rem  "dotnet run jf-lint.cs" is deliberately not a stage: it needs the SDK exactly
-rem  like dotnet build, so it would never be reached in a case stage 2 did not
-rem  already cover.
+rem  Stage 1 does NOT build first: an incremental build that finds nothing to do
+rem  still costs 2.4 s against 190 ms for the start. The exe compares its own
+rem  timestamp against the sources and says "run build.cmd" instead - free, and
+rem  it cannot be forgotten.
 rem ---------------------------------------------------------------------------
 
 set "HERE=%~dp0"
@@ -32,20 +32,14 @@ if %ERRORLEVEL%==0 (
     echo [jf-lint info] no build yet - building once with the SDK
     pushd "%HERE%JfLint"
     dotnet build -v q --nologo
-    set "BUILD=%ERRORLEVEL%"
     popd
     if exist "%EXE%" (
         "%EXE%" %*
         exit /b %ERRORLEVEL%
     )
-    echo [jf-lint warn] the build produced no exe - falling through to PowerShell
+    echo [jf-lint err ] the build produced no exe
+    exit /b 1
 )
 
-where pwsh >nul 2>&1
-if %ERRORLEVEL%==0 (
-    pwsh -NoProfile -ExecutionPolicy Bypass -File "%HERE%jf-lint.ps1" %*
-    exit /b %ERRORLEVEL%
-)
-
-echo [jf-lint err ] neither a built exe, nor the .NET SDK, nor PowerShell 7 was found.
+echo [jf-lint err ] no built exe and no .NET SDK to build one with.
 exit /b 1

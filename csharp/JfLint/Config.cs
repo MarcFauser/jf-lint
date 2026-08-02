@@ -2,38 +2,27 @@
 
 using System;
 using System.Collections.Generic;
-using System.IO;
-using System.Text.Json;
 
 namespace JfLint;
 
 /// <summary>
-/// The tool's settings, as read from jf-lint-config.json in the project root.
+/// Which settings exist, and of what type. The values live in ..\jf-lint-config.cs.
 /// </summary>
 /// <remarks>
 /// <para>
-/// JSON rather than the PowerShell version's jf-lint-config.ps1, and the reason is the
-/// launcher: stage 1 is a plain exe with no PowerShell anywhere near it, so a config that
-/// only PowerShell can read would force the exe to start pwsh just to learn a server URL -
-/// half a second, and a dependency on the very thing the exe exists to do without.
-/// System.Text.Json is in the runtime, so it costs no NuGet package either.
+/// The same split the PowerShell version has, for the same reason: jf-lint-types.ps1
+/// declares, jf-lint-config.ps1 holds the values. Declaring every setting - including the
+/// optional ones nobody fills in - is the point, because an omitted property does not
+/// exist, and code reading one that does not exist cannot tell that from an empty value.
 /// </para>
 /// <para>
-/// Every setting is declared here even when nobody fills it in, for the same reason the
-/// PowerShell version declares them in a C# class: an absent property is not an empty
-/// value, and code that reads one has no way to tell the difference. Optional settings are
-/// nullable so "not set" stays distinguishable from a legitimate empty string.
+/// Optional settings are nullable so "not set" stays distinguishable from a legitimate
+/// empty string. That is the C# equivalent of using <c>int?</c> rather than <c>int</c> over
+/// there, and it matters for the same reason.
 /// </para>
 /// </remarks>
 public sealed class Config
 {
-    private static readonly JsonSerializerOptions ReadOptions = new()
-    {
-        PropertyNameCaseInsensitive = true,
-        ReadCommentHandling = JsonCommentHandling.Skip,
-        AllowTrailingCommas = true
-    };
-
     /// <summary>Gets or sets the Jellyfin base URL, without a trailing slash.</summary>
     public string ServerUrl { get; set; } = string.Empty;
 
@@ -67,36 +56,38 @@ public sealed class Config
     public string[]? MediaFolders { get; set; }
 
     /// <summary>
-    /// Reads the config from the project root.
+    /// Throws unless every required setting is filled in.
     /// </summary>
-    /// <returns>The settings.</returns>
-    /// <exception cref="FileNotFoundException">There is no config file.</exception>
-    /// <exception cref="InvalidOperationException">A required setting is missing.</exception>
-    public static Config Load()
+    /// <exception cref="InvalidOperationException">Something required is missing.</exception>
+    /// <remarks>
+    /// Checked at start rather than where each setting is first used, because the two can be
+    /// a whole scan apart: the PowerShell version once ran a complete pass and only then
+    /// died on a setting it needed at the very end - no report, and indistinguishable from
+    /// the silent failure it exists to catch.
+    /// </remarks>
+    public void Validate()
     {
-        var path = Path.Combine(Paths.Root, "jf-lint-config.json");
-        if (!File.Exists(path))
-        {
-            throw new FileNotFoundException(
-                "no jf-lint-config.json - copy jf-lint-config.template.json and fill it in", path);
-        }
-
-        var config = JsonSerializer.Deserialize<Config>(File.ReadAllText(path), ReadOptions)
-                     ?? throw new InvalidOperationException(path + " is empty");
-
-        // Required settings are checked here rather than where they are first used, because
-        // the two can be a whole scan apart: the PowerShell version once ran a full pass and
-        // only then died on a setting it needed at the end.
         var missing = new List<string>();
-        if (string.IsNullOrWhiteSpace(config.ServerUrl)) { missing.Add(nameof(ServerUrl)); }
-        if (string.IsNullOrWhiteSpace(config.ApiKey)) { missing.Add(nameof(ApiKey)); }
+        if (string.IsNullOrWhiteSpace(ServerUrl)) { missing.Add(nameof(ServerUrl)); }
+        if (string.IsNullOrWhiteSpace(ApiKey)) { missing.Add(nameof(ApiKey)); }
         if (missing.Count > 0)
         {
             throw new InvalidOperationException(
-                "config incomplete, missing: " + string.Join(", ", missing) + " (" + path + ")");
+                "jf-lint-config.cs is incomplete, missing: " + string.Join(", ", missing));
         }
 
-        config.ServerUrl = config.ServerUrl.TrimEnd('/');
-        return config;
+        ServerUrl = ServerUrl.TrimEnd('/');
     }
+}
+
+/// <summary>
+/// One Jellyfin(Linux) to Windows(SMB) folder mapping, so a row can be opened in Explorer.
+/// </summary>
+public sealed class PathMapping
+{
+    /// <summary>Gets or sets the Windows-reachable path, UNC or drive letter.</summary>
+    public string LocalPath { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the path prefix Jellyfin reports for the same folder.</summary>
+    public string JellyfinPath { get; set; } = string.Empty;
 }

@@ -1,9 +1,10 @@
 # Local Jellyfin config with real server URL / API key.
 # Copy jf-lint-config.template.ps1 to this file and fill in your values.
 jf-lint-config.ps1
-# The same values for the C# rewrite, which reads JSON rather than PowerShell because its
-# first launcher stage is a plain exe with no pwsh anywhere near it.
-jf-lint-config.json
+# The same for the C# rewrite. It is C# and it is compiled when the tool STARTS, not when
+# the tool is built, so editing it needs no rebuild - the same deal the .ps1 gives.
+# Copy jf-lint-config.template.csx to it.
+jf-lint-config.csx
 # Former name, kept so an old working copy cannot leak its key.
 Get-JellyfinMissing-Config.ps1
 
@@ -33,3 +34,7 @@ jf-lint-types.dll
 
 # Scratch/working dir (downloaded ffmpeg/ffprobe, extracted frames, etc.).
 tmp/
+
+# Compiled copy of jf-lint-config.csx. A cache, not a source: rebuilt whenever the .csx
+# or the tool itself is newer.
+jf-lint-config.cache.dll

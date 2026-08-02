@@ -8,31 +8,40 @@
     <RootNamespace>JfLint</RootNamespace>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-
-    <!-- InvariantGlobalization is deliberately NOT set. It was, and it was wrong for the
-         same reason ImplicitUsings is off: Add-Type does not read this file, so PowerShell
-         always compiles with full globalization and the exe would have been the only build
-         where CurrentUICulture is invariant. That is not a theoretical difference - the UI
-         language is picked from it, so the exe would have come up English on a German
-         machine while the fallback came up German. Numbers are formatted with
-         InvariantCulture explicitly wherever it matters, which is the part that had to be
-         guaranteed. -->
-
-    <!-- OFF on purpose, and this is load-bearing rather than a style choice.
-         The same sources must also compile through Add-Type in the pwsh fallback, and
-         Add-Type has no implicit usings: with them enabled here a missing "using" would
-         build fine as an exe and fail only on the machine that has no SDK - the one case
-         the fallback exists for. Off means both paths see identical source. -->
     <ImplicitUsings>disable</ImplicitUsings>
 
-    <!-- WPF is not supported with trimming (NETSDK1168), and a file-based "dotnet run"
-         turns trimming on by default. Stated here too so the exe build cannot drift. -->
+    <!-- WPF is not supported with trimming (NETSDK1168). Stated so the build cannot drift
+         into it by way of some other switch. -->
     <PublishTrimmed>false</PublishTrimmed>
     <PublishAot>false</PublishAot>
+
+    <!-- Conditional because logo\ is gitignored: the icon is the user's, not the project's,
+         and a fresh clone still has to build. Without it the exe just gets the default. -->
+    <ApplicationIcon Condition="Exists('$(MSBuildThisFileDirectory)..\..\logo\jellyfin.ico')">..\..\logo\jellyfin.ico</ApplicationIcon>
+
+    <!-- InvariantGlobalization is deliberately NOT set: the UI language is picked from
+         CurrentUICulture, and turning it invariant would bring the tool up in English on a
+         German machine. Numbers are formatted with InvariantCulture explicitly wherever
+         they travel, which is the part that actually had to be guaranteed. -->
   </PropertyGroup>
 
-  <!-- No PackageReference. Deliberately: Add-Type cannot restore NuGet packages, so any
-       dependency would silently break the no-SDK route. Everything used lives in the
-       runtime - System.Text.Json, HttpClient, System.Text.RegularExpressions. -->
+  <!-- Roslyn, so the tool can compile ../jf-lint-config.csx at RUNTIME.
+
+       That file is the user's config and it is code, exactly like jf-lint-config.ps1 is
+       today: it does not only hold values, it enumerates the shares of a NAS and reads a
+       marker file off each one. No data format can express that.
+
+       It is deliberately NOT a <Compile Include>. The build never sees it - the tool reads
+       its text into a string and compiles that. Which is why editing the config takes
+       effect on the next start with no rebuild, and why the extension is free: csc is never
+       handed the file.
+
+       This package is only affordable because the PowerShell fallback is gone. Add-Type
+       cannot restore NuGet, so for as long as that route existed, every dependency was
+       banned - including the compiler this whole design needs. The fallback was the
+       constraint, not a workaround for one. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.6.0" />
+  </ItemGroup>
 
 </Project>

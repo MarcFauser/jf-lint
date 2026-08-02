@@ -2,7 +2,6 @@
 
 using System;
 using System.IO;
-using System.Reflection;
 
 namespace JfLint;
 
@@ -10,19 +9,10 @@ namespace JfLint;
 /// Where the tool's own files live.
 /// </summary>
 /// <remarks>
-/// <para>
-/// The project root cannot be derived from one fixed place, because the same code runs
-/// from three different directories: the exe sits five levels down in
-/// <c>JfLint\bin\Debug\net10.0-windows</c>, the Add-Type cache one level down in
-/// <c>csharp\</c>, and an in-memory compile has no location at all - there
-/// <c>AppContext.BaseDirectory</c> is PowerShell's install directory, which is nowhere
-/// near the project.
-/// </para>
-/// <para>
-/// So the root is found by walking up from every candidate until a directory holds both
-/// <c>lang\en.json</c> and <c>jf-lint.cmd</c>. Both together are unambiguous: <c>csharp\</c>
-/// has the cmd but no lang folder, and nothing else has either.
-/// </para>
+/// The exe does not sit next to the tool's own files - while developing it is five levels
+/// down in <c>JfLint\bin\Debug\net10.0-windows</c>. So the root is found by walking up until
+/// a directory holds both <c>lang\en.json</c> and <c>jf-lint.cmd</c>. The pair is what makes
+/// it unambiguous: <c>csharp\</c> has the cmd and no lang folder.
 /// </remarks>
 public static class Paths
 {
@@ -40,12 +30,7 @@ public static class Paths
 
     private static string FindRoot()
     {
-        foreach (var start in new[]
-                 {
-                     DirectoryOf(Assembly.GetExecutingAssembly().Location),
-                     AppContext.BaseDirectory,
-                     Environment.CurrentDirectory
-                 })
+        foreach (var start in new[] { AppContext.BaseDirectory, Environment.CurrentDirectory })
         {
             if (string.IsNullOrEmpty(start))
             {
@@ -68,7 +53,4 @@ public static class Paths
         throw new DirectoryNotFoundException(
             "could not locate the project root - no directory above the executable holds both jf-lint.cmd and lang\\en.json");
     }
-
-    private static string DirectoryOf(string? file)
-        => string.IsNullOrEmpty(file) ? string.Empty : Path.GetDirectoryName(file) ?? string.Empty;
 }

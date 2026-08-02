@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Linq;
 using System.Threading;
 
 namespace JfLint;
@@ -90,7 +91,9 @@ public static class Program
     /// <returns>0 if the check ran.</returns>
     private static int RunScan(string scan, string[] args)
     {
-        var config = Config.Load();
+        var user = ConfigLoader.Load();
+        var config = user.Get();
+        config.Validate();
         var lang = Lang.Load(Argument(args, "--lang") ?? config.Language);
         Log.Info("server " + config.ServerUrl + ", language " + lang.Code);
 
@@ -106,6 +109,18 @@ public static class Program
                     Argument(args, "--days") ?? "7",
                     System.Globalization.CultureInfo.InvariantCulture);
                 rows = Scans.ServerLogScan.Run(client, state, lang, days);
+                break;
+
+            // A diagnostic rather than a check: it lists what the config's own code found,
+            // which is the only way to see whether the share discovery still works after a
+            // disk is added or a NAS renamed. It is here because it needs no more than the
+            // machinery a scan already has.
+            case "paths":
+                rows = user.GetPathMappings()
+                    .Select(m => new Row { Series = m.LocalPath, Finding = m.JellyfinPath })
+                    .ToList();
+                state.Total = rows.Count;
+                state.Done = rows.Count;
                 break;
 
             default:
@@ -173,10 +188,10 @@ public static class Program
     {
         try
         {
-            var exe = System.Reflection.Assembly.GetExecutingAssembly().Location;
+            var exe = Environment.ProcessPath;
             if (string.IsNullOrEmpty(exe))
             {
-                return;   // compiled in memory by Add-Type - there is nothing to be stale
+                return;
             }
 
             var sources = AppContext.BaseDirectory;
@@ -197,6 +212,10 @@ public static class Program
             }
 
             var built = System.IO.File.GetLastWriteTimeUtc(exe);
+
+            // jf-lint-config.csx is deliberately NOT in here. It is not a source of this
+            // project - it is compiled when the tool starts, so an edit is picked up on the
+            // next run and there is nothing to be stale about.
             foreach (var file in System.IO.Directory.EnumerateFiles(sources, "*.cs", System.IO.SearchOption.AllDirectories))
             {
                 // The SDK writes .cs files into obj\ on every build, so including them

@@ -25,15 +25,16 @@ lost: it lives in the global rules, where it also serves the other PowerShell pr
 
 ```
 csharp/
-  jf-lint.cmd        three-stage launcher
+  JfLint.slnx        solution, the XML format
+  jf-lint.cmd        launcher: the exe, else build it once
   build.cmd          rebuild while editing
-  jf-lint.ps1        stage 3 - compiles the same sources with Add-Type, no SDK needed
   JfLint/
     JfLint.csproj
     Program.cs       entry point, apartment handling, staleness check, --scan
     Log.cs           levels, counters, console + sink for the tab
-    Paths.cs         finds the project root from all three launch directories
-    Config.cs        the settings, read from ../jf-lint-config.json
+    Paths.cs         finds the project root from wherever the exe was started
+    Config.cs        WHICH settings exist, and IUserConfig's other half
+    ConfigLoader.cs  compiles ../jf-lint-config.csx at startup, with a DLL cache
     Lang.cs          en.json with the chosen language laid over it, per key
     JellyfinClient.cs  synchronous reads off the API, one HttpClient per run
     Row.cs           the finding row every tab binds to
@@ -46,63 +47,48 @@ csharp/
 
 | stage | precondition | time |
 |---|---|---|
-| 1. `jf-lint.exe` | a build exists | **~190 ms** |
-| 2. `dotnet build` | the SDK | 6.2 s first, 2.4 s incremental |
-| 3. `pwsh` + `Add-Type` | nothing | 2.0 s first, **~640 ms** cached |
+| 1. `jf-lint.exe` | a build exists | **~260-320 ms** |
+| 2. `dotnet build` | the SDK | 6.2 s first, ~1.7 s incremental |
 
 `dotnet run file.cs` is deliberately not a stage: it needs the SDK exactly like
 `dotnet build`, so it could never be reached in a case stage 2 did not already cover.
 
 Stage 1 does not build first, because an incremental build that finds nothing to do still
-costs 2.4 s against 190 ms for the start. The exe compares its own timestamp against the
+costs seconds against ~300 ms for the start. The exe compares its own timestamp against the
 sources instead and says `run build.cmd`. **A version number would not work here** - it
 lives in the csproj and does not change when a source file is edited, so it would only
 detect anything if something bumped it on every change, and nothing enforces that.
 
-## Constraints the sources must respect
+### There was a third stage, and dropping it is what unblocked everything
 
-`Add-Type` does not read the csproj, so anything the csproj would supply has to be in the
-source or stage 3 breaks on exactly the machines it exists for. Each of these failed a
-build before it was found:
+`jf-lint.ps1` used to compile these same sources with `Add-Type`, so the tool would run on
+a machine with PowerShell 7 and no SDK. It worked - and it cost more than it bought.
 
-1. **`ImplicitUsings` is off** and every `using` is written out. With it on, a missing
-   using builds fine as an exe and fails only where there is no SDK.
-2. **`#nullable enable` at the top of every file**, else `CS8632` on the Add-Type route.
-3. **File-scoped namespaces** mean the launcher must pass `-Path` with the file *list*.
-   Concatenating the files puts the second file's `using` directives after a namespace
-   declaration, which does not compile.
-4. **`bin\` and `obj\` excluded** everywhere they are enumerated: the SDK generates `.cs`
-   files there that would be compiled twice and always look newer than the cache.
-5. **No `InvariantGlobalization`.** It was set, and it was the same mistake in reverse: the
-   exe would have been the only build with an invariant `CurrentUICulture`, so it would
-   have come up English on a German machine while stage 3 came up German. Numbers are
-   formatted with `InvariantCulture` explicitly where it matters, which is the part that
-   actually had to be guaranteed.
-6. **`jf-lint.ps1` has no `param()` block.** Measured 2026-08-02: PowerShell binds named
-   parameters *before* anything reaches `ValueFromRemainingArguments`, so `--out` is read
-   as `-out` and dies with *"the parameter name 'out' is ambiguous, possible matches
-   -OutVariable -OutBuffer"*. Dropping `[CmdletBinding()]` does not help - the binder tries
-   the same thing. Only a script with no `param()` at all passes every token through
-   verbatim in `$args`. This broke stage 3 for `--out` and would equally have broken
-   `--verbose`, `--warning`, `--error` and anything else prefix-matching a common
-   parameter; stage 1 was unaffected, which is exactly why it had to be measured on both.
+**`Add-Type` cannot restore NuGet packages.** So for as long as that route existed, *every*
+dependency was banned, including Roslyn - and Roslyn is exactly what lets the tool compile
+the user's config at startup rather than at build time. The fallback was not a safety net
+around a constraint, it *was* the constraint. It also imposed, on every source file:
+`ImplicitUsings` off, `#nullable enable` in each file, a hand-built reference set (four
+attempts: short names resolve to 4.0 assemblies and die with `CS1705`, and
+`-ReferencedAssemblies` *replaces* rather than extends PowerShell's defaults, which loses
+`System.Threading` and breaks a plain `lock`), and a `-Path` file list because concatenating
+file-scoped namespaces does not compile.
 
-### The reference set, which took four attempts
+All of that is gone with it. Two of its findings are worth keeping anyway, because they are
+about PowerShell rather than about this tool, and both are now in the global rules:
 
-* `-ReferencedAssemblies` **replaces** PowerShell's default set rather than extending it.
-  Passing only the WPF assemblies loses `System.Threading`, and a plain `lock` then fails
-  with *Missing compiler required member 'System.Threading.Monitor.Exit'*.
-* Omitting it keeps the defaults but WPF stays invisible (`CS0234` on
-  `System.Windows.Controls`) even after `Add-Type -AssemblyName`.
-* The four WPF assemblies must go in **by path**: their short names resolve to 4.0
-  reference assemblies and the build dies with `CS1705`. Everything else takes **short
-  names**, which cannot go stale the way a hard-coded path list would.
+* **A script with a `param()` block cannot take `--out`.** PowerShell binds named parameters
+  *before* anything reaches `ValueFromRemainingArguments`, so `--out` is read as `-out` and
+  dies with *"the parameter name 'out' is ambiguous, possible matches -OutVariable
+  -OutBuffer"*. Dropping `[CmdletBinding()]` does not help. Only a script with no `param()`
+  at all passes every token through verbatim in `$args`.
+* **`InvariantGlobalization` must stay off.** The UI language is picked from
+  `CurrentUICulture`, so turning it invariant brings the tool up in English on a German
+  machine. Numbers are formatted with `InvariantCulture` at each call site instead, which is
+  the part that actually had to be guaranteed.
 
-### No NuGet, ever
-
-`Add-Type` cannot restore packages, so one `PackageReference` would break stage 3.
-`System.Text.Json`, `HttpClient` and `System.Text.RegularExpressions` are in the runtime
-and cover what the tool needs. This is why `Log.cs` is hand-rolled rather than Serilog.
+What the machine without an SDK gets instead: a published copy. See the sizes below - and
+the one thing that does not survive a single-file publish.
 
 ## Ported so far
 
@@ -113,11 +99,7 @@ and cover what the tool needs. This is why `Log.cs` is hand-rolled rather than S
 Verified on 2026-08-02 by `..\tmp\check-csharp-log.ps1`: both run against the same server
 minutes apart, then all seven fields of all 49 rows are compared with `-cne`, which is
 case-sensitive - `-ne` on strings is not, and would have hidden exactly the kind of
-difference this is looking for. Stage 1 and stage 3 were compared against each other as
-well, because they are two different compilers reading the same source.
-
-Timings, same scan: exe 0.3 s, Add-Type 0.4 s; wall clock 0.5 s / 0.8 s cached / 1.8 s
-compiling all eight sources cold.
+difference this is looking for.
 
 **Details that look arbitrary are load-bearing** and were kept deliberately: the two spaces
 before the repeat count, the timestamp cut to the minute, the count sorted as
@@ -162,57 +144,89 @@ event is raised **outside** the lock on purpose: a subscriber marshalling onto t
 thread would otherwise hold it while the dispatcher waits, and the next line would
 deadlock against it.
 
-### Config - the earlier plan here was wrong
+### Config: `jf-lint-config.csx`, compiled when the tool STARTS
 
-This file used to say *"`..\jf-lint-config.ps1` stays PowerShell; the launcher dot-sources
-it and hands the values over."* That cannot work, for two separate reasons, and both were
-found by opening the file rather than by thinking about it:
+Two wrong answers came before this one, and both were wrong for the same reason - I kept
+treating the config as *data* that the build has to know about.
 
-1. **Stage 1 is a plain exe.** Dot-sourcing needs pwsh, so the exe would have to start
-   PowerShell just to learn a server URL - half a second, and a dependency on precisely the
-   thing the exe exists to avoid.
-2. **`GetPathMappings()` is not values, it is code.** It runs `net view` against the NAS,
-   reads a `drive-info.txt` off every admin share, and does it inside
-   `ForEach-Object -Parallel`. Nothing can parse that out of a file; it has to be
-   reimplemented in C# whatever the config format is. "The config stays PowerShell" was
-   never an option, only a sentence.
+1. *"The config stays PowerShell and the launcher dot-sources it."* Dot-sourcing needs
+   pwsh, so the exe would start PowerShell just to learn a server URL.
+2. *"Then JSON."* Which cannot hold `GetPathMappings()` - and that is not a shortcoming of
+   JSON. **That function is not configuration.** It runs `net view` against the NAS, reads a
+   marker file off every admin share, in parallel. No data format can express it, so I
+   proposed splitting it: three values into the config, the procedure into the program.
+3. And then, having been told twice, I still built it as a `<Compile Include>` - the config
+   as a source file of the project, needing a rebuild after every edit.
 
-**So: `..\jf-lint-config.json`**, read with `System.Text.Json` (in the runtime, no package),
-comments and trailing commas allowed. `jf-lint-config.template.json` is versioned, the real
-file is gitignored beside `jf-lint-config.ps1`. Required settings are checked at start
-rather than where they are first used - the PowerShell version once ran a complete pass and
-only then died on a setting it needed at the end.
+**The answer is none of those.** The tool reads the file's text and hands it to Roslyn at
+startup:
 
-`..\jf-lint-types.ps1` disappears entirely: it exists only because PowerShell has no types,
-and in C# the config is an ordinary class. That also removes its DLL cache and its
-gitignore entry.
+```
+start -> File.ReadAllText("jf-lint-config.csx")  -> a string
+      -> Roslyn compiles the string
+      -> load the assembly, find the class implementing IUserConfig, instantiate
+```
 
-**Open, and the user's call:** for as long as both tools exist there are two config files
-holding the same four values. Nothing changes them from one month to the next, so the
-duplication is cheap - but if it is not wanted, `jf-lint-config.ps1` can become a shim that
-reads the JSON and fills `[JFLintConfig]` from it, leaving one source of truth. That would
-touch the working PowerShell tool, which is why it has not been done.
+Which gives, all at once:
 
-#### Where the path mappings go, since JSON cannot hold them
+* **Editing the config needs no rebuild.** Save, start, done - the deal the `.ps1` gives.
+* **The config may contain code**, so `GetPathMappings` moves over as-is. No split needed.
+* **The extension is free.** Not because `csc` accepts `.csx` (it does - measured, it
+  accepts `.jflc` too) but because **no build tool is ever handed the file**. That is the
+  point I kept missing while testing whether the compiler would swallow the extension.
+* **A mistake in the config is a C# compiler error with a line number**, formatted the way
+  `csc` reports it. Better diagnostics than either earlier answer would have given.
 
-Right: `GetPathMappings()` does not fit in the JSON, and it would not fit in any config
-format, because it is not configuration. Splitting it says so plainly - three values and
-one procedure:
+`IUserConfig` rather than two statics found by name: the type has to be discovered
+dynamically because it is compiled separately, but everything after that goes through an
+interface, so a typo is a compile error naming the line instead of a null from a reflection
+call.
 
-| today, in `GetPathMappings()` | goes to |
-|---|---|
-| the NAS host name | **config** |
-| the mount prefix Jellyfin sees the shares under | **config** |
-| the name of the marker file at each share root, today `drive-info.txt` | **config** |
-| enumerate the admin shares, read that file off each, pair the two paths, sort | **C# code** |
+#### The DLL cache, which is not optional
 
-So the procedure moves into the class that needs it and the three constants become three
-more properties on `Config`. They are **not** in `Config.cs` or the template yet, on
-purpose: nothing reads them until the tabs that resolve paths are ported, and a setting
-that exists before its reader does is a setting nobody can check is right.
+Compiling on every start costs **~1.7 s**, and almost none of it is the compile - it is
+loading and jitting Roslyn's 26 MB. So the result is cached beside the config, exactly the
+pattern `jf-lint-types.ps1` has always used. Measured 2026-08-02:
 
-The `-Parallel` block does not survive either, and does not need to: the whole thing is
-~0.3 s of waiting on SMB, which is what `Parallel.ForEach` is for.
+| | |
+|---|---:|
+| cold - compiles, writes `jf-lint-config.cache.dll` (6 KB) | 2.26 s |
+| **warm - cache hit, Roslyn never loads** | **0.26-0.32 s** |
+| after editing the config - recompiles | 1.91 s |
+
+The freshness test compares the cache against **both** the `.csx` **and the tool**, and the
+second half is the one that is easy to miss: the compiled config holds references into the
+JfLint assembly, so adding a property to `Config` makes the cache stale without the `.csx`
+changing by a byte.
+
+#### What this costs: no single-file publish
+
+Roslyn needs reference assemblies **as files on disk**, and a single-file build has none -
+they are inside the exe. Measured, not assumed:
+
+```
+[jf-lint err ] InvalidOperationException: no trusted platform assemblies -
+               the config cannot be compiled in a single-file build
+```
+
+The framework-dependent publish runs fine. If a single-file build is ever wanted, the way
+out is `Basic.Reference.Assemblies`, which ships reference assemblies as embedded resources
+- another package and another ~10 MB. Not done, because nothing needs it yet.
+
+`..\jf-lint-types.ps1` disappears with the PowerShell tool: it exists only because
+PowerShell has no types, and here `Config.cs` is an ordinary class.
+
+### Publish sizes, measured 2026-08-02
+
+| | files | size |
+|---|---:|---:|
+| Debug build, what runs today | 7 | 11.9 MB (exe 1.2 MB) |
+| Release, framework-dependent - **needs .NET 10 Desktop Runtime** | 33 | 18.4 MB |
+| Release, self-contained single file - **needs nothing, but no config** | 2 | **151.4 MB** |
+
+Most of the 18.4 MB is Roslyn. The exe carries `logo\jellyfin.ico` as its application icon,
+conditionally: that folder is gitignored, so a fresh clone still builds and simply gets the
+default icon.
 
 ## Where this ends up: the root, not a subdirectory
 
@@ -225,14 +239,16 @@ files cannot have one name, so until the C# can actually replace them, it lives 
 down.
 
 What goes away at that point: `jf-lint.ps1` (368 KB), `jf-lint.cmd`, `jf-lint-types.ps1`
-and its DLL cache, `jf-lint-config.ps1`, and their two gitignore entries.
+and its DLL cache, `jf-lint-config.ps1`, `jf-lint-config.template.ps1`, and their gitignore
+entries. `jf-lint-config.csx` stays where it is - it already lives in the root.
 
 Two things need touching in the same move, both cheap and both easy to forget:
 
 * `Paths.cs` finds the root by looking for `jf-lint.cmd` **and** `lang\en.json` together.
   That test works today precisely because `csharp\` has the first and not the second - once
   everything is in one directory it wants a different marker.
-* The paths in this file and in the check scripts are written relative to `csharp\`.
+* The paths in this file and in the check scripts are written relative to `csharp\`, and the
+  `ApplicationIcon` in the csproj is `..\..\logo\jellyfin.ico`.
 
 **It is checked in from the first commit** because that is the rollback. A rewrite that
 lives only in the working directory has no way back to the last state that ran, and this

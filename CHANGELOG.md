@@ -13,13 +13,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `tmp/check-csharp-log.ps1` runs both against the same server and compares all seven
   fields of all 49 rows. They are identical, and so are the exe and the no-SDK Add-Type
   build - two different compilers on the same source. 1.6 s becomes 0.3 s.
-  With it the foundation every other check needs: config (now JSON, because the exe has no
-  PowerShell to dot-source), the language table with per-key English fallback, a read-only
-  Jellyfin client, and the row and progress types. Two defects fell out of measuring rather
-  than reading: the stage-3 launcher swallowed any `--out`-style argument because
-  PowerShell binds named parameters before `ValueFromRemainingArguments` ever sees them,
-  and `InvariantGlobalization` would have made the exe the only build that comes up in
-  English on a German machine.
+  With it the foundation every other check needs: the language table with per-key English
+  fallback, a read-only Jellyfin client, and the row and progress types.
+- **The config is `jf-lint-config.csx`, compiled when the tool starts.** Not built into it:
+  the tool reads the file's text and hands it to Roslyn, so an edit takes effect on the next
+  start with no rebuild - the same deal `jf-lint-config.ps1` gives today. That matters
+  because the config is not values, it is code: `GetPathMappings` enumerates the shares of
+  the NAS and reads a marker file off each one, which no data format can hold. The compiled
+  result is cached beside it, the way `jf-lint-types.ps1` has always done, which takes the
+  start from 2.3 s back down to 0.3 s; the cache is compared against the config **and** the
+  tool, because adding a property to the settings class makes it stale without the config
+  changing by a byte.
+  This is what made the PowerShell fallback go. `Add-Type` cannot restore NuGet packages, so
+  keeping a no-SDK route meant banning every dependency - including the compiler this needs.
+  The fallback was the constraint, not a workaround for one. A machine without an SDK gets a
+  published copy instead; single-file is the one form that does not work, because Roslyn
+  needs reference assemblies as files and a single-file build has none.
 - **Two tabs for content held more than once - "Duplicate episodes" and "Duplicate
   movies".** Every other check looks at one folder against itself, so a series present
   twice is invisible: both folders are internally perfect. *Death Note* sat on two disks,
