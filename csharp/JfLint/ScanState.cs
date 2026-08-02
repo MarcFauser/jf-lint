@@ -1,8 +1,22 @@
 #nullable enable
 
+using System.Collections.Generic;
 using System.Threading;
 
 namespace JfLint;
+
+/// <summary>
+/// A note that one part of a scan had to take a slower route than intended.
+/// </summary>
+/// <param name="Kind">Which question fell back.</param>
+/// <param name="Stage">Which stage answered in the end: 2 the plugin's slow route, 3 no plugin.</param>
+/// <param name="Reason">What the faster route said, for the log and the warning banner.</param>
+/// <remarks>
+/// Reported rather than swallowed on purpose. A run that quietly took the slow route looks
+/// merely sluggish, when what it actually means is that the plugin is missing or broken -
+/// and stage 3 answers a slightly different question, so the rows are not identical either.
+/// </remarks>
+public sealed record ScanFallback(string Kind, int Stage, string? Reason);
 
 /// <summary>
 /// How far a scan has got, readable from another thread while it runs.
@@ -42,6 +56,12 @@ public sealed class ScanState
         get => _phase;
         set => _phase = value;
     }
+
+    /// <summary>
+    /// Gets or sets the routes that had to be given up on, empty when everything went the
+    /// fast way.
+    /// </summary>
+    public IReadOnlyList<ScanFallback> Fallbacks { get; set; } = [];
 
     /// <summary>Counts one unit of work as finished.</summary>
     /// <returns>The new value.</returns>

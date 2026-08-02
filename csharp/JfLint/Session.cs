@@ -81,6 +81,17 @@ public sealed class Session : IDisposable
         var watch = Stopwatch.StartNew();
         var rows = scan.Run(new ScanContext(this, state, options ?? new ScanOptions()));
         watch.Stop();
+
+        // Said out loud, here rather than in each scan. A run that quietly took the slow
+        // route looks merely sluggish, when it actually means the plugin is missing or
+        // broken - and stage 3 answers a slightly different question, so the rows differ too.
+        foreach (var fallback in state.Fallbacks)
+        {
+            Log.Warn(string.Create(
+                System.Globalization.CultureInfo.InvariantCulture,
+                $"{fallback.Kind}: fell back to stage {fallback.Stage} ({fallback.Reason ?? "no reason given"})"));
+        }
+
         Log.Info(string.Create(
             System.Globalization.CultureInfo.InvariantCulture,
             $"scan '{key}' finished in {watch.Elapsed.TotalSeconds:F1} s, {rows.Count} row(s)"));
@@ -111,4 +122,18 @@ public sealed record ScanOptions
 {
     /// <summary>Gets how far back the server-log scan reads. The tab says "last 7 days".</summary>
     public int LogDays { get; init; } = 7;
+
+    /// <summary>
+    /// Gets which stage a three-stage scan starts at: 1 the plugin's direct-database route,
+    /// 2 its library route, 3 plain HTTP with no plugin at all.
+    /// </summary>
+    /// <remarks>
+    /// Exists to make the slower stages reachable on a server where the plugin works, and
+    /// that is not a convenience. The duplicate tabs were dead from the day the plugin was
+    /// installed, for weeks, because the fast route had only ever been checked at the
+    /// endpoint - the row code behind it had never run against a real plugin response, and
+    /// there was no way to exercise it short of uninstalling the plugin. A branch nobody can
+    /// run is a branch nobody has tested.
+    /// </remarks>
+    public int FirstStage { get; init; } = 1;
 }

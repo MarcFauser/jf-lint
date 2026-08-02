@@ -20,6 +20,12 @@ namespace JfLint;
 /// </remarks>
 public sealed class Row
 {
+    /// <summary>
+    /// Gets or sets which tab this row belongs to, when its scan fills more than one.
+    /// Empty means the scan's only tab.
+    /// </summary>
+    public string TabKey { get; set; } = string.Empty;
+
     /// <summary>Gets or sets the group header this row sits under.</summary>
     public string Group { get; set; } = string.Empty;
 
@@ -42,4 +48,14 @@ public sealed class Row
     /// Gets or sets a value indicating whether this row only holds an empty group open.
     /// </summary>
     public bool IsPlaceholder { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether this row gets the shaded background.
+    /// </summary>
+    /// <remarks>
+    /// It alternates per GROUP, not per row: the copies of one episode then share a
+    /// background and what belongs together is visible without reading the numbers. Zebra
+    /// striping per row would say the opposite of what is true.
+    /// </remarks>
+    public bool Shade { get; set; }
 }

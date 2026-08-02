@@ -43,5 +43,10 @@ public static class ScanRegistry
         {
             ["log"] = new("log", c => ServerLogScan.Run(
                 c.Session.Client, c.State, c.Session.Lang, c.Options.LogDays)),
+
+            // Two tabs from one pass: both questions come out of the same look at the
+            // library, and asking twice would be absurd. The rows say which tab they belong
+            // to in Row.TabKey.
+            ["duplicates"] = new("duplicates", DuplicatesScan.Run),
         };
 }

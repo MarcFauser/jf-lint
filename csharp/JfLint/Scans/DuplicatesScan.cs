@@ -1,0 +1,481 @@
+#nullable enable
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Net.Http;
+
+namespace JfLint.Scans;
+
+/// <summary>
+/// Two questions in one pass: which episode numbers are covered by more than one file, and
+/// which movie identities are carried by more than one file.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Every other check looks at one folder against itself, so a series present twice is
+/// invisible - both folders are internally perfect and the library just shows a season with
+/// every number listed twice. The trigger here is a <b>number covered twice</b>, not "the
+/// series lives in several folders": a season legitimately split by episode range never
+/// collides and stays silent.
+/// </para>
+/// <para>
+/// Three stages per question, as agreed: the plugin's direct-database route, the plugin's
+/// library route, and failing both, plain HTTP here. A 401 or 403 is <b>not</b> a reason to
+/// fall back - a rejected key must not quietly turn into the slowest route with a different
+/// answer.
+/// </para>
+/// </remarks>
+public static class DuplicatesScan
+{
+    private const string EpisodeKind = "DuplicateEpisode";
+    private const string MovieKind = "DuplicateMovie";
+    private const long Megabyte = 1024 * 1024;
+
+    /// <summary>
+    /// Lists every file that shares an episode number or a movie identity with another.
+    /// </summary>
+    /// <param name="context">The session, progress and options.</param>
+    /// <returns>Rows for both tabs, tagged with <see cref="Row.TabKey"/>.</returns>
+    public static IReadOnlyList<Row> Run(ScanContext context)
+    {
+        var client = context.Session.Client;
+        var lang = context.Session.Lang;
+        var state = context.State;
+        state.Total = -1;
+
+        var fallbacks = new List<ScanFallback>();
+        var first = context.Options.FirstStage;
+        var episodes = FromPlugin<DupEpisode>(client, EpisodeKind, first, fallbacks);
+        var movies = FromPlugin<DupMovie>(client, MovieKind, first, fallbacks);
+        state.Fallbacks = fallbacks;
+
+        if (episodes is null)
+        {
+            state.Phase = lang.T("PhaseRows");
+            episodes = EpisodesOverHttp(client, state);
+        }
+
+        if (movies is null)
+        {
+            state.Phase = lang.T("PhaseRows");
+            movies = MoviesOverHttp(client);
+        }
+
+        // Derived, never taken on trust from whichever stage answered. The PowerShell
+        // version read a GroupSize the objects were expected to carry; stage 3 built it and
+        // the plugin does not send it, so the tab died the day the plugin was installed - a
+        // route that had only ever been tested at the endpoint, not end to end. In C# the
+        // crash could not happen, which is worse rather than better: an absent JSON property
+        // leaves the field at 0, so it would have read "copy 1 of 0" and nobody would have
+        // looked twice. Counting here is what actually fixes it in either language.
+        var episodeSize = episodes.GroupBy(EpisodeKey, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+        var movieSize = movies.GroupBy(m => m.IdentityKey ?? string.Empty, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+
+        var rows = new List<Row>();
+        AddEpisodeRows(rows, episodes, episodeSize, lang);
+        AddMovieRows(rows, movies, movieSize, lang);
+
+        if (!rows.Any(r => r.TabKey == "DupEpisode"))
+        {
+            rows.Add(Placeholder("DupEpisode", lang.T("TabDupEpisodeEmpty")));
+        }
+
+        if (!rows.Any(r => r.TabKey == "DupMovie"))
+        {
+            rows.Add(Placeholder("DupMovie", lang.T("TabDupMovieEmpty")));
+        }
+
+        if (state.Total < 0)
+        {
+            state.Total = 1;
+            state.Done = 1;
+        }
+
+        return rows;
+    }
+
+    private static void AddEpisodeRows(
+        List<Row> rows, List<DupEpisode> episodes, Dictionary<string, int> sizes, Lang lang)
+    {
+        // Count GROUPS per series, not rows: "3 episodes with copies" is the number that
+        // means something, and every row of a group would otherwise count again.
+        //
+        // Counted per NAME AND group rather than by attributing each group to one name,
+        // because a group can carry two names. Measured 2026-08-02: 12 of 701 groups hold
+        // both "Angeloid" and "Heaven's Lost Property the Movie: The Angeloid of Clockwork" -
+        // one series to Jellyfin, two names on the two folder items. Taking the first row's
+        // name left every row carrying the other one counting zero, and PowerShell, which
+        // took the last row's name, printed nothing at all there. Both were wrong in the
+        // same place; the comparison is what showed it.
+        var perSeries = episodes
+            .Select(e => (Name: e.SeriesName ?? string.Empty, Key: EpisodeKey(e)))
+            .Distinct()
+            .GroupBy(x => x.Name, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+
+        string? lastKey = null;
+        var shade = false;
+        var copy = 0;
+
+        foreach (var e in episodes
+                     .OrderBy(e => e.SeriesName, StringComparer.CurrentCultureIgnoreCase)
+                     .ThenBy(e => e.SeasonNumber)
+                     .ThenBy(e => e.EpisodeNumber)
+                     .ThenBy(e => e.Path, StringComparer.CurrentCultureIgnoreCase))
+        {
+            var key = EpisodeKey(e);
+            if (!string.Equals(key, lastKey, StringComparison.Ordinal))
+            {
+                shade = !shade;
+                copy = 0;
+                lastKey = key;
+            }
+
+            copy++;
+            var series = e.SeriesName ?? string.Empty;
+            rows.Add(new Row
+            {
+                TabKey = "DupEpisode",
+                Group = lang.T("TabDupEpisodeGroup", series, perSeries.GetValueOrDefault(series)),
+                Series = series,
+                Finding = lang.T(
+                    "TabDupEpisodeFinding",
+                    Number(e.SeasonNumber),
+                    Number(e.EpisodeNumber),
+                    copy,
+                    sizes[key],
+                    Detail(e.Width, e.Height, e.Size, e.Path)),
+                SortKey = ((e.SeasonNumber ?? 0) * 1000 + (e.EpisodeNumber ?? 0))
+                    .ToString(CultureInfo.InvariantCulture),
+                JellyfinFolder = e.Path ?? string.Empty,
+                Shade = shade
+            });
+        }
+    }
+
+    private static void AddMovieRows(
+        List<Row> rows, List<DupMovie> movies, Dictionary<string, int> sizes, Lang lang)
+    {
+        // The group header is keyed on the IDENTITY, never on the name. In the most
+        // interesting case the names differ - four separate Ghost in the Shell films matched
+        // to one TMDB id - and a name-keyed header splits exactly the group that needed to
+        // be seen whole.
+        var labels = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var m in movies.OrderBy(m => m.Name, StringComparer.CurrentCultureIgnoreCase))
+        {
+            var identity = m.IdentityKey ?? string.Empty;
+            if (!labels.ContainsKey(identity))
+            {
+                labels[identity] = lang.T("TabDupMovieGroup", m.Name ?? string.Empty, sizes[identity]);
+            }
+        }
+
+        // No shade here: a movie group is exactly one identity, so every row in it already
+        // belongs together.
+        foreach (var m in movies
+                     .OrderBy(m => m.IdentityKey, StringComparer.CurrentCultureIgnoreCase)
+                     .ThenBy(m => m.Name, StringComparer.CurrentCultureIgnoreCase)
+                     .ThenBy(m => m.Path, StringComparer.CurrentCultureIgnoreCase))
+        {
+            var identity = m.IdentityKey ?? string.Empty;
+
+            // A copy already linked as an alternate version is a settled decision, not a
+            // finding - marked rather than hidden, so the group still adds up.
+            var mark = string.IsNullOrEmpty(m.PrimaryVersionId)
+                ? string.Empty
+                : " — " + lang.T("TabDupMovieLinked");
+
+            rows.Add(new Row
+            {
+                TabKey = "DupMovie",
+                Group = labels[identity],
+                Series = m.Name ?? string.Empty,
+                Finding = lang.T("TabDupMovieFinding", Detail(m.Width, m.Height, m.Size, m.Path), identity) + mark,
+                SortKey = "0",
+                JellyfinFolder = m.Path ?? string.Empty
+            });
+        }
+    }
+
+    /// <summary>
+    /// Tries the plugin's fast route, then its slow one.
+    /// </summary>
+    /// <typeparam name="T">What the route returns.</typeparam>
+    /// <param name="client">The server.</param>
+    /// <param name="kind">The route's base name.</param>
+    /// <param name="firstStage">Which stage to start at, for exercising the slower ones.</param>
+    /// <param name="fallbacks">Where to note that a route was given up on.</param>
+    /// <returns>The rows, or null when the plugin answered neither.</returns>
+    private static List<T>? FromPlugin<T>(
+        JellyfinClient client, string kind, int firstStage, List<ScanFallback> fallbacks)
+    {
+        if (firstStage >= 3)
+        {
+            fallbacks.Add(new ScanFallback(kind, 3, "asked to start at stage 3"));
+            return null;
+        }
+
+        string? reason = null;
+        var routes = firstStage >= 2 ? new[] { kind } : new[] { kind + "DB", kind };
+        foreach (var route in routes)
+        {
+            try
+            {
+                var rows = client.GetJson<List<T>>("/JFLint/" + route);
+                if (!string.Equals(route, kind + "DB", StringComparison.Ordinal))
+                {
+                    fallbacks.Add(new ScanFallback(kind, 2, reason));
+                }
+
+                return rows;
+            }
+            catch (HttpRequestException ex)
+            {
+                if (JellyfinClient.IsAuthFailure(ex))
+                {
+                    throw;
+                }
+
+                reason = ex.StatusCode is null
+                    ? ex.GetType().Name
+                    : "HTTP " + (int)ex.StatusCode.Value;
+            }
+        }
+
+        fallbacks.Add(new ScanFallback(kind, 3, reason));
+        return null;
+    }
+
+    /// <summary>
+    /// Works the episode duplicates out over plain HTTP, for a server without the plugin.
+    /// </summary>
+    /// <param name="client">The server.</param>
+    /// <param name="state">Progress.</param>
+    /// <returns>The duplicate episodes.</returns>
+    /// <remarks>
+    /// <para>
+    /// The RIGHT key is <c>SeriesPresentationUniqueKey</c> - that is what Jellyfin merges a
+    /// multi-folder series on. It is a column on <c>BaseItemEntity</c> and is NOT in
+    /// <c>BaseItemDto</c>, so no HTTP query can reach it: measured, requesting it returned
+    /// the field on 0 of 25,693 episodes while <c>SeriesName</c> in the same query came back
+    /// on all of them.
+    /// </para>
+    /// <para>
+    /// Grouping on <c>SeriesId</c> instead is not a lesser approximation, it is the wrong
+    /// answer - over HTTP every folder of a series is its own Series item, so a duplicate
+    /// spread over two folders lands in two buckets and vanishes. Measured on the live
+    /// server: 67 findings by SeriesId against ~768 by name, and Death Note, the case that
+    /// prompted all of this, was missing from the first entirely. A user-scoped query does
+    /// not help either: the same 67, and 43 s instead of 19.
+    /// </para>
+    /// <para>
+    /// So this groups by NAME and says so. Two distinct series sharing a title - the user
+    /// owns two called ONE PIECE - can produce a false positive here. That is the price of
+    /// stage 3, and the reason the plugin route exists.
+    /// </para>
+    /// </remarks>
+    private static List<DupEpisode> EpisodesOverHttp(JellyfinClient client, ScanState state)
+    {
+        var items = client.GetJson<ItemsResponse<EpisodeItem>>(
+            "/Items?Recursive=true&IncludeItemTypes=Episode&Fields=Path,SeriesName,Width,Height&EnableImages=false&Limit=200000").Items;
+
+        state.Total = Math.Max(items.Count, 1);
+        state.Done = state.Total;
+
+        return items
+            .Where(e => !string.IsNullOrEmpty(e.Path) && e.IndexNumber.HasValue)
+            .GroupBy(e => (e.SeriesName ?? string.Empty) + "|" + e.ParentIndexNumber + "|" + e.IndexNumber,
+                StringComparer.Ordinal)
+            .Where(g => g.Count() > 1)
+            .SelectMany(g => g.Select(e => new DupEpisode
+            {
+                SeriesName = e.SeriesName,
+                SeriesKey = e.SeriesName,
+                SeasonNumber = e.ParentIndexNumber,
+                EpisodeNumber = e.IndexNumber,
+                Name = e.Name,
+                Path = e.Path,
+                Width = e.Width,
+                Height = e.Height
+            }))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Works the movie duplicates out over plain HTTP.
+    /// </summary>
+    /// <param name="client">The server.</param>
+    /// <returns>The duplicate movies.</returns>
+    /// <remarks>
+    /// Identity is the provider id, never name plus year: the user owns distinct films that
+    /// share a title, and a false positive costs more here than a miss.
+    /// <c>PrimaryVersionId</c> would say which copies are already linked as alternate
+    /// versions - like the key above it is a column on <c>BaseItemEntity</c> and absent from
+    /// <c>BaseItemDto</c>, so over HTTP that distinction is simply not available.
+    /// </remarks>
+    private static List<DupMovie> MoviesOverHttp(JellyfinClient client)
+    {
+        var items = client.GetJson<ItemsResponse<MovieItem>>(
+            "/Items?Recursive=true&IncludeItemTypes=Movie&Fields=Path,ProviderIds,Width,Height&EnableImages=false&Limit=200000").Items;
+
+        return items
+            .Where(m => !string.IsNullOrEmpty(m.Path))
+            .Select(m => (Movie: m, Key: IdentityOf(m)))
+            .Where(x => x.Key is not null)
+            .GroupBy(x => x.Key!, StringComparer.Ordinal)
+            .Where(g => g.Count() > 1)
+            .SelectMany(g => g.Select(x => new DupMovie
+            {
+                Name = x.Movie.Name,
+                ProductionYear = x.Movie.ProductionYear,
+                IdentityKey = g.Key,
+                Path = x.Movie.Path,
+                Width = x.Movie.Width,
+                Height = x.Movie.Height
+            }))
+            .ToList();
+    }
+
+    private static string? IdentityOf(MovieItem movie)
+    {
+        if (movie.ProviderIds is null)
+        {
+            return null;
+        }
+
+        if (movie.ProviderIds.TryGetValue("Tmdb", out var tmdb)) { return "Tmdb:" + tmdb; }
+        if (movie.ProviderIds.TryGetValue("Imdb", out var imdb)) { return "Imdb:" + imdb; }
+        return null;
+    }
+
+    private static string EpisodeKey(DupEpisode e)
+        => e.SeriesKey + "|" + e.SeasonNumber + "|" + e.EpisodeNumber;
+
+    private static string Number(int? value)
+        => value.HasValue ? value.Value.ToString("d2", CultureInfo.InvariantCulture) : "??";
+
+    /// <summary>
+    /// Size and resolution, which is what decides which copy goes.
+    /// </summary>
+    /// <param name="width">Pixels across, if known.</param>
+    /// <param name="height">Pixels down, if known.</param>
+    /// <param name="size">Bytes, if known.</param>
+    /// <param name="path">The file, for when neither is known.</param>
+    /// <returns>The detail text.</returns>
+    /// <remarks>
+    /// In the finding rather than behind a double-click, because it is the whole basis of
+    /// the decision. Invariant formatting: this string is compared and sorted, not only read.
+    /// </remarks>
+    private static string Detail(int? width, int? height, long? size, string? path)
+    {
+        var bits = new List<string>(2);
+        if (width is > 0 && height is > 0)
+        {
+            bits.Add(string.Create(CultureInfo.InvariantCulture, $"{width}x{height}"));
+        }
+
+        if (size is > 0)
+        {
+            bits.Add(Math.Round((double)size.Value / Megabyte).ToString(CultureInfo.InvariantCulture) + " MB");
+        }
+
+        if (bits.Count == 0)
+        {
+            bits.Add(System.IO.Path.GetFileName(path ?? string.Empty));
+        }
+
+        return string.Join(" · ", bits);
+    }
+
+    private static Row Placeholder(string tabKey, string text) => new()
+    {
+        TabKey = tabKey,
+        Group = text,
+        Series = text,
+        Finding = string.Empty,
+        SortKey = "0",
+        JellyfinFolder = string.Empty,
+        IsPlaceholder = true
+    };
+
+    private sealed class ItemsResponse<T>
+    {
+        public List<T> Items { get; set; } = [];
+    }
+
+    private sealed class EpisodeItem
+    {
+        public string? Name { get; set; }
+
+        public string? Path { get; set; }
+
+        public string? SeriesName { get; set; }
+
+        public int? IndexNumber { get; set; }
+
+        public int? ParentIndexNumber { get; set; }
+
+        public int? Width { get; set; }
+
+        public int? Height { get; set; }
+    }
+
+    private sealed class MovieItem
+    {
+        public string? Name { get; set; }
+
+        public string? Path { get; set; }
+
+        public int? ProductionYear { get; set; }
+
+        public Dictionary<string, string>? ProviderIds { get; set; }
+
+        public int? Width { get; set; }
+
+        public int? Height { get; set; }
+    }
+
+    private sealed class DupEpisode
+    {
+        public string? SeriesName { get; set; }
+
+        public string? SeriesKey { get; set; }
+
+        public int? SeasonNumber { get; set; }
+
+        public int? EpisodeNumber { get; set; }
+
+        public string? Name { get; set; }
+
+        public string? Path { get; set; }
+
+        public long? Size { get; set; }
+
+        public int? Width { get; set; }
+
+        public int? Height { get; set; }
+    }
+
+    private sealed class DupMovie
+    {
+        public string? Name { get; set; }
+
+        public int? ProductionYear { get; set; }
+
+        public string? IdentityKey { get; set; }
+
+        public string? Path { get; set; }
+
+        public long? Size { get; set; }
+
+        public int? Width { get; set; }
+
+        public int? Height { get; set; }
+
+        public string? PrimaryVersionId { get; set; }
+    }
+}

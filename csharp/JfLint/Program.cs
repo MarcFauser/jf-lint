@@ -90,6 +90,9 @@ public static class Program
             {
                 LogDays = int.Parse(
                     Argument(args, "--days") ?? "7",
+                    System.Globalization.CultureInfo.InvariantCulture),
+                FirstStage = int.Parse(
+                    Argument(args, "--stage") ?? "1",
                     System.Globalization.CultureInfo.InvariantCulture)
             };
             rows = session.Run(scan, state, options);
