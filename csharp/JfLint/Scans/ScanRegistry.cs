@@ -62,5 +62,8 @@ public static class ScanRegistry
             // other check's - an episode code, a title and an air date under two levels of
             // grouping rather than a finding under one - which is what IScanRow is for.
             ["missing"] = new("missing", MissingScan.Run),
+            ["unknown"] = new("unknown", UnknownSeasonScan.Run),
+            ["extras"] = new("extras", OrphanedExtrasScan.Run),
+            ["noid"] = new("noid", NoProviderIdScan.Run),
         };
 }

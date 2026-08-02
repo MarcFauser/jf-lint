@@ -90,6 +90,29 @@ public static class TabRegistry
             GroupBy = [nameof(IScanRow.Group), nameof(IScanRow.Group2)]
         },
 
+        new("Unknown", "unknown", "TabUnknownHeader", "TabUnknownHint",
+        [
+            new("ColEpisode", nameof(UnknownRow.EpisodeLabel), 90),
+            new("ColTitleName", nameof(UnknownRow.Title), 500),
+            new("ColFile", nameof(UnknownRow.File), 360)
+        ]),
+
+        new("Extras", "extras", "TabExtrasHeader", "TabExtrasHint",
+        [
+            new("ColType", nameof(ExtraRow.ExtraType), 110),
+            new("ColTitleName", nameof(ExtraRow.Title), 500),
+            new("ColFile", nameof(ExtraRow.File), 360)
+        ]),
+
+        // Not grouped: without an id there is nothing to group BY that is not already the
+        // row itself, and a heading per item is noise.
+        new("NoId", "noid", "TabNoIdHeader", "TabNoIdHint",
+        [
+            new("ColType", nameof(NoIdRow.Kind), 60),
+            new("ColName", nameof(NoIdRow.JellyfinName), 380),
+            new("ColFolder", nameof(NoIdRow.Folder), 620)
+        ]) { GroupBy = [] },
+
         new("Layout", "layout", "TabLayoutHeader", "TabLayoutHint", FindingColumns),
         new("DupSeason", "layout", "TabDupSeasonHeader", "TabDupSeasonHint", FindingColumns),
         new("DeadEnd", "layout", "TabDeadEndHeader", "TabDeadEndHint", FindingColumns),
