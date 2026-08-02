@@ -58,8 +58,22 @@ public sealed class Row
     /// <summary>Gets or sets a path this row points at, or empty. Double-click opens it.</summary>
     public string JellyfinFolder { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets the primary sort rank, which also orders the groups.</summary>
-    public int Sort1 { get; set; }
+    /// <summary>
+    /// Gets or sets the coarse rank a tab's rows are ordered by, before <see cref="SortKey"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// It is also what the groups are derived from: errors before warnings in the server log,
+    /// folders before files in "gone from disk". A scan that has one group leaves it at 0.
+    /// </para>
+    /// <para>
+    /// Called <c>Sort1</c> in the PowerShell version, which named it after its position in a
+    /// <c>Sort-Object</c> list - the same habit as <c>Grid4</c> and <c>Split4Top</c>, and it
+    /// tells a reader nothing. Renamed here rather than later because the XAML is about to
+    /// bind to it.
+    /// </para>
+    /// </remarks>
+    public int Rank { get; set; }
 
     /// <summary>
     /// Gets or sets a value indicating whether this row only holds an empty group open.

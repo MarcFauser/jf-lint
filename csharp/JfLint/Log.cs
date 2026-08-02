@@ -13,7 +13,18 @@ namespace JfLint;
 /// <param name="WhenUtc">When it was written.</param>
 /// <param name="Level">How bad it is.</param>
 /// <param name="Text">The message, always English.</param>
-public sealed record LogEntry(DateTime WhenUtc, LogLevel Level, string Text);
+public sealed record LogEntry(DateTime WhenUtc, LogLevel Level, string Text)
+{
+    /// <summary>
+    /// Gets the time of day for the window, in local time.
+    /// </summary>
+    /// <remarks>
+    /// Stored as UTC and shown as local: the stored value has to be comparable and the shown
+    /// one has to match the clock on the wall. Invariant format, so a pasted line reads the
+    /// same for everyone.
+    /// </remarks>
+    public string When => WhenUtc.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+}
 
 /// <summary>
 /// The level a line is written at.

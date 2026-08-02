@@ -183,26 +183,71 @@ build unchanged and are the acceptance test for every ported check.
 > `Remove-Item` away from being gone. Worth moving somewhere versioned before the port
 > leans on it much harder than it already does.
 
-### Agreed UI details not yet built
+## The window
 
-The window does not exist yet, so these are decisions rather than code:
+Built, and built **from `TabRegistry`** - nothing in `MainWindow` knows the name or the
+position of a tab. One entry per tab gives its columns, its heading, its hint and which scan
+fills it; `TabRegistry.Verify()` throws at startup if a tab names a scan that does not exist,
+or a scan fills no tab. Same assertion the PowerShell version makes, and there for the same
+reason: the alternative is several hand-written lists that quietly disagree.
 
-* **App log tab**, header `App log (412/3/1)` - lines, warnings, errors. All three numbers
-  always shown including zeros, so the position always means the same thing.
-* **Each number in its own colour**: the count neutral, warnings yellow, errors red. A
-  `TabItem.Header` takes any element, so this is a `TextBlock` with three `Run`s rather
-  than one coloured string.
-* **Rows coloured by level**, the same `DataTrigger` technique as the duplicate-episode
-  shading, on `Level` instead of `Shade`.
-* **Selectable and copyable**: needs `SelectionMode="Extended"` and
-  `ClipboardCopyMode="IncludeHeader"` - without the latter Ctrl+C copies nothing.
-* The tab is named **App log** because a **Server log** tab already exists; two tabs with
-  "log" in the name say nothing about whose log each one is.
+The XAML holds **no user-visible text at all**. Everything comes from `lang\*.json` through
+`Lang.T` while the tabs are built, so a missing translation has one place to be missing
+rather than two. The `{{Key}}` substitution the PowerShell version does on its XAML string
+has no equivalent - compiled XAML cannot be string-replaced - and is not needed.
 
-`Log.cs` already carries the counters, the snapshot and the `Written` event for this. The
-event is raised **outside** the lock on purpose: a subscriber marshalling onto the UI
-thread would otherwise hold it while the dispatcher waits, and the next line would
-deadlock against it.
+Six keys were added for it: `TabAppLogHeader`, `TabAppLogHint`, `ColLogLevel`, `StLoading`,
+`StReady`, `StNoMapping`. Both files checked afterwards: 208 keys each, same set, LF, no BOM.
+
+### Why each setting in the XAML is there
+
+* `IsVirtualizingWhenGrouping="True"` - WPF turns UI virtualization **off** as soon as an
+  items control is grouped, so every layout pass measures every row. Measured at 348 grouped
+  rows: 148 ms per column drag without it, 9 ms with.
+* `VirtualizationMode="Standard"` rather than the default `Recycling` - a recycled container
+  can carry visual state onto the next row, which showed up as one row drawn indented,
+  sporadically. Costs nothing: 9.0 ms against 9.9, still virtualizing 52 of 332.
+* `SelectionMode="Extended"` **and** `ClipboardCopyMode="IncludeHeader"` - without the
+  latter Ctrl+C copies nothing at all, not a truncated row.
+* `VerticalAlignment="Center"` on the cell text - a stretched `TextBlock` draws its text at
+  the **top** of its space, and a box measurement reports "centred" while the glyphs sit
+  2 px high.
+* The `GroupStyle` with its `Expander` lives in the XAML rather than being assembled in
+  code: a grouped grid without one behaves differently, so measuring a code-built grid would
+  be measuring a different control.
+* Bind `ItemsSource` **first**, lay out, then add the `GroupDescription`. A DataGrid sizes
+  its columns on realized rows, and with the grouping already in place at bind time there
+  are none.
+
+### App log tab
+
+Header reads `App log (10/0/0)` - lines, warnings, errors, all three always shown including
+zeros so the position always means the same thing. Each number is its own `Run`, because a
+`TabItem.Header` takes any element and one string can only have one colour. Rows are tinted
+by level with the same `DataTrigger` technique as the duplicate shading.
+
+`Log.Written` is raised **outside** the lock on purpose: the window marshals onto the
+dispatcher, and a subscriber holding the log's lock while the dispatcher waits would
+deadlock against the next line written. The window also takes `Log.Snapshot()` first, or the
+config and connection lines - the ones worth seeing when startup went wrong - would already
+be gone by the time it subscribed.
+
+### Seeing it without a person in front of it
+
+`--screenshot <prefix>` shows the window at `Left = -10000`, waits for every scan, renders
+one PNG per tab and quits. Not a convenience: reasoning about WPF layout blind gives wrong
+answers here reliably, and so does reading `ActualWidth` after a plain Measure/Arrange - star
+widths need a pumped dispatcher and realized rows. A grouped grid whose columns all collapsed
+to 20 px looks perfectly fine in the source.
+
+`Screenshot.Save` takes a scale: 1 for layout, 6 or so when the question is where glyphs sit
+inside their line, because a 2 px shift is not resolvable at 1.
+
+### Still missing from the window
+
+Toolbar, zoom, search box, saved column widths and window state, the Everything buttons, the
+"remove from Jellyfin" action the `Victims` list exists for, and per-tab refresh. The scans
+all start at once when it opens, and that is all it does so far.
 
 ### Config: `jf-lint-config.csx`, compiled when the tool STARTS
 

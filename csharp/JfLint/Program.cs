@@ -33,21 +33,59 @@ public static class Program
             WarnIfSourcesAreNewer();
 
             var scan = Argument(args, "--scan");
-            if (scan is null)
-            {
-                // TODO: the window. Until it exists, --scan is the only way in, and it is
-                // how every ported check is measured against the PowerShell one.
-                Log.Warn("no window yet - run with --scan <name> to drive a ported check");
-                return 0;
-            }
-
-            return RunScan(scan, args);
+            return scan is null ? ShowWindow(args) : RunScan(scan, args);
         }
         catch (Exception ex)
         {
             Log.Err(ex.GetType().Name + ": " + ex.Message);
             return 1;
         }
+    }
+
+    /// <summary>
+    /// Opens the window, which is the normal way in.
+    /// </summary>
+    /// <param name="args">The command line, for the language override.</param>
+    /// <returns>0 when the window closed normally.</returns>
+    /// <remarks>
+    /// The <see cref="System.Windows.Application"/> is built here rather than declared in an
+    /// App.xaml: an ApplicationDefinition generates its own entry point, and this assembly
+    /// already has one that does the apartment and the argument handling.
+    /// </remarks>
+    private static int ShowWindow(string[] args)
+    {
+        var session = Session.Open(Argument(args, "--lang"));
+        Log.Info("server " + session.Config.ServerUrl + ", language " + session.Lang.Code);
+
+        var app = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnMainWindowClose };
+        var window = new Ui.MainWindow(session);
+        app.MainWindow = window;
+
+        var shots = Argument(args, "--screenshot");
+        if (shots is not null)
+        {
+            // Far off the desktop rather than hidden: a window that was never shown has no
+            // layout, and an element with no size renders as nothing at all.
+            window.Left = -10000;
+            window.Top = -10000;
+            window.AllScansFinished += () => window.Dispatcher.InvokeAsync(
+                () =>
+                {
+                    foreach (var key in Ui.MainWindow.TabKeys)
+                    {
+                        window.SelectTab(key);
+                        var file = shots + "-" + key + ".png";
+                        Ui.Screenshot.Save(window, file);
+                        Log.Info("wrote " + file);
+                    }
+
+                    app.Shutdown();
+                },
+                System.Windows.Threading.DispatcherPriority.Background);
+        }
+
+        window.Show();
+        return app.Run();
     }
 
     /// <summary>

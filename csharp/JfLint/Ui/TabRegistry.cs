@@ -1,0 +1,116 @@
+#nullable enable
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using JfLint.Scans;
+
+namespace JfLint.Ui;
+
+/// <summary>
+/// One column of a findings grid.
+/// </summary>
+/// <param name="HeaderKey">Its heading, as a language key.</param>
+/// <param name="Binding">Which property of <see cref="Row"/> it shows.</param>
+/// <param name="Width">Its width in pixels.</param>
+/// <remarks>
+/// Fixed widths, and none of them star-sized. With several star columns every pixel taken
+/// from one is handed to the others and the drag handle springs back, which feels like
+/// rubber; the widths are restored per machine anyway.
+/// </remarks>
+public sealed record ColumnSpec(string HeaderKey, string Binding, double Width);
+
+/// <summary>
+/// One tab: what fills it, what it is called, and what it shows.
+/// </summary>
+/// <param name="Key">Its name. Rows of a multi-tab scan carry it in <see cref="Row.TabKey"/>.</param>
+/// <param name="ScanKey">Which check fills it, or null for the app's own log.</param>
+/// <param name="HeaderKey">Its heading, as a language key.</param>
+/// <param name="HintKey">The line above the grid explaining what the tab is for.</param>
+/// <param name="Columns">Its columns, left to right.</param>
+public sealed record TabDefinition(
+    string Key,
+    string? ScanKey,
+    string HeaderKey,
+    string HintKey,
+    IReadOnlyList<ColumnSpec> Columns);
+
+/// <summary>
+/// Every tab the window has, in the order they appear.
+/// </summary>
+/// <remarks>
+/// <para>
+/// One table, and everything derives from it: the tabs themselves, their columns, which scan
+/// to start, where finished rows go. The PowerShell tool kept four hand-written lists of
+/// grids instead, and when a seventh tab arrived it was added to one of them - so that tab
+/// silently had no ellipsis, no scaled context menu and no saved column widths, and nothing
+/// threw. Adding a tab here is one entry.
+/// </para>
+/// <para>
+/// The order is a choice, not the order the scans finish in.
+/// </para>
+/// </remarks>
+public static class TabRegistry
+{
+    private static readonly IReadOnlyList<ColumnSpec> FindingColumns =
+    [
+        new("ColSeries", nameof(Row.Series), 300),
+        new("ColFinding", nameof(Row.Finding), 330),
+        new("ColPath", nameof(Row.JellyfinFolder), 500)
+    ];
+
+    /// <summary>Gets every tab, in display order.</summary>
+    public static IReadOnlyList<TabDefinition> All { get; } =
+    [
+        new("Stale", "stale", "TabStaleHeader", "TabStaleHint", FindingColumns),
+        new("DupEpisode", "duplicates", "TabDupEpisodeHeader", "TabDupEpisodeHint", FindingColumns),
+        new("DupMovie", "duplicates", "TabDupMovieHeader", "TabDupMovieHint", FindingColumns),
+        new("Log", "log", "TabLogHeader", "TabLogHint",
+        [
+            new("ColWhen", nameof(Row.Series), 190),
+            new("ColMessage", nameof(Row.Finding), 620),
+            new("ColPath", nameof(Row.JellyfinFolder), 420)
+        ]),
+
+        // The app's own log, filled by Log.Written rather than by a scan. Named "App log"
+        // because a "Server log" tab already exists, and two tabs with "log" in the name say
+        // nothing about whose log each one is.
+        new("AppLog", null, "TabAppLogHeader", "TabAppLogHint", [])
+    ];
+
+    /// <summary>
+    /// Checks that the tabs and the scans agree, and throws if they do not.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">A tab has no scan, or a scan no tab.</exception>
+    /// <remarks>
+    /// At startup rather than never. A tab no scan fills says "loading..." for ever, and a
+    /// scan no tab shows runs for nothing - both are faults that survive a whole session
+    /// unnoticed, which is exactly why the PowerShell version asserts the same thing.
+    /// </remarks>
+    public static void Verify()
+    {
+        var unknown = All
+            .Where(t => t.ScanKey is not null && !ScanRegistry.All.ContainsKey(t.ScanKey))
+            .Select(t => t.Key + " -> " + t.ScanKey)
+            .ToList();
+        if (unknown.Count > 0)
+        {
+            throw new InvalidOperationException(
+                "these tabs name a scan that does not exist: " + string.Join(", ", unknown));
+        }
+
+        var used = All.Where(t => t.ScanKey is not null).Select(t => t.ScanKey!).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var idle = ScanRegistry.All.Keys.Where(k => !used.Contains(k)).ToList();
+        if (idle.Count > 0)
+        {
+            throw new InvalidOperationException(
+                "these scans fill no tab: " + string.Join(", ", idle));
+        }
+    }
+
+    /// <summary>Gets the tabs one scan fills.</summary>
+    /// <param name="scanKey">The scan.</param>
+    /// <returns>Its tabs, usually one.</returns>
+    public static IEnumerable<TabDefinition> For(string scanKey)
+        => All.Where(t => string.Equals(t.ScanKey, scanKey, StringComparison.OrdinalIgnoreCase));
+}

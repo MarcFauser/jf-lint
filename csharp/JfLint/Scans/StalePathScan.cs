@@ -248,7 +248,7 @@ public static class StalePathScan
                 // The Jellyfin path, not the Windows one: this is the string that stands in
                 // the database, and the diagnosis translates it back on demand.
                 JellyfinFolder = items[n].Path ?? string.Empty,
-                Sort1 = isFolder ? 0 : 1,
+                Rank = isFolder ? 0 : 1,
                 Victims = victims
             });
         }
@@ -299,30 +299,30 @@ public static class StalePathScan
     /// </remarks>
     private static List<Row> Finish(List<Row> rows, Lang lang)
     {
-        var folderCount = rows.Count(r => r.Sort1 == 0);
-        var fileCount = rows.Count(r => r.Sort1 == 1);
+        var folderCount = rows.Count(r => r.Rank == 0);
+        var fileCount = rows.Count(r => r.Rank == 1);
         var folderTitle = lang.T("TabStaleGroupFolder", folderCount);
         var fileTitle = lang.T("TabStaleGroupFile", fileCount);
         foreach (var row in rows)
         {
-            row.Group = row.Sort1 == 0 ? folderTitle : fileTitle;
+            row.Group = row.Rank == 0 ? folderTitle : fileTitle;
         }
 
         if (folderCount == 0) { rows.Add(Placeholder(folderTitle, 0, lang)); }
         if (fileCount == 0) { rows.Add(Placeholder(fileTitle, 1, lang)); }
 
         return rows
-            .OrderBy(r => r.Sort1)
+            .OrderBy(r => r.Rank)
             .ThenBy(r => r.SortKey, StringComparer.Ordinal)
             .ThenBy(r => r.Series, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
     }
 
-    private static Row Placeholder(string group, int sort1, Lang lang) => new()
+    private static Row Placeholder(string group, int rank, Lang lang) => new()
     {
         Group = group,
         Finding = lang.T("TabStaleEmpty"),
-        Sort1 = sort1,
+        Rank = rank,
         IsPlaceholder = true
     };
 

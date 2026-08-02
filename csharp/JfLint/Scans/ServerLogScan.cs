@@ -155,18 +155,18 @@ public static class ServerLogScan
                 // that broke something.
                 SortKey = (999999 - count).ToString("D6", CultureInfo.InvariantCulture) + " " + newest.Ts,
                 JellyfinFolder = newest.Path,
-                Sort1 = string.Equals(newest.Level, "ERR", StringComparison.Ordinal) ? 0 : 1,
+                Rank = string.Equals(newest.Level, "ERR", StringComparison.Ordinal) ? 0 : 1,
                 IsPlaceholder = false
             });
         }
 
-        var errCount = rows.Count(r => r.Sort1 == 0);
-        var warnCount = rows.Count(r => r.Sort1 == 1);
+        var errCount = rows.Count(r => r.Rank == 0);
+        var warnCount = rows.Count(r => r.Rank == 1);
         var errTitle = lang.T("TabLogGroupErr", errCount);
         var warnTitle = lang.T("TabLogGroupWarn", warnCount);
         foreach (var row in rows)
         {
-            row.Group = row.Sort1 == 0 ? errTitle : warnTitle;
+            row.Group = row.Rank == 0 ? errTitle : warnTitle;
         }
 
         // An empty group still has to appear. "Errors (0)" is an answer; a missing header
@@ -175,19 +175,19 @@ public static class ServerLogScan
         if (warnCount == 0) { rows.Add(Placeholder(warnTitle, 1, lang)); }
 
         return rows
-            .OrderBy(r => r.Sort1)
+            .OrderBy(r => r.Rank)
             .ThenBy(r => r.SortKey, StringComparer.Ordinal)
             .ToList();
     }
 
-    private static Row Placeholder(string group, int sort1, Lang lang) => new()
+    private static Row Placeholder(string group, int rank, Lang lang) => new()
     {
         Group = group,
         Series = string.Empty,
         Finding = lang.T("TabLogEmpty"),
         SortKey = string.Empty,
         JellyfinFolder = string.Empty,
-        Sort1 = sort1,
+        Rank = rank,
         IsPlaceholder = true
     };
 
