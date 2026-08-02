@@ -5061,15 +5061,26 @@ function Show-MissingWpf
                 foreach ($f in $findings) { $c[[string]$f.$prop] = [int]$c[[string]$f.$prop] + 1 }
                 $c
             }
-            # Count GROUPS per series, not rows: "3 episodes held twice" is the number that
+            # Count GROUPS per series, not rows: "3 episodes with copies" is the number that
             # means something, and every row of a group would otherwise count again.
-            $epGroups = @{}
+            #
+            # Counted per NAME AND group, not by attributing each group to one name, because
+            # a group can carry two names. Measured 2026-08-02: 12 of 701 groups hold both
+            # "Angeloid" and "Heaven's Lost Property the Movie: The Angeloid of Clockwork" -
+            # one series to Jellyfin (same SeriesKey), two names on the two folder items.
+            # Attributing the group to a single name left the rows carrying the other one
+            # looking up a name that was not in the table, and -f renders a missing value as
+            # nothing at all: the header read "Angeloid —  episode(s) with copies".
+            $epPer = @{}
+            $epSeen = @{}
             foreach ($f in $found['DuplicateEpisode'])
             {
-                $epGroups[(& $epKey $f)] = $f.SeriesName
+                $n = [string]$f.SeriesName
+                $mark = '{0}|{1}' -f $n, (& $epKey $f)
+                if ($epSeen.ContainsKey($mark)) { continue }
+                $epSeen[$mark] = $true
+                $epPer[$n] = [int]$epPer[$n] + 1
             }
-            $epPer = @{}
-            foreach ($v in $epGroups.Values) { $epPer[[string]$v] = [int]$epPer[[string]$v] + 1 }
 
             $lastKey = $null; $shade = $false; $copy = 0
             foreach ($f in @($found['DuplicateEpisode'] | Sort-Object SeriesName, SeasonNumber, EpisodeNumber, Path))

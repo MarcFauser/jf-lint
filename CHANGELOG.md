@@ -25,6 +25,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   alternate version, and the plugin does not return it, so that marking is currently
   inactive. Nothing is wrong in the library today - there are no linked versions - but the
   feature is not doing anything either.
+- **A duplicate-episode group header could come out with no number in it** - literally
+  *"Angeloid —  episode(s) with copies"*. A group can carry two different series names: one
+  series to Jellyfin, two names on the two folder items, which is the case for 12 of 701
+  groups here. The count attributed each group to a single name, so the rows carrying the
+  other one looked up a name that was not in the table. Now counted per name **and** group,
+  so both names get the count they deserve. Found by holding the PowerShell rows against the
+  ported C# ones - both were wrong, in the same place, in different ways.
 
 ### Added
 - **The C# rewrite has its first ported check.** The server-log tab now exists twice: as
