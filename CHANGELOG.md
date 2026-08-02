@@ -8,6 +8,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Two tabs for content held more than once - "Duplicate episodes" and "Duplicate
+  movies".** Every other check looks at one folder against itself, so a series present
+  twice is invisible: both folders are internally perfect. *Death Note* sat on two disks,
+  37 files as STARS and 37 as Fuuko, and in the library season 1 simply had 74 episodes.
+  Not one existing tab said a word.
+  The trigger is a **number covered twice**, not "the series lives in several folders" - a
+  season legitimately split by episode range never collides and stays silent. Rows carry
+  size and resolution because that is what decides which copy goes, the copies of one
+  episode share a background so what belongs together is visible without reading the
+  numbers, and the finding counts (`copy 2 of 3`) rather than saying "twice".
+  For movies a second copy is usually *wanted* - 1080p beside 2160p, cut beside uncut - so
+  the tab reports rather than accuses. It turned up 119 shared identities over 250 files,
+  and among them a class of fault nobody was looking for: four different *Ghost in the
+  Shell: Arise* films matched onto a single TMDB id. That is a metadata bug, not a storage
+  decision, and only a duplicate check surfaces it.
+  Both tabs use the usual three-stage fallback, so they work today against a server without
+  the plugin - 22 s for the pair. The plugin route is not a speed-up here but a
+  correctness one: the only sound grouping key, `SeriesPresentationUniqueKey`, is a column
+  on `BaseItemEntity` and absent from `BaseItemDto`, so no HTTP query can reach it.
+  Grouping by `SeriesId` instead loses precisely the multi-folder case - 67 findings
+  against ~750, with Death Note missing from the first - because each folder of a series is
+  its own `Series` item, and an episode keeps its folder's `SeriesId` even in a merged,
+  user-scoped view.
 - **`Flatten-EpisodeFolders.ps1` - dissolving a "one folder per episode" release, done once
   instead of once per series.** Three times in four days (9-1-1 Lone Star, 9-1-1, Date a
   Live) the same throwaway script got written again, and each rewrite was a fresh chance to
@@ -204,6 +227,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   well still prints the previous run's warnings and the plugin looks broken when it is not.
 
 ### Changed
+- **Every console line carries a level: `[jf-lint info]`, `[jf-lint warn]`, `[jf-lint err ]`.**
+  Padded to a fixed width so the tags line up and a search for `jf-lint warn` finds all of
+  them and nothing else. Reviewing what belonged where moved one thing: a fallback to a
+  slower route used to print red. It is a **warning** - the finding is correct, only the
+  road there was longer. Red is now reserved for something the user asked for that did not
+  happen: a refused removal, an entry still blocked after three passes. Colour is
+  deliberately not forced on `info`, so those lines look exactly as they did.
+- **"Twice" is gone from the tab names.** It is wrong the moment a third copy shows up, and
+  the library has plenty. "Season number twice" → "Duplicate season numbers", and the two
+  new tabs were named that way from the start. Group headers and findings count instead of
+  claiming a number.
+- **The Everything buttons work on the findings tabs.** They used to answer "this action
+  does not exist on this tab" for all of them, not just the new ones - Phantom seasons,
+  Dead ends and Gone from disk included. One branch covers the lot rather than a case per
+  tab, since they share a row shape: "series" searches the series or movie name, "season"
+  the release folder the file sits in. A tab added later is covered without being listed
+  anywhere.
 - **No more `Width="*"` columns - all 17 are fixed pixel widths, and the grid scrolls
   sideways instead.** Started as a bug report ("the Unassigned tab forgets its column
   widths") and ended somewhere better.

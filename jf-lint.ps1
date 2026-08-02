@@ -774,6 +774,90 @@ function Show-MissingWpf
                     </ScrollViewer>
                 </DockPanel>
             </TabItem>
+            <TabItem x:Name="Tab_DupEpisode" Header="{{TabDupEpisodeHeader}}">
+                <DockPanel Margin="4">
+                    <TextBlock DockPanel.Dock="Top" Margin="2,0,2,6" Foreground="Gray" TextWrapping="Wrap"
+                               Text="{{TabDupEpisodeHint}}"/>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <TextBlock Text="{{SearchLabel}}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBox x:Name="Filter_DupEpisode" Padding="4"/>
+                    </DockPanel>
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                        <DataGrid ScrollViewer.HorizontalScrollBarVisibility="Disabled" x:Name="Grid_DupEpisode" AutoGenerateColumns="False" IsReadOnly="True"
+                                  HeadersVisibility="Column" CanUserAddRows="False"
+                                  VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.VirtualizationMode="Standard"
+                                  GridLinesVisibility="Horizontal">
+                            <DataGrid.RowStyle>
+                                <!-- The copies of one episode share a background, so what
+                                     belongs together is visible without reading the numbers.
+                                     Row-by-row zebra striping would say the opposite. -->
+                                <Style TargetType="DataGridRow">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Shade}" Value="True">
+                                            <Setter Property="Background" Value="#14000000"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </DataGrid.RowStyle>
+                            <DataGrid.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="{{CtxCopyDiag}}" InputGestureText="{{CtxCopyDiagGesture}}"/>
+                                </ContextMenu>
+                            </DataGrid.ContextMenu>
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="{{ColSeries}}" Binding="{Binding Series}" Width="300" MinWidth="120"/>
+                                <DataGridTextColumn Header="{{ColFinding}}" Binding="{Binding Finding}" SortMemberPath="SortKey" Width="330" MinWidth="120"/>
+                                <DataGridTextColumn Header="{{ColPath}}" Binding="{Binding JellyfinFolder}" Width="500" MinWidth="200"/>
+                            </DataGrid.Columns>
+                            <DataGrid.GroupStyle>
+                                <GroupStyle ContainerStyle="{StaticResource GroupExpander}"/>
+                            </DataGrid.GroupStyle>
+                        </DataGrid>
+                    </ScrollViewer>
+                </DockPanel>
+            </TabItem>
+            <TabItem x:Name="Tab_DupMovie" Header="{{TabDupMovieHeader}}">
+                <DockPanel Margin="4">
+                    <TextBlock DockPanel.Dock="Top" Margin="2,0,2,6" Foreground="Gray" TextWrapping="Wrap"
+                               Text="{{TabDupMovieHint}}"/>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <TextBlock Text="{{SearchLabel}}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBox x:Name="Filter_DupMovie" Padding="4"/>
+                    </DockPanel>
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                        <DataGrid ScrollViewer.HorizontalScrollBarVisibility="Disabled" x:Name="Grid_DupMovie" AutoGenerateColumns="False" IsReadOnly="True"
+                                  HeadersVisibility="Column" CanUserAddRows="False"
+                                  VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.VirtualizationMode="Standard"
+                                  GridLinesVisibility="Horizontal">
+                            <DataGrid.RowStyle>
+                                <!-- The copies of one episode share a background, so what
+                                     belongs together is visible without reading the numbers.
+                                     Row-by-row zebra striping would say the opposite. -->
+                                <Style TargetType="DataGridRow">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Shade}" Value="True">
+                                            <Setter Property="Background" Value="#14000000"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </DataGrid.RowStyle>
+                            <DataGrid.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="{{CtxCopyDiag}}" InputGestureText="{{CtxCopyDiagGesture}}"/>
+                                </ContextMenu>
+                            </DataGrid.ContextMenu>
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="{{ColSeries}}" Binding="{Binding Series}" Width="300" MinWidth="120"/>
+                                <DataGridTextColumn Header="{{ColFinding}}" Binding="{Binding Finding}" SortMemberPath="SortKey" Width="330" MinWidth="120"/>
+                                <DataGridTextColumn Header="{{ColPath}}" Binding="{Binding JellyfinFolder}" Width="500" MinWidth="200"/>
+                            </DataGrid.Columns>
+                            <DataGrid.GroupStyle>
+                                <GroupStyle ContainerStyle="{StaticResource GroupExpander}"/>
+                            </DataGrid.GroupStyle>
+                        </DataGrid>
+                    </ScrollViewer>
+                </DockPanel>
+            </TabItem>
             <TabItem x:Name="Tab_DeadEnd" Header="{{TabDeadEndHeader}}">
                 <DockPanel Margin="4">
                     <TextBlock DockPanel.Dock="Top" Margin="2,0,2,6" Foreground="Gray" TextWrapping="Wrap"
@@ -975,6 +1059,8 @@ function Show-MissingWpf
             Orphan    = @{ TabName = 'Tab_Orphan';    GridName = 'Grid_Orphan';    FilterName = 'Filter_Orphan';    LabelKey = 'TabOrphanHeader';    Auto = $true }
             Layout    = @{ TabName = 'Tab_Layout';    GridName = 'Grid_Layout';    FilterName = 'Filter_Layout';    LabelKey = 'TabLayoutHeader';    Auto = $true }
             DupSeason = @{ TabName = 'Tab_DupSeason'; GridName = 'Grid_DupSeason'; FilterName = 'Filter_DupSeason'; LabelKey = 'TabDupSeasonHeader'; Auto = $true }
+            DupEpisode = @{ TabName = 'Tab_DupEpisode'; GridName = 'Grid_DupEpisode'; FilterName = 'Filter_DupEpisode'; LabelKey = 'TabDupEpisodeHeader'; Auto = $true }
+            DupMovie  = @{ TabName = 'Tab_DupMovie';  GridName = 'Grid_DupMovie';  FilterName = 'Filter_DupMovie';  LabelKey = 'TabDupMovieHeader';  Auto = $true }
             DeadEnd   = @{ TabName = 'Tab_DeadEnd';   GridName = 'Grid_DeadEnd';   FilterName = 'Filter_DeadEnd';   LabelKey = 'TabDeadEndHeader';   Auto = $true }
             Subs      = @{ TabName = 'Tab_Subs';      GridName = 'Grid_Subs';      FilterName = 'Filter_Subs';      LabelKey = 'TabSubsHeader';      Auto = $false }
             Stale     = @{ TabName = 'Tab_Stale';     GridName = 'Grid_Stale';     FilterName = 'Filter_Stale';     LabelKey = 'TabStaleHeader';     Auto = $true }
@@ -1017,6 +1103,10 @@ function Show-MissingWpf
         $filter_layout   = $script:tab_ui['Layout'].Filter
         $grid_dupseason  = $script:tab_ui['DupSeason'].Grid
         $filter_dupseason = $script:tab_ui['DupSeason'].Filter
+        $grid_dupepisode = $script:tab_ui['DupEpisode'].Grid
+        $filter_dupepisode = $script:tab_ui['DupEpisode'].Filter
+        $grid_dupmovie   = $script:tab_ui['DupMovie'].Grid
+        $filter_dupmovie = $script:tab_ui['DupMovie'].Filter
         $grid_deadend    = $script:tab_ui['DeadEnd'].Grid
         $filter_deadend  = $script:tab_ui['DeadEnd'].Filter
         $grid_subs       = $script:tab_ui['Subs'].Grid
@@ -1033,8 +1123,11 @@ function Show-MissingWpf
         # Stale sits next to Orphan on purpose: they are the SAME comparison in opposite
         # directions - folder on disk the library does not know, against library path that
         # is no longer on disk. Log goes last, it is the only tab not about the library.
+        # The three "held twice" tabs sit together: same question, three scopes - a season
+        # number twice in one series, an episode number covered by two files, a movie
+        # identity carried by several files.
         $script:tab_order = @('Missing', 'Unknown', 'Extras', 'Mismatch', 'NoId', 'Orphan', 'Stale',
-                              'Layout', 'DupSeason', 'DeadEnd', 'Subs', 'Log')
+                              'Layout', 'DupSeason', 'DupEpisode', 'DupMovie', 'DeadEnd', 'Subs', 'Log')
 
         # Name-and-grid pairs, for the column widths in the state file.
         $script:grids_by_name = @(foreach ($e in $script:tab_ui.Values) {
@@ -1360,7 +1453,7 @@ function Show-MissingWpf
             $ui = if ($Lang -and $Lang.ContainsKey($Key)) { [string]$Lang[$Key] } else { $en }
             if ($Fmt) { $en = $en -f $Fmt; $ui = $ui -f $Fmt }
             $status.Text = $ui
-            try { [Console]::WriteLine("[jf-lint] $en") } catch { }
+            Write-JfLine 'info' $en
         }
 
         # A coloured console line. Write-Host is no use in here: this whole block runs in a
@@ -1386,17 +1479,42 @@ function Show-MissingWpf
             }
         }
 
-        # Which stage a check ended up on, on the console, in colour. Stage 2 is a warning -
-        # the answer is right, it merely took the slow supported route. Stage 3 is red: the
-        # plugin did not answer at all and the tool computed it itself, which is the
-        # difference between milliseconds and half a minute.
+        # Every console line carries a level, so a pasted log can be skimmed and grepped.
+        # The tag is padded to a fixed width, which means "[jf-lint warn]" and
+        # "[jf-lint err ]" line up under "[jf-lint info]" and a search for "jf-lint warn"
+        # finds all of them and nothing else.
+        #
+        #   info   what the tool did, and what it found          plain
+        #   warn   the answer is right, the way there was not    yellow
+        #   err    the action did not happen                     red
+        #
+        # The distinction that matters: a fallback is a WARNING, not an error - the finding
+        # is correct, it merely took the slow road. A refused delete is an ERROR, because
+        # something the user asked for did not happen. Colour is deliberately NOT set for
+        # info: those lines keep the terminal's own colour, the way they always have.
+        function Write-JfLine([string]$Level, [string]$Text)
+        {
+            $line = '[jf-lint {0}] {1}' -f $Level.PadRight(4), $Text
+            switch ($Level)
+            {
+                'warn'  { Write-ConsoleLine $line ([System.ConsoleColor]::Yellow) }
+                'err'   { Write-ConsoleLine $line ([System.ConsoleColor]::Red) }
+                default { try { [Console]::WriteLine($line) } catch { } }
+            }
+        }
+
+        # Which stage a check ended up on. BOTH are warnings, not errors: the finding is
+        # correct either way, only the road there was longer - stage 2 took the supported
+        # slow route, stage 3 computed it here without the plugin. Nothing failed, so
+        # nothing is red. A rejected API key is a different matter and throws rather than
+        # falling through to here.
         function Write-FallbackLines($Fallbacks)
         {
             foreach ($f in @($Fallbacks))
             {
                 $reason = if ($f.Reason) { [string]$f.Reason } else { 'no answer' }
-                if ($f.Stage -eq 2) { Write-ConsoleLine ("[jf-lint] " + ($LangEn.WarnRouteLib  -f $f.Kind, $reason)) ([System.ConsoleColor]::Yellow) }
-                else                { Write-ConsoleLine ("[jf-lint] " + ($LangEn.WarnRouteSlow -f $f.Kind, $reason)) ([System.ConsoleColor]::Red) }
+                if ($f.Stage -eq 2) { Write-JfLine 'warn' ($LangEn.WarnRouteLib  -f $f.Kind, $reason) }
+                else                { Write-JfLine 'warn' ($LangEn.WarnRouteSlow -f $f.Kind, $reason) }
             }
         }
 
@@ -1696,6 +1814,8 @@ function Show-MissingWpf
         }
         $layoutFilter    = [Predicate[object]] { param($item) Test-FindingRow $item $filter_layout.Text }
         $dupSeasonFilter = [Predicate[object]] { param($item) Test-FindingRow $item $filter_dupseason.Text }
+        $dupEpisodeFilter = [Predicate[object]] { param($item) Test-FindingRow $item $filter_dupepisode.Text }
+        $dupMovieFilter  = [Predicate[object]] { param($item) Test-FindingRow $item $filter_dupmovie.Text }
         $deadEndFilter   = [Predicate[object]] { param($item) Test-FindingRow $item $filter_deadend.Text }
         $subsFilter      = [Predicate[object]] { param($item) Test-FindingRow $item $filter_subs.Text }
         $staleFilter     = [Predicate[object]] { param($item) Test-FindingRow $item $filter_stale.Text }
@@ -2010,7 +2130,7 @@ function Show-MissingWpf
             finally { $window.Cursor = $null }
             if ($blocks.Count -eq 0) { Set-Status 'StNoDiagnosis'; return }
             $text = $blocks -join ([Environment]::NewLine + [Environment]::NewLine + ('-' * 60) + [Environment]::NewLine + [Environment]::NewLine)
-            try { [Console]::WriteLine("[jf-lint] Diagnosis:`n$text") } catch { }
+            Write-JfLine 'info' "Diagnosis:`n$text"
             if (Set-Clipboard-Text $text)
             {
                 # $copy_diag serves tabs 2, 4 and 5, whose rows have different shapes: tab 4
@@ -2140,7 +2260,7 @@ function Show-MissingWpf
         function Open-SeasonFolder($row)
         {
             $url = Get-SeasonUrl $row
-            if ($url) { try { [Console]::WriteLine("[jf-lint] Jellyfin: $url") } catch { } }
+            if ($url) { Write-JfLine 'info' "Jellyfin: $url" }
             $dir = Resolve-SeasonFolder $row
             if (-not $dir) { return }
             Open-FolderOrParent $dir
@@ -2276,7 +2396,7 @@ function Show-MissingWpf
         # the context menu carries it in the MenuItem's Tag. A loop that captured $g in the
         # scriptblock would give them all the LAST grid - the classic loop-capture bug, and
         # a silent one, because the menu would still open.
-        $finding_tab_keys = @('Layout', 'DupSeason', 'DeadEnd', 'Subs', 'Stale', 'Log')
+        $finding_tab_keys = @('Layout', 'DupSeason', 'DupEpisode', 'DupMovie', 'DeadEnd', 'Subs', 'Stale', 'Log')
 
         # Their rows come from different scans, so the path is a Jellyfin one (the API
         # checks) or already a Windows one (the disk checks) - and a language-mismatch row
@@ -2315,7 +2435,7 @@ function Show-MissingWpf
                 $lines -join [Environment]::NewLine
             })
             $text = $blocks -join ([Environment]::NewLine + [Environment]::NewLine + ('-' * 60) + [Environment]::NewLine + [Environment]::NewLine)
-            try { [Console]::WriteLine("[jf-lint] Diagnosis:`n$text") } catch { }
+            Write-JfLine 'info' "Diagnosis:`n$text"
             if (Set-Clipboard-Text $text)
             {
                 if ($blocks.Count -eq 1) { Set-Status 'StDiagCopied' $sel[0].Series }
@@ -2831,7 +2951,7 @@ function Show-MissingWpf
                             else
                             {
                                 $failed++; $settled = $true
-                                [Console]::WriteLine("[jf-lint] JFLint remove failed for $($v.Name): $($_.Exception.Message)")
+                                Write-JfLine 'err' "JFLint remove failed for $($v.Name): $($_.Exception.Message)"
                             }
                         }
                     }
@@ -2855,7 +2975,7 @@ function Show-MissingWpf
                             else
                             {
                                 $failed++
-                                [Console]::WriteLine("[jf-lint] remove failed for $($v.Name): $($_.Exception.Message)")
+                                Write-JfLine 'err' "remove failed for $($v.Name): $($_.Exception.Message)"
                             }
                         }
                     }
@@ -2879,7 +2999,7 @@ function Show-MissingWpf
                 }
                 $grown += $fresh.Count
                 $total += $fresh.Count
-                [Console]::WriteLine("[jf-lint] pass $pass`: $($refused.Count) refused, $($fresh.Count) new child item(s) appeared - retrying")
+                Write-JfLine 'info' "pass $pass`: $($refused.Count) refused, $($fresh.Count) new child item(s) appeared - retrying"
                 $queue = $again
                 $stillRefused = @($refused)
                 }
@@ -2887,7 +3007,7 @@ function Show-MissingWpf
                 foreach ($r in $stillRefused)
                 {
                     $failed++
-                    [Console]::WriteLine("[jf-lint] still refused (409), gave up: $($r.Name)")
+                    Write-JfLine 'err' "still refused (409), gave up: $($r.Name)"
                 }
 
                 # $grown is reported per pass on the console rather than in the summary -
@@ -3072,8 +3192,20 @@ function Show-MissingWpf
                 Start-EverythingSearch $(if ($rel) { Get-SeriesSearchTerm $rel } else { $row.Series })
                 return
             }
-            # Anything that is neither a file tab nor Missing - the Setup tab today - has
-            # nothing to do here; the status line would otherwise talk about episodes.
+            # Every findings tab carries a series or movie name in Series - enough to search
+            # for, and the reason these tabs used to answer "this action does not exist".
+            # One branch for all of them rather than a case per tab: they share a row shape,
+            # so a tab added later is covered without being listed anywhere.
+            if ($key -in $finding_tab_keys)
+            {
+                $row = $script:tab_ui[$key].Grid.SelectedItem
+                if (-not $row -or $row.IsPlaceholder) { Set-Status 'StSelectRow'; return }
+                Start-EverythingSearch (Get-SeriesSearchTerm ([string]$row.Series))
+                return
+            }
+            # Anything that is neither a file tab, a findings tab nor Missing - the Setup
+            # tab today - has nothing to do here; the status line would otherwise talk
+            # about episodes.
             if ($key -ne 'Missing') { Set-Status 'StNotOnThisTab'; return }
             $row = $grid_missing.SelectedItem
             if (-not $row) { Set-Status 'StSelectEpisode'; return }
@@ -3088,8 +3220,20 @@ function Show-MissingWpf
                 Start-EverythingSearch $(if ($rel) { $rel } else { $row.Series })
                 return
             }
-            # Anything that is neither a file tab nor Missing - the Setup tab today - has
-            # nothing to do here; the status line would otherwise talk about episodes.
+            # Findings rows point at a file or a folder, so the release folder is one
+            # Split-Path away - which is the closest thing these tabs have to a "season".
+            if ($key -in $finding_tab_keys)
+            {
+                $row = $script:tab_ui[$key].Grid.SelectedItem
+                if (-not $row -or $row.IsPlaceholder) { Set-Status 'StSelectRow'; return }
+                $folder = ConvertTo-LocalFolder ([string]$row.JellyfinFolder)
+                if ($folder) { Start-EverythingSearch (Split-Path $folder -Leaf) }
+                else { Start-EverythingSearch ([string]$row.Series) }
+                return
+            }
+            # Anything that is neither a file tab, a findings tab nor Missing - the Setup
+            # tab today - has nothing to do here; the status line would otherwise talk
+            # about episodes.
             if ($key -ne 'Missing') { Set-Status 'StNotOnThisTab'; return }
             $row = $grid_missing.SelectedItem
             if (-not $row) { Set-Status 'StSelectEpisode'; return }
@@ -3191,8 +3335,8 @@ function Show-MissingWpf
                     # Closing must never fail because of this, but a state file that cannot be
                     # written is worth knowing about - otherwise the window silently forgets
                     # its size and nobody finds out why.
-                    $line = "[jf-lint] Window state not saved ({0}): {1}" -f (Split-Path $StatePath -Leaf), $_.Exception.Message
-                    try { [Console]::WriteLine($line) } catch { }
+                    $line = "Window state not saved ({0}): {1}" -f (Split-Path $StatePath -Leaf), $_.Exception.Message
+                    Write-JfLine 'warn' $line
                 }
             })
         }
@@ -4752,6 +4896,220 @@ function Show-MissingWpf
         # come out of the same pass over the library and fetching it three times would be
         # absurd. The header and the label come from $script:tab_ui via those keys, so there
         # is no second copy of either to keep in step.
+        # Two questions, one pass: which episode numbers are covered by more than one file,
+        # and which movie identities are carried by more than one file. Same shape as the
+        # Layout scan - the plugin answers both, and whatever it cannot answer is computed
+        # here from plain HTTP.
+        $scanDuplicatesScript = {
+            param($ServerUrl, $ApiKey, $UserId, $State, $Extra, $Lang)
+            Set-StrictMode -Version Latest
+            $ErrorActionPreference = 'Stop'
+            $headers = @{ 'Authorization' = "MediaBrowser Token=`"$ApiKey`"" }
+            $State.Total = -1
+
+            $kinds = 'DuplicateEpisode', 'DuplicateMovie'
+            $found = @{}
+            $fallbacks = [System.Collections.Generic.List[object]]::new()
+            $State.Fallbacks = @()
+            foreach ($kind in $kinds)
+            {
+                $reason = $null
+                foreach ($route in "${kind}DB", $kind)
+                {
+                    try
+                    {
+                        $body = (Invoke-WebRequest -Uri "$ServerUrl/JFLint/$route" -Headers $headers).Content
+                        $found[$kind] = @($body | ConvertFrom-Json)
+                        if ($route -eq $kind) { $fallbacks.Add([pscustomobject]@{ Kind = $kind; Stage = 2; Reason = $reason }) }
+                        break
+                    }
+                    catch
+                    {
+                        $status = if ($_.Exception.PSObject.Properties['Response'] -and $_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { 0 }
+                        if ($status -eq 401 -or $status -eq 403) { throw }
+                        $reason = if ($status) { "HTTP $status" } else { $_.Exception.GetType().Name }
+                    }
+                }
+                if (-not $found.ContainsKey($kind)) { $fallbacks.Add([pscustomobject]@{ Kind = $kind; Stage = 3; Reason = $reason }) }
+            }
+            $State.Fallbacks = @($fallbacks)
+
+            $fill = {
+                param($items, $names)
+                @($items | ForEach-Object {
+                    foreach ($f in $names) { if (-not $_.PSObject.Properties[$f]) { $_ | Add-Member -NotePropertyName $f -NotePropertyValue $null } }
+                    $_
+                })
+            }
+
+            # ---- stage 3, episodes -------------------------------------------------
+            # The RIGHT key is SeriesPresentationUniqueKey - that is what Jellyfin merges
+            # a multi-folder series on. It is a column on BaseItemEntity and is NOT in
+            # BaseItemDto, so no HTTP query can reach it (measured: requesting it returned
+            # the field on 0 of 25,693 episodes while SeriesName in the same query came
+            # back on all of them). Grouping on SeriesId instead is not a lesser
+            # approximation, it is the wrong answer: queried over HTTP every folder of a
+            # series is its own Series item, so a duplicate spread over two folders lands
+            # in two buckets and vanishes. Measured on the live server: 67 findings by
+            # SeriesId against ~768 by name, and Death Note - the case that prompted all
+            # this - was missing entirely from the first.
+            # A user-scoped query does not help either: same 67, and 43 s instead of 19.
+            # So the fallback groups by NAME and says so. Two distinct series sharing a
+            # title (the user has two called ONE PIECE) can produce a false positive here;
+            # that is the price of stage 3 and the reason the plugin route exists.
+            if (-not $found.ContainsKey('DuplicateEpisode'))
+            {
+                $State.Phase = $Lang.PhaseRows
+                $eps = @((Invoke-RestMethod -Uri "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Episode&Fields=Path,SeriesName,Width,Height&EnableImages=false&Limit=200000" -Headers $headers).Items)
+                $eps = & $fill $eps @('Id', 'Name', 'Path', 'SeriesName', 'IndexNumber', 'ParentIndexNumber', 'Width', 'Height')
+                $State.Total = [Math]::Max($eps.Count, 1); $State.Done = $State.Total
+                $real = @($eps | Where-Object { $_.Path -and $null -ne $_.IndexNumber })
+                $found['DuplicateEpisode'] = @(
+                    $real | Group-Object { '{0}|{1}|{2}' -f $_.SeriesName, $_.ParentIndexNumber, $_.IndexNumber } |
+                        Where-Object { $_.Count -gt 1 } | ForEach-Object {
+                            $n = $_.Count
+                            foreach ($e in $_.Group)
+                            {
+                                [pscustomobject]@{
+                                    SeriesName = [string]$e.SeriesName; SeriesKey = [string]$e.SeriesName
+                                    SeasonNumber = $e.ParentIndexNumber; EpisodeNumber = $e.IndexNumber
+                                    Name = [string]$e.Name; Path = [string]$e.Path
+                                    Size = $null; Width = $e.Width; Height = $e.Height; GroupSize = $n
+                                }
+                            }
+                        })
+            }
+
+            # ---- stage 3, movies ---------------------------------------------------
+            # Identity is the provider id, never name+year: the user owns distinct films
+            # that share a title, and a false positive costs more here than a miss.
+            # PrimaryVersionId would say which copies are already linked as alternate
+            # versions - it is a column on BaseItemEntity and, like the key above, absent
+            # from BaseItemDto. Over HTTP that distinction is simply not available.
+            if (-not $found.ContainsKey('DuplicateMovie'))
+            {
+                $State.Phase = $Lang.PhaseRows
+                $mv = @((Invoke-RestMethod -Uri "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Movie&Fields=Path,ProviderIds,Width,Height&EnableImages=false&Limit=200000" -Headers $headers).Items)
+                $mv = & $fill $mv @('Id', 'Name', 'Path', 'ProductionYear', 'ProviderIds', 'Width', 'Height')
+                $real = @($mv | Where-Object { $_.Path })
+                $key = {
+                    param($m)
+                    if ($null -eq $m.ProviderIds) { return $null }
+                    $p = $m.ProviderIds.PSObject.Properties
+                    if ($p['Tmdb']) { return "Tmdb:$($p['Tmdb'].Value)" }
+                    if ($p['Imdb']) { return "Imdb:$($p['Imdb'].Value)" }
+                    return $null
+                }
+                $found['DuplicateMovie'] = @(
+                    $real | Where-Object { & $key $_ } | Group-Object { & $key $_ } |
+                        Where-Object { $_.Count -gt 1 } | ForEach-Object {
+                            $k = $_.Name; $n = $_.Count
+                            foreach ($m in $_.Group)
+                            {
+                                [pscustomobject]@{
+                                    Name = [string]$m.Name; ProductionYear = $m.ProductionYear
+                                    IdentityKey = $k; Path = [string]$m.Path
+                                    Size = $null; Width = $m.Width; Height = $m.Height
+                                    PrimaryVersionId = $null; GroupSize = $n
+                                }
+                            }
+                        })
+            }
+
+            # ---- rows --------------------------------------------------------------
+            $rows = [System.Collections.Generic.List[object]]::new()
+            # Shade alternates per GROUP, not per row: the copies of one episode share a
+            # background, so which rows belong together is visible without reading the
+            # numbers. Zebra striping per row would say the opposite of what is true here.
+            $add = {
+                param($tabKey, $group, $series, $finding, $path, $sortKey = 0, [bool]$shade = $false)
+                $rows.Add([pscustomobject]@{
+                    TabKey = $tabKey; Group = $group; Series = $series; Finding = $finding
+                    SortKey = [int]$sortKey; JellyfinFolder = $path; IsPlaceholder = $false
+                    Removable = $false; Victims = @(); Shade = $shade })
+            }
+            # Size and resolution are what decide which copy goes, so they belong in the
+            # finding rather than behind a double-click. Invariant formatting: this string
+            # is compared and sorted, not just read.
+            $inv = [System.Globalization.CultureInfo]::InvariantCulture
+            $detail = {
+                param($item)
+                $bits = @()
+                if ($item.Width -and $item.Height) { $bits += '{0}x{1}' -f $item.Width, $item.Height }
+                if ($item.Size) { $bits += '{0} MB' -f ([math]::Round($item.Size / 1MB)).ToString($inv) }
+                if ($bits.Count -eq 0) { $bits += (Split-Path $item.Path -Leaf) }
+                $bits -join ' · '
+            }
+
+            $perSeries = {
+                param($findings, [string]$prop)
+                $c = @{}
+                foreach ($f in $findings) { $c[[string]$f.$prop] = [int]$c[[string]$f.$prop] + 1 }
+                $c
+            }
+            # Count GROUPS per series, not rows: "3 episodes held twice" is the number that
+            # means something, and every row of a group would otherwise count again.
+            $epGroups = @{}
+            foreach ($f in $found['DuplicateEpisode'])
+            {
+                $epGroups['{0}|{1}|{2}' -f $f.SeriesKey, $f.SeasonNumber, $f.EpisodeNumber] = $f.SeriesName
+            }
+            $epPer = @{}
+            foreach ($v in $epGroups.Values) { $epPer[[string]$v] = [int]$epPer[[string]$v] + 1 }
+
+            $lastKey = $null; $shade = $false; $copy = 0
+            foreach ($f in @($found['DuplicateEpisode'] | Sort-Object SeriesName, SeasonNumber, EpisodeNumber, Path))
+            {
+                $key = '{0}|{1}|{2}' -f $f.SeriesKey, $f.SeasonNumber, $f.EpisodeNumber
+                if ($key -ne $lastKey) { $shade = -not $shade; $copy = 0; $lastKey = $key }
+                $copy++
+                $season = if ($null -ne $f.SeasonNumber) { ([int]$f.SeasonNumber).ToString('d2', $inv) } else { '??' }
+                $ep     = if ($null -ne $f.EpisodeNumber) { ([int]$f.EpisodeNumber).ToString('d2', $inv) } else { '??' }
+                & $add 'DupEpisode' ($Lang.TabDupEpisodeGroup -f $f.SeriesName, $epPer[[string]$f.SeriesName]) `
+                    $f.SeriesName ($Lang.TabDupEpisodeFinding -f $season, $ep, $copy, $f.GroupSize, (& $detail $f)) `
+                    $f.Path ([int]$f.SeasonNumber * 1000 + [int]$f.EpisodeNumber) $shade
+            }
+
+            # The group header is keyed on the IDENTITY, never on the name. In the most
+            # interesting case the names differ - four separate Ghost in the Shell films
+            # matched to one TMDB id - and a name-keyed header splits exactly the group
+            # that needed to be seen whole. Measured: "Delete Teil 1" and "Teil 2" came out
+            # as two groups of one instead of one group of two.
+            $movieLabel = @{}
+            foreach ($f in @($found['DuplicateMovie'] | Sort-Object Name))
+            {
+                if (-not $movieLabel.ContainsKey([string]$f.IdentityKey))
+                {
+                    $movieLabel[[string]$f.IdentityKey] = $Lang.TabDupMovieGroup -f $f.Name, $f.GroupSize
+                }
+            }
+            $lastKey = $null; $shade = $false
+            foreach ($f in @($found['DuplicateMovie'] | Sort-Object IdentityKey, Name, Path))
+            {
+                if ([string]$f.IdentityKey -ne $lastKey) { $shade = -not $shade; $lastKey = [string]$f.IdentityKey }
+                # A copy already linked as an alternate version is a settled decision, not
+                # a finding - marked rather than hidden, so the group still adds up.
+                $mark = if ($f.PrimaryVersionId) { ' — ' + $Lang.TabDupMovieLinked } else { '' }
+                & $add 'DupMovie' $movieLabel[[string]$f.IdentityKey] `
+                    $f.Name (($Lang.TabDupMovieFinding -f (& $detail $f), $f.IdentityKey) + $mark) $f.Path 0 $shade
+            }
+
+            $placeholder = {
+                param($tabKey, $text)
+                $rows.Add([pscustomobject]@{ TabKey = $tabKey; Group = $text; Series = $text
+                    Finding = ''; SortKey = 0; JellyfinFolder = ''; IsPlaceholder = $true
+                    Removable = $false; Victims = @(); Shade = $false })
+            }
+            if (-not @($rows | Where-Object { $_.TabKey -eq 'DupEpisode' }).Count) { & $placeholder 'DupEpisode' $Lang.TabDupEpisodeEmpty }
+            if (-not @($rows | Where-Object { $_.TabKey -eq 'DupMovie' }).Count)   { & $placeholder 'DupMovie'   $Lang.TabDupMovieEmpty }
+
+            if ($State.Total -lt 0) { $State.Total = 1; $State.Done = 1 }
+            # Plain @($rows), like every other scan: the comma form survives the pipeline
+            # but the callers wrap the result in @() again, and the array then collapses to
+            # a single element. Measured - the check script counted 1 row instead of 1,988.
+            @($rows)
+        }
+
         $script:scans = [ordered]@{
             Missing   = @{ Script = $scanMissingScript;    State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $IncludeSpecials; TabKeys = @('Missing') }
             Unknown   = @{ Script = $scanEpisodesScript;   State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            TabKeys = @('Unknown') }
@@ -4760,6 +5118,10 @@ function Show-MissingWpf
             NoId      = @{ Script = $scanNoIdScript;       State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            TabKeys = @('NoId') }
             Orphan    = @{ Script = $scanOrphanDirsScript; State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = @{ Mappings = $PathMappings; BaseFolders = $MediaFolders }; TabKeys = @('Orphan') }
             Layout    = @{ Script = $scanLayoutScript;     State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null;            TabKeys = @('Layout', 'DupSeason', 'DeadEnd') }
+            # Two tabs from one pass, like Layout. With the plugin this is milliseconds;
+            # without it, one read of the episodes and one of the movies - ~19 s measured,
+            # in the same range as the other automatic scans, so it loads on its own.
+            Duplicates = @{ Script = $scanDuplicatesScript; State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = $null; TabKeys = @('DupEpisode', 'DupMovie') }
             # NOT in any automatic start list: it walks every library root over SMB and takes
             # about two minutes. The "check folders" button on the Subtitles tab starts it.
             SubsFolders = @{ Script = $scanSubsScript;     State = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null }); Extra = @{ Mappings = $PathMappings; BaseFolders = $MediaFolders }; TabKeys = @('Subs') }
@@ -4941,6 +5303,13 @@ function Show-MissingWpf
                     # saying anything about.
                     Write-FallbackLines $script:scans['Layout'].State.Fallbacks
                 }
+                # Same shape as Layout: one scan, two tabs, split by TabKey.
+                'Duplicates' {
+                    $all = @($rows)
+                    $script:view_dupepisode = & $bind_finding_tab 'DupEpisode' @($all | Where-Object { $_.TabKey -eq 'DupEpisode' }) $dupEpisodeFilter
+                    $script:view_dupmovie   = & $bind_finding_tab 'DupMovie'   @($all | Where-Object { $_.TabKey -eq 'DupMovie' })   $dupMovieFilter
+                    Write-FallbackLines $script:scans['Duplicates'].State.Fallbacks
+                }
                 'SubsFolders' {
                     $script:view_subs = & $bind_finding_tab 'Subs' @($rows) $subsFilter
                     $btn_scan_folders.IsEnabled = $true
@@ -4991,8 +5360,8 @@ function Show-MissingWpf
             # -f only ever sees $a - a FormatException that the catch then swallowed. Keeping
             # the formatting out here makes a broken format loud; the try only covers the one
             # case worth ignoring, a run with no console attached.
-            $line = "[jf-lint] scan '{0}' started {1:HH:mm:ss.fff}" -f $key, $s.Started
-            try { [Console]::WriteLine($line) } catch { }
+            $line = "scan '{0}' started {1:HH:mm:ss.fff}" -f $key, $s.Started
+            Write-JfLine 'info' $line
         }
 
         $start_scans = {
@@ -5051,8 +5420,8 @@ function Show-MissingWpf
                     & $bind_scan $key $rows
                     $bindSecs = ([datetime]::Now - $bindStart).TotalSeconds
                     # Formatted outside the try - see the note in $start_one_scan.
-                    $line = "[jf-lint] scan '{0}' ended {1:HH:mm:ss.fff}  scan {2:N1} s  bind {3:N1} s  {4} row(s)" -f $key, $ended, $scanSecs, $bindSecs, $rows.Count
-                    try { [Console]::WriteLine($line) } catch { }
+                    $line = "scan '{0}' ended {1:HH:mm:ss.fff}  scan {2:N1} s  bind {3:N1} s  {4} row(s)" -f $key, $ended, $scanSecs, $bindSecs, $rows.Count
+                    Write-JfLine 'info' $line
                     # -SequentialScans: the queue moves on only now, so the next scan really
                     # does have the server to itself. Started AFTER the binding, because the
                     # binding holds the UI thread and would otherwise overlap the next scan.
