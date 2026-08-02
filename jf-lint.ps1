@@ -4027,8 +4027,11 @@ function Show-MissingWpf
                     })
                 }
                 $series  = & $fill $series  @('Id', 'Name', 'Path', 'ParentId')
-                $seasons = & $fill $seasons @('Id', 'Name', 'Path', 'IndexNumber', 'SeriesId', 'SeriesName', 'ParentId')
-                $eps     = & $fill $eps     @('Id', 'Name', 'Path', 'SeriesId', 'SeasonId', 'SeriesName', 'ParentId')
+                # 'Type' is in both lists because the orphan finding carries it now, and an
+                # item whose Type happened to be absent would otherwise throw at exactly the
+                # moment a finding is being built.
+                $seasons = & $fill $seasons @('Id', 'Type', 'Name', 'Path', 'IndexNumber', 'SeriesId', 'SeriesName', 'ParentId')
+                $eps     = & $fill $eps     @('Id', 'Type', 'Name', 'Path', 'SeriesId', 'SeasonId', 'SeriesName', 'ParentId')
                 $State.Total = [Math]::Max($series.Count + $seasons.Count + $eps.Count, 1)
                 $State.Done = $State.Total
 
@@ -4051,9 +4054,18 @@ function Show-MissingWpf
                 # Same object shape the plugin returns, so everything below is one code path.
                 # Structured fields, no composed prose and no numbers inside strings: every
                 # sentence the user reads is built from lang/*.json further down.
+                # ItemId and ItemType are in here because the ORPHAN rows are read for them
+                # further down, when the removal victim is built - and the plugin sends them
+                # while this local shape did not. Under StrictMode that is not a null, it is
+                # "The property 'ItemId' cannot be found on this object", which is the third
+                # time the same defect has come out of the three stages returning different
+                # fields. Dormant so far only because the plugin answers and there are no
+                # orphans; the first one on a server without the plugin would have killed the
+                # scan, and the driver's catch would have turned that into a silent 0.
                 $finding = {
-                    param($kind, $name, $seriesName, $path)
-                    [pscustomobject]@{ Kind = $kind; Name = $name; SeriesName = $seriesName; Path = $path
+                    param($kind, $name, $seriesName, $path, $itemId = $null, $itemType = $null)
+                    [pscustomobject]@{ Kind = $kind; ItemId = $itemId; ItemType = $itemType
+                                       Name = $name; SeriesName = $seriesName; Path = $path
                                        SeasonNumber = $null; GroupSize = $null; EpisodeRowCount = $null
                                        DanglingLink = $null; DanglingId = $null }
                 }
@@ -4131,7 +4143,8 @@ function Show-MissingWpf
                                 $value = $prop.Value
                                 if ((& $isSet $value) -and -not $pair[1].Contains([string]$value))
                                 {
-                                    $f = & $finding 'OrphanedItem' $item.Name $item.SeriesName $item.Path
+                                    $f = & $finding 'OrphanedItem' $item.Name $item.SeriesName $item.Path `
+                                            ([string]$item.Id) ([string]$item.Type)
                                     $f.DanglingLink = $pair[0]
                                     $f.DanglingId = [string]$value
                                     $f
@@ -4155,8 +4168,8 @@ function Show-MissingWpf
             {
                 if (-not $found.ContainsKey($kind)) { $found[$kind] = @() }
                 $found[$kind] = @($found[$kind] | ForEach-Object {
-                    foreach ($f in 'Kind', 'Name', 'SeriesName', 'Path', 'SeasonNumber', 'GroupSize',
-                                   'EpisodeRowCount', 'DanglingLink', 'DanglingId') {
+                    foreach ($f in 'Kind', 'ItemId', 'ItemType', 'Name', 'SeriesName', 'Path',
+                                   'SeasonNumber', 'GroupSize', 'EpisodeRowCount', 'DanglingLink', 'DanglingId') {
                         if (-not $_.PSObject.Properties[$f]) { $_ | Add-Member -NotePropertyName $f -NotePropertyValue $null }
                     }
                     # A SERIES has no SeriesName - it IS the series - so SeriesWithoutFiles

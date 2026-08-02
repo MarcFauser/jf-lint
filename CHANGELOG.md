@@ -8,6 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- **Without the plugin, the first orphaned entry would have killed the whole layout scan.**
+  The removal victim is built from `ItemId` and `ItemType`; the plugin sends both, and the
+  objects the local fallback builds for itself had neither - so `$f.ItemId` was *"The property
+  'ItemId' cannot be found on this object"*, not a null. The driver's catch would have turned
+  that into a silent "0 findings", which is the worst possible way for a check to fail.
+  Dormant so far, and only by luck: the plugin answers, and there are no orphans on this
+  library today. **Third time the same defect** - the three stages return different fields and
+  the row code assumed they matched, exactly as with `GroupSize` and `PrimaryVersionId`. Found
+  by reading the scan while porting it, then proved rather than assumed: the local shape has
+  nine properties and neither of those two, and reading one throws under StrictMode. The
+  positive control is that all 261 plugin rows do carry it.
 - **The duplicate-episode and duplicate-movie tabs died the moment the plugin was
   installed.** Every run ended with *"The property 'GroupSize' cannot be found on this
   object"*. The three stages do not return the same fields: stage 3 builds its own objects
