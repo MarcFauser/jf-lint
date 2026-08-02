@@ -227,6 +227,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   well still prints the previous run's warnings and the plugin looks broken when it is not.
 
 ### Changed
+- **Row shading only on the episode duplicates, not on the movie ones.** An episode group is
+  a whole series and holds many numbers, so the alternating background is what pairs the
+  copies of one episode. A movie group *is* one identity - every row in it already belongs
+  together, and the stripe only added noise.
 - **Every console line carries a level: `[jf-lint info]`, `[jf-lint warn]`, `[jf-lint err ]`.**
   Padded to a fixed width so the tags line up and a search for `jf-lint warn` finds all of
   them and nothing else. Reviewing what belonged where moved one thing: a fallback to a

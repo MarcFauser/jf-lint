@@ -788,9 +788,12 @@ function Show-MissingWpf
                                   VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.VirtualizationMode="Standard"
                                   GridLinesVisibility="Horizontal">
                             <DataGrid.RowStyle>
-                                <!-- The copies of one episode share a background, so what
-                                     belongs together is visible without reading the numbers.
-                                     Row-by-row zebra striping would say the opposite. -->
+                                <!-- One series group holds many episode numbers, so the shade
+                                     alternates per NUMBER: the copies of one episode share a
+                                     background and what belongs together is visible without
+                                     reading it. Row-by-row zebra striping would say the
+                                     opposite. The movie tab deliberately has none - a group
+                                     there is already exactly one identity. -->
                                 <Style TargetType="DataGridRow">
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding Shade}" Value="True">
@@ -825,22 +828,14 @@ function Show-MissingWpf
                         <TextBox x:Name="Filter_DupMovie" Padding="4"/>
                     </DockPanel>
                     <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                        <!-- No row shading here, unlike the episode tab: there a series group
+                             holds several episode numbers and the shading is what pairs the
+                             copies. A movie group IS one identity, so every row in it already
+                             belongs together and the stripe would only add noise. -->
                         <DataGrid ScrollViewer.HorizontalScrollBarVisibility="Disabled" x:Name="Grid_DupMovie" AutoGenerateColumns="False" IsReadOnly="True"
                                   HeadersVisibility="Column" CanUserAddRows="False"
                                   VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.VirtualizationMode="Standard"
                                   GridLinesVisibility="Horizontal">
-                            <DataGrid.RowStyle>
-                                <!-- The copies of one episode share a background, so what
-                                     belongs together is visible without reading the numbers.
-                                     Row-by-row zebra striping would say the opposite. -->
-                                <Style TargetType="DataGridRow">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding Shade}" Value="True">
-                                            <Setter Property="Background" Value="#14000000"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </DataGrid.RowStyle>
                             <DataGrid.ContextMenu>
                                 <ContextMenu>
                                     <MenuItem Header="{{CtxCopyDiag}}" InputGestureText="{{CtxCopyDiagGesture}}"/>
@@ -5083,15 +5078,15 @@ function Show-MissingWpf
                     $movieLabel[[string]$f.IdentityKey] = $Lang.TabDupMovieGroup -f $f.Name, $f.GroupSize
                 }
             }
-            $lastKey = $null; $shade = $false
+            # No shade here: a movie group is exactly one identity, so every row in it
+            # already belongs together and the grid has no style bound to it.
             foreach ($f in @($found['DuplicateMovie'] | Sort-Object IdentityKey, Name, Path))
             {
-                if ([string]$f.IdentityKey -ne $lastKey) { $shade = -not $shade; $lastKey = [string]$f.IdentityKey }
                 # A copy already linked as an alternate version is a settled decision, not
                 # a finding - marked rather than hidden, so the group still adds up.
                 $mark = if ($f.PrimaryVersionId) { ' — ' + $Lang.TabDupMovieLinked } else { '' }
                 & $add 'DupMovie' $movieLabel[[string]$f.IdentityKey] `
-                    $f.Name (($Lang.TabDupMovieFinding -f (& $detail $f), $f.IdentityKey) + $mark) $f.Path 0 $shade
+                    $f.Name (($Lang.TabDupMovieFinding -f (& $detail $f), $f.IdentityKey) + $mark) $f.Path 0
             }
 
             $placeholder = {
