@@ -47,8 +47,8 @@ public static class DuplicatesScan
 
         var fallbacks = new List<ScanFallback>();
         var first = context.Options.FirstStage;
-        var episodes = FromPlugin<DupEpisode>(client, EpisodeKind, first, fallbacks);
-        var movies = FromPlugin<DupMovie>(client, MovieKind, first, fallbacks);
+        var episodes = PluginRoute.Fetch<DupEpisode>(client, EpisodeKind, first, fallbacks);
+        var movies = PluginRoute.Fetch<DupMovie>(client, MovieKind, first, fallbacks);
         state.Fallbacks = fallbacks;
 
         if (episodes is null)
@@ -199,55 +199,6 @@ public static class DuplicatesScan
                 JellyfinFolder = m.Path ?? string.Empty
             });
         }
-    }
-
-    /// <summary>
-    /// Tries the plugin's fast route, then its slow one.
-    /// </summary>
-    /// <typeparam name="T">What the route returns.</typeparam>
-    /// <param name="client">The server.</param>
-    /// <param name="kind">The route's base name.</param>
-    /// <param name="firstStage">Which stage to start at, for exercising the slower ones.</param>
-    /// <param name="fallbacks">Where to note that a route was given up on.</param>
-    /// <returns>The rows, or null when the plugin answered neither.</returns>
-    private static List<T>? FromPlugin<T>(
-        JellyfinClient client, string kind, int firstStage, List<ScanFallback> fallbacks)
-    {
-        if (firstStage >= 3)
-        {
-            fallbacks.Add(new ScanFallback(kind, 3, "asked to start at stage 3"));
-            return null;
-        }
-
-        string? reason = null;
-        var routes = firstStage >= 2 ? new[] { kind } : new[] { kind + "DB", kind };
-        foreach (var route in routes)
-        {
-            try
-            {
-                var rows = client.GetJson<List<T>>("/JFLint/" + route);
-                if (!string.Equals(route, kind + "DB", StringComparison.Ordinal))
-                {
-                    fallbacks.Add(new ScanFallback(kind, 2, reason));
-                }
-
-                return rows;
-            }
-            catch (HttpRequestException ex)
-            {
-                if (JellyfinClient.IsAuthFailure(ex))
-                {
-                    throw;
-                }
-
-                reason = ex.StatusCode is null
-                    ? ex.GetType().Name
-                    : "HTTP " + (int)ex.StatusCode.Value;
-            }
-        }
-
-        fallbacks.Add(new ScanFallback(kind, 3, reason));
-        return null;
     }
 
     /// <summary>

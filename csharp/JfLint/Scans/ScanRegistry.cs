@@ -53,5 +53,9 @@ public static class ScanRegistry
             // walking whole shares, so it is cheap enough to load on its own. A warning
             // nobody clicks is a warning nobody sees.
             ["stale"] = new("stale", StalePathScan.Run),
+
+            // Three tabs from one pass, and five questions inside it. They belong together
+            // because they all come out of the same look at the series, seasons and episodes.
+            ["layout"] = new("layout", LayoutScan.Run),
         };
 }

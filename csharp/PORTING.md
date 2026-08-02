@@ -97,6 +97,7 @@ the one thing that does not survive a single-file publish.
 | **Server log** (`--scan log`) | 1.6 s | **0.3 s** | 49, every field of every row identical |
 | **Duplicates** (`--scan duplicates`) | 0.9 s | **0.3 s** | 1,871, every field of every row identical |
 | **Gone from disk** (`--scan stale`) | 41.7 s | **7.7 s** | 2, every field and every victim identical |
+| **Layout** (`--scan layout`) | 0.5 s | **0.3 s** | 265 across three tabs, every field identical |
 
 Verified on 2026-08-02 by `..\tmp\check-csharp-log.ps1` and `check-csharp-duplicates.ps1`:
 both run against the same server minutes apart, then every field of every row is compared
@@ -123,6 +124,17 @@ The disk phase is one directory listing per distinct parent, all of it waiting o
 runs at once instead of one after another - **18.6 s to 6.6 s**, output identical. The gone
 flags are collected per item and the list is built afterwards in index order, so which share
 answered first cannot leak into the row order.
+
+**The layout port turned up the same defect a third time.** Its five kinds share one shape,
+and the orphan rows are read for `ItemId`/`ItemType` when the removal victim is built - which
+the plugin sends and the local fallback did not. Dormant only because the plugin answers and
+there are no orphans today; the first one on a server without the plugin would have killed
+the scan, and the driver's catch would have turned that into a silent "0 findings".
+
+Three times now, always the same shape: **the stages return different fields and the row code
+assumes they match.** What each time had in common is that only one stage had ever been run.
+That is what `--stage` is for, and it is why the next scan to be ported gets all three stages
+exercised before it is called done rather than after.
 
 `--stage 1|2|3` exists because of the first of those. There was no way to reach the slower
 branches on a server where the plugin works, short of uninstalling it - and a branch nobody

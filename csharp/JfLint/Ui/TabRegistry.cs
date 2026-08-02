@@ -62,6 +62,9 @@ public static class TabRegistry
     /// <summary>Gets every tab, in display order.</summary>
     public static IReadOnlyList<TabDefinition> All { get; } =
     [
+        new("Layout", "layout", "TabLayoutHeader", "TabLayoutHint", FindingColumns),
+        new("DupSeason", "layout", "TabDupSeasonHeader", "TabDupSeasonHint", FindingColumns),
+        new("DeadEnd", "layout", "TabDeadEndHeader", "TabDeadEndHint", FindingColumns),
         new("Stale", "stale", "TabStaleHeader", "TabStaleHint", FindingColumns),
         new("DupEpisode", "duplicates", "TabDupEpisodeHeader", "TabDupEpisodeHint", FindingColumns),
         new("DupMovie", "duplicates", "TabDupMovieHeader", "TabDupMovieHint", FindingColumns),
