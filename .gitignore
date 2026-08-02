@@ -1,6 +1,9 @@
 # Local Jellyfin config with real server URL / API key.
 # Copy jf-lint-config.template.ps1 to this file and fill in your values.
 jf-lint-config.ps1
+# The same values for the C# rewrite, which reads JSON rather than PowerShell because its
+# first launcher stage is a plain exe with no pwsh anywhere near it.
+jf-lint-config.json
 # Former name, kept so an old working copy cannot leak its key.
 Get-JellyfinMissing-Config.ps1
 

@@ -30,8 +30,16 @@ csharp/
   jf-lint.ps1        stage 3 - compiles the same sources with Add-Type, no SDK needed
   JfLint/
     JfLint.csproj
-    Program.cs       entry point, apartment handling, staleness check
+    Program.cs       entry point, apartment handling, staleness check, --scan
     Log.cs           levels, counters, console + sink for the tab
+    Paths.cs         finds the project root from all three launch directories
+    Config.cs        the settings, read from ../jf-lint-config.json
+    Lang.cs          en.json with the chosen language laid over it, per key
+    JellyfinClient.cs  synchronous reads off the API, one HttpClient per run
+    Row.cs           the finding row every tab binds to
+    ScanState.cs     progress, readable while a scan runs
+    Scans/
+      ServerLogScan.cs   ported check 1 of 11
 ```
 
 ### The launcher, measured
@@ -65,6 +73,19 @@ build before it was found:
    declaration, which does not compile.
 4. **`bin\` and `obj\` excluded** everywhere they are enumerated: the SDK generates `.cs`
    files there that would be compiled twice and always look newer than the cache.
+5. **No `InvariantGlobalization`.** It was set, and it was the same mistake in reverse: the
+   exe would have been the only build with an invariant `CurrentUICulture`, so it would
+   have come up English on a German machine while stage 3 came up German. Numbers are
+   formatted with `InvariantCulture` explicitly where it matters, which is the part that
+   actually had to be guaranteed.
+6. **`jf-lint.ps1` has no `param()` block.** Measured 2026-08-02: PowerShell binds named
+   parameters *before* anything reaches `ValueFromRemainingArguments`, so `--out` is read
+   as `-out` and dies with *"the parameter name 'out' is ambiguous, possible matches
+   -OutVariable -OutBuffer"*. Dropping `[CmdletBinding()]` does not help - the binder tries
+   the same thing. Only a script with no `param()` at all passes every token through
+   verbatim in `$args`. This broke stage 3 for `--out` and would equally have broken
+   `--verbose`, `--warning`, `--error` and anything else prefix-matching a common
+   parameter; stage 1 was unaffected, which is exactly why it had to be measured on both.
 
 ### The reference set, which took four attempts
 
@@ -83,15 +104,42 @@ build before it was found:
 `System.Text.Json`, `HttpClient` and `System.Text.RegularExpressions` are in the runtime
 and cover what the tool needs. This is why `Log.cs` is hand-rolled rather than Serilog.
 
+## Ported so far
+
+| check | PowerShell | C# | rows |
+|---|---:|---:|---|
+| **Server log** (`--scan log`) | 1.6 s | **0.3 s** | 49, every field of every row identical |
+
+Verified on 2026-08-02 by `..\tmp\check-csharp-log.ps1`: both run against the same server
+minutes apart, then all seven fields of all 49 rows are compared with `-cne`, which is
+case-sensitive - `-ne` on strings is not, and would have hidden exactly the kind of
+difference this is looking for. Stage 1 and stage 3 were compared against each other as
+well, because they are two different compilers reading the same source.
+
+Timings, same scan: exe 0.3 s, Add-Type 0.4 s; wall clock 0.5 s / 0.8 s cached / 1.8 s
+compiling all eight sources cold.
+
+**Details that look arbitrary are load-bearing** and were kept deliberately: the two spaces
+before the repeat count, the timestamp cut to the minute, the count sorted as
+`999999 - n`. Each one is a field the comparison checks, and each one would have shown up
+as a difference. Two places needed a decision rather than a translation, both noted in the
+source: PowerShell's `Group-Object` is case-insensitive (matched with
+`StringComparer.OrdinalIgnoreCase`) and its `Sort-Object` is not stable, where LINQ's
+`OrderBy` is - so ties come out in a defined order now instead of an arbitrary one.
+
 ## Still to port
 
-Everything. The order is one check at a time, each measured against the existing harness
-before the next is started.
+The other ten checks. One at a time, each measured against the harness before the next is
+started.
 
 **The harness is the reason this is feasible.** `..\tmp\check-xaml.ps1`,
 `check-scans.ps1` and `check-lang.ps1` test the *output* - row shape, group counts,
 resolved names, language symmetry - not the implementation. They run against the C#
 build unchanged and are the acceptance test for every ported check.
+
+> **They are not in git.** `tmp/` is gitignored, so the acceptance harness lives one
+> `Remove-Item` away from being gone. Worth moving somewhere versioned before the port
+> leans on it much harder than it already does.
 
 ### Agreed UI details not yet built
 
@@ -114,12 +162,36 @@ event is raised **outside** the lock on purpose: a subscriber marshalling onto t
 thread would otherwise hold it while the dispatcher waits, and the next line would
 deadlock against it.
 
-### Config
+### Config - the earlier plan here was wrong
 
-`..\jf-lint-config.ps1` stays PowerShell and keeps its values; the launcher dot-sources it
-and hands them over. `..\jf-lint-types.ps1` disappears entirely - it exists only because
-PowerShell has no types, and in C# the config is an ordinary class. That also removes its
-DLL cache and gitignore entry.
+This file used to say *"`..\jf-lint-config.ps1` stays PowerShell; the launcher dot-sources
+it and hands the values over."* That cannot work, for two separate reasons, and both were
+found by opening the file rather than by thinking about it:
+
+1. **Stage 1 is a plain exe.** Dot-sourcing needs pwsh, so the exe would have to start
+   PowerShell just to learn a server URL - half a second, and a dependency on precisely the
+   thing the exe exists to avoid.
+2. **`GetPathMappings()` is not values, it is code.** It runs `net view` against the NAS,
+   reads a `drive-info.txt` off every admin share, and does it inside
+   `ForEach-Object -Parallel`. Nothing can parse that out of a file; it has to be
+   reimplemented in C# whatever the config format is. "The config stays PowerShell" was
+   never an option, only a sentence.
+
+**So: `..\jf-lint-config.json`**, read with `System.Text.Json` (in the runtime, no package),
+comments and trailing commas allowed. `jf-lint-config.template.json` is versioned, the real
+file is gitignored beside `jf-lint-config.ps1`. Required settings are checked at start
+rather than where they are first used - the PowerShell version once ran a complete pass and
+only then died on a setting it needed at the end.
+
+`..\jf-lint-types.ps1` disappears entirely: it exists only because PowerShell has no types,
+and in C# the config is an ordinary class. That also removes its DLL cache and its
+gitignore entry.
+
+**Open, and the user's call:** for as long as both tools exist there are two config files
+holding the same four values. Nothing changes them from one month to the next, so the
+duplication is cheap - but if it is not wanted, `jf-lint-config.ps1` can become a shim that
+reads the JSON and fills `[JFLintConfig]` from it, leaving one source of truth. That would
+touch the working PowerShell tool, which is why it has not been done.
 
 ## Cross-platform: no
 

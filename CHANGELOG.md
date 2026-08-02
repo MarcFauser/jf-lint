@@ -8,6 +8,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **The C# rewrite has its first ported check.** The server-log tab now exists twice: as
+  `$scanLogScript` in `jf-lint.ps1` and as `csharp/JfLint/Scans/ServerLogScan.cs`, and
+  `tmp/check-csharp-log.ps1` runs both against the same server and compares all seven
+  fields of all 49 rows. They are identical, and so are the exe and the no-SDK Add-Type
+  build - two different compilers on the same source. 1.6 s becomes 0.3 s.
+  With it the foundation every other check needs: config (now JSON, because the exe has no
+  PowerShell to dot-source), the language table with per-key English fallback, a read-only
+  Jellyfin client, and the row and progress types. Two defects fell out of measuring rather
+  than reading: the stage-3 launcher swallowed any `--out`-style argument because
+  PowerShell binds named parameters before `ValueFromRemainingArguments` ever sees them,
+  and `InvariantGlobalization` would have made the exe the only build that comes up in
+  English on a German machine.
 - **Two tabs for content held more than once - "Duplicate episodes" and "Duplicate
   movies".** Every other check looks at one folder against itself, so a series present
   twice is invisible: both folders are internally perfect. *Death Note* sat on two disks,

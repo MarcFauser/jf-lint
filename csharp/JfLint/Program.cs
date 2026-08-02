@@ -57,17 +57,98 @@ public static class Program
             Log.Info("arguments: " + (args.Length == 0 ? "(none)" : string.Join(" ", args)));
             WarnIfSourcesAreNewer();
 
-            // TODO: config, scans, window. Ported check by check, each one measured
-            // against the existing tmp\check-*.ps1 harness before the next.
-            Log.Warn("nothing ported yet - this is the scaffold");
-            Log.Info("tab header would read: " + Log.Header("App log") + ", coloured for " + Log.Worst());
-            return 0;
+            var scan = Argument(args, "--scan");
+            if (scan is null)
+            {
+                // TODO: the window. Until it exists, --scan is the only way in, and it is
+                // how every ported check is measured against the PowerShell one.
+                Log.Warn("no window yet - run with --scan <name> to drive a ported check");
+                return 0;
+            }
+
+            return RunScan(scan, args);
         }
         catch (Exception ex)
         {
             Log.Err(ex.GetType().Name + ": " + ex.Message);
             return 1;
         }
+    }
+
+    /// <summary>
+    /// Runs one ported check from the command line and optionally writes its rows out.
+    /// </summary>
+    /// <remarks>
+    /// This exists for the acceptance harness, not for the finished tool: the rows go to a
+    /// file so <c>..\tmp\check-csharp-*.ps1</c> can hold them against what the PowerShell
+    /// scriptblock produces from the same server. Comparing the two is the only thing that
+    /// says a check is ported - reading the C# and deciding it looks equivalent is what
+    /// produced most of the bugs this rewrite is meant to remove.
+    /// </remarks>
+    /// <param name="scan">Which check to run.</param>
+    /// <param name="args">The full command line, for the check's own options.</param>
+    /// <returns>0 if the check ran.</returns>
+    private static int RunScan(string scan, string[] args)
+    {
+        var config = Config.Load();
+        var lang = Lang.Load(Argument(args, "--lang") ?? config.Language);
+        Log.Info("server " + config.ServerUrl + ", language " + lang.Code);
+
+        var state = new ScanState();
+        using var client = new JellyfinClient(config.ServerUrl, config.ApiKey);
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        System.Collections.Generic.IReadOnlyList<Row> rows;
+        switch (scan)
+        {
+            case "log":
+                var days = int.Parse(
+                    Argument(args, "--days") ?? "7",
+                    System.Globalization.CultureInfo.InvariantCulture);
+                rows = Scans.ServerLogScan.Run(client, state, lang, days);
+                break;
+
+            default:
+                Log.Err("unknown scan '" + scan + "'");
+                return 1;
+        }
+
+        watch.Stop();
+        Log.Info(string.Create(
+            System.Globalization.CultureInfo.InvariantCulture,
+            $"scan '{scan}' finished in {watch.Elapsed.TotalSeconds:F1} s, {rows.Count} row(s), state {state.Done}/{state.Total}"));
+
+        var outPath = Argument(args, "--out");
+        if (outPath is not null)
+        {
+            // UTF-8 without a BOM: the reader on the other side is PowerShell's
+            // ConvertFrom-Json, and a BOM is exactly the kind of thing that makes a
+            // comparison fail for a reason that has nothing to do with the rows.
+            System.IO.File.WriteAllText(
+                outPath,
+                System.Text.Json.JsonSerializer.Serialize(rows, JsonOptions.Write),
+                new System.Text.UTF8Encoding(false));
+            Log.Info("wrote " + outPath);
+        }
+
+        return 0;
+    }
+
+    /// <summary>Reads the value after a <c>--name</c> switch.</summary>
+    /// <param name="args">The command line.</param>
+    /// <param name="name">The switch, including its dashes.</param>
+    /// <returns>The value, or null if the switch is absent or last.</returns>
+    private static string? Argument(string[] args, string name)
+    {
+        for (var i = 0; i < args.Length - 1; i++)
+        {
+            if (string.Equals(args[i], name, StringComparison.OrdinalIgnoreCase))
+            {
+                return args[i + 1];
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
