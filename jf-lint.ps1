@@ -3859,7 +3859,10 @@ function Show-MissingWpf
                     Series       = $leaf
                     SeriesId     = $it.Id
                 }
-            } | Sort-Object OverlapVal, JellyfinName)
+            # Path as a third key, same reason as on the no-provider-id tab: two folders of
+            # one series share the overlap AND the name, and Sort-Object is not stable, so
+            # those rows swapped between runs. Path is unique.
+            } | Sort-Object OverlapVal, JellyfinName, Path)
         }
 
         # Tab 5: everything Jellyfin failed to identify - not a single provider id. Without
@@ -4441,7 +4444,11 @@ function Show-MissingWpf
             foreach ($g in @($Lang.TabSubsGroupFolder, $Lang.TabSubsGroupLang)) { $proReal[$g] = 0 }
             foreach ($r in $rows) { if (-not $r.IsPlaceholder) { $proReal[$r.Group] = [int]$proReal[$r.Group] + 1 } }
             foreach ($r in $rows) { $r.Group = $r.Group -f $proReal[$r.Group] }
-            @($rows)
+            # Sorted, because until now the order was whatever the filesystem happened to
+            # enumerate - which differs between two runs and between two implementations, and
+            # is not an order anyone asked for. JellyfinFolder is the full path and unique per
+            # row, so this is total.
+            @($rows | Sort-Object Group, JellyfinFolder)
         }
 
         $scanOrphanDirsScript = {

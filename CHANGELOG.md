@@ -8,6 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- **Two more tabs whose row order was undefined.** The "Name ≠ folder" tab had the same tie
+  as the no-provider-id one - two folders of a series share the overlap and the name - and the
+  Subtitles tab had no sort at all, so its 2,936 rows came out in whatever order the
+  filesystem enumerated, which differs between runs. Both are now sorted totally, the
+  subtitles one by group and full path. Checked as **sets** first, before touching the order:
+  a sort applied to a real difference would have hidden it.
+- **The subtitle scan walks its roots at once instead of one after another** - 57.9 s becomes
+  6.1 s. Every second of it is waiting on SMB, and it was only safe to do once the output had
+  a defined order.
 - **Rows on the "no provider id" tab swapped places between runs.** Two folders of one series
   carry the same kind and the same Jellyfin name, so sorting by those two leaves them tied -
   15 of 149 rows here - and `Sort-Object` is not a stable sort. The path is now the third key,
