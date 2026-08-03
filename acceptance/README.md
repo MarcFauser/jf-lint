@@ -29,6 +29,26 @@ pwsh -File acceptance\check-csharp-batch.ps1 mismatch     # or just one
 Each writes its rows to `..\tmp\csharp-<check>.json` and prints the comparison. The JSON is
 scratch — `tmp\` is gitignored, this directory is not.
 
+## `check-lang.ps1` — the language files
+
+Rescued from the PowerShell tool's own tests, and rewritten for the half that survives it.
+Two of its four checks were about `jf-lint.ps1` — the `{{Key}}` placeholders in its XAML
+string and its `$Lang.Xxx` lookups — and those run only while that file is still there. The
+other two are about `lang\*.json` itself and hold for whatever reads them.
+
+For the C# it asks the **built assembly**, not the sources: tab headers, column headings,
+toolbar captions and menu labels are plain strings inside `TabRegistry`, `Toolbar` and
+`RowMenu`, so a regex finds the 69 literal `Lang.T("…")` lookups and misses all 66 of those.
+
+It matters because `Lang.T` answers an unknown key with `{{Key}}` — deliberate, and far
+better than a blank, but only visible if somebody opens the tab it is on.
+
+> Two false positives were fixed while rescuing it, both in the `$Lang.` pattern. `$Lang` is
+> a hashtable, so `$Lang.ContainsKey($k)` looked like a key and had been reported as missing
+> by **every** run of the original. And the obvious fix is not enough: without a `\b`, the
+> engine backtracks until the lookahead is satisfied and reports `ContainsKe` — the same
+> false positive one character shorter, with the length as the only clue.
+
 ## `probe-rowmenu.ps1` — the window, not a check
 
 The odd one out: it builds the real window offscreen, waits for every scan, and reports per
