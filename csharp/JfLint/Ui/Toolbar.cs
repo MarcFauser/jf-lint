@@ -45,6 +45,10 @@ public static class Toolbar
         new("CopyUrl", "\uE71B", "ToolbarCopyUrl", "ToolbarCopyUrlTip", true),
         null,
         new("EverythingSeries", "\uE721", "ToolbarEverythingSeries", "ToolbarEverythingSeriesTip", true),
-        new("EverythingSeason", "\uE721", "ToolbarEverythingSeason", "ToolbarEverythingSeasonTip", true)
+        new("EverythingSeason", "\uE721", "ToolbarEverythingSeason", "ToolbarEverythingSeasonTip", true),
+        null,
+
+        // Last, and on its own. It is the only button here that changes anything.
+        new("Remove", "\uE74D", "ToolbarRemove", "ToolbarRemoveTip", true)
     ];
 }

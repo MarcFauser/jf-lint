@@ -326,13 +326,60 @@ over every property of the row. Finding a row for a reason the reader cannot see
 filter being broken. Placeholders always pass, or an empty group would lose its heading the
 moment anything was typed.
 
+### Remove from Jellyfin, and why the label is a guarantee
+
+Called **"Remove from Jellyfin (files are kept)"**, and that parenthesis is the design rather
+than a description of it.
+
+The PowerShell version tries the plugin first and falls back to Jellyfin's own delete route,
+whose own help text has to admit it "is asked to delete the file as well". With that fallback
+in place the label would be a lie in exactly the case where it matters. So there is **no
+fallback here**: only `DeleteItemKeepFile`, and without the plugin the button stays off.
+Jellyfin's route hard-codes `DeleteFileLocation = true` in the controller and the switch is
+not reachable over HTTP - checked against the running OpenAPI, not assumed.
+
+That is the difference between a check and a structure. The disk gate is a check and it can
+be wrong; a route that has no way to touch a file cannot.
+
+Everything else follows the PowerShell version, because the reasons behind it were paid for:
+
+* **The disk is held against the paths at the moment of the click**, not at scan time.
+  Minutes pass, and a folder can come back.
+* **If any path is back, the whole thing is refused** rather than those rows skipped. A
+  selection that stale cannot be trusted anywhere else in it either.
+* **One call per entry, deepest first, the parent last.** `DeleteItem` hands an item and all
+  its recursive children to the repository in a single batch, and that batch is what trips
+  the UserData unique-constraint bug on 10.11.x.
+* **A 404 is not a failure.** The entry being gone is the wanted end state.
+* Afterwards the tab is **re-scanned from the server** rather than having its rows struck
+  out here: removing a parent can make Jellyfin invent children.
+
+Verified without deleting anything. `--screenshot` also renders the confirmation dialog -
+built, shown far off the desktop, rendered, closed, never confirmed - because the thing
+standing between a click and a deletion has to be looked at, and looking must not cost one.
+It came out right: 9 entries from the stale tab, 8 episodes then the series, 0 back on disk.
+
+### Why the window state is not in the config
+
+Asked, and the answer is a measurement. `jf-lint-config.csx` is compiled at startup and
+cached against its timestamp, so a program that wrote the window size into it would
+invalidate that cache every time the window closed:
+
+| | |
+|---|---:|
+| start with the cache valid | **0.47 s** |
+| start after the config was touched | **2.45 s** |
+
+Five times slower, on every single run, for the sake of one file fewer.
+
+And the deeper reason: the config is **input**, written by hand, with comments and
+formatting that are the author's. The window state is **output**, written by the program.
+Merging them means a program that rewrites its user's source code every time a window
+closes - which would have to regenerate C# and could not preserve what was there. Two files
+that are two different kinds of thing.
+
 ### Still missing from the window
 
-* **"Remove from Jellyfin"**, which is what the `Victims` list on the stale and dead-end rows
-  exists for. Deliberately not built in the same pass as the rest: it deletes library
-  entries, it needs the plugin's `DeleteItemKeepFile` route, and the disk state has to be
-  re-checked immediately before rather than trusted from the scan. It deserves its own pass,
-  with the owner's consent as part of it.
 * The mismatch tab's **"checked, this is fine" list**, which the PowerShell version keeps in
   `Jellyfin-Lint-MismatchOk.json`.
 * **Context menus** - and when they arrive, each one needs the zoom transform assigning to

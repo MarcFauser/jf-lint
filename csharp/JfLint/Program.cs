@@ -79,6 +79,14 @@ public static class Program
                         Log.Info("wrote " + file);
                     }
 
+                    // The removal confirmation too. It is the only thing between a click and
+                    // entries leaving the database, so it has to be looked at - and looking
+                    // must not cost a deletion. Built, rendered, closed; never confirmed.
+                    if (window.PreviewRemovalDialog(shots + "-RemoveDialog.png"))
+                    {
+                        Log.Info("wrote " + shots + "-RemoveDialog.png");
+                    }
+
                     app.Shutdown();
                 },
                 System.Windows.Threading.DispatcherPriority.Background);

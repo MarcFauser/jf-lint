@@ -84,6 +84,24 @@ public sealed class JellyfinClient : IDisposable
         return response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
     }
 
+    /// <summary>
+    /// Sends a DELETE and says whether it was accepted.
+    /// </summary>
+    /// <param name="path">Path and query, starting with a slash.</param>
+    /// <returns>The status code the server answered with.</returns>
+    /// <remarks>
+    /// The one method here that changes anything, and it returns the code rather than
+    /// throwing on failure: a 404 means the entry was already gone, which is the wanted end
+    /// state and not an error, and a caller removing twenty entries has to be able to tell
+    /// that apart from a refusal without unwinding.
+    /// </remarks>
+    public HttpStatusCode Delete(string path)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Delete, _baseUrl + path);
+        using var response = _http.Send(request);
+        return response.StatusCode;
+    }
+
     /// <summary>Releases the underlying client.</summary>
     public void Dispose() => _http.Dispose();
 

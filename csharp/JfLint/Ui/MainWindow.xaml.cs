@@ -44,6 +44,7 @@ public partial class MainWindow : Window
     private TextBlock? _appLogHeader;
     private TabItem? _appLogTab;
     private string _serverId = string.Empty;
+    private bool _canRemove;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MainWindow"/> class.
@@ -113,6 +114,45 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// Renders the removal confirmation to a PNG, without removing anything.
+    /// </summary>
+    /// <param name="path">Where to write it.</param>
+    /// <returns>True when there was a removable row to build it from.</returns>
+    /// <remarks>
+    /// The dialog is the only thing standing between a click and entries leaving the
+    /// database, so it has to be looked at - and looking at it must not cost a deletion.
+    /// It is shown far off the desktop, rendered and closed; nothing is ever confirmed.
+    /// </remarks>
+    public bool PreviewRemovalDialog(string path)
+    {
+        foreach (var tab in TabRegistry.All)
+        {
+            var page = _pages[tab.Key];
+            var victims = Removal.Collect(page.AllRows);
+            if (victims.Count == 0)
+            {
+                continue;
+            }
+
+            var blocked = Removal.BackOnDisk(victims);
+            var dialog = Removal.BuildConfirm(this, Lang, victims, blocked, _zoom);
+            dialog.Owner = null;
+            dialog.WindowStartupLocation = WindowStartupLocation.Manual;
+            dialog.Left = -10000;
+            dialog.Top = -10000;
+            dialog.Show();
+            Screenshot.Save(dialog, path);
+            dialog.Close();
+            Log.Info(string.Create(
+                CultureInfo.InvariantCulture,
+                $"removal dialog rendered from '{tab.Key}': {victims.Count} entry/entries, {blocked.Count} back on disk"));
+            return true;
+        }
+
+        return false;
+    }
+
     private Lang Lang => _session.Lang;
 
     // ---- start up and shut down ------------------------------------------------------
@@ -128,6 +168,18 @@ public partial class MainWindow : Window
             .ContinueWith(t => _mappings = t.IsCompletedSuccessfully ? t.Result : [], TaskScheduler.Default);
         Task.Run(() => _session.Client.GetJson<SystemInfo>("/System/Info").Id ?? string.Empty)
             .ContinueWith(t => _serverId = t.IsCompletedSuccessfully ? t.Result : string.Empty, TaskScheduler.Default);
+
+        // Asked once. Without the plugin the removal button stays off for good - see
+        // Removal for why there is no fallback to Jellyfin's own delete route.
+        Task.Run(() => Removal.PluginAvailable(_session.Client))
+            .ContinueWith(
+                t => Dispatcher.InvokeAsync(() =>
+                {
+                    _canRemove = t.IsCompletedSuccessfully && t.Result;
+                    if (!_canRemove) { Log.Warn(Lang.T("RemoveNoPlugin")); }
+                    UpdateButtons();
+                }),
+                TaskScheduler.Default);
 
         RefreshAll();
     }
@@ -387,6 +439,8 @@ public partial class MainWindow : Window
 
     private object? CurrentRow() => CurrentPage()?.SelectedRow;
 
+    private IReadOnlyList<object> SelectedRows() => CurrentPage()?.SelectedRows ?? [];
+
     /// <summary>
     /// Greys out what cannot be done right now.
     /// </summary>
@@ -414,6 +468,7 @@ public partial class MainWindow : Window
                 "OpenUrl" or "CopyUrl" => actionable && RowFacts.ItemId(row) is not null && _serverId.Length > 0,
                 "EverythingSeries" => actionable && everything && RowFacts.SeriesName(row) is not null,
                 "EverythingSeason" => actionable && everything && RowFacts.FolderName(row) is not null,
+                "Remove" => _canRemove && Removal.Collect(SelectedRows()).Count > 0,
                 _ => !button.NeedsRow || actionable
             };
         }
@@ -461,7 +516,63 @@ public partial class MainWindow : Window
             case "EverythingSeason":
                 Everything(RowFacts.FolderName(row));
                 break;
+
+            case "Remove":
+                RemoveSelected();
+                break;
         }
+    }
+
+    /// <summary>
+    /// Removes the selected entries from Jellyfin's database, after asking.
+    /// </summary>
+    /// <remarks>
+    /// The disk is held against the paths HERE, not when the scan ran. Minutes can pass in
+    /// between and a folder can come back - and if any of them has, the whole thing is
+    /// refused rather than those rows skipped, because a selection that stale cannot be
+    /// trusted anywhere else either.
+    /// </remarks>
+    private void RemoveSelected()
+    {
+        var victims = Removal.Collect(SelectedRows());
+        if (victims.Count == 0)
+        {
+            Status_Text.Text = Lang.T("RemoveNothingSelected");
+            return;
+        }
+
+        var blocked = Removal.BackOnDisk(victims);
+        if (!Removal.Confirm(this, Lang, victims, blocked, _zoom))
+        {
+            Status_Text.Text = Lang.T("StRemoveCancelled");
+            return;
+        }
+
+        var scanKey = CurrentPage()?.Definition.ScanKey;
+        Status_Text.Text = Lang.T("RemoveProgress", 0, victims.Count, string.Empty);
+
+        Task.Run(() => Removal.Run(
+                _session.Client,
+                victims,
+                (i, v) => Dispatcher.InvokeAsync(
+                    () => Status_Text.Text = Lang.T("RemoveProgress", i + 1, victims.Count, v.Name))))
+            .ContinueWith(
+                task => Dispatcher.InvokeAsync(() =>
+                {
+                    if (!task.IsCompletedSuccessfully)
+                    {
+                        Log.Err("removal failed: " + (task.Exception?.GetBaseException().Message ?? "unknown"));
+                        return;
+                    }
+
+                    Status_Text.Text = Removal.Describe(Lang, task.Result);
+
+                    // Straight back to the server rather than striking the rows out here: the
+                    // list is only worth anything if it says what the library says now, and
+                    // removing a parent can make Jellyfin invent children.
+                    if (scanKey is not null) { StartScan(scanKey); }
+                }),
+                TaskScheduler.Default);
     }
 
     private string? ItemUrl(object? row)
@@ -820,6 +931,13 @@ public partial class MainWindow : Window
 
         /// <summary>Gets the row the user has picked, or null.</summary>
         public object? SelectedRow => grid.SelectedItem;
+
+        /// <summary>Gets every picked row - the grids allow more than one.</summary>
+        public IReadOnlyList<object> SelectedRows => grid.SelectedItems.Cast<object>().ToList();
+
+        /// <summary>Gets every row in the tab, picked or not. For the offscreen preview.</summary>
+        public IReadOnlyList<object> AllRows =>
+            (grid.ItemsSource as System.Collections.IEnumerable)?.Cast<object>().ToList() ?? [];
 
         /// <summary>Shows a line of text instead of the grid.</summary>
         /// <param name="text">What to say.</param>
