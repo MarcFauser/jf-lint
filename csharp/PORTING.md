@@ -302,7 +302,7 @@ The toolbar is a table too - `Toolbar.Buttons`, a null entry being a separator -
 built and enabled from that one list. A button added to the XAML but forgotten in the
 enable-and-disable loop is a button that looks usable and does nothing.
 
-**Its glyphs are written as `` escapes, not as the characters.** They live in Unicode's
+**Its glyphs are written as `\uE72C` escapes, not as the characters.** They live in Unicode's
 private use area, so what is drawn depends entirely on the font: pasted into a source file
 they are invisible, unsearchable, and easy to get wrong with nothing saying so. That is not
 theoretical - the first attempt at this file looked like eight empty strings in every tool
