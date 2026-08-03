@@ -43,6 +43,17 @@ public sealed record TabDefinition(
     /// season. Empty means no grouping at all, which is the app log.
     /// </remarks>
     public IReadOnlyList<string> GroupBy { get; init; } = [nameof(IScanRow.Group)];
+
+    /// <summary>
+    /// Gets a value indicating whether this tab's cells are set in a fixed-width font.
+    /// </summary>
+    /// <remarks>
+    /// For the two tabs that show log lines. Log text is written to be read in a fixed
+    /// pitch: timestamps line up between rows, and the paths, ids and stack fragments inside
+    /// a message are things one compares character by character down a column rather than
+    /// reads as prose.
+    /// </remarks>
+    public bool Monospace { get; init; }
 }
 
 /// <summary>
@@ -75,7 +86,7 @@ public static class TabRegistry
         // First on purpose, and with a background of its own. It is the tab that says whether
         // the numbers on all the others can be trusted - a run that fell back to a slower
         // route answers a slightly different question, and that is only visible here.
-        new("AppLog", null, "TabAppLogHeader", "TabAppLogHint", []) { GroupBy = [] },
+        new("AppLog", null, "TabAppLogHeader", "TabAppLogHint", []) { GroupBy = [], Monospace = true },
 
         // The reason the tool exists, so it comes before the checks that look for damage.
         // Two levels of grouping and its own columns - see IScanRow for why that is a
@@ -146,6 +157,7 @@ public static class TabRegistry
             new("ColMessage", nameof(Row.Finding), 620),
             new("ColPath", nameof(Row.JellyfinFolder), 420)
         ])
+        { Monospace = true }
     ];
 
     /// <summary>

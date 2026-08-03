@@ -36,6 +36,20 @@
         </Style>
 
         <!--
+            The same, in a fixed pitch, for the two tabs that show log lines. Timestamps then
+            line up between rows, and the paths and ids inside a message are compared down a
+            column rather than read as prose.
+
+            A fallback chain, not one name: Cascadia Mono ships with newer Windows and with
+            the Terminal, Consolas is on everything since Vista, Courier New is the floor. A
+            single missing family would silently fall back to the default proportional font,
+            which is exactly the state this is meant to leave.
+        -->
+        <Style x:Key="Text_Mono" TargetType="TextBlock" BasedOn="{StaticResource Text_Ellipsis}">
+            <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Courier New"/>
+        </Style>
+
+        <!--
             Shading alternates per GROUP, not per row, so the copies of one episode share a
             background. Zebra striping per row would say the opposite of what is true.
         -->

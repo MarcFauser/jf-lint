@@ -381,7 +381,7 @@ public partial class MainWindow : Window
         {
             foreach (var column in tab.Columns)
             {
-                grid.Columns.Add(BuildColumn(column));
+                grid.Columns.Add(BuildColumn(column, tab.Monospace));
             }
 
             grid.MouseDoubleClick += OnRowDoubleClick;
@@ -399,13 +399,13 @@ public partial class MainWindow : Window
         return page;
     }
 
-    private DataGridTextColumn BuildColumn(ColumnSpec spec) => new()
+    private DataGridTextColumn BuildColumn(ColumnSpec spec, bool monospace) => new()
     {
         Header = Lang.T(spec.HeaderKey),
         Binding = new Binding(spec.Binding),
         Width = spec.Width,
         MinWidth = 40,
-        ElementStyle = (Style)FindResource("Text_Ellipsis"),
+        ElementStyle = (Style)FindResource(monospace ? "Text_Mono" : "Text_Ellipsis"),
 
         // The finding column is sorted by SortKey rather than by its own text: the text is
         // written for a reader, the key carries the order the scan meant.
@@ -414,21 +414,23 @@ public partial class MainWindow : Window
 
     private void BuildAppLogColumns(DataGrid grid)
     {
-        var ellipsis = (Style)FindResource("Text_Ellipsis");
+        // Fixed pitch, like the server-log tab: these are log lines, and the timestamps only
+        // line up between rows if every digit is the same width.
+        var cell = (Style)FindResource("Text_Mono");
         grid.Columns.Add(new DataGridTextColumn
         {
             Header = Lang.T("ColWhen"), Binding = new Binding(nameof(LogEntry.When)),
-            Width = 90, ElementStyle = ellipsis
+            Width = 90, ElementStyle = cell
         });
         grid.Columns.Add(new DataGridTextColumn
         {
             Header = Lang.T("ColLogLevel"), Binding = new Binding(nameof(LogEntry.Level)),
-            Width = 70, ElementStyle = ellipsis
+            Width = 70, ElementStyle = cell
         });
         grid.Columns.Add(new DataGridTextColumn
         {
             Header = Lang.T("ColMessage"), Binding = new Binding(nameof(LogEntry.Text)),
-            Width = 900, ElementStyle = ellipsis
+            Width = 900, ElementStyle = cell
         });
     }
 

@@ -93,6 +93,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   compiled.
 
 ### Added
+- **The two log tabs are set in a fixed-width font.** Log text is written to be read in a
+  fixed pitch: timestamps line up between rows, and the repeat counts, paths and ids inside a
+  message are compared down a column rather than read as prose. It is a flag on the tab table
+  rather than a style applied to two grids by hand, so a third log-like tab asks for it in
+  one word. The family is a fallback chain — Cascadia Mono, Consolas, Courier New — because a
+  single missing family falls back to the proportional default, which is the state this is
+  meant to leave.
 - **The C# window has the row menu and "copy diagnosis" (Ctrl+D).** It copies what the tool
   knows about a row: the name the server has now, the provider ids, which library it is in
   and that library's fetcher order, and the `.nfo` files beside it with any `tt…` in them.
