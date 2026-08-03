@@ -40,7 +40,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private readonly WindowSettings _state = WindowSettings.Load();
     private readonly ScaleTransform _zoom;
-    private IReadOnlyList<PathMapping> _mappings = [];
+    private PathMap _paths = PathMap.Empty;
     private TextBlock? _appLogHeader;
     private TabItem? _appLogTab;
     private string _serverId = string.Empty;
@@ -165,7 +165,9 @@ public partial class MainWindow : Window
         // long. A window that is frozen before it has drawn once looks broken, however
         // briefly, and the path mappings run `net view` against the NAS.
         Task.Run(() => _session.User.GetPathMappings())
-            .ContinueWith(t => _mappings = t.IsCompletedSuccessfully ? t.Result : [], TaskScheduler.Default);
+            .ContinueWith(
+                t => _paths = t.IsCompletedSuccessfully ? new PathMap(t.Result) : PathMap.Empty,
+                TaskScheduler.Default);
         Task.Run(() => _session.Client.GetJson<SystemInfo>("/System/Info").Id ?? string.Empty)
             .ContinueWith(t => _serverId = t.IsCompletedSuccessfully ? t.Result : string.Empty, TaskScheduler.Default);
 
@@ -384,6 +386,9 @@ public partial class MainWindow : Window
 
             grid.MouseDoubleClick += OnRowDoubleClick;
             grid.SelectionChanged += (_, _) => UpdateButtons();
+            grid.ContextMenu = BuildRowMenu();
+            grid.PreviewMouseRightButtonDown += OnGridRightButtonDown;
+            grid.PreviewKeyDown += OnGridPreviewKeyDown;
             item.Header = Lang.T(tab.HeaderKey);
             page = new TabPage(
                 tab, Lang.T(tab.HeaderKey), item, grid, message, filter,
@@ -425,6 +430,204 @@ public partial class MainWindow : Window
             Header = Lang.T("ColMessage"), Binding = new Binding(nameof(LogEntry.Text)),
             Width = 900, ElementStyle = ellipsis
         });
+    }
+
+    // ---- the row menu -----------------------------------------------------------------
+
+    /// <summary>
+    /// The right-click menu for one grid, built from <see cref="RowMenu.Entries"/>.
+    /// </summary>
+    /// <returns>The menu, not yet attached.</returns>
+    /// <remarks>
+    /// <para>
+    /// One menu per grid rather than one shared: a <see cref="ContextMenu"/> has a single
+    /// parent, so sharing would move it from grid to grid as it opens.
+    /// </para>
+    /// <para>
+    /// It gets the window's own <see cref="ScaleTransform"/>, the same instance, not a copy.
+    /// A menu lives in its own popup window and is therefore not a visual child of the zoomed
+    /// content - without this it stays at 100 % beside content scaled to 140 %. Tooltips are
+    /// covered by an implicit style in the constructor; menus cannot be, which is why this
+    /// line has to be here and not there.
+    /// </para>
+    /// </remarks>
+    private ContextMenu BuildRowMenu()
+    {
+        var menu = new ContextMenu { LayoutTransform = _zoom };
+        foreach (var entry in RowMenu.Entries)
+        {
+            if (entry is null)
+            {
+                menu.Items.Add(new Separator());
+                continue;
+            }
+
+            var item = new MenuItem
+            {
+                Header = Lang.T(entry.LabelKey),
+                InputGestureText = entry.GestureKey is null ? string.Empty : Lang.T(entry.GestureKey),
+                Tag = entry
+            };
+            item.Click += OnRowMenuClick;
+            menu.Items.Add(item);
+        }
+
+        menu.Opened += (sender, _) => UpdateRowMenu(sender as ContextMenu);
+        return menu;
+    }
+
+    /// <summary>Greys out the entries that cannot do anything right now.</summary>
+    /// <param name="menu">The menu being opened.</param>
+    /// <remarks>
+    /// Same conditions as the toolbar, and deliberately so: the two offer the same actions,
+    /// and an entry that is live in one place and dead in the other is a bug report waiting
+    /// to happen.
+    /// </remarks>
+    private void UpdateRowMenu(ContextMenu? menu)
+    {
+        if (menu is null)
+        {
+            return;
+        }
+
+        var rows = SelectedRows();
+        foreach (var item in menu.Items.OfType<MenuItem>())
+        {
+            item.IsEnabled = (item.Tag as RowMenuEntry)?.Key switch
+            {
+                "CopyDiag" => rows.Any(RowFacts.IsActionable),
+                "Remove" => _canRemove && Removal.Collect(rows).Count > 0,
+                _ => true
+            };
+        }
+    }
+
+    private void OnRowMenuClick(object sender, RoutedEventArgs e)
+    {
+        switch ((sender as MenuItem)?.Tag as RowMenuEntry)
+        {
+            case { Key: "CopyDiag" }:
+                CopyDiagnosis();
+                break;
+
+            case { Key: "Remove" }:
+                RemoveSelected();
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Makes a right-click select the row under the cursor.
+    /// </summary>
+    /// <param name="sender">The grid.</param>
+    /// <param name="e">The click.</param>
+    /// <remarks>
+    /// <para>
+    /// A WPF DataGrid does not do this by itself. Without it, opening the menu on an
+    /// unselected row leaves the selection where it was, so every entry acts on something
+    /// else - which reads as a broken menu rather than as a missing selection. It matters
+    /// most for the one entry that changes anything.
+    /// </para>
+    /// <para>
+    /// An existing multi-row selection is left alone: right-clicking INSIDE it has to keep
+    /// all of it, which is what one expects when removing several at once. The grid also
+    /// takes focus, or it draws the row in the inactive-selection grey, which on this theme
+    /// is almost invisible - the menu then acts on a row the user cannot see is chosen.
+    /// </para>
+    /// </remarks>
+    private void OnGridRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not DataGrid grid || RowUnder(e) is not { } row)
+        {
+            return;
+        }
+
+        if (!grid.SelectedItems.Contains(row))
+        {
+            grid.SelectedItem = row;
+        }
+
+        grid.Focus();
+    }
+
+    /// <summary>Ctrl+D copies the diagnosis, the same as the menu entry.</summary>
+    /// <param name="sender">The grid.</param>
+    /// <param name="e">The key.</param>
+    private void OnGridPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.D && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            CopyDiagnosis();
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>
+    /// Puts what the tool knows about the selected rows on the clipboard, and in the log.
+    /// </summary>
+    /// <remarks>
+    /// It asks the server and reads the disk, so it runs off the UI thread - a folder on a
+    /// share that has gone to sleep takes seconds, and a window that freezes for them reads
+    /// as a hang. The log gets the text as well: the clipboard holds one thing at a time, and
+    /// the answer is worth still having after the next copy.
+    /// </remarks>
+    private void CopyDiagnosis()
+    {
+        var rows = SelectedRows();
+        if (!rows.Any(RowFacts.IsActionable))
+        {
+            Status_Text.Text = Lang.T("StSelectRow");
+            return;
+        }
+
+        var context = new DiagnosisContext(
+            _session.Client, _session.Config.ServerUrl, _serverId, ToWindowsPath);
+
+        Cursor = Cursors.Wait;
+        Task.Run(() => Diagnosis.Build(rows, context))
+            .ContinueWith(
+                task => Dispatcher.InvokeAsync(() =>
+                {
+                    Cursor = null;
+                    if (!task.IsCompletedSuccessfully)
+                    {
+                        Log.Err("diagnosis failed: " + (task.Exception?.GetBaseException().Message ?? "unknown"));
+                        return;
+                    }
+
+                    if (task.Result is not { } result)
+                    {
+                        Status_Text.Text = Lang.T("StNoDiagnosis");
+                        return;
+                    }
+
+                    Log.Info("Diagnosis:" + Environment.NewLine + result.Text);
+
+                    // The status says WHICH row, not the text that was copied - the text is
+                    // several lines and would fill the status bar with the answer the user is
+                    // about to read in the log or paste somewhere anyway.
+                    CopyToClipboard(
+                        result.Text,
+                        result.Count == 1 ? "StDiagCopied" : "StDiagCopiedMany",
+                        result.Count == 1 ? result.Label : result.Count.ToString(CultureInfo.InvariantCulture));
+                }),
+                TaskScheduler.Default);
+    }
+
+    /// <summary>The row under a mouse event, or null for a header or empty space.</summary>
+    /// <param name="e">The event.</param>
+    /// <returns>The row object, or null.</returns>
+    private static object? RowUnder(MouseButtonEventArgs e)
+    {
+        for (var d = e.OriginalSource as DependencyObject; d is not null; d = VisualTreeHelper.GetParent(d))
+        {
+            if (d is DataGridRow row)
+            {
+                return row.Item;
+            }
+        }
+
+        return null;
     }
 
     // ---- the toolbar ------------------------------------------------------------------
@@ -600,7 +803,14 @@ public partial class MainWindow : Window
         StartDetached(exe, ["-newwindow", "-search", term]);
     }
 
-    private void CopyToClipboard(string? text, string statusKey)
+    /// <summary>Copies something and says so.</summary>
+    /// <param name="text">What goes on the clipboard.</param>
+    /// <param name="statusKey">The status line, as a language key.</param>
+    /// <param name="statusArg">
+    /// What to name in the status line. Defaults to the copied text, which is right for a
+    /// path or a URL and wrong for anything that spans several lines.
+    /// </param>
+    private void CopyToClipboard(string? text, string statusKey, string? statusArg = null)
     {
         if (string.IsNullOrEmpty(text))
         {
@@ -610,7 +820,7 @@ public partial class MainWindow : Window
         try
         {
             Clipboard.SetText(text);
-            Status_Text.Text = Lang.T(statusKey, text);
+            Status_Text.Text = Lang.T(statusKey, statusArg ?? text);
         }
         catch (System.Runtime.InteropServices.COMException ex)
         {
@@ -867,40 +1077,7 @@ public partial class MainWindow : Window
         Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + win + "\"") { UseShellExecute = true });
     }
 
-    /// <summary>
-    /// Turns a path as Jellyfin stores it into one this machine can reach.
-    /// </summary>
-    /// <param name="jellyfinPath">The stored path.</param>
-    /// <returns>The Windows path, or null when no mapping covers it.</returns>
-    /// <remarks>
-    /// A path that is already a Windows one - the unassigned tab has those - is handed back
-    /// unchanged rather than run through a mapping that would not match it anyway.
-    /// </remarks>
-    private string? ToWindowsPath(string? jellyfinPath)
-    {
-        if (string.IsNullOrEmpty(jellyfinPath))
-        {
-            return null;
-        }
-
-        if (jellyfinPath.StartsWith(@"\\", StringComparison.Ordinal)
-            || (jellyfinPath.Length > 2 && jellyfinPath[1] == ':'))
-        {
-            return jellyfinPath;
-        }
-
-        // Longest prefix first, so a mapping nested inside another one still wins.
-        foreach (var m in _mappings.OrderByDescending(m => m.JellyfinPath.Length))
-        {
-            if (jellyfinPath.StartsWith(m.JellyfinPath, StringComparison.OrdinalIgnoreCase))
-            {
-                return (m.LocalPath + jellyfinPath[m.JellyfinPath.Length..])
-                    .Replace('/', '\\').TrimEnd('\\');
-            }
-        }
-
-        return null;
-    }
+    private string? ToWindowsPath(string? jellyfinPath) => _paths.ToWindows(jellyfinPath);
 
     private sealed class PathOnly
     {

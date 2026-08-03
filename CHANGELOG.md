@@ -69,6 +69,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   so both names get the count they deserve. Found by holding the PowerShell rows against the
   ported C# ones - both were wrong, in the same place, in different ways.
 
+### Fixed
+- **The C# build was destroying every character Windows has no code page for.** .NET encodes
+  console output in the machine's code page and silently replaces what it cannot represent
+  with a question mark - in the encoder, before anything reaches the terminal. Measured on a
+  Telugu original title: **not one byte above 0x7F** in the redirected stream, in a terminal
+  that renders the same string perfectly when PowerShell prints it. Every log line with a
+  non-Latin path or name was affected, and this library is full of them. Nothing caught it
+  because the *written* outputs never were: the row JSON asks for UTF-8 explicitly, so every
+  acceptance comparison ran on clean data. `Console.OutputEncoding` is now UTF-8.
+
 ### Changed
 - **The acceptance harness is versioned.** The six `check-csharp-*.ps1` scripts that compare
   each ported check against its PowerShell original moved from the gitignored `tmp/` into
@@ -83,6 +93,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   compiled.
 
 ### Added
+- **The C# window has the row menu and "copy diagnosis" (Ctrl+D).** It copies what the tool
+  knows about a row: the name the server has now, the provider ids, which library it is in
+  and that library's fetcher order, and the `.nfo` files beside it with any `tt…` in them.
+  The last line is the point of the mismatch tab - Jellyfin reads every `.nfo` next to a
+  video, including the release group's text file, and an IMDb id in one of those is the
+  usual reason a film is identified as something else. The tab's hint text had promised this
+  since before the port started.
+  Built from one table for **every** findings tab, including the three the PowerShell
+  version never gave a menu - missing episodes, orphaned extras, unassigned folders - because
+  which diagnosis a row gets is decided by its type, not by which tab it sits on. Each menu
+  gets the window's own zoom transform, the same instance rather than a copy: a menu is its
+  own popup window and cannot be reached by the implicit style that covers tooltips. And a
+  right-click now selects the row under it, which WPF does not do by itself - without it
+  every entry acts on whatever was selected before.
+  Found while looking at the output for the first time: a production year printed as
+  `(2,017)`. A year is a label, not a quantity.
 - **The C# rewrite has its first ported check.** The server-log tab now exists twice: as
   `$scanLogScript` in `jf-lint.ps1` and as `csharp/JfLint/Scans/ServerLogScan.cs`, and
   `acceptance/check-csharp-log.ps1` runs both against the same server and compares all seven

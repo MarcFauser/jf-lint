@@ -28,6 +28,7 @@ public static class Program
     {
         try
         {
+            UseUtf8OnTheConsole();
             Log.Info("jf-lint starting on an " + Thread.CurrentThread.GetApartmentState() + " thread");
             Log.Info("arguments: " + (args.Length == 0 ? "(none)" : string.Join(" ", args)));
             WarnIfSourcesAreNewer();
@@ -144,6 +145,26 @@ public static class Program
             rows = session.Run(scan, state, options);
         }
 
+        // The diagnosis instead of the rows. It reads the disk and asks the server per row, so
+        // it is capped: the point is to be able to LOOK at the text, and twenty blocks say
+        // everything two thousand would.
+        if (args.Contains("--diag", StringComparer.OrdinalIgnoreCase))
+        {
+            var context = new Ui.DiagnosisContext(
+                session.Client,
+                session.Config.ServerUrl,
+                session.Client.GetJson<ServerIdentity>("/System/Info").Id ?? string.Empty,
+                new PathMap(session.User.GetPathMappings()).ToWindows);
+
+            var wanted = int.Parse(
+                Argument(args, "--diag-rows") ?? "20", System.Globalization.CultureInfo.InvariantCulture);
+            var picked = rows.Where(r => !r.IsPlaceholder).Take(wanted).ToList();
+            var result = Ui.Diagnosis.Build(picked, context);
+            Console.WriteLine(result is null ? "(no diagnosis for any of those rows)" : result.Text);
+            Log.Info("diagnosed " + (result?.Count ?? 0) + " of " + picked.Count + " row(s)");
+            return 0;
+        }
+
         var outPath = Argument(args, "--out");
         if (outPath is not null)
         {
@@ -162,6 +183,44 @@ public static class Program
         }
 
         return 0;
+    }
+
+    /// <summary>
+    /// Makes the console able to print what the library is actually called.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// .NET on Windows writes the console in the machine's code page, and a character that
+    /// code page has no room for is silently replaced with a question mark - by the encoder,
+    /// before anything reaches the terminal. Measured: a Telugu original title came out as
+    /// <c>???????</c> with **not one byte above 0x7F** in the redirected stream, in a terminal
+    /// that renders it perfectly when PowerShell prints the same string.
+    /// </para>
+    /// <para>
+    /// It is not a display quirk, it is data leaving the program wrong, and this library is
+    /// full of titles no Windows code page covers. The written outputs were never affected -
+    /// the row JSON asks for UTF-8 explicitly - which is exactly why no comparison ever
+    /// caught it.
+    /// </para>
+    /// <para>
+    /// Without a console attached the setter throws, and that is the one case caught here: a
+    /// windowed start has nothing to configure and nothing to fail about.
+    /// </para>
+    /// </remarks>
+    private static void UseUtf8OnTheConsole()
+    {
+        try
+        {
+            Console.OutputEncoding = new System.Text.UTF8Encoding(false);
+        }
+        catch (System.IO.IOException)
+        {
+        }
+    }
+
+    private sealed class ServerIdentity
+    {
+        public string? Id { get; set; }
     }
 
     /// <summary>Reads the value after a <c>--name</c> switch.</summary>

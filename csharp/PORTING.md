@@ -386,13 +386,69 @@ Merging them means a program that rewrites its user's source code every time a w
 closes - which would have to regenerate C# and could not preserve what was there. Two files
 that are two different kinds of thing.
 
+### The row menu and the diagnosis
+
+Right-click or Ctrl+D on any findings row copies **what the tool knows about it**: the name
+the server has now, the provider ids, which library it is in and that library's fetcher
+order, and the `.nfo` files beside it with any `tt…` they contain. That last line is the
+point of the mismatch tab - Jellyfin reads every `.nfo` next to a video, including the
+release group's text file, and an IMDb id in one of those is the usual reason a film is
+identified as something else.
+
+The tab's own hint text has promised this since before the port started. It was a promise
+the build did not keep.
+
+Built from `RowMenu.Entries` in `BuildTab`, so **every** findings tab gets it - including
+the three the PowerShell version never gave one: missing episodes, orphaned extras,
+unassigned folders. Which diagnosis a row gets is decided by its type in `Diagnosis`, not by
+which tab it sits on, so those three cost nothing and cannot be forgotten. That is the same
+rule as the tabs and the toolbar, and it exists because the PowerShell version kept four
+hand-written lists of grids and a seventh tab quietly missed all four.
+
+Three things needed saying in code and are worth repeating here:
+
+* **Each menu gets the window's own `ScaleTransform`, the same instance.** A menu lives in
+  its own popup window, so it is not a visual child of the zoomed content. Unlike tooltips
+  it cannot be caught by an implicit style, so it has to be assigned per menu - and a *copy*
+  would look right today and stop following the moment the zoom changed.
+* **A right-click has to select the row under it.** A WPF DataGrid does not, so the menu
+  would act on whatever was selected before. An existing multi-row selection is left alone,
+  and the grid takes focus, or the row is drawn in the near-invisible inactive-selection
+  grey.
+* **The removal entry names the toolbar's language key**, not the PowerShell tool's shorter
+  "Remove from Jellyfin…". That label carries the guarantee, and one string for both places
+  means the promise cannot drift between them.
+
+`--scan <check> --diag` prints the diagnosis for the first rows instead of the rows. Not a
+feature of the finished tool: a formatting job that is never looked at is a formatting job
+that is wrong, and running it is what turned up both defects below.
+
+#### Two defects the first run turned up, one of them older than this feature
+
+**A production year came out as `(2,017)`.** A year is a label, not a quantity, and so is a
+four-digit file count. Grouping now applies only where it was asked for - the byte size of
+an NFO.
+
+**And the console was destroying every character Windows has no code page for.** .NET on
+Windows encodes console output in the machine's code page, and what it cannot represent it
+silently replaces with `?` - in the encoder, before anything reaches the terminal. Measured
+on a Telugu original title: **not one byte above 0x7F** in the redirected stream, in a
+terminal that renders the same string perfectly when PowerShell prints it.
+
+That is data leaving the program wrong, not a display quirk, and this library is full of
+titles no Windows code page covers. It predates the diagnosis - every log line with a
+non-Latin path or name was affected. Nothing caught it because the *written* outputs were
+never affected: the row JSON asks for UTF-8 explicitly, so every acceptance comparison ran
+on clean data. `Console.OutputEncoding` is now UTF-8.
+
 ### Still missing from the window
 
 * The mismatch tab's **"checked, this is fine" list**, which the PowerShell version keeps in
-  `Jellyfin-Lint-MismatchOk.json`.
-* **Context menus** - and when they arrive, each one needs the zoom transform assigning to
-  it. Unlike tooltips they cannot be covered by an implicit style.
-* Twelve tabs **wrap onto two rows**. That was not a question at seven.
+  `Jellyfin-Lint-MismatchOk.json`. Its hint text promises that too.
+* Fifteen tabs **wrap onto two rows**. That was not a question at seven.
+* The diagnosis shapes for **episodes without a season** and **orphaned extras** are written
+  but unexercised - both checks answer zero rows on this library, the same caveat their
+  scans carry.
 
 ### Config: `jf-lint-config.csx`, compiled when the tool STARTS
 
