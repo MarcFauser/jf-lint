@@ -54,6 +54,17 @@ public sealed record TabDefinition(
     /// reads as prose.
     /// </remarks>
     public bool Monospace { get; init; }
+
+    /// <summary>
+    /// Gets the columns of a second grid beneath this one, or null when there is none.
+    /// </summary>
+    /// <remarks>
+    /// Only the name-vs-folder tab has one: its lower list holds the hits already judged
+    /// fine. Expressed here rather than as a special case in the window so the split layout,
+    /// the buttons and the persistence all follow from one entry - and so the next tab that
+    /// wants a "checked" list is one line rather than a second copy of all of it.
+    /// </remarks>
+    public IReadOnlyList<ColumnSpec>? OkColumns { get; init; }
 }
 
 /// <summary>
@@ -123,7 +134,22 @@ public static class TabRegistry
             new("ColNameNoUser", nameof(MismatchRow.JellyfinName), 300),
             new("ColNameUser", nameof(MismatchRow.JellyfinNameUser), 300),
             new("ColFolder", nameof(MismatchRow.Folder), 400)
-        ]) { GroupBy = [] },
+        ])
+        {
+            GroupBy = [],
+
+            // The only tab with a second list under it. Its own columns, because what one
+            // wants to see about a decision is not what one wants to see about a hit: the
+            // overlap that made it a hit is settled, the reason and the date are not.
+            OkColumns =
+            [
+                new("ColType", nameof(MismatchRow.Kind), 90),
+                new("ColName", nameof(MismatchRow.JellyfinName), 280),
+                new("ColFolder", nameof(MismatchRow.Folder), 340),
+                new("ColReason", nameof(MismatchRow.Reason), 260),
+                new("ColSince", nameof(MismatchRow.Added), 90)
+            ]
+        },
 
         // Not grouped: without an id there is nothing to group BY that is not already the
         // row itself, and a heading per item is noise.

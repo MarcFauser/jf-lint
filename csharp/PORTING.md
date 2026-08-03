@@ -441,10 +441,39 @@ non-Latin path or name was affected. Nothing caught it because the *written* out
 never affected: the row JSON asks for UTF-8 explicitly, so every acceptance comparison ran
 on clean data. `Console.OutputEncoding` is now UTF-8.
 
+### The "checked, this is fine" list
+
+The name-vs-folder tab now has its second grid, and it reads and writes the PowerShell
+tool's own `Jellyfin-Lint-MismatchOk.json`. A low overlap is a signal, not a verdict - a
+correct German distributor title over an English release folder scores near zero - so
+without somewhere to put those, the list can never be worked down and the real hits hide
+among the known-good ones.
+
+Expressed as `OkColumns` on the tab table rather than as a special case in the window, so
+the split layout, the second set of column widths, the filter and the divider ratio all
+follow from one entry. Three things that had to be got right rather than merely built:
+
+* **A broken file is a hard failure, not an empty list.** An empty list looks exactly like
+  "nothing has been marked yet", and the next "mark as OK" would write it straight over a
+  hand-curated file that cannot be regenerated.
+* **Matched by folder path, with the bare folder NAME as a fallback.** A release folder
+  moved to another disk keeps its decision and its stored path is rewritten - and that
+  rewrite is saved, or the next start would find the old path and show the row as unchecked.
+* **Stored entries the scan no longer returns are still listed**, greyed and italic, rather
+  than dropped. Dropping them hides decisions that no longer apply; listing them means the
+  file can be worked down too.
+
+Verified end to end by `..\acceptance\probe-mismatch-ok.ps1`, which drives the real window:
+60 pending and 12 marked to start, mark one and it is 59/13 with the entry on disk, take it
+back and it is 60/12 with the entry gone. The user's real file is backed up first and
+restored byte-for-byte afterwards, which the probe also checks.
+
+The 12 come from 10 stored entries, which is right rather than a bug: one folder can hold
+several items - *Children of Dune* is three films in one folder, and one series entry covers
+four season folders.
+
 ### Still missing from the window
 
-* The mismatch tab's **"checked, this is fine" list**, which the PowerShell version keeps in
-  `Jellyfin-Lint-MismatchOk.json`. Its hint text promises that too.
 * Fifteen tabs **wrap onto two rows**. That was not a question at seven.
 * The diagnosis shapes for **episodes without a season** and **orphaned extras** are written
   but unexercised - both checks answer zero rows on this library, the same caveat their

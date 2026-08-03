@@ -361,7 +361,9 @@ public partial class MainWindow : Window
         layout.Children.Add(hint);
         layout.Children.Add(filter);
         layout.Children.Add(message);
-        layout.Children.Add(grid);
+
+        var okPane = tab.OkColumns is null ? null : BuildOkPane(tab);
+        layout.Children.Add(okPane is null ? grid : SplitWith(grid, okPane, tab.Key));
 
         var item = new TabItem { Content = layout };
         Tabs_Main.Items.Add(item);
@@ -392,11 +394,144 @@ public partial class MainWindow : Window
             item.Header = Lang.T(tab.HeaderKey);
             page = new TabPage(
                 tab, Lang.T(tab.HeaderKey), item, grid, message, filter,
-                (GroupStyle)FindResource("Group_Findings"));
+                (GroupStyle)FindResource("Group_Findings"), okPane);
+
+            if (okPane is not null)
+            {
+                okPane.MarkButton.Click += (_, _) => MarkOk(page);
+                okPane.UndoButton.Click += (_, _) => UndoOk(page);
+            }
         }
 
         filter.TextChanged += (_, _) => page.ApplyFilter();
         return page;
+    }
+
+    /// <summary>
+    /// The "checked, this is fine" list that sits under the name-vs-folder grid.
+    /// </summary>
+    /// <param name="tab">The tab it belongs to.</param>
+    /// <returns>The second grid, its buttons and its reason box.</returns>
+    /// <remarks>
+    /// It gets the same treatment as any findings grid - context menu, right-click selects,
+    /// Ctrl+D, double-click - because it holds the same rows. Wiring it separately is how the
+    /// PowerShell version ended up with grids that had a menu entry doing nothing.
+    /// </remarks>
+    private OkPane BuildOkPane(TabDefinition tab)
+    {
+        var grid = new DataGrid
+        {
+            Style = (Style)FindResource("Grid_Ok"),
+            Name = "Grid_" + tab.Key + "_Ok"
+        };
+        foreach (var column in tab.OkColumns ?? [])
+        {
+            grid.Columns.Add(BuildColumn(column, tab.Monospace));
+        }
+
+        grid.MouseDoubleClick += OnRowDoubleClick;
+        grid.SelectionChanged += (_, _) => UpdateButtons();
+        grid.ContextMenu = BuildRowMenu();
+        grid.PreviewMouseRightButtonDown += OnGridRightButtonDown;
+        grid.PreviewKeyDown += OnGridPreviewKeyDown;
+
+        var mark = new Button
+        {
+            Content = Lang.T("TabMismatchBtnMarkOk"),
+            ToolTip = Lang.T("TabMismatchBtnMarkOkTip"),
+            Padding = new Thickness(8, 3, 8, 3),
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+        var undo = new Button
+        {
+            Content = Lang.T("TabMismatchBtnUndo"),
+            ToolTip = Lang.T("TabMismatchBtnUndoTip"),
+            Padding = new Thickness(8, 3, 8, 3),
+            Margin = new Thickness(8, 0, 0, 0)
+        };
+        var label = new TextBlock
+        {
+            Text = Lang.T("TabMismatchOkLabel") + " (0)",
+            FontWeight = FontWeights.Bold,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(8, 0, 0, 0)
+        };
+        var reason = new TextBox { Padding = new Thickness(4), ToolTip = Lang.T("TabMismatchReasonTip") };
+
+        var bar = new DockPanel { Margin = new Thickness(0, 6, 0, 4) };
+        DockPanel.SetDock(mark, Dock.Left);
+        DockPanel.SetDock(undo, Dock.Right);
+        DockPanel.SetDock(label, Dock.Right);
+        var reasonLabel = new TextBlock
+        {
+            Text = Lang.T("TabMismatchReasonLabel"),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 6, 0)
+        };
+        DockPanel.SetDock(reasonLabel, Dock.Left);
+        bar.Children.Add(mark);
+        bar.Children.Add(undo);
+        bar.Children.Add(label);
+        bar.Children.Add(reasonLabel);
+
+        // Last and undocked, so the box takes whatever width is left over.
+        bar.Children.Add(reason);
+
+        var lower = new DockPanel();
+        DockPanel.SetDock(bar, Dock.Top);
+        lower.Children.Add(bar);
+        lower.Children.Add(grid);
+
+        return new OkPane(grid, lower, mark, undo, label, reason, MismatchOkList.Load())
+        {
+            LabelText = Lang.T("TabMismatchOkLabel"),
+            MissingLabel = Lang.T("Missing")
+        };
+    }
+
+    /// <summary>
+    /// Puts the two lists one above the other with a draggable divider.
+    /// </summary>
+    /// <param name="upper">The findings grid.</param>
+    /// <param name="pane">The lower list.</param>
+    /// <param name="tabKey">Which tab, for remembering the ratio.</param>
+    /// <returns>The layout.</returns>
+    /// <remarks>
+    /// Star heights rather than pixels, so the two share whatever the window has and the
+    /// ratio survives a resize. It is restored from the state file under the same keys the
+    /// PowerShell tool uses, because both write that file and a divider that jumps when the
+    /// other tool was opened last would be its own small bug.
+    /// </remarks>
+    private System.Windows.Controls.Grid SplitWith(DataGrid upper, OkPane pane, string tabKey)
+    {
+        var top = _state.Number("Split_" + tabKey + "_Top") ?? 3;
+        var bottom = _state.Number("Split_" + tabKey + "_Bottom") ?? 2;
+
+        var split = new System.Windows.Controls.Grid();
+        split.RowDefinitions.Add(new RowDefinition { Height = new GridLength(top, GridUnitType.Star) });
+        split.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        split.RowDefinitions.Add(new RowDefinition { Height = new GridLength(bottom, GridUnitType.Star) });
+
+        var splitter = new GridSplitter
+        {
+            Height = 5,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Center,
+            ResizeBehavior = GridResizeBehavior.PreviousAndNext,
+            ResizeDirection = GridResizeDirection.Rows,
+            Background = new SolidColorBrush(Color.FromRgb(0xD0, 0xD0, 0xD0)),
+            ToolTip = Lang.T("TabMismatchSplitterTip")
+        };
+
+        System.Windows.Controls.Grid.SetRow(upper, 0);
+        System.Windows.Controls.Grid.SetRow(splitter, 1);
+        System.Windows.Controls.Grid.SetRow(pane.Layout, 2);
+        split.Children.Add(upper);
+        split.Children.Add(splitter);
+        split.Children.Add(pane.Layout);
+
+        pane.Rows = split.RowDefinitions;
+        return split;
     }
 
     private DataGridTextColumn BuildColumn(ColumnSpec spec, bool monospace) => new()
@@ -614,6 +749,80 @@ public partial class MainWindow : Window
                         result.Count == 1 ? result.Label : result.Count.ToString(CultureInfo.InvariantCulture));
                 }),
                 TaskScheduler.Default);
+    }
+
+    // ---- the "checked, this is fine" list ----------------------------------------------
+
+    /// <summary>
+    /// Moves the picked rows down into the OK list and writes the decision out.
+    /// </summary>
+    /// <param name="page">The tab.</param>
+    private void MarkOk(TabPage page)
+    {
+        if (page.Ok is not { } pane)
+        {
+            return;
+        }
+
+        // Explicitly from the UPPER grid, not from whichever has the selection: this button
+        // only ever means "take these hits out of the list to work through".
+        var rows = page.PendingSelection.OfType<MismatchRow>().ToList();
+        if (rows.Count == 0)
+        {
+            Status_Text.Text = Lang.T("StSelectRowUpper");
+            return;
+        }
+
+        var marked = pane.List.Mark(rows, pane.Reason.Text.Trim());
+        if (SaveOkList(pane))
+        {
+            pane.Reason.Text = string.Empty;
+            page.Rebind();
+            Status_Text.Text = Lang.T("StMarkedOk", marked);
+        }
+    }
+
+    /// <summary>Takes the picked decisions back.</summary>
+    /// <param name="page">The tab.</param>
+    private void UndoOk(TabPage page)
+    {
+        if (page.Ok is not { } pane)
+        {
+            return;
+        }
+
+        var rows = pane.Grid.SelectedItems.OfType<MismatchRow>().ToList();
+        if (rows.Count == 0)
+        {
+            Status_Text.Text = Lang.T("StSelectRowLower");
+            return;
+        }
+
+        var removed = pane.List.Unmark(rows);
+        if (SaveOkList(pane))
+        {
+            page.Rebind();
+            Status_Text.Text = Lang.T("StMovedBack", removed);
+        }
+    }
+
+    /// <summary>Writes the list and says so if it could not be written.</summary>
+    /// <param name="pane">The pane holding it.</param>
+    /// <returns>True when it was saved.</returns>
+    /// <remarks>
+    /// The rebind is skipped when the save failed, so what is on screen still matches what is
+    /// on disk. Showing the row moved and finding it back tomorrow is worse than not moving it.
+    /// </remarks>
+    private bool SaveOkList(OkPane pane)
+    {
+        if (pane.List.Save() is not { } problem)
+        {
+            return true;
+        }
+
+        Status_Text.Text = Lang.T("StOkListSaveFailed", problem);
+        Log.Err("could not save the \"checked & OK\" list: " + problem);
+        return false;
     }
 
     /// <summary>The row under a mouse event, or null for a header or empty space.</summary>
@@ -941,6 +1150,7 @@ public partial class MainWindow : Window
         foreach (var page in _pages.Values)
         {
             page.SaveColumns(_state);
+            page.SaveSplit(_state);
         }
 
         _state.Save();
@@ -1101,18 +1311,46 @@ public partial class MainWindow : Window
         DataGrid grid,
         TextBlock message,
         TextBox filter,
-        GroupStyle? groupStyle)
+        GroupStyle? groupStyle,
+        OkPane? ok = null)
     {
         private ICollectionView? _view;
+        private ICollectionView? _okView;
+        private IReadOnlyList<IScanRow> _lastRows = [];
 
         /// <summary>Gets what this tab is.</summary>
         public TabDefinition Definition { get; } = definition;
 
-        /// <summary>Gets the row the user has picked, or null.</summary>
-        public object? SelectedRow => grid.SelectedItem;
+        /// <summary>Gets the second list beneath this tab, or null.</summary>
+        public OkPane? Ok { get; } = ok;
 
-        /// <summary>Gets every picked row - the grids allow more than one.</summary>
-        public IReadOnlyList<object> SelectedRows => grid.SelectedItems.Cast<object>().ToList();
+        /// <summary>Gets what is picked in the UPPER grid only.</summary>
+        /// <remarks>
+        /// For "mark as OK", which means one thing and not the other: it takes rows out of
+        /// the list still to work through, so reading a selection in the lower grid would be
+        /// marking something already marked.
+        /// </remarks>
+        public IReadOnlyList<object> PendingSelection => grid.SelectedItems.Cast<object>().ToList();
+
+        /// <summary>Gets the row the user has picked, or null.</summary>
+        public object? SelectedRow => SelectedRows.FirstOrDefault();
+
+        /// <summary>
+        /// Gets every picked row - the grids allow more than one.
+        /// </summary>
+        /// <remarks>
+        /// The upper grid wins when it has a selection, otherwise the lower one. Both hold the
+        /// same kind of row, so the toolbar, the diagnosis and the double-click work in either
+        /// without knowing which is which.
+        /// </remarks>
+        public IReadOnlyList<object> SelectedRows
+        {
+            get
+            {
+                var upper = grid.SelectedItems.Cast<object>().ToList();
+                return upper.Count > 0 || Ok is null ? upper : Ok.Grid.SelectedItems.Cast<object>().ToList();
+            }
+        }
 
         /// <summary>Gets every row in the tab, picked or not. For the offscreen preview.</summary>
         public IReadOnlyList<object> AllRows =>
@@ -1144,8 +1382,14 @@ public partial class MainWindow : Window
         /// </remarks>
         public void Bind(IReadOnlyList<IScanRow> rows)
         {
+            _lastRows = rows;
             message.Visibility = Visibility.Collapsed;
             grid.Visibility = Visibility.Visible;
+
+            if (Ok is not null)
+            {
+                rows = BindOk(rows);
+            }
 
             _view = CollectionViewSource.GetDefaultView(rows);
             grid.ItemsSource = _view;
@@ -1174,6 +1418,39 @@ public partial class MainWindow : Window
             item.Header = string.Create(CultureInfo.InvariantCulture, $"{header} ({found})");
         }
 
+        /// <summary>Splits the last scan again, after a decision changed.</summary>
+        /// <remarks>
+        /// From the rows that are already here, not from the server: marking a row as fine
+        /// says nothing about the library, so a re-scan would cost seconds and answer the
+        /// same question.
+        /// </remarks>
+        public void Rebind() => Bind(_lastRows);
+
+        /// <summary>
+        /// Fills the lower grid and hands back what is left for the upper one.
+        /// </summary>
+        /// <param name="rows">Everything the scan returned.</param>
+        /// <returns>The rows still to be looked at.</returns>
+        private IReadOnlyList<IScanRow> BindOk(IReadOnlyList<IScanRow> rows)
+        {
+            var pane = Ok!;
+            var split = pane.List.Split(rows.OfType<MismatchRow>(), pane.MissingLabel);
+
+            // A re-keyed decision is only in memory until this: the folder moved, and the
+            // next start would find the old path again and show the row as unchecked.
+            if (split.Migrated)
+            {
+                pane.List.Save();
+            }
+
+            _okView = CollectionViewSource.GetDefaultView(split.Ok);
+            pane.Grid.ItemsSource = _okView;
+            pane.Grid.UpdateLayout();
+            pane.Label.Text = string.Create(
+                CultureInfo.InvariantCulture, $"{pane.LabelText} ({split.Ok.Count})");
+            return split.Pending;
+        }
+
         /// <summary>
         /// Hides the rows that do not contain what was typed in the search box.
         /// </summary>
@@ -1185,7 +1462,84 @@ public partial class MainWindow : Window
         /// </remarks>
         public void ApplyFilter()
         {
-            if (_view is null)
+            // Both views, over each one's OWN columns: the lower list shows the reason and the
+            // date, which the upper one does not, and typing a reason has to find it.
+            Filter(_view, Definition.Columns);
+            Filter(_okView, Definition.OkColumns);
+        }
+
+        /// <summary>Puts back the column widths from the last run.</summary>
+        /// <param name="state">The remembered state.</param>
+        public void RestoreColumns(WindowSettings state)
+        {
+            foreach (var target in Grids())
+            {
+                var widths = state.Columns(target.Name);
+                foreach (var column in target.Columns.OfType<DataGridTextColumn>())
+                {
+                    if (column.Binding is Binding binding
+                        && binding.Path?.Path is { } path
+                        && widths.TryGetValue(path, out var width))
+                    {
+                        column.Width = width;
+                    }
+                }
+            }
+        }
+
+        /// <summary>Remembers the column widths.</summary>
+        /// <param name="state">Where to put them.</param>
+        public void SaveColumns(WindowSettings state)
+        {
+            foreach (var target in Grids())
+            {
+                var widths = new Dictionary<string, double>(StringComparer.Ordinal);
+                foreach (var column in target.Columns.OfType<DataGridTextColumn>())
+                {
+                    if (column.Binding is Binding binding
+                        && binding.Path?.Path is { } path
+                        && column.ActualWidth > 0)
+                    {
+                        widths[path] = column.ActualWidth;
+                    }
+                }
+
+                if (widths.Count > 0)
+                {
+                    state.SetColumns(target.Name, widths);
+                }
+            }
+        }
+
+        /// <summary>Remembers how the two lists share the height.</summary>
+        /// <param name="state">Where to put it.</param>
+        public void SaveSplit(WindowSettings state)
+        {
+            if (Ok?.Rows is not { Count: 3 } rows)
+            {
+                return;
+            }
+
+            state.Set("Split_" + Definition.Key + "_Top", rows[0].Height.Value);
+            state.Set("Split_" + Definition.Key + "_Bottom", rows[2].Height.Value);
+        }
+
+        /// <summary>
+        /// Every grid this tab has, so nothing that walks them can miss the second one.
+        /// </summary>
+        /// <returns>One grid, or two.</returns>
+        private IEnumerable<DataGrid> Grids()
+        {
+            yield return grid;
+            if (Ok is not null)
+            {
+                yield return Ok.Grid;
+            }
+        }
+
+        private void Filter(ICollectionView? view, IReadOnlyList<ColumnSpec>? columns)
+        {
+            if (view is null || columns is null)
             {
                 return;
             }
@@ -1193,17 +1547,17 @@ public partial class MainWindow : Window
             var needle = filter.Text.Trim();
             if (needle.Length == 0)
             {
-                _view.Filter = null;
-                _view.Refresh();
+                view.Filter = null;
+                view.Refresh();
                 return;
             }
 
-            var paths = Definition.Columns.Select(c => c.Binding)
+            var paths = columns.Select(c => c.Binding)
                 .Concat(Definition.GroupBy)
                 .Distinct(StringComparer.Ordinal)
                 .ToList();
 
-            _view.Filter = candidate =>
+            view.Filter = candidate =>
             {
                 if (candidate is IScanRow { IsPlaceholder: true })
                 {
@@ -1223,44 +1577,36 @@ public partial class MainWindow : Window
                 return false;
             };
 
-            _view.Refresh();
+            view.Refresh();
         }
+    }
 
-        /// <summary>Puts back the column widths from the last run.</summary>
-        /// <param name="state">The remembered state.</param>
-        public void RestoreColumns(WindowSettings state)
-        {
-            var widths = state.Columns(grid.Name);
-            foreach (var column in grid.Columns.OfType<DataGridTextColumn>())
-            {
-                if (column.Binding is Binding binding
-                    && binding.Path?.Path is { } path
-                    && widths.TryGetValue(path, out var width))
-                {
-                    column.Width = width;
-                }
-            }
-        }
+    /// <summary>
+    /// The second list under a tab, and the controls that move rows into and out of it.
+    /// </summary>
+    /// <param name="Grid">The lower grid.</param>
+    /// <param name="Layout">Everything below the divider, including the button bar.</param>
+    /// <param name="MarkButton">Moves picked rows down.</param>
+    /// <param name="UndoButton">Moves picked rows back up.</param>
+    /// <param name="Label">The count beside the buttons.</param>
+    /// <param name="Reason">Why a hit is fine, stored with it.</param>
+    /// <param name="List">The decisions on disk.</param>
+    private sealed record OkPane(
+        DataGrid Grid,
+        Panel Layout,
+        Button MarkButton,
+        Button UndoButton,
+        TextBlock Label,
+        TextBox Reason,
+        MismatchOkList List)
+    {
+        /// <summary>Gets or sets the three rows of the splitter, for remembering the ratio.</summary>
+        public RowDefinitionCollection? Rows { get; set; }
 
-        /// <summary>Remembers the column widths.</summary>
-        /// <param name="state">Where to put them.</param>
-        public void SaveColumns(WindowSettings state)
-        {
-            var widths = new Dictionary<string, double>(StringComparer.Ordinal);
-            foreach (var column in grid.Columns.OfType<DataGridTextColumn>())
-            {
-                if (column.Binding is Binding binding
-                    && binding.Path?.Path is { } path
-                    && column.ActualWidth > 0)
-                {
-                    widths[path] = column.ActualWidth;
-                }
-            }
+        /// <summary>Gets the caption without its count.</summary>
+        public string LabelText { get; init; } = string.Empty;
 
-            if (widths.Count > 0)
-            {
-                state.SetColumns(grid.Name, widths);
-            }
-        }
+        /// <summary>Gets the word for an entry the scan no longer returns.</summary>
+        public string MissingLabel { get; init; } = string.Empty;
     }
 }

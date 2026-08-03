@@ -49,6 +49,17 @@ better than a blank, but only visible if somebody opens the tab it is on.
 > engine backtracks until the lookahead is satisfied and reports `ContainsKe` — the same
 > false positive one character shorter, with the length as the only clue.
 
+## `probe-mismatch-ok.ps1` — the "checked, this is fine" list
+
+Drives the real window: marks the first pending row, checks both grids and the file on disk,
+takes it back, and checks both again.
+
+**It writes the real `Jellyfin-Lint-MismatchOk.json`**, because pointing the tool at a copy
+would test a path that does not exist. A byte-for-byte backup is taken first and restored
+afterwards whatever happens — including when the probe itself throws — and the last line it
+prints says whether the file came back identical. That file is hand-curated and cannot be
+regenerated, so read that line.
+
 ## `probe-rowmenu.ps1` — the window, not a check
 
 The odd one out: it builds the real window offscreen, waits for every scan, and reports per

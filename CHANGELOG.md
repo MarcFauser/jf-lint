@@ -93,6 +93,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   compiled.
 
 ### Added
+- **The C# name-vs-folder tab has its "checked, this is fine" list.** A second grid under the
+  first, reading and writing the same `Jellyfin-Lint-MismatchOk.json` the PowerShell tool
+  uses, so a decision made in one is a decision in the other. A low overlap is a signal, not
+  a verdict — a correct German distributor title over an English release folder scores near
+  zero — and without somewhere to put those the list can never be worked down.
+  A broken file is a hard failure rather than an empty list, because an empty list looks
+  exactly like "nothing marked yet" and the next click would write it over a hand-curated
+  file. Entries are matched by folder path with the bare folder name as a fallback, so a
+  release moved to another disk keeps its decision; entries the scan no longer returns stay
+  listed, greyed out, rather than disappearing into the file unseen.
 - **The two log tabs are set in a fixed-width font.** Log text is written to be read in a
   fixed pitch: timestamps line up between rows, and the repeat counts, paths and ids inside a
   message are compared down a column rather than read as prose. It is a flag on the tab table

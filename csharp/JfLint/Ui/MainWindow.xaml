@@ -112,6 +112,25 @@
         </Style>
 
         <!--
+            A stored "this one is fine" decision whose folder the scan no longer returns.
+            Greyed and italic rather than dropped: the folder may have been renamed or the
+            mis-identification fixed, and either way the decision should be visible so it can
+            be taken back instead of sitting in the file unseen.
+        -->
+        <Style x:Key="Row_Ok" TargetType="DataGridRow">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsMissing}" Value="True">
+                    <Setter Property="Foreground" Value="Gray"/>
+                    <Setter Property="FontStyle" Value="Italic"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="Grid_Ok" TargetType="DataGrid" BasedOn="{StaticResource Grid_Base}">
+            <Setter Property="RowStyle" Value="{StaticResource Row_Ok}"/>
+        </Style>
+
+        <!--
             Defined here rather than built in code on purpose: a grouped DataGrid behaves
             differently depending on whether its GroupStyle has an Expander in it, so a grid
             assembled in code without this one is a different control and measuring it

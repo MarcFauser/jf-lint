@@ -44,6 +44,29 @@ public sealed record MismatchRow(
 
     /// <summary>Gets false: this tab has no placeholders.</summary>
     public bool IsPlaceholder => false;
+
+    /// <summary>Gets why this hit was marked as fine, or empty.</summary>
+    /// <remarks>
+    /// The next three are not scan output - the scan never sets them. They are filled in when
+    /// a row is matched against the "checked, this is fine" list on bind, and they exist here
+    /// rather than on a second row type because the lower grid shows the SAME row, only with
+    /// the decision attached. A second type would mean the diagnosis, the toolbar and the
+    /// double-click all needing a case for it.
+    /// </remarks>
+    public string Reason { get; init; } = string.Empty;
+
+    /// <summary>Gets the day it was marked, as <c>yyyy-MM-dd</c>, or empty.</summary>
+    public string Added { get; init; } = string.Empty;
+
+    /// <summary>
+    /// Gets a value indicating whether this is a stored decision the scan no longer returns.
+    /// </summary>
+    /// <remarks>
+    /// Such an entry is still listed, greyed out, rather than dropped: the folder may have
+    /// been renamed, or the mis-identification may have been fixed, and either way the
+    /// decision should be visible so it can be removed instead of sitting in the file unseen.
+    /// </remarks>
+    public bool IsMissing { get; init; }
 }
 
 /// <summary>
