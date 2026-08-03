@@ -1,0 +1,105 @@
+#nullable enable
+
+using System;
+using System.Linq;
+using JfLint.Scans;
+
+namespace JfLint.Ui;
+
+/// <summary>
+/// The three things the toolbar needs from a row, whatever shape it is.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Pattern matching in ONE place rather than three more members on <see cref="IScanRow"/>.
+/// The interface says what the window needs from every row - which groups it sits under and
+/// whether it is real - and these are things only some rows have: a missing episode has no
+/// path because it has no file, an app-log line has no series.
+/// </para>
+/// <para>
+/// Putting them here means a new row type shows up as a missing case in one file rather than
+/// as a button that silently does nothing.
+/// </para>
+/// </remarks>
+public static class RowFacts
+{
+    /// <summary>
+    /// The path as Jellyfin stores it, for opening or copying.
+    /// </summary>
+    /// <param name="row">The row.</param>
+    /// <returns>The path, or null when the row has none.</returns>
+    /// <remarks>
+    /// A missing episode returns null on purpose: there is no file, and the folder worth
+    /// opening is its season's, which only the server knows.
+    /// </remarks>
+    public static string? Path(object? row) => row switch
+    {
+        Row r => Blank(r.JellyfinFolder),
+        UnknownRow u => Blank(u.Path),
+        ExtraRow e => Blank(e.Path),
+        NoIdRow n => Blank(n.Path),
+        MismatchRow m => Blank(m.Path),
+        UnassignedRow a => Blank(a.JellyfinFolder),
+        _ => null
+    };
+
+    /// <summary>
+    /// The item id, for building the Jellyfin URL.
+    /// </summary>
+    /// <param name="row">The row.</param>
+    /// <returns>The id, or null.</returns>
+    /// <remarks>
+    /// A missing episode gives its SEASON's id rather than its own: the episode does not
+    /// exist on the server, so its own id would lead to a page that is not there.
+    /// </remarks>
+    public static string? ItemId(object? row) => row switch
+    {
+        MissingRow m => Blank(m.SeasonId),
+        UnknownRow u => Blank(u.SeriesId),
+        NoIdRow n => Blank(n.SeriesId),
+        MismatchRow m => Blank(m.SeriesId),
+        Row r when r.Victims.Count > 0 => Blank(r.Victims[0].Id),
+        _ => null
+    };
+
+    /// <summary>The series or folder name, for an Everything search.</summary>
+    /// <param name="row">The row.</param>
+    /// <returns>The name, or null.</returns>
+    public static string? SeriesName(object? row) => row switch
+    {
+        Row r => Blank(r.Series),
+        MissingRow m => Blank(m.Series),
+        UnknownRow u => Blank(u.Series),
+        ExtraRow e => Blank(e.Series),
+        NoIdRow n => Blank(n.Series),
+        MismatchRow m => Blank(m.Series),
+        UnassignedRow a => Blank(System.IO.Path.GetFileName(a.Folder.TrimEnd('\\'))),
+        _ => null
+    };
+
+    /// <summary>
+    /// The name of the folder the row points at, for the second Everything search.
+    /// </summary>
+    /// <param name="row">The row.</param>
+    /// <returns>The leaf, or null.</returns>
+    public static string? FolderName(object? row)
+    {
+        var path = Path(row);
+        if (path is null)
+        {
+            return null;
+        }
+
+        var leaf = path.TrimEnd('/', '\\').Split('/', '\\').LastOrDefault();
+        return Blank(leaf);
+    }
+
+    /// <summary>Whether a row is a real finding rather than an empty group's placeholder.</summary>
+    /// <param name="row">The row.</param>
+    /// <returns>True when something can be done with it.</returns>
+    public static bool IsActionable(object? row)
+        => row is IScanRow scanRow && !scanRow.IsPlaceholder;
+
+    private static string? Blank(string? value)
+        => string.IsNullOrWhiteSpace(value) ? null : value;
+}

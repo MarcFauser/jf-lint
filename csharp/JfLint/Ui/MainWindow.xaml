@@ -6,13 +6,14 @@
 
     <!--
         Layout and styling only - there is no user-visible text in here, and that is
-        deliberate. Every string comes from lang\*.json through Lang.T at build time in the
-        code-behind, so there is one place a translation can be missing rather than two.
+        deliberate. Every string comes from lang\*.json through Lang.T in the code-behind,
+        so there is one place a translation can be missing rather than two.
 
-        The tabs themselves are not here either. They are built from TabRegistry, because
-        the alternative is a hand-written list per concern, and the PowerShell tool has four
-        of those - which is how its seventh tab ended up without an ellipsis, without a
-        scaled context menu and without saved column widths.
+        The tabs and the toolbar buttons are not here either. They are built from
+        TabRegistry and from one table of buttons, because the alternative is a
+        hand-written list per concern, and the PowerShell tool has four of those - which is
+        how its seventh tab ended up without an ellipsis, without a scaled context menu and
+        without saved column widths.
     -->
 
     <Window.Resources>
@@ -123,16 +124,37 @@
 
     </Window.Resources>
 
-    <DockPanel>
-        <StatusBar DockPanel.Dock="Bottom">
-            <StatusBarItem>
-                <TextBlock x:Name="Status_Text"/>
-            </StatusBarItem>
-            <StatusBarItem HorizontalAlignment="Right">
-                <ProgressBar x:Name="Status_Progress" Width="160" Height="12" Visibility="Collapsed"/>
-            </StatusBarItem>
-        </StatusBar>
+    <!--
+        Everything sits inside Root so the zoom can scale it in one place. A LayoutTransform
+        rather than a RenderTransform: layout has to happen at the new size, or the text
+        gets bigger and the columns do not.
 
-        <TabControl x:Name="Tabs_Main"/>
-    </DockPanel>
+        What it does NOT reach is anything living in its own popup window - tooltips and
+        context menus are not visual children of this, so they stay at 100 % unless they are
+        given the same transform. Measured: 282x26 px at 100 % and at 140 % alike, until the
+        transform was handed to them as well. The code does that; one Transform may have
+        several parents, so it is the same object and not a copy.
+    -->
+    <Grid x:Name="Root">
+        <Grid.LayoutTransform>
+            <ScaleTransform x:Name="Zoom" ScaleX="1" ScaleY="1"/>
+        </Grid.LayoutTransform>
+
+        <DockPanel>
+            <ToolBarTray DockPanel.Dock="Top" IsLocked="True">
+                <ToolBar x:Name="Toolbar_Main" ToolBarTray.IsLocked="True"/>
+            </ToolBarTray>
+
+            <StatusBar DockPanel.Dock="Bottom">
+                <StatusBarItem>
+                    <TextBlock x:Name="Status_Text"/>
+                </StatusBarItem>
+                <StatusBarItem HorizontalAlignment="Right">
+                    <ProgressBar x:Name="Status_Progress" Width="160" Height="12" Visibility="Collapsed"/>
+                </StatusBarItem>
+            </StatusBar>
+
+            <TabControl x:Name="Tabs_Main"/>
+        </DockPanel>
+    </Grid>
 </Window>

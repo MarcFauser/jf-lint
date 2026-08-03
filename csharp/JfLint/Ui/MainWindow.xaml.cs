@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
@@ -11,29 +12,38 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using JfLint.Scans;
 
 namespace JfLint.Ui;
 
 /// <summary>
-/// The window. Builds itself from <see cref="TabRegistry"/> and fills itself from
-/// <see cref="ScanRegistry"/>.
+/// The window. Builds itself from <see cref="TabRegistry"/> and <see cref="Toolbar"/>, and
+/// fills itself from <see cref="ScanRegistry"/>.
 /// </summary>
 /// <remarks>
-/// Nothing in here knows the name of a tab or the order of the tabs. Everything walks the
-/// table, which is the whole reason the table exists.
+/// Nothing in here knows the name of a tab, the order of the tabs or the name of a button.
+/// Everything walks a table, which is the whole reason the tables exist.
 /// </remarks>
 public partial class MainWindow : Window
 {
+    private const double MinZoom = 0.5;
+    private const double MaxZoom = 3.0;
+
     private readonly Session _session;
     private readonly Dictionary<string, TabPage> _pages = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Button> _buttons = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ScanState> _running = new(StringComparer.OrdinalIgnoreCase);
     private readonly ObservableCollection<LogEntry> _appLog = [];
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(200) };
+    private readonly WindowSettings _state = WindowSettings.Load();
+    private readonly ScaleTransform _zoom;
     private IReadOnlyList<PathMapping> _mappings = [];
     private TextBlock? _appLogHeader;
     private TabItem? _appLogTab;
+    private string _serverId = string.Empty;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MainWindow"/> class.
@@ -46,11 +56,21 @@ public partial class MainWindow : Window
 
         TabRegistry.Verify();
         Title = "jf-lint  -  " + session.Config.ServerUrl;
+        _zoom = (ScaleTransform)FindName("Zoom");
 
+        BuildToolbar();
         foreach (var tab in TabRegistry.All)
         {
             _pages[tab.Key] = BuildTab(tab);
         }
+
+        // ONE implicit style catches every tooltip there is - cells, buttons, anything added
+        // later - and it hands them the window's own transform rather than a copy. A tooltip
+        // lives in its own popup window, so it is not a visual child of the zoomed content
+        // and stays at 100 % otherwise. Measured: 282x26 px at 100 % and at 140 % alike.
+        var tipStyle = new Style(typeof(ToolTip));
+        tipStyle.Setters.Add(new Setter(LayoutTransformProperty, _zoom));
+        Resources.Add(typeof(ToolTip), tipStyle);
 
         // Everything already written before the window existed, then every line after it.
         // Subscribing without the snapshot would lose the config and connection lines, which
@@ -59,8 +79,15 @@ public partial class MainWindow : Window
         Log.Written += OnLogWritten;
 
         _tick.Tick += (_, _) => UpdateStatus();
+        Tabs_Main.SelectionChanged += (_, _) => UpdateButtons();
+        PreviewKeyDown += OnPreviewKeyDown;
+        PreviewMouseWheel += OnPreviewMouseWheel;
         Loaded += OnLoaded;
+        Closing += (_, _) => SaveState();
         Closed += (_, _) => Log.Written -= OnLogWritten;
+
+        RestoreState();
+        UpdateButtons();
     }
 
     /// <summary>
@@ -88,18 +115,25 @@ public partial class MainWindow : Window
 
     private Lang Lang => _session.Lang;
 
+    // ---- start up and shut down ------------------------------------------------------
+
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         _tick.Start();
 
-        // The path mappings are the config's own code and touch the network, so they are
-        // fetched off the UI thread even though it is only ~0.1 s. A window that is frozen
-        // before it has drawn once looks broken, however briefly.
+        // Both touch the network, so they happen off the UI thread even though neither takes
+        // long. A window that is frozen before it has drawn once looks broken, however
+        // briefly, and the path mappings run `net view` against the NAS.
         Task.Run(() => _session.User.GetPathMappings())
-            .ContinueWith(
-                t => _mappings = t.IsCompletedSuccessfully ? t.Result : [],
-                TaskScheduler.Default);
+            .ContinueWith(t => _mappings = t.IsCompletedSuccessfully ? t.Result : [], TaskScheduler.Default);
+        Task.Run(() => _session.Client.GetJson<SystemInfo>("/System/Info").Id ?? string.Empty)
+            .ContinueWith(t => _serverId = t.IsCompletedSuccessfully ? t.Result : string.Empty, TaskScheduler.Default);
 
+        RefreshAll();
+    }
+
+    private void RefreshAll()
+    {
         foreach (var scanKey in TabRegistry.All
                      .Where(t => t.ScanKey is not null)
                      .Select(t => t.ScanKey!)
@@ -115,14 +149,20 @@ public partial class MainWindow : Window
     /// <param name="scanKey">Which check.</param>
     /// <remarks>
     /// The scans run at the same time and each tab fills the moment its own is done, rather
-    /// than all of them at the end: the log scan takes a fraction of a second and the disk
-    /// one takes seconds, and waiting for the slowest to show the fastest is a window that
-    /// looks empty for no reason.
+    /// than all of them at the end: the log takes half a second and the disk ones take
+    /// several, and waiting for the slowest to show the fastest is a window that looks empty
+    /// for no reason.
     /// </remarks>
     private void StartScan(string scanKey)
     {
+        if (_running.ContainsKey(scanKey))
+        {
+            return;   // already on its way; starting it twice would just double the traffic
+        }
+
         var state = new ScanState();
         _running[scanKey] = state;
+        _tick.Start();
 
         foreach (var tab in TabRegistry.For(scanKey))
         {
@@ -165,11 +205,70 @@ public partial class MainWindow : Window
         }
 
         UpdateStatus();
+        UpdateButtons();
         if (_running.Count == 0)
         {
             AllScansFinished?.Invoke();
         }
     }
+
+    // ---- building ---------------------------------------------------------------------
+
+    private void BuildToolbar()
+    {
+        foreach (var button in Toolbar.Buttons)
+        {
+            if (button is null)
+            {
+                Toolbar_Main.Items.Add(new Separator());
+                continue;
+            }
+
+            var glyph = new TextBlock
+            {
+                Text = button.Glyph,
+                FontFamily = new FontFamily("Segoe MDL2 Assets"),
+                FontSize = 14,
+                Margin = new Thickness(0, 0, 6, 0),
+
+                // A horizontal StackPanel STRETCHES its children, and a stretched TextBlock
+                // draws at the top of the space it is given - so the glyph sat 2 px above the
+                // label while every box measurement reported them both centred. Only a scaled
+                // render and counting ink rows showed it.
+                VerticalAlignment = VerticalAlignment.Center
+            };
+
+            var content = new StackPanel { Orientation = Orientation.Horizontal };
+            content.Children.Add(glyph);
+            content.Children.Add(new TextBlock
+            {
+                Text = Lang.T(button.LabelKey),
+                VerticalAlignment = VerticalAlignment.Center
+            });
+
+            var control = new Button
+            {
+                Content = content,
+                ToolTip = Lang.T(button.TipKey),
+                Padding = new Thickness(8, 4, 8, 4),
+                Tag = button
+            };
+            control.Click += OnToolbarClick;
+
+            _buttons[button.Key] = control;
+            Toolbar_Main.Items.Add(control);
+        }
+
+        Toolbar_Main.Items.Add(new Separator());
+        Toolbar_Main.Items.Add(new TextBlock
+        {
+            Name = "Zoom_Label",
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(4, 0, 4, 0)
+        });
+    }
+
+    private TextBlock ZoomLabel => Toolbar_Main.Items.OfType<TextBlock>().Last();
 
     /// <summary>
     /// Builds one tab from its definition.
@@ -195,14 +294,18 @@ public partial class MainWindow : Window
         {
             Text = Lang.T(tab.HintKey),
             TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(8, 6, 8, 6),
+            Margin = new Thickness(8, 6, 8, 2),
             Foreground = Brushes.DimGray
         };
 
+        var filter = new TextBox { Padding = new Thickness(4), Margin = new Thickness(8, 2, 8, 6) };
+
         var layout = new DockPanel();
         DockPanel.SetDock(hint, Dock.Top);
+        DockPanel.SetDock(filter, Dock.Top);
         DockPanel.SetDock(message, Dock.Top);
         layout.Children.Add(hint);
+        layout.Children.Add(filter);
         layout.Children.Add(message);
         layout.Children.Add(grid);
 
@@ -217,7 +320,7 @@ public partial class MainWindow : Window
             _appLogHeader = new TextBlock();
             _appLogTab = item;
             item.Header = _appLogHeader;
-            page = new TabPage(Lang.T(tab.HeaderKey), item, grid, message, null, tab.GroupBy);
+            page = new TabPage(tab, Lang.T(tab.HeaderKey), item, grid, message, filter, null);
             UpdateAppLogHeader();
         }
         else
@@ -228,12 +331,14 @@ public partial class MainWindow : Window
             }
 
             grid.MouseDoubleClick += OnRowDoubleClick;
+            grid.SelectionChanged += (_, _) => UpdateButtons();
             item.Header = Lang.T(tab.HeaderKey);
             page = new TabPage(
-                Lang.T(tab.HeaderKey), item, grid, message,
-                (GroupStyle)FindResource("Group_Findings"), tab.GroupBy);
+                tab, Lang.T(tab.HeaderKey), item, grid, message, filter,
+                (GroupStyle)FindResource("Group_Findings"));
         }
 
+        filter.TextChanged += (_, _) => page.ApplyFilter();
         return page;
     }
 
@@ -242,7 +347,7 @@ public partial class MainWindow : Window
         Header = Lang.T(spec.HeaderKey),
         Binding = new Binding(spec.Binding),
         Width = spec.Width,
-        MinWidth = 60,
+        MinWidth = 40,
         ElementStyle = (Style)FindResource("Text_Ellipsis"),
 
         // The finding column is sorted by SortKey rather than by its own text: the text is
@@ -269,6 +374,256 @@ public partial class MainWindow : Window
             Width = 900, ElementStyle = ellipsis
         });
     }
+
+    // ---- the toolbar ------------------------------------------------------------------
+
+    private TabPage? CurrentPage()
+    {
+        var index = Tabs_Main.SelectedIndex;
+        return index >= 0 && index < TabRegistry.All.Count
+            ? _pages[TabRegistry.All[index].Key]
+            : null;
+    }
+
+    private object? CurrentRow() => CurrentPage()?.SelectedRow;
+
+    /// <summary>
+    /// Greys out what cannot be done right now.
+    /// </summary>
+    /// <remarks>
+    /// Driven off the same table the buttons were built from, so a button added later is
+    /// covered without being mentioned here. A button that looks usable and does nothing is
+    /// worse than one that is visibly not available.
+    /// </remarks>
+    private void UpdateButtons()
+    {
+        var row = CurrentRow();
+        var actionable = RowFacts.IsActionable(row);
+        var everything = !string.IsNullOrWhiteSpace(_session.Config.EverythingPath);
+
+        foreach (var button in Toolbar.Buttons)
+        {
+            if (button is null || !_buttons.TryGetValue(button.Key, out var control))
+            {
+                continue;
+            }
+
+            control.IsEnabled = button.Key switch
+            {
+                "OpenFolder" or "CopyFolder" => actionable,
+                "OpenUrl" or "CopyUrl" => actionable && RowFacts.ItemId(row) is not null && _serverId.Length > 0,
+                "EverythingSeries" => actionable && everything && RowFacts.SeriesName(row) is not null,
+                "EverythingSeason" => actionable && everything && RowFacts.FolderName(row) is not null,
+                _ => !button.NeedsRow || actionable
+            };
+        }
+    }
+
+    private void OnToolbarClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: ToolbarButton button })
+        {
+            return;
+        }
+
+        var row = CurrentRow();
+        switch (button.Key)
+        {
+            case "Refresh":
+                RefreshAll();
+                break;
+
+            case "RefreshTab":
+                var scanKey = CurrentPage()?.Definition.ScanKey;
+                if (scanKey is not null) { StartScan(scanKey); }
+                break;
+
+            case "OpenFolder":
+                OpenFolderFor(row);
+                break;
+
+            case "CopyFolder":
+                CopyToClipboard(ToWindowsPath(RowFacts.Path(row)) ?? RowFacts.Path(row), "StCopiedFolder");
+                break;
+
+            case "OpenUrl":
+                if (ItemUrl(row) is { } url) { StartDetached(url, null); }
+                break;
+
+            case "CopyUrl":
+                CopyToClipboard(ItemUrl(row), "StCopiedUrl");
+                break;
+
+            case "EverythingSeries":
+                Everything(RowFacts.SeriesName(row));
+                break;
+
+            case "EverythingSeason":
+                Everything(RowFacts.FolderName(row));
+                break;
+        }
+    }
+
+    private string? ItemUrl(object? row)
+    {
+        var id = RowFacts.ItemId(row);
+        return id is null || _serverId.Length == 0
+            ? null
+            : _session.Config.ServerUrl + "/web/#/details?id=" + id + "&serverId=" + _serverId;
+    }
+
+    /// <summary>Runs Everything with a search term.</summary>
+    /// <param name="term">What to look for.</param>
+    /// <remarks>
+    /// <c>-newwindow -search</c>, the same call the PowerShell tool makes, so a search opens
+    /// beside whatever is already up rather than replacing it.
+    /// </remarks>
+    private void Everything(string? term)
+    {
+        var exe = _session.Config.EverythingPath;
+        if (string.IsNullOrWhiteSpace(exe) || string.IsNullOrWhiteSpace(term))
+        {
+            return;
+        }
+
+        StartDetached(exe, ["-newwindow", "-search", term]);
+    }
+
+    private void CopyToClipboard(string? text, string statusKey)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return;
+        }
+
+        try
+        {
+            Clipboard.SetText(text);
+            Status_Text.Text = Lang.T(statusKey, text);
+        }
+        catch (System.Runtime.InteropServices.COMException ex)
+        {
+            // The clipboard is a shared, single-owner resource: another process holding it
+            // makes this fail for a moment and for no fault of ours.
+            Status_Text.Text = Lang.T("StClipboardError", ex.Message);
+        }
+    }
+
+    private static void StartDetached(string fileName, string[]? arguments)
+    {
+        var info = new ProcessStartInfo(fileName) { UseShellExecute = true };
+        foreach (var argument in arguments ?? [])
+        {
+            info.ArgumentList.Add(argument);
+        }
+
+        Process.Start(info);
+    }
+
+    // ---- the zoom ---------------------------------------------------------------------
+
+    private void OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if ((Keyboard.Modifiers & ModifierKeys.Control) != ModifierKeys.Control)
+        {
+            return;
+        }
+
+        switch (e.Key)
+        {
+            case Key.OemPlus or Key.Add:
+                SetZoom(_zoom.ScaleX + 0.1);
+                e.Handled = true;
+                break;
+
+            case Key.OemMinus or Key.Subtract:
+                SetZoom(_zoom.ScaleX - 0.1);
+                e.Handled = true;
+                break;
+
+            case Key.D0 or Key.NumPad0:
+                SetZoom(1.0);
+                e.Handled = true;
+                break;
+        }
+    }
+
+    private void OnPreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if ((Keyboard.Modifiers & ModifierKeys.Control) != ModifierKeys.Control)
+        {
+            return;
+        }
+
+        SetZoom(_zoom.ScaleX + (e.Delta > 0 ? 0.1 : -0.1));
+        e.Handled = true;
+    }
+
+    private void SetZoom(double factor)
+    {
+        var clamped = Math.Round(Math.Clamp(factor, MinZoom, MaxZoom), 2);
+        _zoom.ScaleX = clamped;
+        _zoom.ScaleY = clamped;
+        ZoomLabel.Text = ((int)Math.Round(clamped * 100)).ToString(CultureInfo.InvariantCulture) + " %";
+    }
+
+    // ---- remembered state --------------------------------------------------------------
+
+    private void RestoreState()
+    {
+        if (_state.Number("Width") is { } w && w > 200) { Width = w; }
+        if (_state.Number("Height") is { } h && h > 200) { Height = h; }
+        if (_state.Number("Left") is { } l && _state.Number("Top") is { } t)
+        {
+            // Only when it lands somewhere visible. A window restored onto a screen that is
+            // no longer attached is a window nobody can reach.
+            if (SystemParameters.VirtualScreenWidth > 0
+                && l > SystemParameters.VirtualScreenLeft - 100
+                && t > SystemParameters.VirtualScreenTop - 100
+                && l < SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth
+                && t < SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight)
+            {
+                WindowStartupLocation = WindowStartupLocation.Manual;
+                Left = l;
+                Top = t;
+            }
+        }
+
+        SetZoom(_state.Number("Zoom") ?? 1.0);
+        if (_state.Flag("Maximized")) { this.WindowState = System.Windows.WindowState.Maximized; }
+
+        foreach (var page in _pages.Values)
+        {
+            page.RestoreColumns(_state);
+        }
+    }
+
+    private void SaveState()
+    {
+        var maximized = this.WindowState == System.Windows.WindowState.Maximized;
+        _state.Set("Maximized", maximized);
+
+        // RestoreBounds rather than the live values: while maximized, Width and Height are
+        // the screen's, and saving those would lose the size the window had before.
+        var bounds = maximized ? RestoreBounds : new Rect(Left, Top, Width, Height);
+        if (bounds.Width > 0 && bounds.Height > 0)
+        {
+            _state.Set("Left", bounds.Left);
+            _state.Set("Top", bounds.Top);
+            _state.Set("Width", bounds.Width);
+            _state.Set("Height", bounds.Height);
+        }
+
+        _state.Set("Zoom", _zoom.ScaleX);
+        foreach (var page in _pages.Values)
+        {
+            page.SaveColumns(_state);
+        }
+
+        _state.Save();
+    }
+
+    // ---- the app log --------------------------------------------------------------------
 
     private void OnLogWritten(LogEntry entry)
     {
@@ -317,7 +672,7 @@ public partial class MainWindow : Window
         });
         _appLogHeader.Inlines.Add(new Run(")"));
 
-        // A background of its own, so it reads as a different KIND of tab among seven that
+        // A background of its own, so it reads as a different KIND of tab among eleven that
         // all list findings - and one that changes with the worst thing in it, because a
         // number in a header is only noticed by someone already looking at it.
         if (_appLogTab is not null)
@@ -357,24 +712,23 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>
-    /// Opens the folder a row points at.
-    /// </summary>
-    /// <remarks>
-    /// The row carries the path as Jellyfin stores it - that is the string that stands in the
-    /// database - so it is translated here, on demand, rather than stored twice.
-    /// </remarks>
-    private void OnRowDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    // ---- opening things -----------------------------------------------------------------
+
+    private void OnRowDoubleClick(object sender, MouseButtonEventArgs e)
+        => OpenFolderFor((sender as DataGrid)?.SelectedItem);
+
+    private void OpenFolderFor(object? row)
     {
-        if (sender is not DataGrid grid)
+        if (!RowFacts.IsActionable(row))
         {
+            Status_Text.Text = Lang.T("StDblRow");
             return;
         }
 
         // A missing episode has no file, so there is no path on the row - the folder to open
         // is its season's, which only the server knows. Fetched off the UI thread, because a
         // double-click that freezes the window for a round trip reads as a hang.
-        if (grid.SelectedItem is Scans.MissingRow missing)
+        if (row is MissingRow missing)
         {
             var seasonId = missing.SeasonId;
             Task.Run(() => _session.Client.GetJson<PathOnly>("/Items/" + seasonId + "?fields=Path").Path)
@@ -384,18 +738,12 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (grid.SelectedItem is not Row row || row.IsPlaceholder)
-        {
-            Status_Text.Text = Lang.T("StDblRow");
-            return;
-        }
-
-        OpenFolder(row.JellyfinFolder);
+        OpenFolder(RowFacts.Path(row));
     }
 
     private void OpenFolder(string? jellyfinPath)
     {
-        var win = ToWindowsPath(jellyfinPath ?? string.Empty);
+        var win = ToWindowsPath(jellyfinPath);
         if (win is null)
         {
             Status_Text.Text = Lang.T("StNoMapping", jellyfinPath ?? string.Empty);
@@ -403,18 +751,31 @@ public partial class MainWindow : Window
         }
 
         // /select, wants the item itself; without it Explorer opens the item as a folder,
-        // which fails for a file.
-        Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + win + "\"")
-        {
-            UseShellExecute = true
-        });
+        // which fails for a file. Not through StartDetached: the comma and the quotes are
+        // one argument to Explorer and ArgumentList would quote them apart.
+        Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + win + "\"") { UseShellExecute = true });
     }
 
-    private string? ToWindowsPath(string jellyfinPath)
+    /// <summary>
+    /// Turns a path as Jellyfin stores it into one this machine can reach.
+    /// </summary>
+    /// <param name="jellyfinPath">The stored path.</param>
+    /// <returns>The Windows path, or null when no mapping covers it.</returns>
+    /// <remarks>
+    /// A path that is already a Windows one - the unassigned tab has those - is handed back
+    /// unchanged rather than run through a mapping that would not match it anyway.
+    /// </remarks>
+    private string? ToWindowsPath(string? jellyfinPath)
     {
         if (string.IsNullOrEmpty(jellyfinPath))
         {
             return null;
+        }
+
+        if (jellyfinPath.StartsWith(@"\\", StringComparison.Ordinal)
+            || (jellyfinPath.Length > 2 && jellyfinPath[1] == ':'))
+        {
+            return jellyfinPath;
         }
 
         // Longest prefix first, so a mapping nested inside another one still wins.
@@ -435,17 +796,33 @@ public partial class MainWindow : Window
         public string? Path { get; set; }
     }
 
+    private sealed class SystemInfo
+    {
+        public string? Id { get; set; }
+    }
+
     /// <summary>
     /// One built tab, and everything needed to fill it again later.
     /// </summary>
     private sealed class TabPage(
+        TabDefinition definition,
         string header,
         TabItem item,
         DataGrid grid,
         TextBlock message,
-        GroupStyle? groupStyle,
-        IReadOnlyList<string> groupBy)
+        TextBox filter,
+        GroupStyle? groupStyle)
     {
+        private ICollectionView? _view;
+
+        /// <summary>Gets what this tab is.</summary>
+        public TabDefinition Definition { get; } = definition;
+
+        /// <summary>Gets the row the user has picked, or null.</summary>
+        public object? SelectedRow => grid.SelectedItem;
+
+        /// <summary>Shows a line of text instead of the grid.</summary>
+        /// <param name="text">What to say.</param>
         public void ShowMessage(string text)
         {
             message.Text = text;
@@ -473,16 +850,16 @@ public partial class MainWindow : Window
             message.Visibility = Visibility.Collapsed;
             grid.Visibility = Visibility.Visible;
 
-            var view = CollectionViewSource.GetDefaultView(rows);
-            grid.ItemsSource = view;
+            _view = CollectionViewSource.GetDefaultView(rows);
+            grid.ItemsSource = _view;
             grid.UpdateLayout();
 
-            if (groupStyle is not null && groupBy.Count > 0)
+            if (groupStyle is not null && Definition.GroupBy.Count > 0)
             {
-                view.GroupDescriptions.Clear();
-                foreach (var path in groupBy)
+                _view.GroupDescriptions.Clear();
+                foreach (var path in Definition.GroupBy)
                 {
-                    view.GroupDescriptions.Add(new PropertyGroupDescription(path));
+                    _view.GroupDescriptions.Add(new PropertyGroupDescription(path));
                 }
 
                 // One GroupStyle covers every level: WPF uses entry N for level N and falls
@@ -494,8 +871,99 @@ public partial class MainWindow : Window
                 }
             }
 
+            ApplyFilter();
+
             var found = rows.Count(r => !r.IsPlaceholder);
             item.Header = string.Create(CultureInfo.InvariantCulture, $"{header} ({found})");
+        }
+
+        /// <summary>
+        /// Hides the rows that do not contain what was typed in the search box.
+        /// </summary>
+        /// <remarks>
+        /// Over the columns this tab actually SHOWS, plus its group headings - not over every
+        /// property of the row. Searching hidden fields finds rows for reasons the reader
+        /// cannot see, which reads as the filter being broken. Placeholders always stay, or
+        /// an empty group would lose its heading the moment anything was typed.
+        /// </remarks>
+        public void ApplyFilter()
+        {
+            if (_view is null)
+            {
+                return;
+            }
+
+            var needle = filter.Text.Trim();
+            if (needle.Length == 0)
+            {
+                _view.Filter = null;
+                _view.Refresh();
+                return;
+            }
+
+            var paths = Definition.Columns.Select(c => c.Binding)
+                .Concat(Definition.GroupBy)
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+
+            _view.Filter = candidate =>
+            {
+                if (candidate is IScanRow { IsPlaceholder: true })
+                {
+                    return true;
+                }
+
+                var type = candidate.GetType();
+                foreach (var path in paths)
+                {
+                    var value = type.GetProperty(path)?.GetValue(candidate)?.ToString();
+                    if (value is not null && value.Contains(needle, StringComparison.CurrentCultureIgnoreCase))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            };
+
+            _view.Refresh();
+        }
+
+        /// <summary>Puts back the column widths from the last run.</summary>
+        /// <param name="state">The remembered state.</param>
+        public void RestoreColumns(WindowSettings state)
+        {
+            var widths = state.Columns(grid.Name);
+            foreach (var column in grid.Columns.OfType<DataGridTextColumn>())
+            {
+                if (column.Binding is Binding binding
+                    && binding.Path?.Path is { } path
+                    && widths.TryGetValue(path, out var width))
+                {
+                    column.Width = width;
+                }
+            }
+        }
+
+        /// <summary>Remembers the column widths.</summary>
+        /// <param name="state">Where to put them.</param>
+        public void SaveColumns(WindowSettings state)
+        {
+            var widths = new Dictionary<string, double>(StringComparer.Ordinal);
+            foreach (var column in grid.Columns.OfType<DataGridTextColumn>())
+            {
+                if (column.Binding is Binding binding
+                    && binding.Path?.Path is { } path
+                    && column.ActualWidth > 0)
+                {
+                    widths[path] = column.ActualWidth;
+                }
+            }
+
+            if (widths.Count > 0)
+            {
+                state.SetColumns(grid.Name, widths);
+            }
         }
     }
 }

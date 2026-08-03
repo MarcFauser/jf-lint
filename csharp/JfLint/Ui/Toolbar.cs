@@ -1,0 +1,50 @@
+#nullable enable
+
+using System.Collections.Generic;
+
+namespace JfLint.Ui;
+
+/// <summary>
+/// What a toolbar button is: a glyph, a label, a tooltip and whether it needs a row.
+/// </summary>
+/// <param name="Key">Its name, for wiring it up and finding it again.</param>
+/// <param name="Glyph">A character from Segoe MDL2 Assets.</param>
+/// <param name="LabelKey">Its caption, as a language key.</param>
+/// <param name="TipKey">Its tooltip, as a language key.</param>
+/// <param name="NeedsRow">Whether it only means anything with a row selected.</param>
+public sealed record ToolbarButton(
+    string Key, string Glyph, string LabelKey, string TipKey, bool NeedsRow);
+
+/// <summary>
+/// The toolbar, as a table.
+/// </summary>
+/// <remarks>
+/// A null entry is a separator. Building the buttons from this rather than writing eight of
+/// them out follows the same rule as the tabs, for the same reason: a ninth button added to
+/// the XAML but forgotten in the enable-and-disable loop is a button that looks usable and
+/// does nothing.
+/// </remarks>
+public static class Toolbar
+{
+    /// <summary>Gets the buttons, left to right.</summary>
+    /// <remarks>
+    /// The glyphs are escapes rather than the characters themselves. They live in Unicode's
+    /// private use area, where what is drawn depends entirely on the font - pasted into a
+    /// source file they are unreadable, unsearchable, and easy to get wrong with nothing
+    /// saying so.
+    /// </remarks>
+    public static IReadOnlyList<ToolbarButton?> Buttons { get; } =
+    [
+        new("Refresh", "\uE72C", "ToolbarRefreshAll", "ToolbarRefreshAllTip", false),
+        new("RefreshTab", "\uE895", "ToolbarRefreshTab", "ToolbarRefreshTabTip", false),
+        null,
+        new("OpenFolder", "\uE838", "ToolbarOpenFolder", "ToolbarOpenFolder", true),
+        new("CopyFolder", "\uE8C8", "ToolbarCopyFolder", "ToolbarCopyFolder", true),
+        null,
+        new("OpenUrl", "\uE774", "ToolbarOpenUrl", "ToolbarOpenUrlTip", true),
+        new("CopyUrl", "\uE71B", "ToolbarCopyUrl", "ToolbarCopyUrlTip", true),
+        null,
+        new("EverythingSeries", "\uE721", "ToolbarEverythingSeries", "ToolbarEverythingSeriesTip", true),
+        new("EverythingSeason", "\uE721", "ToolbarEverythingSeason", "ToolbarEverythingSeasonTip", true)
+    ];
+}

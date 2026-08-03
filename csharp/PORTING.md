@@ -296,11 +296,48 @@ to 20 px looks perfectly fine in the source.
 `Screenshot.Save` takes a scale: 1 for layout, 6 or so when the question is where glyphs sit
 inside their line, because a 2 px shift is not resolvable at 1.
 
+### Toolbar, zoom, search and remembered state
+
+The toolbar is a table too - `Toolbar.Buttons`, a null entry being a separator - and it is
+built and enabled from that one list. A button added to the XAML but forgotten in the
+enable-and-disable loop is a button that looks usable and does nothing.
+
+**Its glyphs are written as `` escapes, not as the characters.** They live in Unicode's
+private use area, so what is drawn depends entirely on the font: pasted into a source file
+they are invisible, unsearchable, and easy to get wrong with nothing saying so. That is not
+theoretical - the first attempt at this file looked like eight empty strings in every tool
+that read it, while the characters were in fact there.
+
+**The zoom is one `ScaleTransform` handed to several parents**, not copied. A tooltip lives
+in its own popup window and is therefore not a visual child of the zoomed content, so it
+stays at 100 % unless it is given the same transform - measured, 282x26 px at 100 % and at
+140 % alike until it was. One implicit `ToolTip` style covers every tooltip there will ever
+be, including on controls added later.
+
+**The remembered state is the PowerShell tool's own file**, `Jellyfin-Lint-WpfState.json`,
+because the grid names already match. So a zoom set in one is the zoom in the other. It is
+**patched rather than rewritten**: that file also holds the removal dialog's size and the
+mismatch tab's splitter, which this build knows nothing about, and serialising a C# type over
+the top would delete them. Verified - after a run, `Remove_Width` and `Split_Mismatch_Top`
+are still there and the zoom came back as 1.4.
+
+**The search box filters over the columns the tab SHOWS**, plus its group headings, and not
+over every property of the row. Finding a row for a reason the reader cannot see reads as the
+filter being broken. Placeholders always pass, or an empty group would lose its heading the
+moment anything was typed.
+
 ### Still missing from the window
 
-Toolbar, zoom, search box, saved column widths and window state, the Everything buttons, the
-"remove from Jellyfin" action the `Victims` list exists for, and per-tab refresh. The scans
-all start at once when it opens, and that is all it does so far.
+* **"Remove from Jellyfin"**, which is what the `Victims` list on the stale and dead-end rows
+  exists for. Deliberately not built in the same pass as the rest: it deletes library
+  entries, it needs the plugin's `DeleteItemKeepFile` route, and the disk state has to be
+  re-checked immediately before rather than trusted from the scan. It deserves its own pass,
+  with the owner's consent as part of it.
+* The mismatch tab's **"checked, this is fine" list**, which the PowerShell version keeps in
+  `Jellyfin-Lint-MismatchOk.json`.
+* **Context menus** - and when they arrive, each one needs the zoom transform assigning to
+  it. Unlike tooltips they cannot be covered by an implicit style.
+* Twelve tabs **wrap onto two rows**. That was not a question at seven.
 
 ### Config: `jf-lint-config.csx`, compiled when the tool STARTS
 
