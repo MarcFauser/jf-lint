@@ -29,6 +29,22 @@ pwsh -File acceptance\check-csharp-batch.ps1 mismatch     # or just one
 Each writes its rows to `..\tmp\csharp-<check>.json` and prints the comparison. The JSON is
 scratch — `tmp\` is gitignored, this directory is not.
 
+## `probe-rowmenu.ps1` — the window, not a check
+
+The odd one out: it builds the real window offscreen, waits for every scan, and reports per
+tab whether the grid has a context menu and whether that menu's transform is **reference**
+equal to the window's zoom. Both are failure modes that neither a build nor a screenshot can
+see — a tab without a menu simply has no right-click, and a menu with its own transform
+stays at 100 % beside content scaled to 140 %.
+
+It also opens the menu on a tab whose rows can be removed and on one whose cannot, because
+"always enabled" and "correct" look identical on one sample.
+
+> Its first two versions found no grid at all — `FindName` does not resolve names assigned
+> in code, and a `TabControl` hosts the selected content itself rather than under the
+> `TabItem` — and reported *"0 tabs without a menu"* for it. There is a positive control now
+> that throws instead. Worth remembering when reading any line here that says OK.
+
 ## What "passed" means, and what it does not
 
 The line to look for is **`every field of every row identical`**. Anything else is a
