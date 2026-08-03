@@ -125,7 +125,7 @@ It also brought the first **user-scoped** query, and the first serialisation tra
 every row would have come out as three properties. Passed as `object` it uses the runtime
 type.
 
-Verified on 2026-08-02 by `..\tmp\check-csharp-log.ps1` and `check-csharp-duplicates.ps1`:
+Verified on 2026-08-02 by `..\acceptance\check-csharp-log.ps1` and `check-csharp-duplicates.ps1`:
 both run against the same server minutes apart, then every field of every row is compared
 with `-cne`, which is case-sensitive - `-ne` on strings is not, and would have hidden
 exactly the kind of difference this is looking for.
@@ -227,14 +227,22 @@ depending on who answered first.
 Nothing. The checks are done; what is missing is around them - see "Still missing from the
 window".
 
-**The harness is the reason this is feasible.** `..\tmp\check-xaml.ps1`,
-`check-scans.ps1` and `check-lang.ps1` test the *output* - row shape, group counts,
-resolved names, language symmetry - not the implementation. They run against the C#
-build unchanged and are the acceptance test for every ported check.
+**The harness is the reason this is feasible**, and it lives in `..\acceptance\`. Six
+scripts, one per check or group of checks, each running the PowerShell scan and its port
+against the same server and comparing every field of every row with `-cne`. They found
+three defects that reading the sources had not, one of them live since the day the plugin
+was installed. `..\acceptance\README.md` says what each covers and what "passed" means.
 
-> **They are not in git.** `tmp/` is gitignored, so the acceptance harness lives one
-> `Remove-Item` away from being gone. Worth moving somewhere versioned before the port
-> leans on it much harder than it already does.
+They used to sit in the gitignored `tmp\`, which put the only evidence that a check is
+ported one `Remove-Item` from being gone. Their **output** still goes to `tmp\` - that part
+is scratch.
+
+> **A correction that moving them turned up.** This file used to name `check-xaml.ps1`,
+> `check-scans.ps1` and `check-lang.ps1` as the harness and claim they "run against the C#
+> build unchanged". They do not, and cannot: all three read `jf-lint.ps1` - its XAML
+> here-string, its scriptblocks, its `{{Key}}` placeholders - and this build has compiled
+> XAML and no placeholders at all. They are the PowerShell tool's own tests and they go
+> with it. They stayed in `tmp\`.
 
 ## The window
 

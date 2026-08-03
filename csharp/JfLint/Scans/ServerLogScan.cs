@@ -16,7 +16,7 @@ namespace JfLint.Scans;
 /// <remarks>
 /// <para>
 /// Ported one-for-one from the PowerShell <c>$scanLogScript</c>, deliberately including the
-/// details that look arbitrary, because <c>..\tmp\check-csharp-log.ps1</c> compares the two
+/// details that look arbitrary, because <c>acceptance\check-csharp-log.ps1</c> compares the two
 /// row for row and every one of them shows up as a difference: the two spaces before the
 /// count, the timestamp cut to the minute, the count sorted as <c>999999 - n</c> so the most
 /// frequent message comes first.

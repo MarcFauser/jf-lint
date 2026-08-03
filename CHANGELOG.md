@@ -69,10 +69,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   so both names get the count they deserve. Found by holding the PowerShell rows against the
   ported C# ones - both were wrong, in the same place, in different ways.
 
+### Changed
+- **The acceptance harness is versioned.** The six `check-csharp-*.ps1` scripts that compare
+  each ported check against its PowerShell original moved from the gitignored `tmp/` into
+  `acceptance/`. They are the only thing that says a check is ported - they found three
+  defects, one of them live since the day the plugin was installed - and they sat one
+  `Remove-Item` away from being gone. Their JSON output still goes to `tmp/`, because that
+  is scratch and this is not.
+  Corrected on the way: `PORTING.md` claimed `check-xaml.ps1`, `check-scans.ps1` and
+  `check-lang.ps1` "run against the C# build unchanged". They do not. All three read
+  `jf-lint.ps1` - its XAML here-string, its scriptblocks, its `{{Key}}` placeholders - and
+  test the PowerShell tool, which has none of those in common with a build whose XAML is
+  compiled.
+
 ### Added
 - **The C# rewrite has its first ported check.** The server-log tab now exists twice: as
   `$scanLogScript` in `jf-lint.ps1` and as `csharp/JfLint/Scans/ServerLogScan.cs`, and
-  `tmp/check-csharp-log.ps1` runs both against the same server and compares all seven
+  `acceptance/check-csharp-log.ps1` runs both against the same server and compares all seven
   fields of all 49 rows. They are identical, and so are the exe and the no-SDK Add-Type
   build - two different compilers on the same source. 1.6 s becomes 0.3 s.
   With it the foundation every other check needs: the language table with per-key English

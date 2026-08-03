@@ -101,7 +101,7 @@ public static class Program
     /// </summary>
     /// <remarks>
     /// This exists for the acceptance harness, not for the finished tool: the rows go to a
-    /// file so <c>..\tmp\check-csharp-*.ps1</c> can hold them against what the PowerShell
+    /// file so <c>acceptance\check-csharp-*.ps1</c> can hold them against what the PowerShell
     /// scriptblock produces from the same server. Comparing the two is the only thing that
     /// says a check is ported - reading the C# and deciding it looks equivalent is what
     /// produced most of the bugs this rewrite is meant to remove.
