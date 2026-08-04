@@ -17,6 +17,32 @@ pwsh -File acceptance\check-csharp-batch.ps1              # all six of its check
 pwsh -File acceptance\check-csharp-batch.ps1 mismatch     # or just one
 ```
 
+### Run the tool once after a rebuild, before the probes
+
+The three `probe-*.ps1` scripts load `jf-lint.dll` **into the PowerShell process** rather
+than starting the exe, and that has one precondition:
+
+```powershell
+csharp\jf-lint.cmd --scan unassigned --lang en    # cheapest scan there is; refreshes the cache
+```
+
+Without it, the first probe after a rebuild dies with
+
+```
+Could not load file or assembly 'Microsoft.CodeAnalysis, Version=5.6.0.0' ...
+The located assembly's manifest definition does not match the assembly reference.
+```
+
+The reason is not obvious from that message. `jf-lint-config.csx` is compiled at startup and
+cached against **both** the config and the tool, so a rebuild makes the cache stale and the
+next start has to run Roslyn — and PowerShell 7 ships its own Roslyn, already loaded, at a
+different version. Starting the exe once recompiles the cache in its own process, and every
+probe after that is a cache hit and never touches Roslyn at all.
+
+It is not a defect in the probes and not one in the tool. It is what loading a WPF
+application into a host that has its own compiler costs, and it only bites in the one
+window between a rebuild and the first run.
+
 | script | check |
 |---|---|
 | `check-csharp-log.ps1` | server log |
