@@ -10,6 +10,11 @@
 
     Structural, on purpose: it asks whether the object graph is right, which is what breaks.
     Whether the menu LOOKS right is a different question and a screenshot answers it.
+
+    NOTE it backs up Jellyfin-Lint-WpfState.json and puts it back. Closing the window SAVES
+    that file - zoom, column widths, splitter ratio - and this window is an offscreen one at
+    the default size that nobody arranged. Measured the hard way: a probe that set the zoom
+    to measure something left the user's window at 250 % afterwards.
 #>
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -17,6 +22,13 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $dll = Join-Path $root 'csharp\JfLint\bin\Debug\net10.0-windows\jf-lint.dll'
 if (-not (Test-Path -LiteralPath $dll)) { throw "not built: $dll" }
+
+$stateFile = Join-Path $root 'Jellyfin-Lint-WpfState.json'
+$tmpDir = Join-Path $root 'tmp'
+if (-not (Test-Path -LiteralPath $tmpDir)) { $null = New-Item -ItemType Directory -Path $tmpDir }
+$stateBackup = Join-Path $tmpDir 'WpfState.probe-backup.json'
+$hadState = Test-Path -LiteralPath $stateFile
+if ($hadState) { Copy-Item -LiteralPath $stateFile -Destination $stateBackup -Force }
 
 # WPF needs STA, and pwsh's own apartment is not reliably that.
 $sb = {
@@ -130,18 +142,28 @@ $sb = {
     [pscustomobject]@{ Menus = $out.ToArray(); Enabled = $enabled.ToArray() }
 }
 
-$rs = [runspacefactory]::CreateRunspace()
-$rs.ApartmentState = 'STA'
-$rs.ThreadOptions = 'ReuseThread'
-$rs.Open()
-$ps = [powershell]::Create()
-$ps.Runspace = $rs
-$null = $ps.AddScript($sb.ToString()).AddArgument($dll)
-$result = @($ps.Invoke())[0]
-foreach ($e in $ps.Streams.Error) { "  ERROR: $e" }
-$ps.Dispose()
-$rs.Close()
+try
+{
+    $rs = [runspacefactory]::CreateRunspace()
+    $rs.ApartmentState = 'STA'
+    $rs.ThreadOptions = 'ReuseThread'
+    $rs.Open()
+    $ps = [powershell]::Create()
+    $ps.Runspace = $rs
+    $null = $ps.AddScript($sb.ToString()).AddArgument($dll)
+    $result = @($ps.Invoke())[0]
+    foreach ($e in $ps.Streams.Error) { "  ERROR: $e" }
+    $ps.Dispose()
+    $rs.Close()
+}
+finally
+{
+    # The window saved its own state on close, over the user's. Put it back whatever happened.
+    if ($hadState) { Copy-Item -LiteralPath $stateBackup -Destination $stateFile -Force }
+    elseif (Test-Path -LiteralPath $stateFile) { Remove-Item -LiteralPath $stateFile -Force }
+}
 
+if (-not $result) { throw 'the probe returned nothing' }
 $rows = @($result.Menus)
 $rows | Format-Table Tab, HasGrid, HasMenu, Items, SameZoom, Labels -AutoSize
 '  --- do the entries grey out? ---'

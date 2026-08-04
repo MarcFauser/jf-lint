@@ -27,6 +27,13 @@ $hadFile = Test-Path -LiteralPath $okFile
 if ($hadFile) { Copy-Item -LiteralPath $okFile -Destination $backup -Force }
 '  backup: {0}' -f $(if ($hadFile) { '{0} bytes' -f (Get-Item $backup).Length } else { 'no file yet' })
 
+# The window state too. Closing the window SAVES it - zoom, column widths, splitter ratio -
+# and this is an offscreen window at the default size that nobody arranged.
+$stateFile = Join-Path $root 'Jellyfin-Lint-WpfState.json'
+$stateBackup = Join-Path $tmp 'WpfState.probe-backup.json'
+$hadState = Test-Path -LiteralPath $stateFile
+if ($hadState) { Copy-Item -LiteralPath $stateFile -Destination $stateBackup -Force }
+
 $sb = {
     param($dll, $okFile)
     Set-StrictMode -Version Latest
@@ -162,6 +169,9 @@ try
 }
 finally
 {
+    if ($hadState) { Copy-Item -LiteralPath $stateBackup -Destination $stateFile -Force }
+    elseif (Test-Path -LiteralPath $stateFile) { Remove-Item -LiteralPath $stateFile -Force }
+
     # Whatever happened above, the user's list goes back exactly as it was.
     if ($hadFile)
     {
