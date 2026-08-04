@@ -6,6 +6,14 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>jf-lint</AssemblyName>
     <RootNamespace>JfLint</RootNamespace>
+
+    <!-- The version, and the ONLY place it is written. AppInfo reads it back off the
+         assembly, so the title bar and the log line cannot drift from it - the same rule the
+         PowerShell tool states in its own header for $script:Version.
+
+         It continues that tool's numbering instead of restarting at 1.0: same tool, same
+         repository, same CHANGELOG. A rewritten implementation is not a new product. -->
+    <Version>1.5.0</Version>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- Off. It was load-bearing while the Add-Type route existed; it is a style choice now,
@@ -17,6 +25,29 @@
          into it by way of some other switch. -->
     <PublishTrimmed>false</PublishTrimmed>
     <PublishAot>false</PublishAot>
+  </PropertyGroup>
+
+  <!-- Only when publishing a single file, so the ordinary build is untouched.
+
+       Without this, a single-file build of THIS tool is useless and then impossible. Useless
+       because Roslyn needs reference assemblies as FILES and a bundled app has none - the
+       config could not be compiled, measured as "no trusted platform assemblies". Impossible
+       because the single-file analyzer then fails the build outright: IL3000 on the
+       Assembly.Location that the config cache compares against, and warnings are errors here.
+
+       Self-extraction settles both. The bundle unpacks to a per-version temp directory on
+       first run, so every assembly has a real path again: TPA is populated, Location works,
+       and the config compiles exactly as it does in a normal build.
+
+       Measured, publishing self-contained win-x64:
+         first run   2.40 s   unpacking, plus compiling the config
+         after that  0.44 s   identical to the framework-dependent build's 0.45 s
+
+       So Basic.Reference.Assemblies is NOT needed. It would also not have been enough on its
+       own: it ships the base class library, and jf-lint-config.csx says `using JfLint;` and
+       implements IUserConfig - types from this assembly, which that package cannot provide. -->
+  <PropertyGroup Condition="'$(PublishSingleFile)' == 'true'">
+    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
 
     <!-- Conditional because logo\ is gitignored: the icon is the user's, not the project's,
          and a fresh clone still has to build. Without it the exe just gets the default. -->

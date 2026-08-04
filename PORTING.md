@@ -582,19 +582,33 @@ second half is the one that is easy to miss: the compiled config holds reference
 JfLint assembly, so adding a property to `Config` makes the cache stale without the `.csx`
 changing by a byte.
 
-#### What this costs: no single-file publish
+#### What this cost, until it did not: the single-file publish
 
-Roslyn needs reference assemblies **as files on disk**, and a single-file build has none -
-they are inside the exe. Measured, not assumed:
+Roslyn needs reference assemblies **as files on disk**, and a bundled single-file build has
+none - they are inside the exe:
 
 ```
 [jf-lint err ] InvalidOperationException: no trusted platform assemblies -
                the config cannot be compiled in a single-file build
 ```
 
-The framework-dependent publish runs fine. If a single-file build is ever wanted, the way
-out is `Basic.Reference.Assemblies`, which ships reference assemblies as embedded resources
-- another package and another ~10 MB. Not done, because nothing needs it yet.
+**Settled by one switch**, `IncludeAllContentForSelfExtract`, conditional on
+`PublishSingleFile` so the ordinary build is untouched. The bundle unpacks to a per-version
+temp directory on first run, every assembly has a path again, and the config compiles as it
+does anywhere else. Measured: 2.40 s on the first run, 0.44 s on every one after - against
+0.45 s for the framework-dependent build.
+
+Worth recording that the obvious answer was the wrong one. `Basic.Reference.Assemblies` was
+the plan, and it would not have been enough: it ships the base class library, while
+`jf-lint-config.csx` says `using JfLint;` and implements `IUserConfig` - types out of this
+assembly, which no reference-assembly package can provide. That route ends in embedding a
+reference assembly of the tool itself as a resource.
+
+And without the switch the single-file publish does not merely misbehave, it does not build:
+the single-file analyzer raises IL3000 on the `Assembly.Location` the config cache compares
+against, and warnings are errors here.
+
+See `..\RELEASING.md` for the rest of what a release needs.
 
 `..\jf-lint-types.ps1` disappears with the PowerShell tool: it exists only because
 PowerShell has no types, and here `Config.cs` is an ordinary class.

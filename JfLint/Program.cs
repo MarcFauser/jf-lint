@@ -29,7 +29,7 @@ public static class Program
         try
         {
             UseUtf8OnTheConsole();
-            Log.Info("jf-lint starting on an " + Thread.CurrentThread.GetApartmentState() + " thread");
+            Log.Info(AppInfo.Title + " starting on an " + Thread.CurrentThread.GetApartmentState() + " thread");
             Log.Info("arguments: " + (args.Length == 0 ? "(none)" : string.Join(" ", args)));
             WarnIfSourcesAreNewer();
 

@@ -125,6 +125,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   compiled.
 
 ### Added
+- **The C# tool has a version number, and it is `1.5.0`** — the PowerShell tool's, continued
+  rather than restarted, because it is the same tool in the same repository with the same
+  changelog. Written once, in `JfLint.csproj`; `AppInfo` reads it back off the assembly, so
+  the title bar (`Jellyfin Lint v1.5.0 - <server>`) and the startup log line cannot drift
+  from it. That is the rule the PowerShell version states in its own header for
+  `$script:Version`.
+- **The single-file publish works.** It could not before: Roslyn compiles the config at
+  startup and needs reference assemblies as files, which a bundled app has none of — and the
+  single-file analyzer would not even let it build, raising IL3000 on the `Assembly.Location`
+  the config cache compares against. `IncludeAllContentForSelfExtract` settles both, and it
+  is conditional on `PublishSingleFile` so the ordinary build is untouched. Measured: 2.40 s
+  on the first run while it unpacks and compiles the config, 0.44 s on every run after —
+  against 0.45 s for the framework-dependent build.
+  `Basic.Reference.Assemblies` was the plan and turned out to be both unnecessary and
+  insufficient: it ships the base class library, while the config says `using JfLint;` and
+  implements `IUserConfig`, which are types out of the tool's own assembly.
+- **`RELEASING.md`** — what a GitHub release has to decide, with the sizes measured and the
+  three files that must never end up in the zip. The workflow itself is not written yet.
 - **The tab strip can be moved down the left-hand side, and stays where it is put.** Fifteen
   tabs do not fit across the top at any useful zoom, so they wrap and the strip takes a second
   row of height. Down the side they cannot wrap: measured at 140 % with the real headers, the

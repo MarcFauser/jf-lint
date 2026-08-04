@@ -70,7 +70,7 @@ public partial class MainWindow : Window
         InitializeComponent();
 
         TabRegistry.Verify();
-        Title = "jf-lint  -  " + session.Config.ServerUrl;
+        Title = AppInfo.Title + "  -  " + session.Config.ServerUrl;
         _zoom = (ScaleTransform)FindName("Zoom");
 
         BuildToolbar();
