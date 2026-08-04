@@ -934,6 +934,37 @@ public partial class MainWindow : Window
             case "Remove":
                 RemoveSelected();
                 break;
+
+            case "TabStrip":
+                SetTabStrip(Tabs_Main.TabStripPlacement != Dock.Left);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Puts the tab strip along the side or back across the top.
+    /// </summary>
+    /// <param name="left">True for the side.</param>
+    /// <remarks>
+    /// <para>
+    /// Fifteen tabs do not fit across the top at any zoom above about 120 %, so they wrap and
+    /// the strip eats a second row of height. Down the side they cannot wrap at all: measured
+    /// at 140 %, the fifteen take 419 px of the 1,149 available, which leaves room for a good
+    /// many more. It costs 236 px of width, which is the trade.
+    /// </para>
+    /// <para>
+    /// Safe to flip while running - measured rather than assumed, because the rows are bound,
+    /// the columns carry restored widths and one tab has a second grid and a splitter. After a
+    /// flip and a flip back: same rows, same widths, and the context menus still hold the
+    /// window's own zoom transform rather than a fresh copy.
+    /// </para>
+    /// </remarks>
+    private void SetTabStrip(bool left)
+    {
+        Tabs_Main.TabStripPlacement = left ? Dock.Left : Dock.Top;
+        if (_buttons.TryGetValue("TabStrip", out var button))
+        {
+            button.ToolTip = Lang.T(left ? "ToolbarTabStripTipTop" : "ToolbarTabStripTip");
         }
     }
 
@@ -1122,6 +1153,7 @@ public partial class MainWindow : Window
         }
 
         SetZoom(_state.Number("Zoom") ?? 1.0);
+        SetTabStrip(_state.Flag("TabsOnTheSide"));
         if (_state.Flag("Maximized")) { this.WindowState = System.Windows.WindowState.Maximized; }
 
         foreach (var page in _pages.Values)
@@ -1130,8 +1162,26 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether this window may write the state file.
+    /// </summary>
+    /// <remarks>
+    /// Off for the offscreen render. That window sits at -10000,-10000 at the default size
+    /// and nobody arranged it, so saving its position writes coordinates no screen has over
+    /// the ones the user chose. The bounds check on the way back in rejects them, so the
+    /// window still opens - it just opens somewhere else, and the position is gone.
+    /// Measured, after several screenshot runs had quietly replaced 4478,973 with
+    /// -10000,-10000.
+    /// </remarks>
+    public bool MaySaveState { get; set; } = true;
+
     private void SaveState()
     {
+        if (!MaySaveState)
+        {
+            return;
+        }
+
         var maximized = this.WindowState == System.Windows.WindowState.Maximized;
         _state.Set("Maximized", maximized);
 
@@ -1147,6 +1197,12 @@ public partial class MainWindow : Window
         }
 
         _state.Set("Zoom", _zoom.ScaleX);
+
+        // A key the PowerShell tool knows nothing about. Safe, because the state file is
+        // PATCHED rather than rewritten - its own keys survive this build and this one
+        // survives it.
+        _state.Set("TabsOnTheSide", Tabs_Main.TabStripPlacement == Dock.Left);
+
         foreach (var page in _pages.Values)
         {
             page.SaveColumns(_state);

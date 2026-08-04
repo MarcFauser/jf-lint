@@ -49,6 +49,11 @@ public static class Toolbar
         null,
 
         // Last, and on its own. It is the only button here that changes anything.
-        new("Remove", "\uE74D", "ToolbarRemove", "ToolbarRemoveTip", true)
+        new("Remove", "\uE74D", "ToolbarRemove", "ToolbarRemoveTip", true),
+        null,
+
+        // A view control rather than an action, which is why it sits beside the zoom at the
+        // far end and why NeedsRow is false: it means the same thing with nothing selected.
+        new("TabStrip", "\uE700", "ToolbarTabStrip", "ToolbarTabStripTip", false)
     ];
 }

@@ -472,9 +472,53 @@ The 12 come from 10 stored entries, which is right rather than a bug: one folder
 several items - *Children of Dune* is three films in one folder, and one series entry covers
 four season folders.
 
+### The tab strip, and where that setting lives
+
+Fifteen tabs do not fit across the top. The **☰ Tabs** button moves the strip down the
+left-hand side, where it cannot wrap at all, and the choice is remembered.
+
+Measured at 140 %, with the real headers - the counts are what make a tab wide, so measuring
+before the scans finish measures a window nobody sees:
+
+| | |
+|---|---|
+| across the top | wraps; the strip takes a second row of height |
+| down the side | 15 items, 419 px of the 1,149 available, 236 px wide |
+
+So the trade is height for width, and there is room down the side for a good many more tabs
+before it becomes a question again.
+
+**Safe to flip while running**, which was measured rather than assumed: the rows are bound,
+the columns carry restored widths, and one tab has a second grid under a splitter. After a
+flip and a flip back the rows, the widths and the context menus are unchanged - and the
+menus still hold the window's *own* zoom transform rather than a fresh copy.
+
+**It goes in the state file, not the config**, and that is the same rule as the window size:
+
+* The config is **input**, written by hand. The tab strip is chosen by clicking, so it is
+  **output**. Merging them means a program that rewrites its user's source code.
+* And it would cost something measurable. `jf-lint-config.csx` is compiled at startup and
+  cached against its timestamp, so writing to it on close invalidates that cache every time:
+  **0.47 s becomes 2.45 s**, on every run, for one file fewer.
+
+The state file is shared with the PowerShell tool, which knows nothing about
+`TabsOnTheSide` - safe, because that file is patched rather than rewritten, so its keys
+survive this build and this one survives it.
+
+#### The offscreen render must not save the window state
+
+Found while testing the above, and older than it: `--screenshot` puts the window at
+-10000,-10000, and closing it wrote **that** over the position the user had arranged. The
+bounds check on the way back in rejects the nonsense coordinates, so the window still opens -
+it just opens somewhere else, and the arrangement is gone without a word.
+
+`MaySaveState` is off for that path now. The probes in `..\acceptance\` back the file up and
+restore it for the same reason: they close an offscreen window at the default size that
+nobody arranged.
+
 ### Still missing from the window
 
-* Fifteen tabs **wrap onto two rows**. That was not a question at seven.
+Nothing known.
 * The diagnosis shapes for **episodes without a season** and **orphaned extras** are written
   but unexercised - both checks answer zero rows on this library, the same caveat their
   scans carry.

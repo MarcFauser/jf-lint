@@ -100,7 +100,7 @@
   "StScanFolders": "Durchsuche die Bibliothekswurzeln auf der Platte… das dauert rund zwei Minuten.",
   "StScanLog": "Hole das Server-Protokoll der letzten 7 Tage… rund 30 MB.",
   "StStartFailed": "Konnte nicht gestartet werden: {0}",
-  "StSelectEpisode":"Erst eine Episodenzeile auswählen.",
+  "StSelectEpisode": "Erst eine Episodenzeile auswählen.",
   "StSelectEpisodeUrl": "Erst eine Episodenzeile auswählen (keine Staffel-URL).",
   "StSelectFile": "Erst eine Dateizeile auswählen.",
   "StSelectRow": "Erst eine Zeile auswählen.",
@@ -212,5 +212,8 @@
   "WarnRouteSlow": "✖ {0}: Das JFLint-Plugin hat nicht geantwortet ({1}) - diese Prüfung wurde hier selbst gerechnet. Das war die Wartezeit.",
   "WarnScan": "⚠ Library-Scan läuft…",
   "WarnScanPercent": "⚠ Library-Scan läuft… {0} %",
-  "WarnScanTip": "Ein Jellyfin-Bibliotheks-Scan läuft – die Zahlen können unvollständig sein. Nach dem Scan im Tool auf Aktualisieren klicken."
+  "WarnScanTip": "Ein Jellyfin-Bibliotheks-Scan läuft – die Zahlen können unvollständig sein. Nach dem Scan im Tool auf Aktualisieren klicken.",
+  "ToolbarTabStrip": "Tabs",
+  "ToolbarTabStripTip": "Stellt die Tab-Leiste an den linken Rand. Fünfzehn Tabs passen oben nicht in eine Zeile und brechen um; seitlich können sie das nicht. Kostet etwas Breite.",
+  "ToolbarTabStripTipTop": "Stellt die Tab-Leiste wieder nach oben. Das gibt die Breite zurück, und die Tabs brechen wieder auf zwei Zeilen um."
 }

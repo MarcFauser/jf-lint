@@ -70,6 +70,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   ported C# ones - both were wrong, in the same place, in different ways.
 
 ### Fixed
+- **The offscreen render was overwriting the saved window position.** `--screenshot` puts the
+  window at -10000,-10000 so it has a layout to render, and closing it wrote those
+  coordinates into `Jellyfin-Lint-WpfState.json` over the position the user had arranged. The
+  bounds check on the way back in rejects them, so the window still opened — somewhere else,
+  with the arrangement gone and nothing said. That path no longer saves state at all.
+  The same applied to the acceptance probes, which close an offscreen window of their own;
+  they now back the file up and restore it.
 - **The C# build was destroying every character Windows has no code page for.** .NET encodes
   console output in the machine's code page and silently replaces what it cannot represent
   with a question mark - in the encoder, before anything reaches the terminal. Measured on a
@@ -93,6 +100,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   compiled.
 
 ### Added
+- **The tab strip can be moved down the left-hand side, and stays where it is put.** Fifteen
+  tabs do not fit across the top at any useful zoom, so they wrap and the strip takes a second
+  row of height. Down the side they cannot wrap: measured at 140 % with the real headers, the
+  fifteen take 419 px of the 1,149 available and cost 236 px of width.
+  The choice lives in `Jellyfin-Lint-WpfState.json` beside the zoom, not in
+  `jf-lint-config.csx`. The config is input, written by hand; a placement chosen by clicking
+  is output — and writing to the config on close would invalidate its compile cache every
+  time, taking every start from 0.47 s to 2.45 s.
 - **The C# name-vs-folder tab has its "checked, this is fine" list.** A second grid under the
   first, reading and writing the same `Jellyfin-Lint-MismatchOk.json` the PowerShell tool
   uses, so a decision made in one is a decision in the other. A low overlap is a signal, not

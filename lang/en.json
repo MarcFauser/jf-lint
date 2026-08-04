@@ -100,7 +100,7 @@
   "StScanFolders": "Walking the library roots on disk… this takes about two minutes.",
   "StScanLog": "Fetching the server log of the last 7 days… about 30 MB.",
   "StStartFailed": "Could not be started: {0}",
-  "StSelectEpisode":"Select an episode row first.",
+  "StSelectEpisode": "Select an episode row first.",
   "StSelectEpisodeUrl": "Select an episode row first (no season URL).",
   "StSelectFile": "Select a file row first.",
   "StSelectRow": "Select a row first.",
@@ -212,5 +212,8 @@
   "WarnRouteSlow": "✖ {0}: the JFLint plugin did not answer ({1}) - this check was computed here instead. That is what the waiting was.",
   "WarnScan": "⚠ Library scan running…",
   "WarnScanPercent": "⚠ Library scan running… {0} %",
-  "WarnScanTip": "A Jellyfin library scan is running - the numbers can be incomplete. Click Refresh once the scan has finished."
+  "WarnScanTip": "A Jellyfin library scan is running - the numbers can be incomplete. Click Refresh once the scan has finished.",
+  "ToolbarTabStrip": "Tabs",
+  "ToolbarTabStripTip": "Puts the tab strip down the left-hand side. Fifteen tabs do not fit across the top and wrap onto a second row; down the side they cannot wrap. It costs some width.",
+  "ToolbarTabStripTipTop": "Puts the tab strip back across the top. It gives the width back, and the tabs wrap onto a second row again."
 }

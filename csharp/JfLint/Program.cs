@@ -69,6 +69,10 @@ public static class Program
             // layout, and an element with no size renders as nothing at all.
             window.Left = -10000;
             window.Top = -10000;
+
+            // ...and because of that, this window must not save itself. It would write
+            // -10000,-10000 over the position the user arranged.
+            window.MaySaveState = false;
             window.AllScansFinished += () => window.Dispatcher.InvokeAsync(
                 () =>
                 {
