@@ -174,9 +174,23 @@
         </Grid.LayoutTransform>
 
         <DockPanel>
-            <ToolBarTray DockPanel.Dock="Top" IsLocked="True">
-                <ToolBar x:Name="Toolbar_Main" ToolBarTray.IsLocked="True"/>
-            </ToolBarTray>
+            <!--
+                Two trays, not one, because the actions belong at the left and the view
+                controls at the right edge. A ToolBar lays its items out left to right and
+                has no way to push the last of them over, so the right-hand group is its own
+                tray docked Right; the left one then takes whatever is left.
+
+                Docked FIRST, or DockPanel gives the remaining space to whichever came
+                before and the right-hand tray ends up in the middle.
+            -->
+            <DockPanel DockPanel.Dock="Top">
+                <ToolBarTray DockPanel.Dock="Right" IsLocked="True">
+                    <ToolBar x:Name="Toolbar_Right" ToolBarTray.IsLocked="True"/>
+                </ToolBarTray>
+                <ToolBarTray IsLocked="True">
+                    <ToolBar x:Name="Toolbar_Main" ToolBarTray.IsLocked="True"/>
+                </ToolBarTray>
+            </DockPanel>
 
             <StatusBar DockPanel.Dock="Bottom">
                 <StatusBarItem>

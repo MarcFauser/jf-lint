@@ -70,6 +70,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   ported C# ones - both were wrong, in the same place, in different ways.
 
 ### Fixed
+- **A fourth tab whose row order was undefined: the server log.** Two *different* messages can
+  share a repeat count and a timestamp to the millisecond — two database errors logged in the
+  same instant do — and those two were the whole sort key, so the rows were tied.
+  `Sort-Object` is not stable, so the pair swapped places between runs; the ported `OrderBy`
+  is, so the two implementations disagreed on exactly those rows and on nothing else. The
+  message is now the third key on both sides. Found because the comparison started reporting
+  it on every run, which is how a check earns being ignored.
 - **The offscreen render was overwriting the saved window position.** `--screenshot` puts the
   window at -10000,-10000 so it has a layout to render, and closing it wrote those
   coordinates into `Jellyfin-Lint-WpfState.json` over the position the user had arranged. The
@@ -87,6 +94,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   acceptance comparison ran on clean data. `Console.OutputEncoding` is now UTF-8.
 
 ### Changed
+- **The C# tool moved into the root and the PowerShell one into `powershell/`.** `csharp/`
+  was scaffolding for the port and is gone: `jf-lint.cmd`, `build.cmd`, `JfLint.slnx` and
+  `JfLint/` are the tool now.
+  The PowerShell version was **not** deleted, and the reason is not sentiment: the six
+  acceptance scripts pull their PowerShell scan out of `jf-lint.ps1` by name, so removing it
+  does not retire those checks, it guts them while they still appear to run. It goes when the
+  C# has had a while in daily use.
+  Five paths inside it had to follow. Its own files came along — the config and the types are
+  still beside it — but `lang/`, `logo/` and the two state files did not and must not: both
+  tools read and write those, so a decision made in one has to be the decision in the other.
+  And the `pre-commit` hook matched `^jf-lint\.ps1$`, anchored, so after the move it would
+  have matched nothing at all — a guard retiring in silence. It now covers both tools.
+- **The toolbar's view controls sit at the right-hand edge**, with the zoom to their left and
+  the actions still at the left. Two trays rather than one, because a `ToolBar` lays its
+  items out left to right and has no way to push the last of them over.
+  One measured consequence: at 200 % zoom the left tray no longer has room for the last
+  button and moves *Remove from Jellyfin* into its overflow popup. Still reachable, one click
+  further away. At 100 % and 140 % nothing is hidden.
 - **The acceptance harness is versioned.** The six `check-csharp-*.ps1` scripts that compare
   each ported check against its PowerShell original moved from the gitignored `tmp/` into
   `acceptance/`. They are the only thing that says a check is ported - they found three
@@ -142,7 +167,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   Found while looking at the output for the first time: a production year printed as
   `(2,017)`. A year is a label, not a quantity.
 - **The C# rewrite has its first ported check.** The server-log tab now exists twice: as
-  `$scanLogScript` in `jf-lint.ps1` and as `csharp/JfLint/Scans/ServerLogScan.cs`, and
+  `$scanLogScript` in `jf-lint.ps1` and as `JfLint/Scans/ServerLogScan.cs`, and
   `acceptance/check-csharp-log.ps1` runs both against the same server and compares all seven
   fields of all 49 rows. They are identical, and so are the exe and the no-SDK Add-Type
   build - two different compilers on the same source. 1.6 s becomes 0.3 s.

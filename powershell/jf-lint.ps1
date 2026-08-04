@@ -4911,7 +4911,12 @@ function Show-MissingWpf
             if ($warnCount -eq 0) {
                 $rows.Add([pscustomobject]@{ Group = $warnTitle; Series = ''; Finding = $Lang.TabLogEmpty; SortKey = ''; JellyfinFolder = ''; Sort1 = 1; IsPlaceholder = $true })
             }
-            @($rows | Sort-Object Sort1, SortKey)
+            # Finding as the third key, and it is not decoration: two distinct messages can
+            # share a repeat count AND a timestamp to the millisecond - two database errors
+            # logged in the same instant did - and Sort-Object is not a stable sort, so the
+            # pair came out in a different order on every run. The C# port's OrderBy IS
+            # stable, so the two disagreed on exactly those rows and on nothing else.
+            @($rows | Sort-Object Sort1, SortKey, Finding)
         }
 
         # ---- One scan pipeline for every tab ----
@@ -5635,6 +5640,12 @@ function Get-UiLanguage([string]$Dir, [string]$Culture)
 # Load config (dot-source GetConfig from the config PS1, same pattern as the
 # sibling Jellyfin projects). Explicit -ServerUrl/-ApiKey override the config.
 # ----------------------------------------------------------------------
+# This script moved into powershell\ when the C# rewrite took over the root. Its OWN files
+# came with it - the config and the types - and are still found next to it. The shared ones
+# did not, and must not: lang\, logo\ and the two state files are read and written by BOTH
+# tools, so a decision made in one has to be the decision in the other.
+$RootDir = Split-Path $PSScriptRoot -Parent
+
 if ([string]::IsNullOrWhiteSpace($ConfigPath))
 {
     $ConfigPath = Join-Path $PSScriptRoot 'jf-lint-config.ps1'
@@ -5934,11 +5945,11 @@ if ($OutView -eq 'WPF')
     # First existing icon candidate becomes the window icon (.ico preferred).
     # Precedence: -Language beats the config, the config beats the system UI language.
     $langWish = if ($Language) { $Language } else { $config.Language }
-    $uiLang   = Get-UiLanguage (Join-Path $PSScriptRoot 'lang') $langWish
+    $uiLang   = Get-UiLanguage (Join-Path $RootDir 'lang') $langWish
     # The English base separately: the console mirror of every status message uses it.
-    $uiLangEn = Get-UiLanguage (Join-Path $PSScriptRoot 'lang') 'en'
+    $uiLangEn = Get-UiLanguage (Join-Path $RootDir 'lang') 'en'
     $iconPath = @('logo\jellyfin.ico', 'logo\jellyfin.png', 'jellyfin.ico', 'jellyfin.png') |
-        ForEach-Object { Join-Path $PSScriptRoot $_ } |
+        ForEach-Object { Join-Path $RootDir $_ } |
         Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
         Select-Object -First 1
 
@@ -5947,8 +5958,8 @@ if ($OutView -eq 'WPF')
         -UserId $jellyfinUserId -ServerId $systemInfo.Id -PathMappings $pathMappings `
         -MediaFolders $config.MediaFolders `
         -EverythingPath $config.EverythingPath `
-        -StatePath (Join-Path $PSScriptRoot 'Jellyfin-Lint-WpfState.json') `
-        -OkListPath (Join-Path $PSScriptRoot 'Jellyfin-Lint-MismatchOk.json') `
+        -StatePath (Join-Path $RootDir 'Jellyfin-Lint-WpfState.json') `
+        -OkListPath (Join-Path $RootDir 'Jellyfin-Lint-MismatchOk.json') `
         -IconPath $iconPath -Lang $uiLang -LangEn $uiLangEn -IncludeSpecials:$IncludeSpecials `
         -SequentialScans:$SequentialScans
     exit 0

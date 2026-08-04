@@ -1,3 +1,0 @@
-# Build output. Derived from the sources and rebuilt whenever a .cs is newer.
-bin/
-obj/

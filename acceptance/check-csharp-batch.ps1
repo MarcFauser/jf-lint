@@ -13,7 +13,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path $PSScriptRoot -Parent
-. (Join-Path $root 'jf-lint-config.ps1')
+. (Join-Path $root 'powershell\jf-lint-config.ps1')
 $cfg = GetConfig
 
 # The JSON each run writes is scratch, not a result: it is large, it says nothing once the
@@ -80,7 +80,7 @@ $cases = [ordered]@{
 }
 
 $wanted = if ($args.Count) { @($args) } else { @($cases.Keys) }
-$src = Get-Content (Join-Path $root 'jf-lint.ps1') -Raw
+$src = Get-Content (Join-Path $root 'powershell\jf-lint.ps1') -Raw
 
 foreach ($name in $wanted)
 {
@@ -103,7 +103,7 @@ foreach ($name in $wanted)
     $out = Join-Path $tmp "csharp-$name.json"
     if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Force }
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
-    $log = & (Join-Path $root 'csharp\jf-lint.cmd') --scan $name --lang en --out $out
+    $log = & (Join-Path $root 'jf-lint.cmd') --scan $name --lang en --out $out
     $sw.Stop()
     $log | Where-Object { $_ -match 'finished|warn|err ' } | ForEach-Object { '  {0}' -f $_ }
     if (-not (Test-Path -LiteralPath $out)) { throw "the C# run for '$name' wrote no output file" }

@@ -1,11 +1,14 @@
 #!/bin/sh
-# Aborts the commit when the main script was changed but CHANGELOG.md
+# Aborts the commit when one of the tools was changed but CHANGELOG.md
 # is not committed alongside it.
 
 staged=$(git diff --cached --name-only)
 
-# Only relevant when the main script is part of the commit
-echo "$staged" | grep -q '^jf-lint\.ps1$' || exit 0
+# Both tools, and the paths are anchored. The PowerShell one moved into powershell\ when
+# the C# rewrite took the root, and an anchored pattern that still said '^jf-lint\.ps1$'
+# would have stopped matching anything - silently, which is the worst way for a guard to
+# retire.
+echo "$staged" | grep -qE '^(powershell/jf-lint\.ps1|JfLint/.*\.(cs|xaml|csproj))$' || exit 0
 
 # Is there a real change to CHANGELOG.md in this commit? Then we're good.
 if echo "$staged" | grep -q '^CHANGELOG\.md$'; then
@@ -13,7 +16,7 @@ if echo "$staged" | grep -q '^CHANGELOG\.md$'; then
 fi
 
 echo "" >&2
-echo "  ABORT: jf-lint.ps1 was changed but CHANGELOG.md was not." >&2
+echo "  ABORT: a tool was changed but CHANGELOG.md was not." >&2
 echo "  -> Add an entry under [Unreleased] in CHANGELOG.md" >&2
 echo "  -> bump the version in the script's .NOTES block if needed" >&2
 echo "" >&2

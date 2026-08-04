@@ -40,6 +40,20 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private readonly WindowSettings _state = WindowSettings.Load();
     private readonly ScaleTransform _zoom;
+
+    /// <summary>
+    /// The zoom percentage beside the view controls.
+    /// </summary>
+    /// <remarks>
+    /// A field rather than the last TextBlock found in the toolbar, which is what it used to
+    /// be: that lookup was right only while nothing else in there was a TextBlock, and the
+    /// tab-strip button's caption is one.
+    /// </remarks>
+    private readonly TextBlock _zoomLabel = new()
+    {
+        VerticalAlignment = VerticalAlignment.Center,
+        Margin = new Thickness(4, 0, 8, 0)
+    };
     private PathMap _paths = PathMap.Empty;
     private TextBlock? _appLogHeader;
     private TabItem? _appLogTab;
@@ -278,6 +292,19 @@ public partial class MainWindow : Window
                 continue;
             }
 
+            Toolbar_Main.Items.Add(BuildToolbarButton(button));
+        }
+
+        // The zoom first, then the view controls, in a tray of their own at the right edge.
+        Toolbar_Right.Items.Add(_zoomLabel);
+        foreach (var button in Toolbar.RightHandButtons)
+        {
+            Toolbar_Right.Items.Add(BuildToolbarButton(button));
+        }
+    }
+
+    private Button BuildToolbarButton(ToolbarButton button)
+    {
             var glyph = new TextBlock
             {
                 Text = button.Glyph,
@@ -310,19 +337,10 @@ public partial class MainWindow : Window
             control.Click += OnToolbarClick;
 
             _buttons[button.Key] = control;
-            Toolbar_Main.Items.Add(control);
-        }
-
-        Toolbar_Main.Items.Add(new Separator());
-        Toolbar_Main.Items.Add(new TextBlock
-        {
-            Name = "Zoom_Label",
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(4, 0, 4, 0)
-        });
+            return control;
     }
 
-    private TextBlock ZoomLabel => Toolbar_Main.Items.OfType<TextBlock>().Last();
+    private TextBlock ZoomLabel => _zoomLabel;
 
     /// <summary>
     /// Builds one tab from its definition.

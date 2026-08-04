@@ -39,12 +39,12 @@ else { '  de.json is complete  OK' }
 
 # ---- what the C# build asks for ------------------------------------------------------
 
-$dll = Join-Path $root 'csharp\JfLint\bin\Debug\net10.0-windows\jf-lint.dll'
+$dll = Join-Path $root 'JfLint\bin\Debug\net10.0-windows\jf-lint.dll'
 if (-not (Test-Path -LiteralPath $dll)) { throw "not built: $dll" }
 
 # The literals, from the sources. Covers Lang.T("Foo") and lang.T("Foo", ...) alike.
 $fromSource = [System.Collections.Generic.List[string]]::new()
-foreach ($f in (Get-ChildItem (Join-Path $root 'csharp\JfLint') -Recurse -Filter '*.cs' |
+foreach ($f in (Get-ChildItem (Join-Path $root 'JfLint') -Recurse -Filter '*.cs' |
                 Where-Object { $_.FullName -notmatch '\\(obj|bin)\\' }))
 {
     foreach ($m in [regex]::Matches([System.IO.File]::ReadAllText($f.FullName), '\bT\("(\w+)"'))
@@ -69,7 +69,15 @@ $sb = {
         $keys.Add($tab.HintKey)
         foreach ($col in $tab.Columns) { $keys.Add($col.HeaderKey) }
     }
-    foreach ($b in [JfLint.Ui.Toolbar]::Buttons) { if ($b) { $keys.Add($b.LabelKey); $keys.Add($b.TipKey) } }
+    # EVERY static list on Toolbar, found by reflection rather than named here. The right-hand
+    # group was split off when the view controls moved to the far end, and a loop that named
+    # only Buttons kept walking only Buttons - the total fell from 151 to 149 and nothing said
+    # so. Naming the tables here reproduces, inside the check, exactly the failure the tables
+    # exist to prevent; asking the type means a third group is covered the day it appears.
+    foreach ($prop in [JfLint.Ui.Toolbar].GetProperties())
+    {
+        foreach ($b in $prop.GetValue($null)) { if ($b) { $keys.Add($b.LabelKey); $keys.Add($b.TipKey) } }
+    }
     foreach ($e in [JfLint.Ui.RowMenu]::Entries) { if ($e) { $keys.Add($e.LabelKey); if ($e.GestureKey) { $keys.Add($e.GestureKey) } } }
     $keys.ToArray()
 }
@@ -111,7 +119,7 @@ $unused = @($enKeys | Where-Object { $_ -notin $used -and $_ -ne '_comment' })
 
 # ---- and the PowerShell tool, while it is still here ---------------------------------
 
-$psTool = Join-Path $root 'jf-lint.ps1'
+$psTool = Join-Path $root 'powershell\jf-lint.ps1'
 if (-not (Test-Path -LiteralPath $psTool))
 {
     '  jf-lint.ps1 is gone - the placeholder and $Lang.* checks retired with it'

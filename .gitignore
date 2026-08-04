@@ -38,3 +38,8 @@ tmp/
 # Compiled copy of jf-lint-config.csx. A cache, not a source: rebuilt whenever the .csx
 # or the tool itself is newer.
 jf-lint-config.cache.dll
+
+# Build output of the C# tool. Was csharp\.gitignore until that folder moved up into the
+# root; kept unanchored so it covers JfLint\bin and JfLint\obj wherever they end up.
+bin/
+obj/

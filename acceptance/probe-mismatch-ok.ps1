@@ -15,7 +15,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path $PSScriptRoot -Parent
-$dll = Join-Path $root 'csharp\JfLint\bin\Debug\net10.0-windows\jf-lint.dll'
+$dll = Join-Path $root 'JfLint\bin\Debug\net10.0-windows\jf-lint.dll'
 if (-not (Test-Path -LiteralPath $dll)) { throw "not built: $dll" }
 
 $okFile = Join-Path $root 'Jellyfin-Lint-MismatchOk.json'

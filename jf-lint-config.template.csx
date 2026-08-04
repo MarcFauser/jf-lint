@@ -14,7 +14,7 @@
 // GetPathMappings below is the reason it has to - those are not values, it enumerates the
 // shares of a NAS and reads a marker file off each one.
 //
-// WHICH settings exist is declared once, in csharp/JfLint/Config.cs. Only values belong
+// WHICH settings exist is declared once, in JfLint/Config.cs. Only values belong
 // here. The class has to implement IUserConfig; anything else and jf-lint says so at start
 // instead of finding out halfway through a scan.
 

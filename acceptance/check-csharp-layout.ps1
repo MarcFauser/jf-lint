@@ -12,14 +12,14 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path $PSScriptRoot -Parent
-. (Join-Path $root 'jf-lint-config.ps1')
+. (Join-Path $root 'powershell\jf-lint-config.ps1')
 $cfg = GetConfig
 
 $en = Get-Content (Join-Path $root 'lang\en.json') -Raw | ConvertFrom-Json
 $lang = @{}
 foreach ($p in $en.PSObject.Properties) { $lang[$p.Name] = [string]$p.Value }
 
-$src = Get-Content (Join-Path $root 'jf-lint.ps1') -Raw
+$src = Get-Content (Join-Path $root 'powershell\jf-lint.ps1') -Raw
 $m = [regex]::Match($src, "(?s)\`$scanLayoutScript = \{\r?\n(.*?)\r?\n        \}\r?\n")
 if (-not $m.Success) { throw 'scriptblock $scanLayoutScript not found in jf-lint.ps1' }
 $sb = [scriptblock]::Create($m.Groups[1].Value)
@@ -41,7 +41,7 @@ if (-not (Test-Path -LiteralPath $tmp)) { $null = New-Item -ItemType Directory -
 $out = Join-Path $tmp 'csharp-layout.json'
 if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Force }
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
-& (Join-Path $root 'csharp\jf-lint.cmd') --scan layout --lang en --out $out |
+& (Join-Path $root 'jf-lint.cmd') --scan layout --lang en --out $out |
     ForEach-Object { '  {0}' -f $_ }
 $sw.Stop()
 if (-not (Test-Path -LiteralPath $out)) { throw 'the C# run wrote no output file' }

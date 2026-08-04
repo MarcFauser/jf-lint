@@ -48,12 +48,21 @@ public static class Toolbar
         new("EverythingSeason", "\uE721", "ToolbarEverythingSeason", "ToolbarEverythingSeasonTip", true),
         null,
 
-        // Last, and on its own. It is the only button here that changes anything.
-        new("Remove", "\uE74D", "ToolbarRemove", "ToolbarRemoveTip", true),
-        null,
+        // Last of the actions, and on its own. It is the only button here that changes
+        // anything.
+        new("Remove", "\uE74D", "ToolbarRemove", "ToolbarRemoveTip", true)
+    ];
 
-        // A view control rather than an action, which is why it sits beside the zoom at the
-        // far end and why NeedsRow is false: it means the same thing with nothing selected.
+    /// <summary>Gets the buttons that sit at the far right, after the zoom.</summary>
+    /// <remarks>
+    /// A view control, not an action: it changes how the window looks and means the same
+    /// thing with nothing selected, so it belongs with the zoom rather than among the things
+    /// that act on a row. Kept in its own list so the two groups cannot drift into each
+    /// other - the loop that builds the left-hand group would otherwise have to know where
+    /// to stop.
+    /// </remarks>
+    public static IReadOnlyList<ToolbarButton> RightHandButtons { get; } =
+    [
         new("TabStrip", "\uE700", "ToolbarTabStrip", "ToolbarTabStripTip", false)
     ];
 }

@@ -24,23 +24,27 @@ lost: it lives in the global rules, where it also serves the other PowerShell pr
 ## What exists
 
 ```
-csharp/
-  JfLint.slnx        solution, the XML format
-  jf-lint.cmd        launcher: the exe, else build it once
-  build.cmd          rebuild while editing
-  JfLint/
-    JfLint.csproj
-    Program.cs       entry point, apartment handling, staleness check, --scan
-    Log.cs           levels, counters, console + sink for the tab
-    Paths.cs         finds the project root from wherever the exe was started
-    Config.cs        WHICH settings exist, and IUserConfig's other half
-    ConfigLoader.cs  compiles ../jf-lint-config.csx at startup, with a DLL cache
-    Lang.cs          en.json with the chosen language laid over it, per key
-    JellyfinClient.cs  synchronous reads off the API, one HttpClient per run
-    Row.cs           the finding row every tab binds to
-    ScanState.cs     progress, readable while a scan runs
-    Scans/
-      ServerLogScan.cs   ported check 1 of 11
+jf-lint.cmd          launcher: the exe, else build it once
+build.cmd            rebuild while editing
+JfLint.slnx          solution, the XML format
+jf-lint-config.csx   the user's own, compiled at startup (gitignored)
+lang/                en.json and de.json, read by BOTH tools
+acceptance/          the harness - see its own README
+powershell/          the tool this replaced, kept because it is half the harness
+JfLint/
+  JfLint.csproj
+  Program.cs         entry point, apartment handling, staleness check, --scan
+  Log.cs             levels, counters, console + sink for the tab
+  Paths.cs           finds the project root from wherever the exe was started
+  PathMap.cs         Jellyfin's paths translated for this machine
+  Config.cs          WHICH settings exist, and IUserConfig's other half
+  ConfigLoader.cs    compiles jf-lint-config.csx at startup, with a DLL cache
+  Lang.cs            en.json with the chosen language laid over it, per key
+  JellyfinClient.cs  synchronous reads off the API, one HttpClient per run
+  Row.cs             the finding row every tab binds to
+  ScanState.cs       progress, readable while a scan runs
+  Scans/             one file per check, plus ScanRegistry
+  Ui/                the window, its tables, the diagnosis and the removal
 ```
 
 ### The launcher, measured
@@ -607,31 +611,33 @@ Most of the 18.4 MB is Roslyn. The exe carries `logo\jellyfin.ico` as its applic
 conditionally: that folder is gitignored, so a fresh clone still builds and simply gets the
 default icon.
 
-## Where this ends up: the root, not a subdirectory
+## Where this ended up: the root, and the PowerShell tool one level down
 
-`csharp/` is scaffolding for the port, not the shape of the finished thing. When the C#
-replaces the PowerShell it moves up and takes the names with it.
+`csharp/` was scaffolding, and it is gone. The C# is the tool now - `jf-lint.cmd`,
+`build.cmd`, `JfLint.slnx` and `JfLint\` all sit in the root - and the PowerShell tool moved
+into `powershell\` rather than being deleted.
 
-The subdirectory exists for one concrete reason: **the names collide.** The root already
-has a `jf-lint.cmd` and a `jf-lint.ps1`, and they are the tool the user runs today. Two
-files cannot have one name, so until the C# can actually replace them, it lives one level
-down.
+**It was not deleted because it is half of the acceptance harness.** The six comparison
+scripts pull their PowerShell scan out of `jf-lint.ps1` by name, so removing that file does
+not retire the checks, it silently guts them. That is worth doing eventually; it is not
+worth doing on the same day the C# takes over.
 
-What goes away at that point: `jf-lint.ps1` (368 KB), `jf-lint.cmd`, `jf-lint-types.ps1`
-and its DLL cache, `jf-lint-config.ps1`, `jf-lint-config.template.ps1`, and their gitignore
-entries. `jf-lint-config.csx` stays where it is - it already lives in the root.
+What the move actually cost, beyond the file names:
 
-Two things need touching in the same move, both cheap and both easy to forget:
+* **Five paths inside `jf-lint.ps1`.** Its own files came with it - the config and the types
+  are still found next to it - but `lang\`, `logo\` and the two state files did not, and must
+  not: both tools read and write those, and a decision made in one has to be the decision in
+  the other. They go through `$RootDir = Split-Path $PSScriptRoot -Parent` now.
+* **The pre-commit hook.** It matched `^jf-lint\.ps1$`, anchored, so after the move it would
+  have matched nothing at all - a guard retiring in silence. It now covers both tools.
+* `Paths.cs` needed no change beyond its comment. It looks for `jf-lint.cmd` **and**
+  `lang\en.json` together, and the pair still disambiguates: `powershell\` has a cmd of its
+  own and no `lang\` beside it.
+* The `ApplicationIcon` lost one level, and the check scripts were repointed.
 
-* `Paths.cs` finds the root by looking for `jf-lint.cmd` **and** `lang\en.json` together.
-  That test works today precisely because `csharp\` has the first and not the second - once
-  everything is in one directory it wants a different marker.
-* The paths in this file and in the check scripts are written relative to `csharp\`, and the
-  `ApplicationIcon` in the csproj is `..\..\logo\jellyfin.ico`.
-
-**It is checked in from the first commit** because that is the rollback. A rewrite that
-lives only in the working directory has no way back to the last state that ran, and this
-one is going to be wrong several times before it is right.
+**It was checked in from the first commit** because that is the rollback. A rewrite that
+lives only in the working directory has no way back to the last state that ran, and this one
+was wrong several times before it was right.
 
 ## Cross-platform: no
 

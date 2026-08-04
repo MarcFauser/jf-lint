@@ -20,7 +20,7 @@
 
     <!-- Conditional because logo\ is gitignored: the icon is the user's, not the project's,
          and a fresh clone still has to build. Without it the exe just gets the default. -->
-    <ApplicationIcon Condition="Exists('$(MSBuildThisFileDirectory)..\..\logo\jellyfin.ico')">..\..\logo\jellyfin.ico</ApplicationIcon>
+    <ApplicationIcon Condition="Exists('$(MSBuildThisFileDirectory)..\logo\jellyfin.ico')">..\logo\jellyfin.ico</ApplicationIcon>
 
     <!-- InvariantGlobalization is deliberately NOT set: the UI language is picked from
          CurrentUICulture, and turning it invariant would bring the tool up in English on a

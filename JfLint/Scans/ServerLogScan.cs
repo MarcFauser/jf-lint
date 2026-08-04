@@ -174,9 +174,16 @@ public static class ServerLogScan
         if (errCount == 0) { rows.Add(Placeholder(errTitle, 0, lang)); }
         if (warnCount == 0) { rows.Add(Placeholder(warnTitle, 1, lang)); }
 
+        // The message as the third key. Two DIFFERENT messages can share a repeat count and a
+        // timestamp to the millisecond - two database errors logged in the same instant did -
+        // and the first two keys are exactly that pair, so those rows were tied. OrderBy is
+        // stable and would have kept them in encounter order, which is defined but arbitrary;
+        // the PowerShell side used an unstable sort and put them the other way round on some
+        // runs. Now both sides have a total order and the comparison means something.
         return rows
             .OrderBy(r => r.Rank)
             .ThenBy(r => r.SortKey, StringComparer.Ordinal)
+            .ThenBy(r => r.Finding, StringComparer.Ordinal)
             .ToList();
     }
 

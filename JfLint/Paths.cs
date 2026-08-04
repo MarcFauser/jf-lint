@@ -9,10 +9,14 @@ namespace JfLint;
 /// Where the tool's own files live.
 /// </summary>
 /// <remarks>
-/// The exe does not sit next to the tool's own files - while developing it is five levels
+/// The exe does not sit next to the tool's own files - while developing it is four levels
 /// down in <c>JfLint\bin\Debug\net10.0-windows</c>. So the root is found by walking up until
-/// a directory holds both <c>lang\en.json</c> and <c>jf-lint.cmd</c>. The pair is what makes
-/// it unambiguous: <c>csharp\</c> has the cmd and no lang folder.
+/// a directory holds both <c>lang\en.json</c> and <c>jf-lint.cmd</c>.
+/// <para>
+/// The PAIR is what makes it unambiguous, and it still is after the move to the root:
+/// <c>powershell\</c> has a <c>jf-lint.cmd</c> of its own and no <c>lang\</c> beside it, so
+/// a walk that passed through there would not stop.
+/// </para>
 /// </remarks>
 public static class Paths
 {
