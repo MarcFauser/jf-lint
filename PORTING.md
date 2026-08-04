@@ -522,10 +522,13 @@ nobody arranged.
 
 ### Still missing from the window
 
-Nothing known.
-* The diagnosis shapes for **episodes without a season** and **orphaned extras** are written
-  but unexercised - both checks answer zero rows on this library, the same caveat their
-  scans carry.
+Nothing known. Every tab the PowerShell tool has, the C# has, plus the row menu, the
+diagnosis, the "checked, this is fine" list and the tab-strip toggle.
+
+What is **written but unexercised** is a different statement and belongs kept apart from
+"done": the diagnosis shapes for **episodes without a season** and **orphaned extras** have
+never run on a real row, because both checks answer zero on this library. That is the same
+caveat their scans carry, and it lifts the day the library grows a case - not before.
 
 ### Config: `jf-lint-config.csx`, compiled when the tool STARTS
 
