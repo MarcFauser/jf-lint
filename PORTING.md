@@ -399,10 +399,13 @@ being looked at.*
   than move the cue to 15, the content host's margin is gone - the indent is the TextBox's
   own padding now, once. That also explains why the spacer above must carry it twice: the
   host no longer does.
-* **The invalid border is a colour, never a thickness.** 2 px against the normal 1 costs the
-  content a pixel on each side, so the text shifted and the chip and the cross slid left -
-  and that happens *while a pattern is being typed*, which is exactly when the thing being
-  aimed at must not move.
+* **The invalid border is 2 px and grows OUTWARDS.** Thick is worth having - a 2 px red edge
+  is caught out of the corner of an eye where a 1 px one is not - but a border takes part in
+  the layout, so thickening it alone costs the contents a pixel on each side and the text,
+  the chip and the cross all move *while a pattern is being typed*. `Margin="-1"` on the
+  shell puts the pixel back: the border expands into the margin around the box instead of
+  into it. Same trick as the spacer, in the other direction, and the same test - every
+  measured position identical with the border on and off.
 
 **And it turned up that the two log tabs never had a search box at all** - they built a plain
 `TextBox` in `BuildTab` while the global one was styled in the XAML and wired by hand. No

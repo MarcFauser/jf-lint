@@ -176,15 +176,20 @@
                                  typed with the caret in the box, which is precisely when the
                                  focus border would otherwise hide that it is half a pattern. -->
                             <!--
-                                COLOUR ONLY, never thickness. A 2 px border was the first
-                                attempt and it moved everything: the border is part of the
-                                layout, so the box lost a pixel of room on each side, the
-                                text shifted and the chip and the cross slid left - and all
-                                of that happened while a pattern was being typed, which is
-                                the worst possible moment for the target to move.
+                                Thick, because a 2 px red edge is far easier to catch out of
+                                the corner of an eye than a 1 px one - and the NEGATIVE MARGIN
+                                is what makes that affordable. A border takes part in the
+                                layout, so simply going to 2 px costs the content a pixel on
+                                each side: the text shifts and the chip and the cross slide
+                                left, while a pattern is being typed. Pulling the shell 1 px
+                                outwards puts that pixel back, so the border grows into the
+                                margin around the box instead of into its contents, and
+                                nothing inside moves at all.
                             -->
                             <Trigger Property="ui:SearchBox.IsInvalid" Value="True">
                                 <Setter TargetName="Shell" Property="BorderBrush" Value="#FFD13438"/>
+                                <Setter TargetName="Shell" Property="BorderThickness" Value="2"/>
+                                <Setter TargetName="Shell" Property="Margin" Value="-1"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
