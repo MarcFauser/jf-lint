@@ -691,6 +691,15 @@ second half is the one that is easy to miss: the compiled config holds reference
 JfLint assembly, so adding a property to `Config` makes the cache stale without the `.csx`
 changing by a byte.
 
+> **It is a TIMESTAMP test, and that has a way of biting.** Swapping the config file for
+> another one and putting the original back leaves the cache compiled from the *other* file,
+> because a restore usually carries the original's older timestamp with it - `Copy-Item`
+> does - and older than the cache means fresh. Measured while checking that the template
+> compiles: the tool afterwards happily announced the template's example server. Deleting
+> `jf-lint-config.cache.dll` is the obvious cure and it fails when another instance holds it
+> open; touching the `.csx` works either way. Anything that swaps configs has to do one of
+> the two.
+
 #### What this cost, until it did not: the single-file publish
 
 Roslyn needs reference assemblies **as files on disk**, and a bundled single-file build has

@@ -72,13 +72,45 @@ public sealed class UserConfig : IUserConfig
     /// </summary>
     /// <returns>The mappings, longest prefix wins at lookup time.</returns>
     /// <remarks>
-    /// Return an empty list to switch the feature off. The example below is the shape this
-    /// file exists for: the NAS exposes each data disk as an admin share, a marker file at
-    /// each share root holds the disk name, and that name is the folder Jellyfin mounts it
-    /// under.
+    /// Return an empty list to switch the feature off. Two shapes below: a fixed list, which
+    /// is what most setups want, and the one this file exists for - a NAS that exposes each
+    /// data disk as an admin share, with a marker file at each share root holding the disk
+    /// name that Jellyfin mounts it under.
     /// </remarks>
     public IReadOnlyList<PathMapping> GetPathMappings()
     {
+        // ---- the ordinary case: one entry per share, written out ------------------------
+        //
+        // JellyfinPath is the path AS JELLYFIN REPORTS IT - copy it out of the server rather
+        // than typing what it ought to be. Look at any item's "Path" in the web interface, or
+        // at the paths this tool prints. On a Linux server it starts with a slash and the
+        // spelling is exact.
+        //
+        // LocalPath is how this machine reaches the same folder: a UNC share or a drive
+        // letter. No trailing slash on either side.
+        //
+        // Matching is by prefix, longest first, case-insensitively - so a mapping nested
+        // inside another one still wins and the order written here does not matter:
+        //
+        //     /mnt/nas/disk1/Movies  ->  \\nas\Movies      (the more specific one)
+        //     /mnt/nas/disk1         ->  \\nas\disk1$      (still covers everything else)
+        //
+        // A path no mapping covers simply has no local folder: the open and copy buttons say
+        // so instead of opening something wrong.
+        //
+        // return
+        // [
+        //     new PathMapping { LocalPath = @"\\nas\Movies", JellyfinPath = "/mnt/nas/movies" },
+        //     new PathMapping { LocalPath = @"\\nas\Series", JellyfinPath = "/mnt/nas/series" },
+        //     new PathMapping { LocalPath = @"\\nas\Anime",  JellyfinPath = "/mnt/nas/anime" },
+        //     new PathMapping { LocalPath = @"M:\",          JellyfinPath = "/mnt/local/misc" }
+        // ];
+        //
+        // A Jellyfin running on Windows needs no mappings at all for the paths it already
+        // reports as Windows ones: anything starting with a drive letter or \\ is used as it
+        // stands, without consulting this list.
+
+        // ---- or built at runtime, which no data format could express --------------------
         const string server = "nas.example.lan";
         const string jellyfinMount = "/mnt/nas";
         const string infoFileName = "drive-info.txt";
