@@ -97,7 +97,16 @@ public static class TabRegistry
         // First on purpose, and with a background of its own. It is the tab that says whether
         // the numbers on all the others can be trusted - a run that fell back to a slower
         // route answers a slightly different question, and that is only visible here.
-        new("AppLog", null, "TabAppLogHeader", "TabAppLogHint", []) { GroupBy = [], Monospace = true },
+        // Its columns are named here like every other tab's, and that is not tidiness: the
+        // filter searches the columns THIS TABLE names, so an empty list meant the app log's
+        // box had nothing to look at and hid every line the moment anything was typed.
+        new("AppLog", null, "TabAppLogHeader", "TabAppLogHint",
+        [
+            new("ColWhen", nameof(LogEntry.When), 90),
+            new("ColLogLevel", nameof(LogEntry.Level), 70),
+            new("ColMessage", nameof(LogEntry.Text), 900)
+        ])
+        { GroupBy = [], Monospace = true },
 
         // The reason the tool exists, so it comes before the checks that look for damage.
         // Two levels of grouping and its own columns - see IScanRow for why that is a

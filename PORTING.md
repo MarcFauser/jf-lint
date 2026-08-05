@@ -603,6 +603,29 @@ it just opens somewhere else, and the arrangement is gone without a word.
 restore it for the same reason: they close an offscreen window at the default size that
 nobody arranged.
 
+### The app log tab was built by a path of its own, and paid for it three times
+
+It had its own column builder and its grid was handed the collection directly. Three faults
+came out of that one shortcut, and none of them was visible in the source:
+
+* **Its header always read `(0)`.** The three-part header - lines, warnings, errors, each in
+  its colour - was written once, and then the generic `UpdateHeader` put a plain count over
+  it on every filter change. The count was zero because this tab has no scan and therefore no
+  rows of its own.
+* **Its filter did nothing.** The page had no `ICollectionView`, because only `Bind` creates
+  one and this tab never called it.
+* **Its filter would have found nothing anyway**, because the search looks at the columns
+  `TabRegistry` names and this tab's entry named none.
+
+All three are gone by putting it back on the common path: columns from the table, rows through
+the page, header left alone where the window writes its own. The lesson is the one this
+codebase keeps relearning - *the second path is where the faults live* - and it is the same
+shape as the four hand-written grid lists and as the log tabs' plain search boxes.
+
+Tab was trapped in every grid for a related reason: the key handler was wired in the findings
+branch only, and a `DataGrid` claims Tab for cell navigation. These grids are read-only lists,
+so it now leaves them.
+
 ### Still missing from the window
 
 Nothing known. Every tab the PowerShell tool has, the C# has, plus the row menu, the

@@ -565,31 +565,38 @@ public partial class MainWindow : Window
         var item = new TabItem { Content = layout };
         Tabs_Main.Items.Add(item);
 
+        // Columns and the key handler for EVERY tab, the app log included. Its columns used
+        // to be built by a method of their own, which is how they ended up missing from the
+        // table the filter reads - and its grid had no key handler, so Tab was trapped there
+        // as well.
+        foreach (var column in tab.Columns)
+        {
+            grid.Columns.Add(BuildColumn(column, tab.Monospace));
+        }
+
+        grid.PreviewKeyDown += OnGridPreviewKeyDown;
+
         TabPage page;
         if (tab.ScanKey is null)
         {
-            BuildAppLogColumns(grid);
-            grid.ItemsSource = _appLog;
             _appLogHeader = new TextBlock();
             _appLogTab = item;
             item.Header = _appLogHeader;
             // No group styles: the app log is the one tab that is not grouped at all.
             page = new TabPage(
                 tab, Lang.T(tab.HeaderKey), item, grid, message, filter, () => _regexSearch, null, null);
+
+            // Through the page rather than straight onto the grid, so the page has a view to
+            // filter. Without one its box did nothing at all.
+            page.BindLive(_appLog);
             UpdateAppLogHeader();
         }
         else
         {
-            foreach (var column in tab.Columns)
-            {
-                grid.Columns.Add(BuildColumn(column, tab.Monospace));
-            }
-
             grid.MouseDoubleClick += OnRowDoubleClick;
             grid.SelectionChanged += (_, _) => UpdateButtons();
             grid.ContextMenu = BuildRowMenu();
             grid.PreviewMouseRightButtonDown += OnGridRightButtonDown;
-            grid.PreviewKeyDown += OnGridPreviewKeyDown;
             item.Header = Lang.T(tab.HeaderKey);
             page = new TabPage(
                 tab, Lang.T(tab.HeaderKey), item, grid, message, filter, () => _regexSearch,
@@ -751,28 +758,6 @@ public partial class MainWindow : Window
         // written for a reader, the key carries the order the scan meant.
         SortMemberPath = spec.Binding == nameof(Row.Finding) ? nameof(Row.SortKey) : spec.Binding
     };
-
-    private void BuildAppLogColumns(DataGrid grid)
-    {
-        // Fixed pitch, like the server-log tab: these are log lines, and the timestamps only
-        // line up between rows if every digit is the same width.
-        var cell = (Style)FindResource("Text_Mono");
-        grid.Columns.Add(new DataGridTextColumn
-        {
-            Header = Lang.T("ColWhen"), Binding = new Binding(nameof(LogEntry.When)),
-            Width = 90, ElementStyle = cell
-        });
-        grid.Columns.Add(new DataGridTextColumn
-        {
-            Header = Lang.T("ColLogLevel"), Binding = new Binding(nameof(LogEntry.Level)),
-            Width = 70, ElementStyle = cell
-        });
-        grid.Columns.Add(new DataGridTextColumn
-        {
-            Header = Lang.T("ColMessage"), Binding = new Binding(nameof(LogEntry.Text)),
-            Width = 900, ElementStyle = cell
-        });
-    }
 
     /// <summary>
     /// Hands the global needle to every findings tab.
@@ -944,6 +929,20 @@ public partial class MainWindow : Window
         if (e.Key == Key.D && Keyboard.Modifiers == ModifierKeys.Control)
         {
             CopyDiagnosis();
+            e.Handled = true;
+            return;
+        }
+
+        // A DataGrid takes Tab for itself and walks from cell to cell with it, so tabbing
+        // through the window stopped dead in the first grid and went down the rows instead.
+        // These grids are read-only lists - there is nothing inside a cell to reach - so Tab
+        // means what it means everywhere else in the window: the next control.
+        if (e.Key == Key.Tab && sender is DataGrid grid)
+        {
+            var direction = (Keyboard.Modifiers & ModifierKeys.Shift) != 0
+                ? FocusNavigationDirection.Previous
+                : FocusNavigationDirection.Next;
+            grid.MoveFocus(new TraversalRequest(direction));
             e.Handled = true;
         }
     }
@@ -1130,7 +1129,7 @@ public partial class MainWindow : Window
                 "OpenFolder" or "CopyFolder" => actionable,
                 "OpenUrl" or "CopyUrl" => actionable && RowFacts.ItemId(row) is not null && _serverId.Length > 0,
                 "EverythingSeries" => actionable && everything && RowFacts.SeriesName(row) is not null,
-                "EverythingSeason" => actionable && everything && RowFacts.FolderName(row) is not null,
+                "EverythingSeason" => actionable && everything && RowFacts.SeasonName(row) is not null,
                 "Remove" => _canRemove && Removal.Collect(SelectedRows()).Count > 0,
                 _ => !button.NeedsRow || actionable
             };
@@ -1177,7 +1176,7 @@ public partial class MainWindow : Window
                 break;
 
             case "EverythingSeason":
-                Everything(RowFacts.FolderName(row));
+                EverythingSeason(row);
                 break;
 
             case "Remove":
@@ -1275,6 +1274,38 @@ public partial class MainWindow : Window
         return id is null || _serverId.Length == 0
             ? null
             : _session.Config.ServerUrl + "/web/#/details?id=" + id + "&serverId=" + _serverId;
+    }
+
+    /// <summary>
+    /// Searches Everything for the row's season.
+    /// </summary>
+    /// <param name="row">The picked row.</param>
+    /// <remarks>
+    /// For a missing episode there is no folder on the row, so the season's own path is
+    /// fetched - the same round trip "Open folder" makes, and off the UI thread for the same
+    /// reason. A season that exists only at the provider has no path either, and then the
+    /// search is <c>Series Sxx</c>: the file may be sitting on a disk under a release name
+    /// that never reached the library, which is exactly what this button is for.
+    /// </remarks>
+    private void EverythingSeason(object? row)
+    {
+        if (row is not MissingRow missing)
+        {
+            Everything(RowFacts.FolderName(row));
+            return;
+        }
+
+        var fallback = RowFacts.SeasonName(row);
+        var seasonId = missing.SeasonId;
+        Task.Run(() => _session.Client.GetJson<PathOnly>("/Items/" + seasonId + "?fields=Path").Path)
+            .ContinueWith(
+                t => Dispatcher.InvokeAsync(() =>
+                {
+                    var folder = t.IsCompletedSuccessfully ? ToWindowsPath(t.Result) : null;
+                    var leaf = folder?.TrimEnd('/', '\\').Split('/', '\\').LastOrDefault();
+                    Everything(string.IsNullOrWhiteSpace(leaf) ? fallback : leaf);
+                }),
+                TaskScheduler.Default);
     }
 
     /// <summary>Runs Everything with a search term.</summary>
@@ -1782,6 +1813,16 @@ public partial class MainWindow : Window
         /// </remarks>
         private void UpdateHeader()
         {
+            // The app log writes its own header - lines, warnings and errors, each in its own
+            // colour - and it has no scan behind it, so _lastRows is empty and the count here
+            // would be a confident zero. It was: the tab read "App log (0)" however many
+            // lines the log held, because this method ran on every filter change and put a
+            // plain string over the three-part one.
+            if (Definition.ScanKey is null)
+            {
+                return;
+            }
+
             var total = _lastRows.Count(r => !r.IsPlaceholder);
             item.Header = Needle.Length == 0
                 ? string.Create(CultureInfo.InvariantCulture, $"{header} ({total})")
@@ -1865,6 +1906,22 @@ public partial class MainWindow : Window
 
             _viewStale = false;
             ApplyFilter();
+        }
+
+        /// <summary>
+        /// Points this page at a collection that fills itself, rather than at a scan's rows.
+        /// </summary>
+        /// <param name="rows">The live collection - the app log.</param>
+        /// <remarks>
+        /// The grid used to be given the collection directly, which left this page without a
+        /// view: <see cref="ApplyFilter"/> had nothing to filter and the box on that tab did
+        /// nothing at all. Going through the view also means new lines still appear as they
+        /// are written, filtered along with the rest.
+        /// </remarks>
+        public void BindLive(System.Collections.IEnumerable rows)
+        {
+            _view = CollectionViewSource.GetDefaultView(rows);
+            grid.ItemsSource = _view;
         }
 
         /// <summary>Splits the last scan again, after a decision changed.</summary>

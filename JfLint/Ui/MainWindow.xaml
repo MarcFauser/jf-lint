@@ -48,6 +48,7 @@
         </LinearGradientBrush>
 
         <SolidColorBrush x:Key="Jf_Purple_Solid" Color="{StaticResource Jf_Purple}"/>
+        <SolidColorBrush x:Key="Jf_Blue_Solid" Color="{StaticResource Jf_Blue}"/>
 
         <!--
             A search box with the clear button INSIDE it and grey cue text when it is empty.
@@ -319,6 +320,24 @@
             <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Standard"/>
             <Setter Property="EnableRowVirtualization" Value="True"/>
             <Setter Property="EnableColumnVirtualization" Value="False"/>
+
+            <!--
+                The column headings sat at the TOP of their row rather than in the middle of
+                it, which shows as soon as the header is taller than one line of text - and
+                it always is here, because the padding and the sort arrow make it so. The
+                default style leaves the content wherever the theme put it, so both
+                alignments are said out loud.
+            -->
+            <Setter Property="ColumnHeaderStyle">
+                <Setter.Value>
+                    <Style TargetType="DataGridColumnHeader">
+                        <Setter Property="VerticalContentAlignment" Value="Center"/>
+                        <Setter Property="VerticalAlignment" Value="Stretch"/>
+                        <Setter Property="HorizontalContentAlignment" Value="Left"/>
+                        <Setter Property="Padding" Value="6,4"/>
+                    </Style>
+                </Setter.Value>
+            </Setter>
         </Style>
 
         <Style x:Key="Grid_Findings" TargetType="DataGrid" BasedOn="{StaticResource Grid_Base}">
@@ -360,12 +379,26 @@
                     <Setter Property="Template">
                         <Setter.Value>
                             <ControlTemplate TargetType="{x:Type GroupItem}">
-                                <Expander IsExpanded="True" Margin="0,2,0,0">
-                                    <Expander.Header>
-                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
-                                    </Expander.Header>
-                                    <ItemsPresenter/>
-                                </Expander>
+                                <!--
+                                    A bar of Jellyfin's purple down the left and a hairline
+                                    under the heading. The two levels had the same weight and
+                                    no separator between them, so a season heading read as
+                                    another series; the colour is what tells them apart at a
+                                    glance, and the line is what stops the rows above running
+                                    into the heading below.
+                                -->
+                                <Border BorderBrush="#FFE6DCEE" BorderThickness="0,0,0,1" Margin="0,6,0,0">
+                                    <Expander IsExpanded="True">
+                                        <Expander.Header>
+                                            <Border BorderBrush="{StaticResource Jf_Purple_Solid}"
+                                                    BorderThickness="3,0,0,0" Padding="6,1,0,1">
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold"
+                                                           VerticalAlignment="Center"/>
+                                            </Border>
+                                        </Expander.Header>
+                                        <ItemsPresenter/>
+                                    </Expander>
+                                </Border>
                             </ControlTemplate>
                         </Setter.Value>
                     </Setter>
@@ -390,7 +423,14 @@
                             <ControlTemplate TargetType="{x:Type GroupItem}">
                                 <Expander IsExpanded="True" Margin="24,1,0,0">
                                     <Expander.Header>
-                                        <TextBlock Text="{Binding Name}" Foreground="#FF404040"/>
+                                        <!-- Jellyfin's blue against the series heading's
+                                             purple, and a thinner bar: the same family, one
+                                             step down. -->
+                                        <Border BorderBrush="{StaticResource Jf_Blue_Solid}"
+                                                BorderThickness="2,0,0,0" Padding="6,0,0,0">
+                                            <TextBlock Text="{Binding Name}" Foreground="#FF404040"
+                                                       VerticalAlignment="Center"/>
+                                        </Border>
                                     </Expander.Header>
                                     <ItemsPresenter/>
                                 </Expander>

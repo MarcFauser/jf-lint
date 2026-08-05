@@ -94,6 +94,27 @@ public static class RowFacts
         return Blank(leaf);
     }
 
+    /// <summary>
+    /// What to hand Everything when the question is "the season", for a row that has no
+    /// folder of its own.
+    /// </summary>
+    /// <param name="row">The row.</param>
+    /// <returns>The term, or null when the row cannot answer.</returns>
+    /// <remarks>
+    /// A missing episode is the whole point of this: it has no path, so the button used to
+    /// be disabled on the one tab where searching the disk matters most - the file may well
+    /// be there and simply not in the library. Series plus <c>Sxx</c> is what the PowerShell
+    /// tool falls back to as well; the caller prefers the season's real folder when the
+    /// server knows one.
+    /// </remarks>
+    public static string? SeasonName(object? row) => row switch
+    {
+        MissingRow m => Blank(m.Series) is { } series
+            ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{series} S{m.Season:D2}")
+            : null,
+        _ => FolderName(row)
+    };
+
     /// <summary>Whether a row is a real finding rather than an empty group's placeholder.</summary>
     /// <param name="row">The row.</param>
     /// <returns>True when something can be done with it.</returns>

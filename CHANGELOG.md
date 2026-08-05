@@ -19,7 +19,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   of being run, because with the 200 ms debounce every header would otherwise read
   `(0/9683)` a fifth of a second after the opening bracket - which looks like an answer.
 
+### Changed
+- **The two group levels are told apart by colour.** A bar of Jellyfin's purple down the
+  series heading and its blue down the season heading, plus a hairline under each series
+  block. They had the same weight and nothing between them, so on the missing-episode tab a
+  season heading read as another series.
+
 ### Fixed
+- **The app log tab always said `(0)`.** Its header is written in three parts - lines,
+  warnings, errors - but the generic tab header ran on every filter change and put a plain
+  count over it, and that count was zero because the app log has no scan behind it. The
+  generic one now leaves a tab alone when the rows do not come from a scan.
+- **The filter on the app log tab did nothing.** Two causes, one root: the tab was built by
+  a path of its own. Its grid was handed the collection directly, so the page had no view to
+  filter; and its columns were built in code instead of being named in `TabRegistry`, so the
+  search - which looks at the columns the table names - had nothing to look at. Both go
+  through the common path now.
+- **Tab was trapped inside every grid.** A DataGrid claims the key for cell navigation, so
+  it walked down the rows instead of moving to the next control. These grids are read-only
+  lists; Tab now leaves them, Shift+Tab backwards.
+- **"Everything: season" was disabled on the missing-episode tab** - the one tab where
+  searching the disk matters most, because the file may be there and simply not in the
+  library. A missing episode has no folder, so the season's own path is fetched (the round
+  trip "Open folder" already makes) and its release folder searched; when the season exists
+  only at the provider, the search is `Series Sxx`, which is what the PowerShell tool falls
+  back to as well.
+- **The column headings sat at the top of their row** rather than in the middle of it. Both
+  alignments are now said out loud rather than left to the theme.
 - **The caret started 6 px behind the first letter of the cue text.** Measured with
   `GetRectFromCharacterIndex`: caret at 15, cue at 9. The padding was being applied twice -
   once as the content host's margin in the template, once by the TextBox itself - so the

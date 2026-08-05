@@ -138,8 +138,79 @@ $sb = {
         $grid.ContextMenu.IsOpen = $false
     }
 
+    # Tab must leave the grid. A DataGrid claims the key for cell navigation, so without a
+    # handler it walks down the rows and the keyboard never reaches the next control. Raised
+    # rather than typed: an offscreen window takes no keyboard focus, so a real key press
+    # would prove nothing here. What can be measured is that the handler runs and claims it.
+    $tabs.SelectedIndex = [array]::IndexOf([JfLint.Ui.MainWindow]::TabKeys, 'Missing')
+    $window.UpdateLayout()
+    $grid = Find-Grid $tabs
+    $keyboard = [System.Windows.Input.Keyboard]::PrimaryDevice
+    $source = [System.Windows.PresentationSource]::FromVisual($window)
+    $args_ = [System.Windows.Input.KeyEventArgs]::new($keyboard, $source, 0, [System.Windows.Input.Key]::Tab)
+    $args_.RoutedEvent = [System.Windows.Input.Keyboard]::PreviewKeyDownEvent
+    $grid.RaiseEvent($args_)
+    $tabLeaves = $args_.Handled
+
+    # Everything: season on a MISSING episode. There is no folder on such a row - the file is
+    # what is absent - and the button was disabled because of it, on the one tab where
+    # searching the disk matters most: the episode may be there and simply not in the library.
+    $row = @($grid.Items | Where-Object { -not $_.IsPlaceholder })[0]
+    $grid.SelectedItem = $row
+    $window.UpdateLayout()
+    $seasonTerm = [JfLint.Ui.RowFacts]::SeasonName($row)
+
+    # The app log: its header is written in three parts and its own filter has to work. Both
+    # were broken by the same root - the tab was built by a path of its own instead of the
+    # common one.
+    $tabs.SelectedIndex = [array]::IndexOf([JfLint.Ui.MainWindow]::TabKeys, 'AppLog')
+    $window.UpdateLayout()
+    $logGrid = Find-Grid $tabs
+    $logRowsBefore = $logGrid.Items.Count
+    $logHeader = $tabs.Items[$tabs.SelectedIndex].Header
+    $logHeaderText = if ($logHeader -is [System.Windows.Controls.TextBlock]) {
+        ($logHeader.Inlines | ForEach-Object { $_.Text }) -join ''
+    } else { [string]$logHeader }
+
+    $logBox = $null
+    $stack = [System.Collections.Stack]::new(); $stack.Push($window)
+    while ($stack.Count -gt 0 -and -not $logBox)
+    {
+        $node = $stack.Pop()
+        if ($node -is [System.Windows.Controls.TextBox] -and $node.Name -ne 'Search_Global') { $logBox = $node; break }
+        for ($i = 0; $i -lt [System.Windows.Media.VisualTreeHelper]::GetChildrenCount($node); $i++)
+        {
+            $stack.Push([System.Windows.Media.VisualTreeHelper]::GetChild($node, $i))
+        }
+    }
+    $logBox.Text = 'scan'
+    $window.UpdateLayout()
+    for ($i = 0; $i -lt 6; $i++)
+    {
+        $f = [System.Windows.Threading.DispatcherFrame]::new()
+        $null = $window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background,
+            [action]{ $f.Continue = $false })
+        [System.Windows.Threading.Dispatcher]::PushFrame($f)
+        Start-Sleep -Milliseconds 40
+    }
+    $logRowsAfter = $logGrid.Items.Count
+    $logHeaderAfter = $tabs.Items[$tabs.SelectedIndex].Header
+    $logHeaderAfterText = if ($logHeaderAfter -is [System.Windows.Controls.TextBlock]) {
+        ($logHeaderAfter.Inlines | ForEach-Object { $_.Text }) -join ''
+    } else { [string]$logHeaderAfter }
+    $logBox.Text = ''
+
     $window.Close()
-    [pscustomobject]@{ Menus = $out.ToArray(); Enabled = $enabled.ToArray() }
+    [pscustomobject]@{
+        Menus      = $out.ToArray()
+        Enabled    = $enabled.ToArray()
+        TabLeaves  = $tabLeaves
+        SeasonTerm = $seasonTerm
+        LogHeader  = $logHeaderText
+        LogHeader2 = $logHeaderAfterText
+        LogBefore  = $logRowsBefore
+        LogAfter   = $logRowsAfter
+    }
 }
 
 try
@@ -180,3 +251,12 @@ $noZoom = @($findings | Where-Object { $_.HasMenu -and -not $_.SameZoom })
 '  findings tabs      : {0}' -f $findings.Count
 '  without a menu     : {0}{1}' -f $noMenu.Count, $(if ($noMenu.Count) { '  !! ' + ($noMenu.Tab -join ', ') } else { '  OK' })
 '  not the same zoom  : {0}{1}' -f $noZoom.Count, $(if ($noZoom.Count) { '  !! ' + ($noZoom.Tab -join ', ') } else { '  OK' })
+
+''
+'  --- the keyboard, the season search and the app log ---'
+'  Tab is claimed by the grid handler : {0}' -f $(if ($result.TabLeaves) { 'OK' } else { '!! the grid keeps it' })
+'  Everything term for a missing row  : {0}' -f $(if ($result.SeasonTerm) { '"' + $result.SeasonTerm + '"' } else { '!! none - the button stays dead' })
+'  app log header                     : "{0}" -> "{1}"  {2}' -f $result.LogHeader, $result.LogHeader2,
+    $(if ($result.LogHeader -match '\(\d+/\d+/\d+\)' -and $result.LogHeader2 -eq $result.LogHeader) { 'OK' } else { '!! not three counts, or overwritten' })
+'  app log filter                     : {0} -> {1} row(s)  {2}' -f $result.LogBefore, $result.LogAfter,
+    $(if ($result.LogBefore -gt 0 -and $result.LogAfter -gt 0 -and $result.LogAfter -lt $result.LogBefore) { 'OK' } else { '!! nothing filtered, or everything' })
