@@ -7,7 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **A regex switch inside the search box.** The `.*` chip left of the cross turns the whole
+  box into one pattern - no splitting on spaces, no wildcard translation - and the input
+  turns monospaced, because `^Star.*(2019|2020)` in a proportional face is a row of shapes
+  rather than brackets one can count. The choice is remembered in
+  `Jellyfin-Lint-WpfState.json` beside the zoom and the tab strip. Two things were measured
+  rather than assumed: `RegexOptions.NonBacktracking` refuses lookaround and backreferences
+  **when the Regex is built**, so those fall back to the ordinary engine with a 250 ms limit;
+  and a half-typed `(Star|Trek` gets a red border and the reason in the status line instead
+  of being run, because with the 200 ms debounce every header would otherwise read
+  `(0/9683)` a fifth of a second after the opening bracket - which looks like an answer.
+
 ### Fixed
+- **The search boxes on the two log tabs were plain text boxes.** They had no clear button,
+  no cue text and no rounded corners, while the global box above the tabs had all three -
+  the global one was styled in the XAML and wired by hand, the log ones were built in code.
+  There is now one method that gives *any* search box its cue text, its cross and its regex
+  switch, and both kinds go through it. Same fault as the four hand-written lists of grids
+  in the PowerShell tool, and the same cure: one place, so they cannot come apart.
 - **Two more tabs whose row order was undefined.** The "Name ≠ folder" tab had the same tie
   as the no-provider-id one - two folders of a series share the overlap and the name - and the
   Subtitles tab had no sort at all, so its 2,936 rows came out in whatever order the

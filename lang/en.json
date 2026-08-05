@@ -219,5 +219,9 @@
   "SearchAll": "Search all tabs \u2014 several words, * and ? work",
   "SearchAllTip": "Filters every findings tab at once; each header then shows matches out of its total. Several words all have to be found — \"star trek\" wants both, in whichever column each sits. * and ? work as wildcards: ger*an finds German, S0?E01 finds S01E01 and S09E01. The two log tabs keep their own box.",
   "SearchAllClear": "Clear the search",
+  "SearchTab": "Filter these lines",
+  "SearchTabTip": "Filters this tab only. The global box above the tabs leaves the two log tabs alone, because a needle meant for a series name has no business hiding log lines.",
+  "SearchRegex": "Read the box as a regular expression instead of words. The whole text becomes one pattern, so a space is a space and * means \u0022the character before, any number of times\u0022.",
+  "StBadPattern": "Not a pattern (yet): {0}",
   "StSearched": "Searched for \"{0}\": {1} matching row(s) across the tabs, in {2:F0} ms."
 }

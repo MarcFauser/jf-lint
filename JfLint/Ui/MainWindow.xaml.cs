@@ -10,6 +10,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Input;
@@ -49,6 +50,17 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _searchDebounce = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private readonly WindowSettings _state = WindowSettings.Load();
     private readonly ScaleTransform _zoom;
+
+    /// <summary>Every search box in the window, filled by the one method that wires them.</summary>
+    /// <remarks>
+    /// A list, but not a hand-written one: nothing is added here except by
+    /// <see cref="WireSearchBox"/>, so a box that exists and a box that is in here cannot
+    /// come apart.
+    /// </remarks>
+    private readonly List<TextBox> _searchBoxes = [];
+
+    /// <summary>Whether the boxes hold a regular expression rather than words.</summary>
+    private bool _regexSearch;
 
     /// <summary>
     /// The zoom percentage beside the view controls.
@@ -123,25 +135,7 @@ public partial class MainWindow : Window
         foreach (var entry in Log.Snapshot()) { _appLog.Add(entry); }
         Log.Written += OnLogWritten;
 
-        // Through Tag, because the cue text is drawn by the template and no user-visible
-        // string lives in the XAML.
-        Search_Global.Tag = Lang.T("SearchAll");
-        Search_Global.ToolTip = Lang.T("SearchAllTip");
-
-        // The clear button lives inside the template, so it can only be reached once that
-        // template has been applied - which is what Loaded guarantees.
-        Search_Global.Loaded += (_, _) =>
-        {
-            if (Search_Global.Template.FindName("PART_Clear", Search_Global) is Button clear)
-            {
-                clear.ToolTip = Lang.T("SearchAllClear");
-                clear.Click += (_, _) =>
-                {
-                    Search_Global.Clear();
-                    Search_Global.Focus();
-                };
-            }
-        };
+        WireSearchBox(Search_Global, "SearchAll", "SearchAllTip");
 
         // Debounced, and not out of politeness. Applying a needle to every tab eagerly cost
         // 677 ms measured across all thirteen, so typing five letters would have frozen the
@@ -174,6 +168,106 @@ public partial class MainWindow : Window
         RestoreState();
         UpdateButtons();
     }
+
+    // ---- the search boxes -----------------------------------------------------------------
+
+    /// <summary>
+    /// Gives one search box its cue text, its clear button and its regex switch.
+    /// </summary>
+    /// <param name="box">The box.</param>
+    /// <param name="cueKey">The language key for the grey text shown while it is empty.</param>
+    /// <param name="tipKey">The language key for its tooltip.</param>
+    /// <remarks>
+    /// <para>
+    /// One method for every box there is, because the alternative was measured: the global
+    /// box was wired here by hand and the two log tabs built a plain TextBox in
+    /// <see cref="BuildTab"/>, so those had no cross, no cue text and no rounded corners -
+    /// and nothing said so. That is the same fault as the four hand-written lists of grids
+    /// in the PowerShell tool, in a smaller place.
+    /// </para>
+    /// <para>
+    /// The parts live inside the template, so they can only be reached once it has been
+    /// applied - which is what Loaded guarantees.
+    /// </para>
+    /// </remarks>
+    private void WireSearchBox(TextBox box, string cueKey, string tipKey)
+    {
+        // Through Tag, because the cue text is drawn by the template and no user-visible
+        // string lives in the XAML.
+        box.Tag = Lang.T(cueKey);
+        box.ToolTip = Lang.T(tipKey);
+        _searchBoxes.Add(box);
+
+        box.Loaded += (_, _) =>
+        {
+            if (box.Template.FindName("PART_Clear", box) is Button clear)
+            {
+                clear.ToolTip = Lang.T("SearchAllClear");
+                clear.Click += (_, _) =>
+                {
+                    box.Clear();
+                    box.Focus();
+                };
+            }
+
+            if (box.Template.FindName("PART_Regex", box) is ToggleButton toggle)
+            {
+                toggle.ToolTip = Lang.T("SearchRegex");
+                toggle.IsChecked = _regexSearch;
+                toggle.Checked += (_, _) => SetRegexSearch(true);
+                toggle.Unchecked += (_, _) => SetRegexSearch(false);
+            }
+
+            ShowRegexMode(box);
+        };
+    }
+
+    /// <summary>
+    /// Switches every box between plain words and regular expressions.
+    /// </summary>
+    /// <param name="on">Whether the box contents are one regular expression.</param>
+    /// <remarks>
+    /// One mode for the whole tool rather than one per box. Two boxes that read the same
+    /// text differently is a question nobody should have to ask, and it is one value in the
+    /// state file instead of one per tab.
+    /// </remarks>
+    private void SetRegexSearch(bool on)
+    {
+        if (_regexSearch == on)
+        {
+            return;
+        }
+
+        _regexSearch = on;
+        foreach (var other in _searchBoxes)
+        {
+            if (other.Template?.FindName("PART_Regex", other) is ToggleButton toggle)
+            {
+                toggle.IsChecked = on;
+            }
+
+            ShowRegexMode(other);
+        }
+
+        // What is in the boxes now means something else than it did a moment ago.
+        ApplyGlobalSearch();
+        foreach (var page in _pages.Values)
+        {
+            if (!page.TakesGlobalSearch)
+            {
+                page.ApplyFilterAndCount();
+            }
+        }
+    }
+
+    /// <summary>Puts a box into the typeface its mode deserves.</summary>
+    /// <param name="box">The box.</param>
+    /// <remarks>
+    /// Monospaced while a pattern is being typed: <c>^Star.*(2019|2020)</c> in a proportional
+    /// face is a row of shapes rather than characters one can count brackets in.
+    /// </remarks>
+    private void ShowRegexMode(TextBox box)
+        => box.FontFamily = _regexSearch ? new FontFamily("Consolas") : SystemFonts.MessageFontFamily;
 
     /// <summary>
     /// Raised on the UI thread once no check is still running.
@@ -440,7 +534,11 @@ public partial class MainWindow : Window
             Foreground = Brushes.DimGray
         };
 
-        var filter = new TextBox { Padding = new Thickness(4), Margin = new Thickness(8, 2, 8, 6) };
+        var filter = new TextBox
+        {
+            Style = (Style)FindResource("Search_Box"),
+            Margin = new Thickness(8, 2, 8, 6)
+        };
 
         var layout = new DockPanel();
         DockPanel.SetDock(hint, Dock.Top);
@@ -476,7 +574,8 @@ public partial class MainWindow : Window
             _appLogTab = item;
             item.Header = _appLogHeader;
             // No group styles: the app log is the one tab that is not grouped at all.
-            page = new TabPage(tab, Lang.T(tab.HeaderKey), item, grid, message, filter, null, null);
+            page = new TabPage(
+                tab, Lang.T(tab.HeaderKey), item, grid, message, filter, () => _regexSearch, null, null);
             UpdateAppLogHeader();
         }
         else
@@ -493,7 +592,7 @@ public partial class MainWindow : Window
             grid.PreviewKeyDown += OnGridPreviewKeyDown;
             item.Header = Lang.T(tab.HeaderKey);
             page = new TabPage(
-                tab, Lang.T(tab.HeaderKey), item, grid, message, filter,
+                tab, Lang.T(tab.HeaderKey), item, grid, message, filter, () => _regexSearch,
                 (GroupStyle)FindResource("Group_Findings"),
                 (GroupStyle)FindResource("Group_Findings_Sub"),
                 okPane);
@@ -507,6 +606,7 @@ public partial class MainWindow : Window
 
         if (ownBox)
         {
+            WireSearchBox(filter, "SearchTab", "SearchTabTip");
             filter.TextChanged += (_, _) => page.ApplyFilterAndCount();
         }
         return page;
@@ -685,13 +785,25 @@ public partial class MainWindow : Window
     private void ApplyGlobalSearch()
     {
         var needle = Search_Global.Text.Trim();
+
+        // A pattern that is only half typed must LOOK half typed. Left to run it would filter
+        // every tab down to nothing, and a fifth of a second after the opening bracket every
+        // header would read (0/9683) - which is an answer, not a question in progress.
+        if (!SearchQuery.TryParse(needle, _regexSearch, out var query, out var error))
+        {
+            SearchBox.SetIsInvalid(Search_Global, true);
+            Status_Text.Text = Lang.T("StBadPattern", error ?? string.Empty);
+            return;
+        }
+
+        SearchBox.SetIsInvalid(Search_Global, false);
         var watch = System.Diagnostics.Stopwatch.StartNew();
 
         foreach (var page in _pages.Values)
         {
             if (page.TakesGlobalSearch)
             {
-                page.SetNeedle(needle);
+                page.SetNeedle(needle, query);
             }
         }
 
@@ -1291,6 +1403,11 @@ public partial class MainWindow : Window
 
         SetZoom(_state.Number("Zoom") ?? 1.0);
         SetTabStrip(_state.Flag("TabsOnTheSide"));
+
+        // Straight into the field rather than through SetRegexSearch: this runs from the
+        // constructor, where no box has been through Loaded yet and there is nothing to
+        // re-filter. Each box picks the mode up when its template is applied.
+        _regexSearch = _state.Flag("RegexSearch");
         if (_state.Flag("Maximized")) { this.WindowState = System.Windows.WindowState.Maximized; }
 
         foreach (var page in _pages.Values)
@@ -1339,6 +1456,7 @@ public partial class MainWindow : Window
         // PATCHED rather than rewritten - its own keys survive this build and this one
         // survives it.
         _state.Set("TabsOnTheSide", Tabs_Main.TabStripPlacement == Dock.Left);
+        _state.Set("RegexSearch", _regexSearch);
 
         foreach (var page in _pages.Values)
         {
@@ -1504,6 +1622,7 @@ public partial class MainWindow : Window
         DataGrid grid,
         TextBlock message,
         TextBox filter,
+        Func<bool> regexSearch,
         GroupStyle? groupStyle,
         GroupStyle? subGroupStyle,
         OkPane? ok = null)
@@ -1628,7 +1747,6 @@ public partial class MainWindow : Window
             }
 
             _viewStale = false;
-            _query = SearchQuery.Parse(Needle);
             ApplyFilter();
             Recount();
         }
@@ -1674,6 +1792,7 @@ public partial class MainWindow : Window
         /// Takes a new needle: counts the matches, but does not rebuild the view.
         /// </summary>
         /// <param name="needle">What to look for, or empty to show everything.</param>
+        /// <param name="query">The same thing parsed - once for all thirteen tabs, not once each.</param>
         /// <remarks>
         /// <para>
         /// Counting and rebuilding are separated because they cost wildly different amounts.
@@ -1687,15 +1806,18 @@ public partial class MainWindow : Window
         /// are marked stale and rebuilt when they are selected.
         /// </para>
         /// </remarks>
-        public void SetNeedle(string needle)
+        public void SetNeedle(string needle, SearchQuery query)
         {
-            if (string.Equals(_needle, needle, StringComparison.Ordinal))
+            // The needle can be unchanged while the QUERY is not - flipping the regex switch
+            // leaves the same text meaning something else. So both are compared, not just the
+            // text, or the switch would do nothing until the next keystroke.
+            if (string.Equals(_needle, needle, StringComparison.Ordinal) && ReferenceEquals(_query, query))
             {
                 return;
             }
 
             _needle = needle;
-            _query = SearchQuery.Parse(needle);
+            _query = query;
             _viewStale = true;
             Recount();
         }
@@ -1712,9 +1834,21 @@ public partial class MainWindow : Window
         /// <summary>
         /// Refilters and recounts, for a tab that has a box of its own.
         /// </summary>
+        /// <remarks>
+        /// A broken pattern leaves the rows alone and marks the box instead - the same rule
+        /// the global box follows, and for the same reason: an empty list looks like an
+        /// answer.
+        /// </remarks>
         public void ApplyFilterAndCount()
         {
-            _query = SearchQuery.Parse(Needle);
+            if (!SearchQuery.TryParse(Needle, regexSearch(), out var query, out _))
+            {
+                SearchBox.SetIsInvalid(filter, true);
+                return;
+            }
+
+            SearchBox.SetIsInvalid(filter, false);
+            _query = query;
             ApplyFilter();
             Recount();
         }

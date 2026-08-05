@@ -18,6 +18,11 @@ namespace JfLint.Ui;
 /// <c>*</c> or <c>?</c> is a pattern rather than a literal, so <c>ger*an</c> finds "German".
 /// </para>
 /// <para>
+/// In regex mode the splitting stops: the whole box is ONE pattern, because a space is a
+/// perfectly ordinary character in a regular expression and <c>Star ?Trek</c> would otherwise
+/// be two halves that each mean something else.
+/// </para>
+/// <para>
 /// Parsed once per search, not per row: the terms and any compiled patterns are built here
 /// and then asked about 9,683 rows. Doing it per row is how a search gets slow enough to
 /// need a rewrite.
@@ -48,23 +53,51 @@ public sealed class SearchQuery
     /// Parses what the user typed.
     /// </summary>
     /// <param name="text">The raw box contents.</param>
-    /// <returns>The query.</returns>
-    public static SearchQuery Parse(string? text)
+    /// <param name="regex">Whether the whole text is one regular expression.</param>
+    /// <param name="query">The query, or <see cref="Empty"/> when the pattern is broken.</param>
+    /// <param name="error">Why the pattern was rejected, or null.</param>
+    /// <returns>True when the text could be understood.</returns>
+    /// <remarks>
+    /// It can fail, and only in regex mode: a half-typed <c>(Star|Trek</c> is not a pattern
+    /// yet. That has to be reported rather than treated as "matches nothing", because with
+    /// the debounce every header would read <c>(0/9683)</c> a fifth of a second after the
+    /// opening bracket - which looks like an answer instead of an unfinished question.
+    /// </remarks>
+    public static bool TryParse(string? text, bool regex, out SearchQuery query, out string? error)
     {
-        var parts = (text ?? string.Empty).Split(
-            (char[]?)null, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (parts.Length == 0)
+        error = null;
+        var raw = (text ?? string.Empty).Trim();
+        if (raw.Length == 0)
         {
-            return Empty;
+            query = Empty;
+            return true;
         }
 
+        if (regex)
+        {
+            try
+            {
+                query = new SearchQuery([Term.ForPattern(raw)]);
+                return true;
+            }
+            catch (RegexParseException e)
+            {
+                query = Empty;
+                error = e.Message;
+                return false;
+            }
+        }
+
+        var parts = raw.Split(
+            (char[]?)null, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var terms = new List<Term>(parts.Length);
         foreach (var part in parts)
         {
             terms.Add(Term.For(part));
         }
 
-        return new SearchQuery(terms.ToArray());
+        query = new SearchQuery(terms.ToArray());
+        return true;
     }
 
     /// <summary>
@@ -95,6 +128,8 @@ public sealed class SearchQuery
     /// <summary>One word out of the box: a substring, or a pattern if it holds a wildcard.</summary>
     private readonly struct Term
     {
+        private const RegexOptions Common = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+
         private readonly string? _literal;
         private readonly Regex? _pattern;
 
@@ -109,6 +144,12 @@ public sealed class SearchQuery
                 ? new Term(null, Compile(word))
                 : new Term(word, null);
 
+        /// <summary>The whole box as one regular expression, exactly as it was typed.</summary>
+        /// <param name="pattern">What the user wrote.</param>
+        /// <returns>The term.</returns>
+        /// <exception cref="RegexParseException">The pattern is not valid.</exception>
+        public static Term ForPattern(string pattern) => new(null, Build(pattern));
+
         public bool Matches(string? value)
         {
             if (value is null)
@@ -116,9 +157,23 @@ public sealed class SearchQuery
                 return false;
             }
 
-            return _pattern is null
-                ? value.Contains(_literal!, StringComparison.OrdinalIgnoreCase)
-                : _pattern.IsMatch(value);
+            if (_pattern is null)
+            {
+                return value.Contains(_literal!, StringComparison.OrdinalIgnoreCase);
+            }
+
+            try
+            {
+                return _pattern.IsMatch(value);
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                // Only reachable on the backtracking fallback below, and only for a pattern
+                // that is pathological against this particular value. Counting it as "no
+                // match" keeps the other 9,682 rows answerable; letting it out would take
+                // down the whole filter over one cell.
+                return false;
+            }
         }
 
         /// <summary>
@@ -137,11 +192,6 @@ public sealed class SearchQuery
         /// Unanchored, because that is what the rest of the search does: <c>ger*an</c> finds
         /// "German" inside a longer name, exactly as <c>ger</c> would.
         /// </para>
-        /// <para>
-        /// NonBacktracking, so a pattern like <c>*a*a*a*</c> cannot take exponential time on
-        /// a long folder name. It costs a little on simple patterns and removes a class of
-        /// hang that would look like the tool freezing.
-        /// </para>
         /// </remarks>
         private static Regex Compile(string word)
         {
@@ -156,9 +206,39 @@ public sealed class SearchQuery
                 });
             }
 
-            return new Regex(
-                pattern.ToString(),
-                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+            return Build(pattern.ToString());
+        }
+
+        /// <summary>
+        /// Compiles a pattern so that no input can make it hang.
+        /// </summary>
+        /// <param name="pattern">The regular expression.</param>
+        /// <returns>The compiled pattern.</returns>
+        /// <remarks>
+        /// <para>
+        /// NonBacktracking first: it cannot take exponential time on <c>(a+)+b</c> or on
+        /// <c>*a*a*a*</c> against a long folder name, and a hang here would look like the
+        /// tool freezing rather than like a bad pattern.
+        /// </para>
+        /// <para>
+        /// But it cannot do everything, and it says so at CONSTRUCTION rather than while
+        /// matching - measured: <c>(?&lt;=Star)Trek</c> and <c>(\w+)\s+\1</c> both throw
+        /// <see cref="NotSupportedException"/> the moment the Regex is built. Those are
+        /// ordinary things to type once a box accepts real patterns, so the second attempt
+        /// is the ordinary engine with a time limit: the guarantee weakens from "cannot" to
+        /// "gives up after a quarter of a second", which is still not a freeze.
+        /// </para>
+        /// </remarks>
+        private static Regex Build(string pattern)
+        {
+            try
+            {
+                return new Regex(pattern, Common | RegexOptions.NonBacktracking);
+            }
+            catch (NotSupportedException)
+            {
+                return new Regex(pattern, Common, TimeSpan.FromMilliseconds(250));
+            }
         }
     }
 }

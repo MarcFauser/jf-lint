@@ -351,6 +351,45 @@ over every property of the row. Finding a row for a reason the reader cannot see
 filter being broken. Placeholders always pass, or an empty group would lose its heading the
 moment anything was typed.
 
+#### The regex switch, and the one method that wires every box
+
+The `.*` chip inside the box turns the whole text into a single pattern. Three decisions in
+it were measured rather than reasoned about:
+
+* **`NonBacktracking` is not enough on its own.** It cannot do lookaround or backreferences,
+  and it says so **when the Regex is constructed**, not while matching - `(?<=Star)Trek` and
+  `(\w+)\s+\1` both throw `NotSupportedException` at `new Regex(...)`. Those are ordinary
+  things to type once a box takes real patterns, so the second attempt is the ordinary engine
+  with a 250 ms limit. The guarantee weakens from "cannot hang" to "gives up in a quarter of
+  a second", which is still not a freeze, and a timeout while matching counts as "no match"
+  for that one cell rather than taking the filter down.
+* **A half-typed pattern must look half-typed.** `(Star|Trek` is invalid until the closing
+  bracket, and with the 200 ms debounce it would otherwise filter every tab to nothing a fifth
+  of a second after the bracket - `(0/9683)` in every header, which reads as an answer. It
+  gets a red border and the compiler's own message in the status line, and the rows stay put.
+  The red border needs an attached property (`SearchBox.IsInvalid`): a trigger can only watch
+  a dependency property, `Tag` already carries the cue text, and `BorderBrush` is the thing
+  being changed. Its trigger is declared **last** so it beats the focus colour - the caret is
+  in the box exactly when the pattern is broken.
+* **Whitespace stops splitting.** A space is an ordinary character in a regular expression, so
+  `Star ?Trek` has to stay one pattern. Measured with `trek star`: two rows as words, none as
+  a pattern. (`star trek` was the first check and it was worthless - both modes found the same
+  two rows, and a check that passes on a coincidence of the data is not a check.)
+
+**And it turned up that the two log tabs never had a search box at all** - they built a plain
+`TextBox` in `BuildTab` while the global one was styled in the XAML and wired by hand. No
+cross, no cue text, no rounded corners, and nothing said so. `WireSearchBox` now gives *any*
+box its cue text, its cross and its switch, and both kinds go through it; the list of boxes
+exists but nothing adds to it except that method, so a box that exists and a box that is
+wired cannot come apart. That is the four-hand-written-lists fault from the PowerShell tool,
+one size down.
+
+The mode is one value for the whole tool, not one per box: two boxes reading the same text
+differently is a question nobody should have to ask, and it is one key in the state file.
+`..\acceptance\probe-search-regex.ps1` measures all of it, including that the mode survives a
+restart in **both** directions - a flag that is only ever written when true looks fine until
+somebody switches it off.
+
 ### Remove from Jellyfin, and why the label is a guarantee
 
 Called **"Remove from Jellyfin (files are kept)"**, and that parenthesis is the design rather

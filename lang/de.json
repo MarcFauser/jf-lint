@@ -219,5 +219,9 @@
   "SearchAll": "Alle Tabs durchsuchen \u2014 mehrere W\u00f6rter, * und ? m\u00f6glich",
   "SearchAllTip": "Filtert alle Befund-Tabs auf einmal; im Kopf steht dann die Trefferzahl von der Gesamtzahl. Mehrere Wörter müssen alle vorkommen — „star trek\" will beide, in welcher Spalte auch immer. * und ? sind Platzhalter: ger*an findet German, S0?E01 findet S01E01 und S09E01. Die beiden Log-Tabs behalten ihr eigenes Feld.",
   "SearchAllClear": "Suche zurücksetzen",
+  "SearchTab": "Diese Zeilen filtern",
+  "SearchTabTip": "Filtert nur diesen Tab. Das Feld \u00fcber den Tabs l\u00e4sst die beiden Log-Tabs in Ruhe \u2014 ein Suchwort f\u00fcr einen Serientitel hat in Protokollzeilen nichts zu suchen.",
+  "SearchRegex": "Die Eingabe als regul\u00e4ren Ausdruck lesen statt als W\u00f6rter. Der ganze Text ist dann EIN Muster, ein Leerzeichen ist ein Leerzeichen, und * hei\u00dft \u0022das Zeichen davor, beliebig oft\u0022.",
+  "StBadPattern": "Noch kein g\u00fcltiges Muster: {0}",
   "StSearched": "Nach „{0}\" gesucht: {1} passende Zeile(n) über alle Tabs, in {2:F0} ms."
 }

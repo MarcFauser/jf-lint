@@ -19,11 +19,11 @@ pwsh -File acceptance\check-csharp-batch.ps1 mismatch     # or just one
 
 ### Run the tool once after a rebuild, before the probes
 
-The three `probe-*.ps1` scripts load `jf-lint.dll` **into the PowerShell process** rather
+The `probe-*.ps1` scripts load `jf-lint.dll` **into the PowerShell process** rather
 than starting the exe, and that has one precondition:
 
 ```powershell
-csharp\jf-lint.cmd --scan unassigned --lang en    # cheapest scan there is; refreshes the cache
+jf-lint.cmd --scan unassigned --lang en    # cheapest scan there is; refreshes the cache
 ```
 
 Without it, the first probe after a rebuild dies with
@@ -99,6 +99,30 @@ is also exactly how the header could end up claiming a number nobody can see.
 > Its first version waited for the status line to say something, and the status line already
 > said "ready" at startup. So it stopped before the 200 ms debounce had fired, measured 30 ms
 > of nothing happening, and reported a pass. It waits for the header to change now.
+
+## `probe-search-regex.ps1` — the regex switch, and every box being a search box
+
+Four things, each of which fails differently:
+
+1. **Every search box is one.** The two log tabs used to build a plain `TextBox`, so they had
+   no cross, no cue text and no rounded corners while the global box had all three. The probe
+   selects each log tab first — a `TabControl` builds only the tab in front, so an unvisited
+   tab's box is not in the visual tree at all, and counting without that finds two boxes and
+   calls it a pass.
+2. **The switch changes what the text means.** Measured with `trek star`: two rows as words,
+   none as a pattern. The first attempt used `star trek`, where both modes happened to find
+   the same two rows — a check that passes on a coincidence of the data is not a check.
+3. **What `NonBacktracking` refuses still works.** `(?<=Star)\s*Trek` and `(\w+)\s+\1` throw
+   at construction, so their being *accepted* is the proof that the fallback engine is
+   reached.
+4. **A half-typed pattern looks half-typed.** `(Star|Trek` gets the invalid flag, the rows
+   stay exactly as they were, and the status line carries the compiler's own message; typing
+   the closing bracket clears all three.
+
+It also closes and reopens the window twice, because the mode is remembered — **in both
+directions**. A flag that is only ever written when true looks fine until somebody switches
+it off. The user's state file is backed up and put back afterwards, since these windows are
+allowed to save.
 
 ## `probe-zoom-freeze.ps1` — the zoom transform must stay writable
 
