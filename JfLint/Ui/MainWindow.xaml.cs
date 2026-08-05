@@ -491,11 +491,16 @@ public partial class MainWindow : Window
                 VerticalAlignment = VerticalAlignment.Center
             });
 
+            // The same marching ants as the action buttons, in the colour that shows on a
+            // pale toolbar. Measured before it was added: a focused toolbar button drew
+            // nothing but a faint blue tint indistinguishable from hover, which is what made
+            // the keyboard look like it had got stuck in a grid - it had merely moved up here.
             var control = new Button
             {
                 Content = content,
                 ToolTip = Lang.T(button.TipKey),
                 Padding = new Thickness(8, 4, 8, 4),
+                FocusVisualStyle = (Style)FindResource("Jf_Focus_OnLight"),
                 Tag = button
             };
             control.Click += OnToolbarClick;
@@ -1171,10 +1176,10 @@ public partial class MainWindow : Window
         // typed and a date - small, but not regenerable - and the two buttons sit next to
         // each other, so a slip is one click. Cancel is the default answer for the same
         // reason: a stray Return must undo nothing.
-        var names = string.Join("\n", rows.Take(12).Select(r => "  " + r.JellyfinName + "  -  " + r.Folder));
+        var names = string.Join("\n", rows.Take(12).Select(r => r.JellyfinName + "  -  " + r.Folder));
         if (rows.Count > 12)
         {
-            names += "\n  ... " + (rows.Count - 12).ToString(CultureInfo.InvariantCulture);
+            names += "\n... " + (rows.Count - 12).ToString(CultureInfo.InvariantCulture);
         }
 
         if (!Confirm(Lang.T("AskUndoOk", rows.Count) + "\n\n" + names, Lang.T("AskUndoOkTitle")))

@@ -100,6 +100,28 @@ is also exactly how the header could end up claiming a number nobody can see.
 > said "ready" at startup. So it stopped before the 200 ms debounce had fired, measured 30 ms
 > of nothing happening, and reported a pass. It waits for the header to change now.
 
+## `probe-focus-visual.ps1` — can the focus be SEEN
+
+The keyboard reaching a control is worth nothing if nothing shows it, and that is not a
+hypothetical: a focused toolbar button drew a faint blue tint and nothing else, which reads
+as hover. The keyboard had left the grid and gone up to the toolbar, and it looked like it
+had got stuck.
+
+Both kinds of button carry marching ants now - white inside a coloured one, purple on the
+pale toolbar - and this renders each with and without the focus and compares the pictures.
+Two things had to be learnt to photograph them at all:
+
+* **A focus visual is an ADORNER**, so rendering the button alone leaves it out. The whole
+  window is rendered and the button cut out of it.
+* **WPF only draws focus visuals once the user has navigated by keyboard.** A programmatic
+  `Focus()` leaves that flag off and the adorner is simply not created - the first version
+  measured a missing ring that was there all along. The flag is internal, and the probe sets
+  it by reflection, which is the only way that does not involve winning a fight with the
+  foreground window.
+
+It compares whole pictures rather than counting a colour: the crop takes in the page behind
+the button, which is white, so "count the white pixels" counted the background.
+
 ## `probe-keyboard.ps1` — Tab and Ctrl+Tab, with the keys really pressed
 
 > **It takes over the keyboard for about two seconds.** The window is shown at 100,100, put in

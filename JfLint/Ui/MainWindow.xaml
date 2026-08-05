@@ -208,10 +208,76 @@
             of them cannot be undone by clicking the other, so they should not invite a
             reflex.
         -->
+        <!--
+            Marching ants as a FOCUS VISUAL, which is the mechanism meant for exactly this and
+            leaves the control's own template alone. It exists only while the element has the
+            keyboard, so the animation can start on Loaded and never needs stopping.
+
+            The offset is measured in units of StrokeThickness, so the animation travels one
+            whole dash period (3 + 2) or the loop jumps.
+
+            Two colours, because one would be invisible half the time: white inside a purple
+            or blue button, Jellyfin's purple on the pale toolbar. Measured before it was
+            written: a focused toolbar button showed nothing but a faint blue tint that reads
+            as hover, which is why the focus looked like it had got stuck in a grid.
+        -->
+        <Style x:Key="Jf_Focus_OnColour">
+            <Setter Property="Control.Template">
+                <Setter.Value>
+                    <ControlTemplate>
+                        <Rectangle x:Name="Ants" RadiusX="4" RadiusY="4" Margin="1"
+                                   Stroke="White" StrokeThickness="1.6" StrokeDashArray="3 2"
+                                   SnapsToDevicePixels="True"/>
+                        <ControlTemplate.Triggers>
+                            <EventTrigger RoutedEvent="FrameworkElement.Loaded">
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Ants"
+                                                         Storyboard.TargetProperty="StrokeDashOffset"
+                                                         From="0" To="5" Duration="0:0:0.6"
+                                                         RepeatBehavior="Forever"/>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </EventTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="Jf_Focus_OnLight">
+            <Setter Property="Control.Template">
+                <Setter.Value>
+                    <ControlTemplate>
+                        <Rectangle x:Name="Ants" RadiusX="3" RadiusY="3" Margin="1"
+                                   Stroke="{StaticResource Jf_Purple_Solid}"
+                                   StrokeThickness="1.6" StrokeDashArray="3 2"
+                                   SnapsToDevicePixels="True"/>
+                        <ControlTemplate.Triggers>
+                            <EventTrigger RoutedEvent="FrameworkElement.Loaded">
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Ants"
+                                                         Storyboard.TargetProperty="StrokeDashOffset"
+                                                         From="0" To="5" Duration="0:0:0.6"
+                                                         RepeatBehavior="Forever"/>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </EventTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="Jf_Action" TargetType="Button">
             <Setter Property="Foreground" Value="White"/>
             <Setter Property="Padding" Value="10,4"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
+
+            <!-- White ants on the colour. The system's own visual is a black dotted rectangle,
+                 which on a purple button is a smudge. -->
+            <Setter Property="FocusVisualStyle" Value="{StaticResource Jf_Focus_OnColour}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">

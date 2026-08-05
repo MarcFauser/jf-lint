@@ -26,6 +26,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   name - so it is a setting here and the default is to send the term alone.
 
 ### Changed
+- **The focused button is now visible.** It was not: a focused toolbar button drew a faint
+  blue tint indistinguishable from hover, so following the keyboard out of a grid looked like
+  the focus had got stuck when it had merely moved up to the toolbar. Both kinds of button
+  carry marching ants - a dashed outline whose dashes travel - white inside a coloured
+  button, Jellyfin's purple on the pale toolbar. Through `FocusVisualStyle`, so it appears
+  after keyboard navigation and not after a mouse click, which is the behaviour Windows
+  intends.
 - **Taking a decision back asks first, and names what it would undo.** "Back to the top"
   throws away a reason somebody typed and the date it was marked with - small, but not
   regenerable - and the two buttons sit next to each other, so a slip is one click. **Cancel
