@@ -217,7 +217,7 @@
   "ToolbarTabStripTip": "Stellt die Tab-Leiste an den linken Rand. Fünfzehn Tabs passen oben nicht in eine Zeile und brechen um; seitlich können sie das nicht. Kostet etwas Breite.",
   "ToolbarTabStripTipTop": "Stellt die Tab-Leiste wieder nach oben. Das gibt die Breite zurück, und die Tabs brechen wieder auf zwei Zeilen um.",
   "SearchAll": "Alle Tabs durchsuchen:",
-  "SearchAllTip": "Filtert alle Befund-Tabs auf einmal. Im Tab-Kopf steht dann die Trefferzahl von der Gesamtzahl. Die beiden Log-Tabs behalten ihr eigenes Feld — ein Suchwort für einen Serientitel soll keine Logzeilen ausblenden.",
+  "SearchAllTip": "Filtert alle Befund-Tabs auf einmal; im Kopf steht dann die Trefferzahl von der Gesamtzahl. Mehrere Wörter müssen alle vorkommen — „star trek\" will beide, in welcher Spalte auch immer. * und ? sind Platzhalter: ger*an findet German, S0?E01 findet S01E01 und S09E01. Die beiden Log-Tabs behalten ihr eigenes Feld.",
   "SearchAllClear": "Suche zurücksetzen",
   "StSearched": "Nach „{0}\" gesucht: {1} passende Zeile(n) über alle Tabs, in {2:F0} ms."
 }

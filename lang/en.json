@@ -217,7 +217,7 @@
   "ToolbarTabStripTip": "Puts the tab strip down the left-hand side. Fifteen tabs do not fit across the top and wrap onto a second row; down the side they cannot wrap. It costs some width.",
   "ToolbarTabStripTipTop": "Puts the tab strip back across the top. It gives the width back, and the tabs wrap onto a second row again.",
   "SearchAll": "Search all tabs:",
-  "SearchAllTip": "Filters every findings tab at once. Each tab header then shows matches out of its total. The two log tabs keep their own box - a needle meant for a series name has no business hiding log lines.",
+  "SearchAllTip": "Filters every findings tab at once; each header then shows matches out of its total. Several words all have to be found — \"star trek\" wants both, in whichever column each sits. * and ? work as wildcards: ger*an finds German, S0?E01 finds S01E01 and S09E01. The two log tabs keep their own box.",
   "SearchAllClear": "Clear the search",
   "StSearched": "Searched for \"{0}\": {1} matching row(s) across the tabs, in {2:F0} ms."
 }

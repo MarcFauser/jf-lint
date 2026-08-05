@@ -73,7 +73,11 @@ $sb = {
     $window.UpdateLayout(); Pump $window
 
     $out = [System.Collections.Generic.List[object]]::new()
-    foreach ($needle in 'Star', 'German', 'zzzznope', '')
+    # Plain words, two words at once, wildcards, and the two extremes - a pattern that
+    # matches everything and one that matches nothing. The point of the list is that the
+    # COST of each is visible beside the others: a wildcard costs a regex per value, two
+    # words cost two passes, and if either is dear it shows here rather than under a finger.
+    foreach ($needle in 'Star', 'star trek', 'ger*an', 'S0?E01', '*', 'zzzznope', '')
     {
         # Wait for the HEADER to change, not for the status line. The status says "ready" from
         # startup, so waiting for that matched immediately, the debounce timer never got to

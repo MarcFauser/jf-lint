@@ -168,6 +168,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   The filter also stopped doing reflection per cell. A `PropertyInfo` is resolved once per
   grid and kept, with the row type remembered beside it so a different shape resolves its own
   rather than silently matching nothing.
+- **The search takes several terms and wildcards.** The box is split on whitespace and **every
+  term has to be found** — `star trek` finds the rows mentioning both, in whichever column
+  each of them sits — and a term holding `*` or `?` becomes a pattern, so `ger*an` finds
+  "German" and `S0?E01` finds `S01E01` as well as `S09E01`. A term without a wildcard stays a
+  plain substring, so the ordinary case pays nothing for the feature.
+  **It came out faster, not slower**: 244–360 ms per pass against 379–482 before. The
+  wildcards cost something and the comparison moving from `CurrentCultureIgnoreCase` to
+  `OrdinalIgnoreCase` more than paid for them — culture-aware matching was the expensive part
+  all along.
+  Two details that are not decoration: the pattern is built by escaping the whole term and
+  putting only `*` and `?` back, because a release folder is full of dots and treating those
+  as "any character" would quietly widen every search; and it runs `NonBacktracking`, so
+  something like `*a*a*a*` cannot take exponential time on a long name and look like a freeze.
 - **A crash report, because the tool once died without leaving one.** The window vanished
   during a Ctrl+MouseWheel zoom and there was nothing to look at afterwards: no .NET Runtime
   event, no Application Error event, and the tool's own log lives in memory and in a tab that

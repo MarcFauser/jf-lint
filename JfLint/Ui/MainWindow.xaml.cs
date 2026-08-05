@@ -1497,6 +1497,7 @@ public partial class MainWindow : Window
         private ICollectionView? _okView;
         private IReadOnlyList<IScanRow> _lastRows = [];
         private string _needle = string.Empty;
+        private SearchQuery _query = SearchQuery.Empty;
         private int _matches;
         private bool _viewStale;
 
@@ -1612,12 +1613,9 @@ public partial class MainWindow : Window
             }
 
             _viewStale = false;
+            _query = SearchQuery.Parse(Needle);
             ApplyFilter();
-
-            _matches = Needle.Length == 0
-                ? rows.Count(r => !r.IsPlaceholder)
-                : rows.Count(r => !r.IsPlaceholder && Text.Matches(r, Needle));
-            UpdateHeader();
+            Recount();
         }
 
         /// <summary>Gets the needle this tab filters by.</summary>
@@ -1682,10 +1680,17 @@ public partial class MainWindow : Window
             }
 
             _needle = needle;
+            _query = SearchQuery.Parse(needle);
             _viewStale = true;
-            _matches = needle.Length == 0
+            Recount();
+        }
+
+        /// <summary>Counts what the current query matches, without touching the view.</summary>
+        private void Recount()
+        {
+            _matches = _query.IsEmpty
                 ? _lastRows.Count(r => !r.IsPlaceholder)
-                : _lastRows.Count(r => !r.IsPlaceholder && Text.Matches(r, needle));
+                : _lastRows.Count(r => !r.IsPlaceholder && Text.Matches(r, _query));
             UpdateHeader();
         }
 
@@ -1694,12 +1699,9 @@ public partial class MainWindow : Window
         /// </summary>
         public void ApplyFilterAndCount()
         {
+            _query = SearchQuery.Parse(Needle);
             ApplyFilter();
-            var needle = Needle;
-            _matches = needle.Length == 0
-                ? _lastRows.Count(r => !r.IsPlaceholder)
-                : _lastRows.Count(r => !r.IsPlaceholder && Text.Matches(r, needle));
-            UpdateHeader();
+            Recount();
         }
 
         /// <summary>
@@ -1842,8 +1844,8 @@ public partial class MainWindow : Window
                 return;
             }
 
-            var needle = Needle;
-            if (needle.Length == 0)
+            var query = _query;
+            if (query.IsEmpty)
             {
                 view.Filter = null;
                 view.Refresh();
@@ -1854,7 +1856,7 @@ public partial class MainWindow : Window
             // the upper one does not - the reason and the date - and typing a reason has to
             // find it.
             view.Filter = candidate =>
-                candidate is IScanRow { IsPlaceholder: true } || text.Matches(candidate, needle);
+                candidate is IScanRow { IsPlaceholder: true } || text.Matches(candidate, query);
 
             view.Refresh();
         }

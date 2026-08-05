@@ -17,18 +17,23 @@ namespace JfLint.Ui;
 /// </para>
 /// <para>
 /// A <see cref="PropertyInfo"/> for a given type and name never changes, so it is resolved
-/// once, when the grid is bound, and kept. What is left per row is the <c>GetValue</c> and
-/// the comparison, which is the work itself rather than the overhead around it.
+/// once and kept. What is left per row is the <c>GetValue</c> and the comparison, which is
+/// the work itself rather than the overhead around it.
 /// </para>
 /// <para>
 /// The type is remembered with the accessors. One grid holds one row shape today, but
-/// "today" is not a guarantee worth a wrong answer: a row of another type falls back to
-/// resolving its own, rather than silently matching nothing.
+/// "today" is not a guarantee worth a wrong answer: a row of another type resolves its own
+/// rather than silently matching nothing.
 /// </para>
 /// </remarks>
 public sealed class RowText
 {
     private readonly IReadOnlyList<string> _paths;
+
+    // Reused between rows. The values of ONE row at a time, so a search over 9,683 rows does
+    // not allocate 9,683 arrays for the collector to take away again.
+    private readonly string?[] _values;
+
     private Type? _resolvedFor;
     private PropertyInfo?[] _accessors = [];
 
@@ -42,25 +47,27 @@ public sealed class RowText
     public RowText(IReadOnlyList<string> paths)
     {
         _paths = paths;
+        _values = new string?[paths.Count];
     }
 
-    /// <summary>Whether any of the searched properties contains the needle.</summary>
+    /// <summary>Whether a row satisfies the query.</summary>
     /// <param name="row">The row.</param>
-    /// <param name="needle">What to look for.</param>
-    /// <returns>True on the first property that contains it.</returns>
-    public bool Matches(object row, string needle)
+    /// <param name="query">What was typed.</param>
+    /// <returns>True when every term was found somewhere in the searched columns.</returns>
+    public bool Matches(object row, SearchQuery query)
     {
+        if (query.IsEmpty)
+        {
+            return true;
+        }
+
         var accessors = AccessorsFor(row.GetType());
         for (var i = 0; i < accessors.Length; i++)
         {
-            var value = accessors[i]?.GetValue(row)?.ToString();
-            if (value is not null && value.Contains(needle, StringComparison.CurrentCultureIgnoreCase))
-            {
-                return true;
-            }
+            _values[i] = accessors[i]?.GetValue(row)?.ToString();
         }
 
-        return false;
+        return query.Matches(_values, accessors.Length);
     }
 
     private PropertyInfo?[] AccessorsFor(Type type)
