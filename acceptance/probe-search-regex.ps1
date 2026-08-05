@@ -133,6 +133,7 @@ $sb = {
     $out.MissingParts = if ($missingParts) { $missingParts -join '; ' } else { '(none)' }
 
     # The cross on a log box has to clear THAT box, not the global one.
+    $clear = $box.Template.FindName('PART_Clear', $box)
     $logBox = @($searchBoxes | Where-Object { -not [object]::ReferenceEquals($_, $box) })[0]
     $logBox.Text = 'scan'
     Pump $window 300
@@ -191,7 +192,29 @@ $sb = {
     $out.FixedInvalidFlag = [JfLint.Ui.SearchBox]::GetIsInvalid($box)
     $out.FixedHeader = Header $tabs 'Missing'
 
-    # --- 5. the mode is remembered ------------------------------------------------------
+    # --- 5. nothing moves when the mode changes -----------------------------------------
+    # The switch puts Consolas in the box, and Consolas has a shorter line than the system
+    # font: measured 29.96 px against 28.05, so the box and everything under it jumped. The
+    # template holds the row open with a hidden spacer in the proportional font. And the
+    # cross is always shown, or it would appear with the first keystroke and shove the chip
+    # sideways while it is being aimed at.
+    $sizes = @()
+    $chipX = @()
+    foreach ($case in @(@($false, ''), @($false, 'star'), @($true, ''), @($true, '^S\d+')))
+    {
+        $toggle.IsChecked = $case[0]
+        $box.Text = $case[1]
+        $window.UpdateLayout(); Pump $window 350
+        $sizes += [math]::Round($box.ActualHeight, 2)
+        $chipX += [math]::Round($toggle.TranslatePoint([System.Windows.Point]::new(0, 0), $window).X, 1)
+        if (-not $clear.IsVisible) { $out.CrossHidden = 'mode={0} text="{1}"' -f $case[0], $case[1] }
+    }
+    $out.Heights = ($sizes | Sort-Object -Unique) -join ', '
+    $out.SameHeight = (@($sizes | Sort-Object -Unique).Count -eq 1)
+    $out.ChipStaysPut = (@($chipX | Sort-Object -Unique).Count -eq 1)
+    if (-not $out.Contains('CrossHidden')) { $out.CrossHidden = '(always shown)' }
+
+    # --- 6. the mode is remembered ------------------------------------------------------
     $box.Text = ''
     Pump $window 300
     $window.MaySaveState = $true

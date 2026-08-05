@@ -376,6 +376,23 @@ it were measured rather than reasoned about:
   a pattern. (`star trek` was the first check and it was worthless - both modes found the same
   two rows, and a check that passes on a coincidence of the data is not a check.)
 
+**Two things about the box itself had to be measured before they could be fixed**, both
+reported as "unruhig" rather than as bugs:
+
+* **A font swap is a height swap.** Consolas has a shorter line than the system font - 29.96
+  px against 28.05 for the whole box - so turning the switch on moved everything below it. A
+  hidden spacer in the proportional font holds the row open. The first attempt at it did
+  nothing, and the reason is worth keeping: `PART_ContentHost` wants **27.96** px for a 15.96
+  px line while the spacer wanted 21.96, because the TextBox applies its `Padding` internally
+  *as well as* through the margin in this template. The spacer carries the padding twice now,
+  as margin plus padding rather than as a literal 12, so it still holds if the padding
+  changes.
+* **The cross is always shown.** "Only when there is something to clear" is the better rule
+  in the abstract and the worse one here: it made the regex chip beside it slide sideways on
+  the first and the last keystroke. `probe-global-search.ps1` asserted the old rule and had
+  to be changed with it - a check that outlives the decision it encodes will fail for the
+  wrong reason.
+
 **And it turned up that the two log tabs never had a search box at all** - they built a plain
 `TextBox` in `BuildTab` while the global one was styled in the XAML and wired by hand. No
 cross, no cue text, no rounded corners, and nothing said so. `WireSearchBox` now gives *any*

@@ -122,9 +122,9 @@ $sb = {
         if ([string]$missingTab.Header -match '\((\d+)/(\d+)\)$') { $claimed = [int]$Matches[1] }
         elseif ([string]$missingTab.Header -match '\((\d+)\)$') { $claimed = [int]$Matches[1] }
 
-        # The clear button lives in the box's template and must appear exactly when there is
-        # something to clear - a cross on an empty box is a control that does nothing, and a
-        # missing one on a full box is a control the user was promised.
+        # The cross is always there and the cue text only while the box is empty. It used to
+        # be the other way round for the cross too - it appeared with the first keystroke -
+        # and that made the regex chip beside it slide sideways twice per search.
         $clear = $box.Template.FindName('PART_Clear', $box)
         $cue = $box.Template.FindName('Cue', $box)
 
@@ -176,9 +176,8 @@ $slow = @($r.Runs | Where-Object { $_.Ms -gt 700 })
     $(if ($slow.Count -eq 0) { 'OK' } else { '!! ' + ($slow.Needle -join ', ') }),
     $(if ($slow.Count -eq 0) { '' } else { ' - the old eager way cost 677' })
 
-# The cross and the cue text are opposites: exactly one of them belongs on screen.
+# The cross stays put, the cue text comes and goes with the contents.
 $badBox = @($r.Runs | Where-Object {
-    ($_.Needle -eq '(leer)' -and ($_.ClearShown -ne $false -or $_.CueShown -ne $true)) -or
-    ($_.Needle -ne '(leer)' -and ($_.ClearShown -ne $true -or $_.CueShown -ne $false)) })
-'  cross and cue text swap over     : {0}{1}' -f `
+    $_.ClearShown -ne $true -or $_.CueShown -ne ($_.Needle -eq '(leer)') })
+'  cross stays, cue text comes/goes : {0}{1}' -f `
     $(if ($badBox.Count -eq 0) { 'OK' } else { '!! ' + ($badBox.Needle -join ', ') }), ''

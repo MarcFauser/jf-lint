@@ -20,6 +20,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `(0/9683)` a fifth of a second after the opening bracket - which looks like an answer.
 
 ### Fixed
+- **The search box changed height when the regex switch changed the font**, and everything
+  under it moved: measured 29.96 px with the system font against 28.05 with Consolas. The
+  template now holds the row open with a hidden spacer in the proportional font, so the
+  height is the same in both. Its padding is applied twice on purpose - `PART_ContentHost`
+  wants 27.96 px for a 15.96 px line with `Padding="6,3,0,3"`, so the TextBox lays its
+  padding on internally as well, and a spacer with one lot of it is 6 px short and never
+  wins the row.
+- **The clear cross is always shown now.** It used to appear with the first keystroke and
+  vanish with the last, which slid the regex chip beside it sideways twice per search. A
+  control that moves while it is being aimed at is worse than one that is briefly pointless.
 - **The search boxes on the two log tabs were plain text boxes.** They had no clear button,
   no cue text and no rounded corners, while the global box above the tabs had all three -
   the global one was styled in the XAML and wired by hand, the log ones were built in code.

@@ -79,9 +79,35 @@
 
                                 <TextBlock x:Name="Cue" Grid.Column="0"
                                            Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                                           FontFamily="{x:Static SystemFonts.MessageFontFamily}"
                                            Foreground="#FF9E9E9E"
                                            Margin="8,0,0,0" VerticalAlignment="Center"
                                            IsHitTestVisible="False" Visibility="Collapsed"/>
+
+                                <!--
+                                    Hidden, so it draws nothing but still takes part in the
+                                    layout: it holds the row open to the height of the
+                                    PROPORTIONAL font, whatever the box itself is set to.
+                                    Without it the box shrank from 30 px to 28 the moment the
+                                    regex switch put Consolas in it, and everything below
+                                    jumped.
+
+                                    The padding appears TWICE on purpose, and that is measured
+                                    rather than decorative: PART_ContentHost wants 27.96 px for
+                                    a 15.96 px line with Padding="6,3,0,3", so the TextBox
+                                    applies its Padding internally as well as through the
+                                    margin here. A spacer with one lot of padding is 6 px short
+                                    and never wins the row. Expressed as margin+padding rather
+                                    than as a literal 12, so it still holds if the padding above
+                                    is ever changed.
+                                -->
+                                <Border x:Name="Metric" Grid.Column="0"
+                                        Margin="{TemplateBinding Padding}"
+                                        Padding="{TemplateBinding Padding}"
+                                        Visibility="Hidden" IsHitTestVisible="False">
+                                    <TextBlock Text="Ag"
+                                               FontFamily="{x:Static SystemFonts.MessageFontFamily}"/>
+                                </Border>
 
                                 <ScrollViewer x:Name="PART_ContentHost" Grid.Column="0"
                                               Margin="{TemplateBinding Padding}"
@@ -117,9 +143,14 @@
                                     </ToggleButton.Template>
                                 </ToggleButton>
 
-                                <!-- Flat, borderless, and only there when there is something
-                                     to clear. A permanently visible cross on an empty box is
-                                     a control that does nothing. -->
+                                <!--
+                                    Flat, borderless, and ALWAYS there. It used to appear only
+                                    when there was something to clear - a cross on an empty box
+                                    being a button that does nothing - but that made the regex
+                                    chip beside it slide sideways on the first and the last
+                                    keystroke. A control that moves while being aimed at is
+                                    worse than one that is briefly pointless.
+                                -->
                                 <Button x:Name="PART_Clear" Grid.Column="2"
                                         Content="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="10"
                                         Foreground="#FF6E6E6E" Background="Transparent"
@@ -128,12 +159,8 @@
                             </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
-                            <!-- One state, both consequences: empty means show the cue and
-                                 take the cross away, because a cross on an empty box is a
-                                 button that does nothing. -->
                             <Trigger Property="Text" Value="">
                                 <Setter TargetName="Cue" Property="Visibility" Value="Visible"/>
-                                <Setter TargetName="PART_Clear" Property="Visibility" Value="Collapsed"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocusWithin" Value="True">
                                 <Setter TargetName="Shell" Property="BorderBrush" Value="{StaticResource Jf_Accent}"/>
