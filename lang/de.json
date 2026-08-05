@@ -223,5 +223,8 @@
   "SearchTabTip": "Filtert nur diesen Tab. Das Feld \u00fcber den Tabs l\u00e4sst die beiden Log-Tabs in Ruhe \u2014 ein Suchwort f\u00fcr einen Serientitel hat in Protokollzeilen nichts zu suchen.",
   "SearchRegex": "Die Eingabe als regul\u00e4ren Ausdruck lesen statt als W\u00f6rter. Der ganze Text ist dann EIN Muster, ein Leerzeichen ist ein Leerzeichen, und * hei\u00dft \u0022das Zeichen davor, beliebig oft\u0022.",
   "StBadPattern": "Noch kein g\u00fcltiges Muster: {0}",
+  "AskUndoOkTitle": "Zur\u00fcck nach oben",
+  "AskUndoOk": "{0} Entscheidung(en) zur\u00fccknehmen? Der Grund und das Datum, mit dem sie abgehakt wurden, gehen dabei verloren.",
+  "StUndoCancelled": "Nichts zur\u00fcckgenommen.",
   "StSearched": "Nach „{0}\" gesucht: {1} passende Zeile(n) über alle Tabs, in {2:F0} ms."
 }

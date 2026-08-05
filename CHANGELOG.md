@@ -26,6 +26,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   name - so it is a setting here and the default is to send the term alone.
 
 ### Changed
+- **Taking a decision back asks first, and names what it would undo.** "Back to the top"
+  throws away a reason somebody typed and the date it was marked with - small, but not
+  regenerable - and the two buttons sit next to each other, so a slip is one click. **Cancel
+  is preselected**, so a stray Return undoes nothing. The question is a delegate rather than
+  a `MessageBox` in place: a modal box stops the dispatcher, so a probe clicking the button
+  would hang instead of measuring. Both answers are now measured.
+- **The two buttons under the split carry Jellyfin's colours** - purple for filing a decision
+  away, blue for taking it back, rounded, with the tab order they are used in: mark, then the
+  reason, then back. The DockPanel has to add the docked buttons before the box that fills
+  what is left, so the order comes from `TabIndex` rather than from the child order.
 - **The two group levels are told apart by colour.** A bar of Jellyfin's purple down the
   series heading and its blue down the season heading, plus a hairline under each series
   block. They had the same weight and nothing between them, so on the missing-episode tab a

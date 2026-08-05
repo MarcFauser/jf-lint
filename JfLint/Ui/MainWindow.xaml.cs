@@ -649,19 +649,25 @@ public partial class MainWindow : Window
         grid.PreviewKeyDown += OnGridPreviewKeyDown;
         grid.GotKeyboardFocus += OnGridGotFocus;
 
+        // TabIndex rather than child order: the DockPanel has to add the docked buttons before
+        // the box that fills what is left, but the keyboard should go mark -> reason -> back,
+        // which is the order the work happens in. The bar navigates locally so these three
+        // numbers are read.
         var mark = new Button
         {
             Content = Lang.T("TabMismatchBtnMarkOk"),
             ToolTip = Lang.T("TabMismatchBtnMarkOkTip"),
-            Padding = new Thickness(8, 3, 8, 3),
-            Margin = new Thickness(0, 0, 8, 0)
+            Style = (Style)FindResource("Jf_Action_Mark"),
+            Margin = new Thickness(0, 0, 8, 0),
+            TabIndex = 1
         };
         var undo = new Button
         {
             Content = Lang.T("TabMismatchBtnUndo"),
             ToolTip = Lang.T("TabMismatchBtnUndoTip"),
-            Padding = new Thickness(8, 3, 8, 3),
-            Margin = new Thickness(8, 0, 0, 0)
+            Style = (Style)FindResource("Jf_Action_Undo"),
+            Margin = new Thickness(8, 0, 0, 0),
+            TabIndex = 3
         };
         var label = new TextBlock
         {
@@ -681,10 +687,12 @@ public partial class MainWindow : Window
         {
             Style = (Style)FindResource("Plain_Box"),
             Tag = Lang.T("TabMismatchReasonLabel").TrimEnd(':', ' '),
-            ToolTip = Lang.T("TabMismatchReasonTip")
+            ToolTip = Lang.T("TabMismatchReasonTip"),
+            TabIndex = 2
         };
 
         var bar = new DockPanel { Margin = new Thickness(0, 6, 0, 4) };
+        KeyboardNavigation.SetTabNavigation(bar, KeyboardNavigationMode.Local);
         DockPanel.SetDock(mark, Dock.Left);
         DockPanel.SetDock(undo, Dock.Right);
         DockPanel.SetDock(label, Dock.Right);
@@ -1159,6 +1167,22 @@ public partial class MainWindow : Window
             return;
         }
 
+        // Asked first, and by NAME. Taking a decision back throws away a reason somebody
+        // typed and a date - small, but not regenerable - and the two buttons sit next to
+        // each other, so a slip is one click. Cancel is the default answer for the same
+        // reason: a stray Return must undo nothing.
+        var names = string.Join("\n", rows.Take(12).Select(r => "  " + r.JellyfinName + "  -  " + r.Folder));
+        if (rows.Count > 12)
+        {
+            names += "\n  ... " + (rows.Count - 12).ToString(CultureInfo.InvariantCulture);
+        }
+
+        if (!Confirm(Lang.T("AskUndoOk", rows.Count) + "\n\n" + names, Lang.T("AskUndoOkTitle")))
+        {
+            Status_Text.Text = Lang.T("StUndoCancelled");
+            return;
+        }
+
         var removed = pane.List.Unmark(rows);
         if (SaveOkList(pane))
         {
@@ -1630,6 +1654,25 @@ public partial class MainWindow : Window
     /// -10000,-10000.
     /// </remarks>
     public bool MaySaveState { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets how a yes/no question is put to the user.
+    /// </summary>
+    /// <remarks>
+    /// A delegate rather than a call to <see cref="MessageBox"/> in place, for the same
+    /// reason <see cref="MaySaveState"/> exists: a modal box stops the dispatcher, so a probe
+    /// that clicked the button would hang rather than measure. Replacing this tests both
+    /// answers deterministically, and the default is the real dialog with Cancel preselected.
+    /// </remarks>
+    public Func<string, string, bool> Confirm
+    {
+        get => _confirm ??= (text, title) => MessageBox.Show(
+            this, text, title, MessageBoxButton.OKCancel, MessageBoxImage.Question,
+            MessageBoxResult.Cancel) == MessageBoxResult.OK;
+        set => _confirm = value;
+    }
+
+    private Func<string, string, bool>? _confirm;
 
     private void SaveState()
     {

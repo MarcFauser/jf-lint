@@ -199,6 +199,55 @@
         </Style>
 
         <!--
+            The two buttons under the split: the one that files a decision away carries
+            Jellyfin's purple, the one that takes it back its blue. Same pair as the group
+            headings, so the colours mean the same thing twice - purple is the series, the
+            decision, the thing being made; blue is the level below it, the way back.
+
+            Rounded, flat, and darker only on hover: they sit right next to each other and one
+            of them cannot be undone by clicking the other, so they should not invite a
+            reflex.
+        -->
+        <Style x:Key="Jf_Action" TargetType="Button">
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Padding" Value="10,4"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Chip" CornerRadius="4"
+                                Background="{TemplateBinding Background}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chip" Property="Opacity" Value="0.85"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Chip" Property="Opacity" Value="0.70"/>
+                            </Trigger>
+                            <!-- Grey rather than faint: a disabled button that is merely pale
+                                 still reads as available at a glance. -->
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Chip" Property="Background" Value="#FFD6D6D6"/>
+                                <Setter Property="Foreground" Value="#FF8A8A8A"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="Jf_Action_Mark" TargetType="Button" BasedOn="{StaticResource Jf_Action}">
+            <Setter Property="Background" Value="{StaticResource Jf_Purple_Solid}"/>
+        </Style>
+
+        <Style x:Key="Jf_Action_Undo" TargetType="Button" BasedOn="{StaticResource Jf_Action}">
+            <Setter Property="Background" Value="{StaticResource Jf_Blue_Solid}"/>
+        </Style>
+
+        <!--
             The same shell as the search box for an ordinary input - rounded, with the accent
             edge on focus - but nothing else from it. The "reason" box beside the mark button
             is written into, not searched with, so a clear cross and a regex switch would

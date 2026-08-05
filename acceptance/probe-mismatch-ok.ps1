@@ -127,9 +127,23 @@ $sb = {
     $report.FileEntries = $onDisk.Count
 
     # ---- and take it back ----
+    # Taking a decision back asks first, and a modal box would stop the dispatcher this probe
+    # runs on - so the question is a delegate and it is answered here. BOTH answers, because
+    # a guard that cannot say no is not a guard.
     $back = @($lower.Items | Where-Object { $_.Reason -like 'probe -*' })[0]
     if (-not $back) { throw 'the marked row is not in the lower list' }
     $lower.SelectedItem = $back
+
+    $script:asked = ''
+    $window.Confirm = [Func[string, string, bool]]{ param($text, $title) $script:asked = $text; return $false }
+    $undo.RaiseEvent([System.Windows.RoutedEventArgs]::new([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))
+    Pump $window
+    $window.UpdateLayout()
+    $report.AskedText = $script:asked
+    $report.SaidNoStillOk = $lower.Items.Count
+    $report.SaidNoFile = @(Get-Content -LiteralPath $okFile -Raw | ConvertFrom-Json).Count
+
+    $window.Confirm = [Func[string, string, bool]]{ param($text, $title) return $true }
     $undo.RaiseEvent([System.Windows.RoutedEventArgs]::new([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))
     Pump $window
     $window.UpdateLayout()
@@ -164,6 +178,8 @@ try
     '  one row moved down     : {0}' -f $(if ($r.AfterMarkPending -eq $r.StartPending - 1 -and $r.AfterMarkOk -eq $r.StartOk + 1) { 'OK' } else { '!! NO' })
     '  written to the file    : {0}' -f $(if ($r.FileHasProbe -eq 1) { 'OK' } else { '!! NO' })
     '  reason box cleared     : {0}' -f $(if ($r.ReasonCleared) { 'OK' } else { '!! NO' })
+    '  saying no changes nothing : {0}' -f $(if ($r.SaidNoStillOk -eq $r.AfterMarkOk -and $r.SaidNoFile -eq $r.FileEntries) { 'OK' } else { '!! it went ahead anyway' })
+    '  and the question names it : {0}' -f $(if ($r.AskedText -like "*$($r.Marked.Split('|')[0].Trim())*") { 'OK' } else { '!! "' + $r.AskedText + '"' })
     '  and moved back up      : {0}' -f $(if ($r.AfterUndoPending -eq $r.StartPending -and $r.AfterUndoOk -eq $r.StartOk) { 'OK' } else { '!! NO' })
     '  removed from the file  : {0}' -f $(if ($r.FileHasProbeAfter -eq 0) { 'OK' } else { '!! NO' })
 }
