@@ -86,6 +86,18 @@ afterwards whatever happens — including when the probe itself throws — and t
 prints says whether the file came back identical. That file is hand-curated and cannot be
 regenerated, so read that line.
 
+## `probe-zoom-freeze.ps1` — the zoom transform must stay writable
+
+Two things that pull against each other. A tooltip is its own popup window, so it only
+scales if it is given the window's transform; but handing that transform to an implicit
+`Style` **freezes** it — a Style seals on first use and sealing freezes its setter values —
+after which the next Ctrl+MouseWheel throws *"Cannot set a property ... because it is in a
+read-only state"*.
+
+That crash reached the user. It looked intermittent because nothing is sealed until the
+first tooltip appears, so zooming works for a while. This probe measures the trap and the
+feature together: the tooltip's size on screen at two zoom levels, and `IsFrozen` afterwards.
+
 ## `probe-rowmenu.ps1` — the window, not a check
 
 The odd one out: it builds the real window offscreen, waits for every scan, and reports per

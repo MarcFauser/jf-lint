@@ -70,6 +70,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   ported C# ones - both were wrong, in the same place, in different ways.
 
 ### Fixed
+- **Zooming with Ctrl+MouseWheel crashed the window, in both tools.** The shared
+  `ScaleTransform` was handed to an implicit `ToolTip` style — and a `Style` **freezes** its
+  setter values when it is sealed, which happens the first time it is applied. So the first
+  tooltip shown turned the transform read-only and the next zoom died with *"Cannot set a
+  property on object 'System.Windows.Media.ScaleTransform' because it is in a read-only
+  state"*.
+  That is why it looked intermittent: until a tooltip appears nothing is sealed, so zooming
+  works. Reported as "in and out was fine, it crashed the third time".
+  Both versions now use a class handler on `ToolTip.OpenedEvent`, which assigns the property
+  directly and freezes nothing, while still catching every tooltip including ones on controls
+  added later. Measured: 193×26 px at zoom 1.0, 271×36 at 1.4, and the transform still
+  writable afterwards. The context menus were never affected — they get the transform by
+  direct assignment, which is also why none of the checks that cover the menus found this.
 - **A fourth tab whose row order was undefined: the server log.** Two *different* messages can
   share a repeat count and a timestamp to the millisecond — two database errors logged in the
   same instant do — and those two were the whole sort key, so the rows were tied.

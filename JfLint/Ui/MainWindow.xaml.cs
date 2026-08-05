@@ -79,13 +79,34 @@ public partial class MainWindow : Window
             _pages[tab.Key] = BuildTab(tab);
         }
 
-        // ONE implicit style catches every tooltip there is - cells, buttons, anything added
-        // later - and it hands them the window's own transform rather than a copy. A tooltip
-        // lives in its own popup window, so it is not a visual child of the zoomed content
-        // and stays at 100 % otherwise. Measured: 282x26 px at 100 % and at 140 % alike.
-        var tipStyle = new Style(typeof(ToolTip));
-        tipStyle.Setters.Add(new Setter(LayoutTransformProperty, _zoom));
-        Resources.Add(typeof(ToolTip), tipStyle);
+        // Every tooltip gets the window's own transform, because a tooltip lives in its own
+        // popup window and is therefore not a visual child of the zoomed content - it stays
+        // at 100 % otherwise. Measured: 282x26 px at 100 % and at 140 % alike until it was
+        // given one.
+        //
+        // Through a class handler and NOT through an implicit Style, which is how this was
+        // written first and how it crashed. A Style FREEZES its setter values when it is
+        // sealed, and it is sealed the first time it is applied - so the first tooltip shown
+        // turned the window's shared ScaleTransform read-only, and the next Ctrl+MouseWheel
+        // died with "Cannot set a property ... because it is in a read-only state". Measured
+        // in isolation: fresh transform unfrozen, unfrozen after going into a Setter, frozen
+        // the moment Style.Seal() runs.
+        //
+        // The handler assigns the property directly, which does not freeze anything, and it
+        // catches every tooltip there will ever be - cells, buttons, anything added later.
+        // Fully qualified: every FrameworkElement has a ToolTip PROPERTY, so a bare
+        // "ToolTip.OpenedEvent" inside a Window binds to this.ToolTip - which is an object -
+        // rather than to the type.
+        EventManager.RegisterClassHandler(
+            typeof(System.Windows.Controls.ToolTip),
+            System.Windows.Controls.ToolTip.OpenedEvent,
+            new RoutedEventHandler((sender, _) =>
+            {
+                if (sender is System.Windows.Controls.ToolTip tip)
+                {
+                    tip.LayoutTransform = _zoom;
+                }
+            }));
 
         // Everything already written before the window existed, then every line after it.
         // Subscribing without the snapshot would lose the config and connection lines, which

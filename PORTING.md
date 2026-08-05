@@ -323,8 +323,21 @@ that read it, while the characters were in fact there.
 **The zoom is one `ScaleTransform` handed to several parents**, not copied. A tooltip lives
 in its own popup window and is therefore not a visual child of the zoomed content, so it
 stays at 100 % unless it is given the same transform - measured, 282x26 px at 100 % and at
-140 % alike until it was. One implicit `ToolTip` style covers every tooltip there will ever
-be, including on controls added later.
+140 % alike until it was.
+
+**Through a class handler on `ToolTip.OpenedEvent`, never through an implicit style.** The
+style was the first answer here and it crashed the tool: a `Style` **freezes** its setter
+values when it is sealed, and it is sealed the first time it is applied, so the first tooltip
+shown turned the shared transform read-only and the next Ctrl+MouseWheel died with *"Cannot
+set a property ... because it is in a read-only state"*. Intermittent-looking for exactly
+that reason - zooming works until a tooltip has appeared. A class handler assigns the
+property directly, freezes nothing, and still covers every tooltip including ones on controls
+added later. `..\acceptance\probe-zoom-freeze.ps1` measures both halves: the tooltip grows
+193x26 -> 271x36 and the transform is still writable afterwards.
+
+The context menus were never affected, because they get the transform by direct assignment -
+which is also why `probe-rowmenu.ps1`, which checks precisely that they share it, could not
+have found this.
 
 **The remembered state is the PowerShell tool's own file**, `Jellyfin-Lint-WpfState.json`,
 because the grid names already match. So a zoom set in one is the zoom in the other. It is

@@ -1256,11 +1256,20 @@ function Show-MissingWpf
         {
             if ($g.ContextMenu) { $g.ContextMenu.LayoutTransform = $zoom }
         }
-        # One implicit style covers every tooltip there is - cells, toolbar buttons, all.
-        $tip_style = [System.Windows.Style]::new([System.Windows.Controls.ToolTip])
-        $tip_style.Setters.Add([System.Windows.Setter]::new(
-            [System.Windows.FrameworkElement]::LayoutTransformProperty, $zoom))
-        $window.Resources.Add([System.Windows.Controls.ToolTip], $tip_style)
+        # Every tooltip, through a class handler - and NOT through an implicit Style, which
+        # is what stood here and which crashes. A Style FREEZES its setter values when it is
+        # sealed, and it is sealed the first time it is applied: the first tooltip shown
+        # turned this shared ScaleTransform read-only, and the next zoom died with "Cannot
+        # set a property on object 'System.Windows.Media.ScaleTransform' because it is in a
+        # read-only state". Measured in isolation - unfrozen in the Setter, frozen the moment
+        # the Style is sealed - after the C# port crashed on exactly this.
+        #
+        # Assigning the property directly freezes nothing, and one class handler still covers
+        # every tooltip there will ever be.
+        [System.Windows.EventManager]::RegisterClassHandler(
+            [System.Windows.Controls.ToolTip],
+            [System.Windows.Controls.ToolTip]::OpenedEvent,
+            [System.Windows.RoutedEventHandler]{ param($s, $e) $s.LayoutTransform = $zoom })
 
         # The single place that changes the zoom - window, popups and label together.
         function Set-Zoom([double]$factor)
