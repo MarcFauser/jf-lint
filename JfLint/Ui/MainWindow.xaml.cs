@@ -1312,18 +1312,54 @@ public partial class MainWindow : Window
     /// <param name="term">What to look for.</param>
     /// <remarks>
     /// <c>-newwindow -search</c>, the same call the PowerShell tool makes, so a search opens
-    /// beside whatever is already up rather than replacing it.
+    /// beside whatever is already up rather than replacing it. <c>EverythingPrefix</c> goes
+    /// in front of the term when there is one: the PowerShell tool always sent <c>frfo:</c>,
+    /// which is one person's named filter, so here it is a setting and the default is to
+    /// send the term alone.
     /// </remarks>
     private void Everything(string? term)
     {
-        var exe = _session.Config.EverythingPath;
-        if (string.IsNullOrWhiteSpace(exe) || string.IsNullOrWhiteSpace(term))
+        if (string.IsNullOrWhiteSpace(term))
         {
             return;
         }
 
-        StartDetached(exe, ["-newwindow", "-search", term]);
+        // The path comes out of a config file that may be older than the machine it runs on.
+        // Process.Start on a path that has moved throws, and nothing here caught it - the
+        // window would have died on a click. Both messages were already in lang\*.json,
+        // promised and never sent, which is the same gap the log tabs' search boxes had.
+        var exe = _session.Config.EverythingPath;
+        if (string.IsNullOrWhiteSpace(exe))
+        {
+            Status_Text.Text = Lang.T("StNoEverythingPath");
+            return;
+        }
+
+        if (!System.IO.File.Exists(exe))
+        {
+            Status_Text.Text = Lang.T("StEverythingMissing", exe);
+            return;
+        }
+
+        var query = EverythingQuery(_session.Config.EverythingPrefix, term);
+        Status_Text.Text = Lang.T("StEverythingSearch", query);
+        StartDetached(exe, ["-newwindow", "-search", query]);
     }
+
+    /// <summary>
+    /// Composes the Everything query: the configured prefix, then the term.
+    /// </summary>
+    /// <param name="prefix">What the config puts in front, or null.</param>
+    /// <param name="term">What to look for.</param>
+    /// <returns>The query as Everything will receive it.</returns>
+    /// <remarks>
+    /// A line of its own so it can be measured. The alternative is a probe that has to
+    /// actually start Everything to find out what was sent - and the check above, which is
+    /// there because a path in a config file can be older than the machine, stops before
+    /// anything is composed.
+    /// </remarks>
+    public static string EverythingQuery(string? prefix, string term)
+        => string.IsNullOrWhiteSpace(prefix) ? term : prefix + term;
 
     /// <summary>Copies something and says so.</summary>
     /// <param name="text">What goes on the clipboard.</param>

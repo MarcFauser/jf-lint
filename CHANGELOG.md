@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   of being run, because with the 200 ms debounce every header would otherwise read
   `(0/9683)` a fifth of a second after the opening bracket - which looks like an answer.
 
+### Added
+- **`EverythingPrefix` in the config.** Text put in front of every Everything search;
+  Everything reads it as part of the query, so a named filter or a macro goes there. The
+  PowerShell tool always sent `frfo:`, which is one machine's filter under one machine's
+  name - so it is a setting here and the default is to send the term alone.
+
 ### Changed
 - **The two group levels are told apart by colour.** A bar of Jellyfin's purple down the
   series heading and its blue down the season heading, plus a hairline under each series
@@ -46,6 +52,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   back to as well.
 - **The column headings sat at the top of their row** rather than in the middle of it. Both
   alignments are now said out loud rather than left to the theme.
+- **An Everything path that no longer exists took the window down.** `Process.Start` throws
+  on a path that has moved, and nothing caught it - a config file outliving an installation
+  is ordinary. Both messages for it were already in `lang\*.json`, promised and never sent.
 - **The caret started 6 px behind the first letter of the cue text.** Measured with
   `GetRectFromCharacterIndex`: caret at 15, cue at 9. The padding was being applied twice -
   once as the content host's margin in the template, once by the TextBox itself - so the

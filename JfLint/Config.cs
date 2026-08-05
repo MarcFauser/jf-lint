@@ -44,6 +44,18 @@ public sealed class Config
     public string? EverythingPath { get; set; }
 
     /// <summary>
+    /// Gets or sets text put in front of every Everything search. Null sends the term alone.
+    /// </summary>
+    /// <remarks>
+    /// Everything reads it as part of the query, so a named filter or a macro belongs here -
+    /// the PowerShell tool had <c>frfo:</c> hard-coded, which scoped its searches to one
+    /// filter. That is one person's filter under one person's name, so it is a setting rather
+    /// than a default: without it the search is exactly the term, which is what someone who
+    /// has no such filter wants.
+    /// </remarks>
+    public string? EverythingPrefix { get; set; }
+
+    /// <summary>
     /// Gets or sets the UI language as a two-letter code matching a file in lang\. Null
     /// takes the system's, falling back to English.
     /// </summary>

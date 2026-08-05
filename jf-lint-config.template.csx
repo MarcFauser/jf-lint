@@ -51,6 +51,12 @@ public sealed class UserConfig : IUserConfig
         // Everything.exe, for the search buttons. Null hides them.
         EverythingPath = null,
 
+        // Put in front of every Everything search. Everything reads it as part of the query,
+        // so a named filter or a macro goes here - "frfo:" for instance, if that is what the
+        // filter is called on this machine. Null sends the term alone, which is what to leave
+        // it as unless such a filter exists.
+        EverythingPrefix = null,
+
         // Two letters, matching a file in lang\. Null takes the system's, else English.
         Language = null,
 
