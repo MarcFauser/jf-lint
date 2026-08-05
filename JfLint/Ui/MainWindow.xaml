@@ -155,6 +155,34 @@
             </GroupStyle.ContainerStyle>
         </GroupStyle>
 
+        <!--
+            The second level, for the one tab that has one: series, then season. Indented and
+            a shade lighter, so a season heading reads as belonging to the series above it
+            rather than as another series.
+
+            It needs to be its own GroupStyle because WPF takes entry N for level N and falls
+            back to the LAST one - so a single entry gives both levels the same look, which
+            is what this tab had and why the two headings were indistinguishable.
+        -->
+        <GroupStyle x:Key="Group_Findings_Sub">
+            <GroupStyle.ContainerStyle>
+                <Style TargetType="{x:Type GroupItem}">
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="{x:Type GroupItem}">
+                                <Expander IsExpanded="True" Margin="24,1,0,0">
+                                    <Expander.Header>
+                                        <TextBlock Text="{Binding Name}" Foreground="#FF404040"/>
+                                    </Expander.Header>
+                                    <ItemsPresenter/>
+                                </Expander>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </GroupStyle.ContainerStyle>
+        </GroupStyle>
+
     </Window.Resources>
 
     <!--

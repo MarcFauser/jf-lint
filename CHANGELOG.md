@@ -70,6 +70,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   ported C# ones - both were wrong, in the same place, in different ways.
 
 ### Fixed
+- **The exe lost its icon in the move, silently.** Splitting the property group to add the
+  single-file switch put the cut above `ApplicationIcon`, so that line ended up inside the
+  group conditioned on `PublishSingleFile` — set when publishing one file, never in an
+  ordinary build. Nothing warned; the evidence was arithmetic, the exe going from 1,244,160
+  to 162,304 bytes with the icon file measuring 1,081,406.
+  It now uses `logo\jellyfin-32.ico` where that exists, which is 4,286 bytes rather than a
+  megabyte. Measured on a 100 % display: Windows asks for 16 px in the title bar and 32 px on
+  the taskbar, so a 32 px icon covers both. The large file turned out not to be the 256 px its
+  directory claims but 512×512 uncompressed — that is the entire megabyte, spent on sizes
+  nothing here asks for.
+- **Nested group headings were indistinguishable from their parents.** On the missing-episode
+  tab, "Season 9" was drawn exactly like "9-1-1 Notruf L.A." above it: same weight, same
+  indent. WPF takes `GroupStyle[N]` for level N and falls back to the *last* entry, and there
+  was only one. The second level now has its own — indented, unbolded, a shade lighter.
 - **Zooming with Ctrl+MouseWheel crashed the window, in both tools.** The shared
   `ScaleTransform` was handed to an implicit `ToolTip` style — and a `Style` **freezes** its
   setter values when it is sealed, which happens the first time it is applied. So the first

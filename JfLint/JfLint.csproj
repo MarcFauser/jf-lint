@@ -25,6 +25,29 @@
          into it by way of some other switch. -->
     <PublishTrimmed>false</PublishTrimmed>
     <PublishAot>false</PublishAot>
+
+    <!-- Conditional because logo\ is gitignored: the icon is the user's, not the project's,
+         and a fresh clone still has to build. Without it the exe just gets the default.
+
+         It belongs in THIS group, not the single-file one below. It spent a while down there
+         by accident - the group was split to add IncludeAllContentForSelfExtract and the cut
+         landed above this line - so the ordinary build silently lost its icon. The exe went
+         from 1,244,160 to 162,304 bytes, and the difference is the icon file to within 450
+         bytes. Nothing else said a word.
+
+         The 32 px file first, the big one only as a fallback. Measured on this machine at
+         100 % scaling: Windows asks for 16 px in the title bar and 32 px on the taskbar, so
+         32 covers both - exactly for the taskbar, downscaled for the title bar. The other
+         file is not the 256 px its directory claims but 512x512 uncompressed (512*512*4 plus
+         mask and header = 1,081,384 bytes to the byte), which is the whole megabyte, and it
+         buys sharpness only in places nothing here looks at. -->
+    <ApplicationIcon Condition="Exists('$(MSBuildThisFileDirectory)..\logo\jellyfin.ico')">..\logo\jellyfin.ico</ApplicationIcon>
+    <ApplicationIcon Condition="Exists('$(MSBuildThisFileDirectory)..\logo\jellyfin-32.ico')">..\logo\jellyfin-32.ico</ApplicationIcon>
+
+    <!-- InvariantGlobalization is deliberately NOT set: the UI language is picked from
+         CurrentUICulture, and turning it invariant would bring the tool up in English on a
+         German machine. Numbers are formatted with InvariantCulture explicitly wherever
+         they travel, which is the part that actually had to be guaranteed. -->
   </PropertyGroup>
 
   <!-- Only when publishing a single file, so the ordinary build is untouched.
@@ -48,15 +71,6 @@
        implements IUserConfig - types from this assembly, which that package cannot provide. -->
   <PropertyGroup Condition="'$(PublishSingleFile)' == 'true'">
     <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
-
-    <!-- Conditional because logo\ is gitignored: the icon is the user's, not the project's,
-         and a fresh clone still has to build. Without it the exe just gets the default. -->
-    <ApplicationIcon Condition="Exists('$(MSBuildThisFileDirectory)..\logo\jellyfin.ico')">..\logo\jellyfin.ico</ApplicationIcon>
-
-    <!-- InvariantGlobalization is deliberately NOT set: the UI language is picked from
-         CurrentUICulture, and turning it invariant would bring the tool up in English on a
-         German machine. Numbers are formatted with InvariantCulture explicitly wherever
-         they travel, which is the part that actually had to be guaranteed. -->
   </PropertyGroup>
 
   <!-- Roslyn, so the tool can compile ../jf-lint-config.csx at RUNTIME.

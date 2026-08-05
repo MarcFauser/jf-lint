@@ -415,7 +415,8 @@ public partial class MainWindow : Window
             _appLogHeader = new TextBlock();
             _appLogTab = item;
             item.Header = _appLogHeader;
-            page = new TabPage(tab, Lang.T(tab.HeaderKey), item, grid, message, filter, null);
+            // No group styles: the app log is the one tab that is not grouped at all.
+            page = new TabPage(tab, Lang.T(tab.HeaderKey), item, grid, message, filter, null, null);
             UpdateAppLogHeader();
         }
         else
@@ -433,7 +434,9 @@ public partial class MainWindow : Window
             item.Header = Lang.T(tab.HeaderKey);
             page = new TabPage(
                 tab, Lang.T(tab.HeaderKey), item, grid, message, filter,
-                (GroupStyle)FindResource("Group_Findings"), okPane);
+                (GroupStyle)FindResource("Group_Findings"),
+                (GroupStyle)FindResource("Group_Findings_Sub"),
+                okPane);
 
             if (okPane is not null)
             {
@@ -1407,6 +1410,7 @@ public partial class MainWindow : Window
         TextBlock message,
         TextBox filter,
         GroupStyle? groupStyle,
+        GroupStyle? subGroupStyle,
         OkPane? ok = null)
     {
         private ICollectionView? _view;
@@ -1498,12 +1502,17 @@ public partial class MainWindow : Window
                     _view.GroupDescriptions.Add(new PropertyGroupDescription(path));
                 }
 
-                // One GroupStyle covers every level: WPF uses entry N for level N and falls
-                // back to the last one, so the season headings get the same expander as the
-                // series headings without a second copy of it.
+                // ONE GroupStyle per level, in order. WPF takes entry N for level N and falls
+                // back to the last one - which is why a single entry gave the season headings
+                // the same weight and the same indent as the series headings, and the two
+                // could not be told apart.
                 if (grid.GroupStyle.Count == 0)
                 {
                     grid.GroupStyle.Add(groupStyle);
+                    if (Definition.GroupBy.Count > 1 && subGroupStyle is not null)
+                    {
+                        grid.GroupStyle.Add(subGroupStyle);
+                    }
                 }
             }
 
