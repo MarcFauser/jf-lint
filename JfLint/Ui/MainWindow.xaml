@@ -199,6 +199,49 @@
         </Style>
 
         <!--
+            The same shell as the search box for an ordinary input - rounded, with the accent
+            edge on focus - but nothing else from it. The "reason" box beside the mark button
+            is written into, not searched with, so a clear cross and a regex switch would
+            promise things it cannot do. It only looked out of place because it was the last
+            square box left.
+        -->
+        <Style x:Key="Plain_Box" TargetType="TextBox">
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Padding" Value="6,3,0,3"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="Shell" CornerRadius="4"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="#FFB6B0BE" BorderThickness="1">
+                            <Grid>
+                                <TextBlock x:Name="Cue"
+                                           Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                                           FontFamily="{x:Static SystemFonts.MessageFontFamily}"
+                                           Foreground="#FF9E9E9E" Margin="8,0,0,0"
+                                           VerticalAlignment="Center"
+                                           IsHitTestVisible="False" Visibility="Collapsed"/>
+                                <Border Margin="{TemplateBinding Padding}" Padding="{TemplateBinding Padding}"
+                                        Visibility="Hidden" IsHitTestVisible="False">
+                                    <TextBlock Text="Ag" FontFamily="{x:Static SystemFonts.MessageFontFamily}"/>
+                                </Border>
+                                <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Text" Value="">
+                                <Setter TargetName="Cue" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter TargetName="Shell" Property="BorderBrush" Value="{StaticResource Jf_Accent}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!--
             Rounded tab headers with the faintest of gradients. The selected one is plain
             white with the Jellyfin gradient as a bar along its top - which says whose tool
             this is without turning the strip into decoration.
@@ -320,6 +363,22 @@
             <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Standard"/>
             <Setter Property="EnableRowVirtualization" Value="True"/>
             <Setter Property="EnableColumnVirtualization" Value="False"/>
+
+            <!--
+                The grid is ONE tab stop and its cells are none. Without this, "move the focus
+                on" walked into the grid's own cells - measured on the two-grid tab: MoveFocus
+                reported success and landed on another cell of the same table, so Tab looked
+                dead. All three settings were tried on the running window; only this pair gets
+                out:
+
+                  Once     + IsTabStop False  ->  cell, cell, cell, cell
+                  Continue + IsTabStop True   ->  cell, cell, cell, cell
+                  None     + IsTabStop True   ->  splitter, Mark as OK, Back to the top, box
+
+                Arrow keys are untouched: they are directional navigation, not tab navigation.
+            -->
+            <Setter Property="KeyboardNavigation.TabNavigation" Value="None"/>
+            <Setter Property="IsTabStop" Value="True"/>
 
             <!--
                 The column headings sat at the TOP of their row rather than in the middle of

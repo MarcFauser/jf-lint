@@ -670,23 +670,27 @@ public partial class MainWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(8, 0, 0, 0)
         };
-        var reason = new TextBox { Padding = new Thickness(4), ToolTip = Lang.T("TabMismatchReasonTip") };
+        // The same shell as the search boxes, without their parts: this one is written into,
+        // not searched with. Its cue text says which, so the two cannot be confused - they
+        // were, and reasonably: it was the last square box on the window.
+        // The label goes INSIDE as cue text, the way the search boxes carry theirs - the same
+        // string in both places read as a stutter, "Reason: [Reason:]". The trailing colon is
+        // dropped rather than a second language key added: it belongs to a label standing
+        // beside something, not to a hint sitting inside it.
+        var reason = new TextBox
+        {
+            Style = (Style)FindResource("Plain_Box"),
+            Tag = Lang.T("TabMismatchReasonLabel").TrimEnd(':', ' '),
+            ToolTip = Lang.T("TabMismatchReasonTip")
+        };
 
         var bar = new DockPanel { Margin = new Thickness(0, 6, 0, 4) };
         DockPanel.SetDock(mark, Dock.Left);
         DockPanel.SetDock(undo, Dock.Right);
         DockPanel.SetDock(label, Dock.Right);
-        var reasonLabel = new TextBlock
-        {
-            Text = Lang.T("TabMismatchReasonLabel"),
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 6, 0)
-        };
-        DockPanel.SetDock(reasonLabel, Dock.Left);
         bar.Children.Add(mark);
         bar.Children.Add(undo);
         bar.Children.Add(label);
-        bar.Children.Add(reasonLabel);
 
         // Last and undocked, so the box takes whatever width is left over.
         bar.Children.Add(reason);

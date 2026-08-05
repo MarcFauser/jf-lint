@@ -44,6 +44,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **Tab was trapped inside every grid.** A DataGrid claims the key for cell navigation, so
   it walked down the rows instead of moving to the next control. These grids are read-only
   lists; Tab now leaves them, Shift+Tab backwards.
+- **Tab went nowhere from a grid** - most visibly on the "Name ≠ folder" tab, where the
+  buttons, the reason box and the second list were unreachable. "Move the focus on" from a
+  DataGrid walks into the grid's own cells: measured, `MoveFocus` reported success and landed
+  on another cell of the same table. All three navigation settings were tried on the running
+  window, and only `TabNavigation="None"` with `IsTabStop="True"` gets out - the grid is one
+  stop and its cells are none. Arrow keys are unaffected.
+- **The "reason" box was the last square box on the window**, which read as a second search
+  field. It has the same rounded shell now but none of a search box's parts - no clear cross,
+  no regex switch, because it is written into rather than searched with - and its label moved
+  inside as cue text, the way the search boxes carry theirs.
 - **Tabbing into a grid put a focus rectangle on the first row without selecting anything**,
   and tabbing back in after picking a row landed on the first one again. A DataGrid focuses
   its current cell, which starts at row one and stays there. The keyboard now arrives on the
