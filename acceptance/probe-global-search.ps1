@@ -122,6 +122,12 @@ $sb = {
         if ([string]$missingTab.Header -match '\((\d+)/(\d+)\)$') { $claimed = [int]$Matches[1] }
         elseif ([string]$missingTab.Header -match '\((\d+)\)$') { $claimed = [int]$Matches[1] }
 
+        # The clear button lives in the box's template and must appear exactly when there is
+        # something to clear - a cross on an empty box is a control that does nothing, and a
+        # missing one on a full box is a control the user was promised.
+        $clear = $box.Template.FindName('PART_Clear', $box)
+        $cue = $box.Template.FindName('Cue', $box)
+
         $out.Add([pscustomobject]@{
             Needle     = if ($needle) { $needle } else { '(leer)' }
             Ms         = [math]::Round($sw.Elapsed.TotalMilliseconds)
@@ -129,6 +135,8 @@ $sb = {
             MissClaims = $claimed
             MissShows  = $shown
             Agrees     = ($claimed -eq $shown)
+            ClearShown = if ($clear) { $clear.Visibility -eq 'Visible' } else { 'kein Knopf' }
+            CueShown   = if ($cue) { $cue.Visibility -eq 'Visible' } else { 'kein Cue' }
         })
     }
 
@@ -167,3 +175,10 @@ $slow = @($r.Runs | Where-Object { $_.Ms -gt 700 })
 '  every pass under 700 ms          : {0}{1}' -f `
     $(if ($slow.Count -eq 0) { 'OK' } else { '!! ' + ($slow.Needle -join ', ') }),
     $(if ($slow.Count -eq 0) { '' } else { ' - the old eager way cost 677' })
+
+# The cross and the cue text are opposites: exactly one of them belongs on screen.
+$badBox = @($r.Runs | Where-Object {
+    ($_.Needle -eq '(leer)' -and ($_.ClearShown -ne $false -or $_.CueShown -ne $true)) -or
+    ($_.Needle -ne '(leer)' -and ($_.ClearShown -ne $true -or $_.CueShown -ne $false)) })
+'  cross and cue text swap over     : {0}{1}' -f `
+    $(if ($badBox.Count -eq 0) { 'OK' } else { '!! ' + ($badBox.Needle -join ', ') }), ''

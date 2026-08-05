@@ -151,6 +151,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   test the PowerShell tool, which has none of those in common with a build whose XAML is
   compiled.
 
+### Changed
+- **The search box and the tab strip look like they belong to Jellyfin.** The label moved
+  inside the box as grey cue text, the clear cross moved inside it too and only appears when
+  there is something to clear, and both the box and the tab headers got rounded corners and a
+  faint gradient.
+  **The colours were read, not remembered**: `logo\jellyfin.ico` is a gradient, and its most
+  purple and bluest pixels are `#AA5CC3` and `#03A3DC` — which are Jellyfin's brand colours
+  exactly. Unselected tabs carry them at a strength that reads as a tint; the selected one is
+  plain white with the full gradient as a bar along its top, because fifteen headers in full
+  colour would be a wall rather than a strip.
+  Worth saying plainly: none of this was a switch that existed. `-ms-clear` is an Internet
+  Explorer feature for HTML inputs and cue text is WinForms' `CueBanner` or WinUI's
+  `PlaceholderText` — WPF's `TextBox` has neither, so both are a control template.
+
 ### Added
 - **One search over every findings tab, above the tab strip.** Type once and all of them
   filter; each header then reads `Subtitles (3/2936)` — matches out of the total, because a

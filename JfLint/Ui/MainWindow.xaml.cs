@@ -123,10 +123,25 @@ public partial class MainWindow : Window
         foreach (var entry in Log.Snapshot()) { _appLog.Add(entry); }
         Log.Written += OnLogWritten;
 
-        Search_Label.Text = Lang.T("SearchAll");
+        // Through Tag, because the cue text is drawn by the template and no user-visible
+        // string lives in the XAML.
+        Search_Global.Tag = Lang.T("SearchAll");
         Search_Global.ToolTip = Lang.T("SearchAllTip");
-        Search_Clear.ToolTip = Lang.T("SearchAllClear");
-        Search_Clear.Click += (_, _) => Search_Global.Clear();
+
+        // The clear button lives inside the template, so it can only be reached once that
+        // template has been applied - which is what Loaded guarantees.
+        Search_Global.Loaded += (_, _) =>
+        {
+            if (Search_Global.Template.FindName("PART_Clear", Search_Global) is Button clear)
+            {
+                clear.ToolTip = Lang.T("SearchAllClear");
+                clear.Click += (_, _) =>
+                {
+                    Search_Global.Clear();
+                    Search_Global.Focus();
+                };
+            }
+        };
 
         // Debounced, and not out of politeness. Applying a needle to every tab eagerly cost
         // 677 ms measured across all thirteen, so typing five letters would have frozen the

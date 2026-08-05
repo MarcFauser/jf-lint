@@ -19,6 +19,135 @@
     <Window.Resources>
 
         <!--
+            Jellyfin's own two colours, and they are not from memory: they were read out of
+            logo\jellyfin.ico, whose artwork is a gradient between them. The bluest and the
+            most purple pixel in that file are exactly these.
+        -->
+        <Color x:Key="Jf_Purple">#FFAA5CC3</Color>
+        <Color x:Key="Jf_Blue">#FF03A3DC</Color>
+
+        <LinearGradientBrush x:Key="Jf_Accent" StartPoint="0,0" EndPoint="1,0">
+            <GradientStop Color="{StaticResource Jf_Purple}" Offset="0"/>
+            <GradientStop Color="{StaticResource Jf_Blue}" Offset="1"/>
+        </LinearGradientBrush>
+
+        <!--
+            The same two, barely there. Fifteen tab headers carrying the full gradient would
+            be a wall of colour; at this strength it reads as a tint and the text stays the
+            thing one looks at.
+        -->
+        <LinearGradientBrush x:Key="Jf_Tab_Idle" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#FFFBFAFC" Offset="0"/>
+            <GradientStop Color="#FFEFEAF4" Offset="1"/>
+        </LinearGradientBrush>
+
+        <LinearGradientBrush x:Key="Jf_Tab_Hover" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#FFF6F1FA" Offset="0"/>
+            <GradientStop Color="#FFE2D8EE" Offset="1"/>
+        </LinearGradientBrush>
+
+        <!--
+            A search box with the clear button INSIDE it and grey cue text when it is empty.
+            Both have to be built: WPF's TextBox has neither. The clear button is IE's
+            -ms-clear, which is a browser feature for HTML inputs, and the cue text is
+            WinForms' CueBanner or WinUI's PlaceholderText - none of which exist here.
+
+            The cue text itself comes through Tag rather than sitting in this file, because no
+            user-visible string lives in the XAML; it is set from lang\*.json in the code.
+        -->
+        <Style x:Key="Search_Box" TargetType="TextBox">
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Padding" Value="6,3,0,3"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="Shell"
+                                CornerRadius="4"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="#FFB6B0BE" BorderThickness="1">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <TextBlock x:Name="Cue" Grid.Column="0"
+                                           Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                                           Foreground="#FF9E9E9E"
+                                           Margin="8,0,0,0" VerticalAlignment="Center"
+                                           IsHitTestVisible="False" Visibility="Collapsed"/>
+
+                                <ScrollViewer x:Name="PART_ContentHost" Grid.Column="0"
+                                              Margin="{TemplateBinding Padding}"
+                                              VerticalAlignment="Center"/>
+
+                                <!-- Flat, borderless, and only there when there is something
+                                     to clear. A permanently visible cross on an empty box is
+                                     a control that does nothing. -->
+                                <Button x:Name="PART_Clear" Grid.Column="1"
+                                        Content="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="10"
+                                        Foreground="#FF6E6E6E" Background="Transparent"
+                                        BorderThickness="0" Padding="6,0" Margin="0,1,1,1"
+                                        Cursor="Arrow" Focusable="False"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <!-- One state, both consequences: empty means show the cue and
+                                 take the cross away, because a cross on an empty box is a
+                                 button that does nothing. -->
+                            <Trigger Property="Text" Value="">
+                                <Setter TargetName="Cue" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="PART_Clear" Property="Visibility" Value="Collapsed"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter TargetName="Shell" Property="BorderBrush" Value="{StaticResource Jf_Accent}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!--
+            Rounded tab headers with the faintest of gradients. The selected one is plain
+            white with the Jellyfin gradient as a bar along its top - which says whose tool
+            this is without turning the strip into decoration.
+        -->
+        <Style x:Key="Jf_TabItem" TargetType="TabItem">
+            <Setter Property="Padding" Value="10,3"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Grid Margin="1,1,1,0">
+                            <Border x:Name="Shell"
+                                    CornerRadius="5,5,0,0"
+                                    Background="{StaticResource Jf_Tab_Idle}"
+                                    BorderBrush="#FFD5CEDC" BorderThickness="1,1,1,0">
+                                <ContentPresenter x:Name="Label" ContentSource="Header"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Margin="{TemplateBinding Padding}"/>
+                            </Border>
+                            <Border x:Name="Accent" Height="3" VerticalAlignment="Top"
+                                    CornerRadius="5,5,0,0"
+                                    Background="{StaticResource Jf_Accent}" Visibility="Collapsed"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Shell" Property="Background" Value="{StaticResource Jf_Tab_Hover}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Shell" Property="Background" Value="White"/>
+                                <Setter TargetName="Accent" Property="Visibility" Value="Visible"/>
+                                <Setter Property="Panel.ZIndex" Value="1"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+
+        <!--
             Ellipsis plus a tooltip carrying the whole text. WPF cannot show the tooltip
             only when the text is actually cut: TextBlock.IsTextTrimmed does not exist in
             this WPF, and a Style trigger on it fails to load the whole Style. So every cell
@@ -235,16 +364,11 @@
                 own, because a needle meant for a series name has no business hiding log
                 lines.
             -->
-            <DockPanel DockPanel.Dock="Top" Margin="8,6,8,6">
-                <TextBlock x:Name="Search_Label" DockPanel.Dock="Left"
-                           VerticalAlignment="Center" Margin="0,0,6,0"/>
-                <Button x:Name="Search_Clear" DockPanel.Dock="Right" Content="&#xE711;"
-                        FontFamily="Segoe MDL2 Assets" FontSize="12"
-                        Padding="6,2" Margin="6,0,0,0"/>
-                <TextBox x:Name="Search_Global" Padding="4"/>
-            </DockPanel>
+            <TextBox x:Name="Search_Global" DockPanel.Dock="Top"
+                     Style="{StaticResource Search_Box}" Margin="8,6,8,6"/>
 
-            <TabControl x:Name="Tabs_Main"/>
+            <TabControl x:Name="Tabs_Main" ItemContainerStyle="{StaticResource Jf_TabItem}"
+                        Background="White" BorderBrush="#FFD5CEDC"/>
         </DockPanel>
     </Grid>
 </Window>
