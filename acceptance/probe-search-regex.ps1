@@ -147,7 +147,12 @@ $sb = {
     # "trek star" and not "star trek": the words are found in either order, the pattern only
     # in that one, so the two modes MUST disagree. With "star trek" they agreed - both found
     # the same 2 rows - and a check that passes on a coincidence of the data is not a check.
+    # Switched OFF first, deliberately. The mode comes out of the user's state file, so a run
+    # that starts with it already on measures the pattern twice and reports "the switch
+    # changes nothing" - which is a statement about the starting state, not about the switch.
     $toggle = $box.Template.FindName('PART_Regex', $box)
+    $toggle.IsChecked = $false
+    Pump $window 300
     $box.Text = 'trek star'
     Pump $window 400
     $out.WordsMode = Header $tabs 'Missing'
@@ -198,20 +203,37 @@ $sb = {
     # template holds the row open with a hidden spacer in the proportional font. And the
     # cross is always shown, or it would appear with the first keystroke and shove the chip
     # sideways while it is being aimed at.
+    # The last case is a BROKEN pattern on purpose: the red border must be a colour and
+    # nothing else. A 2 px one was the first attempt, and since a border takes part in the
+    # layout it moved the text and pulled the chip and the cross left - while a pattern was
+    # being typed, which is the worst moment for the target to move.
     $sizes = @()
     $chipX = @()
-    foreach ($case in @(@($false, ''), @($false, 'star'), @($true, ''), @($true, '^S\d+')))
+    $apart = @()
+    $cue = $box.Template.FindName('Cue', $box)
+    foreach ($case in @(@($false, ''), @($false, 'star'), @($true, ''), @($true, '^S\d+'), @($true, '(Star|Trek')))
     {
         $toggle.IsChecked = $case[0]
         $box.Text = $case[1]
-        $window.UpdateLayout(); Pump $window 350
+        $window.UpdateLayout(); Pump $window 400
         $sizes += [math]::Round($box.ActualHeight, 2)
         $chipX += [math]::Round($toggle.TranslatePoint([System.Windows.Point]::new(0, 0), $window).X, 1)
         if (-not $clear.IsVisible) { $out.CrossHidden = 'mode={0} text="{1}"' -f $case[0], $case[1] }
+
+        # Where the caret lands against where the cue text starts. They were 6 px apart -
+        # the padding was applied twice, once as this template's margin and once by the
+        # TextBox itself - so the caret sat behind the cue's first letter.
+        $caret = $box.GetRectFromCharacterIndex(0)
+        if (-not $caret.IsEmpty)
+        {
+            $apart += [math]::Round($caret.X - $cue.TranslatePoint([System.Windows.Point]::new(0, 0), $box).X, 2)
+        }
     }
     $out.Heights = ($sizes | Sort-Object -Unique) -join ', '
     $out.SameHeight = (@($sizes | Sort-Object -Unique).Count -eq 1)
     $out.ChipStaysPut = (@($chipX | Sort-Object -Unique).Count -eq 1)
+    $out.CaretVsCue = ($apart | Sort-Object -Unique) -join ', '
+    $out.CaretOnCue = (@($apart | Where-Object { [math]::Abs($_) -gt 0.6 }).Count -eq 0)
     if (-not $out.Contains('CrossHidden')) { $out.CrossHidden = '(always shown)' }
 
     # --- 6. the mode is remembered ------------------------------------------------------

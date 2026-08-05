@@ -376,8 +376,10 @@ it were measured rather than reasoned about:
   a pattern. (`star trek` was the first check and it was worthless - both modes found the same
   two rows, and a check that passes on a coincidence of the data is not a check.)
 
-**Two things about the box itself had to be measured before they could be fixed**, both
-reported as "unruhig" rather than as bugs:
+**Four things about the box itself had to be measured before they could be fixed**, all of
+them reported as restlessness rather than as bugs — and three of the four are the same fault
+wearing different clothes: *something that takes part in the layout changed while it was
+being looked at.*
 
 * **A font swap is a height swap.** Consolas has a shorter line than the system font - 29.96
   px against 28.05 for the whole box - so turning the switch on moved everything below it. A
@@ -392,6 +394,15 @@ reported as "unruhig" rather than as bugs:
   the first and the last keystroke. `probe-global-search.ps1` asserted the old rule and had
   to be changed with it - a check that outlives the decision it encodes will fail for the
   wrong reason.
+* **The caret sat 6 px behind the cue text's first letter**, and it is the same doubled
+  padding again: `GetRectFromCharacterIndex` put the caret at 15 and the cue at 9. Rather
+  than move the cue to 15, the content host's margin is gone - the indent is the TextBox's
+  own padding now, once. That also explains why the spacer above must carry it twice: the
+  host no longer does.
+* **The invalid border is a colour, never a thickness.** 2 px against the normal 1 costs the
+  content a pixel on each side, so the text shifted and the chip and the cross slid left -
+  and that happens *while a pattern is being typed*, which is exactly when the thing being
+  aimed at must not move.
 
 **And it turned up that the two log tabs never had a search box at all** - they built a plain
 `TextBox` in `BuildTab` while the global one was styled in the XAML and wired by hand. No

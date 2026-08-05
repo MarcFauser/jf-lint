@@ -109,8 +109,15 @@
                                                FontFamily="{x:Static SystemFonts.MessageFontFamily}"/>
                                 </Border>
 
+                                <!--
+                                    NO margin, deliberately. The TextBox lays its Padding on
+                                    inside this host as well, so a margin of the same padding
+                                    was applied twice and the caret started 6 px to the right
+                                    of the cue text - measured: caret at 15, cue at 9. The
+                                    indent now comes from the padding alone, and the spacer
+                                    above owns the height.
+                                -->
                                 <ScrollViewer x:Name="PART_ContentHost" Grid.Column="0"
-                                              Margin="{TemplateBinding Padding}"
                                               VerticalAlignment="Center"/>
 
                                 <!-- The regex switch. Always there, unlike the cross: the
@@ -168,9 +175,16 @@
                             <!-- LAST, so it wins over the focus colour. Half a pattern is
                                  typed with the caret in the box, which is precisely when the
                                  focus border would otherwise hide that it is half a pattern. -->
+                            <!--
+                                COLOUR ONLY, never thickness. A 2 px border was the first
+                                attempt and it moved everything: the border is part of the
+                                layout, so the box lost a pixel of room on each side, the
+                                text shifted and the chip and the cross slid left - and all
+                                of that happened while a pattern was being typed, which is
+                                the worst possible moment for the target to move.
+                            -->
                             <Trigger Property="ui:SearchBox.IsInvalid" Value="True">
                                 <Setter TargetName="Shell" Property="BorderBrush" Value="#FFD13438"/>
-                                <Setter TargetName="Shell" Property="BorderThickness" Value="2"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>

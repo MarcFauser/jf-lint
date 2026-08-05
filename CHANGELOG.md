@@ -20,6 +20,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `(0/9683)` a fifth of a second after the opening bracket - which looks like an answer.
 
 ### Fixed
+- **The caret started 6 px behind the first letter of the cue text.** Measured with
+  `GetRectFromCharacterIndex`: caret at 15, cue at 9. The padding was being applied twice -
+  once as the content host's margin in the template, once by the TextBox itself - so the
+  margin is gone and the indent comes from the padding alone. Both sit at 9 now, in either
+  font and with a broken pattern showing.
+- **The red border for a broken pattern is a colour and nothing else.** It was 2 px against
+  the normal 1, and a border takes part in the layout, so the box lost a pixel of room on
+  each side: the text shifted and the chip and the cross slid left - while a pattern was
+  being typed, which is the worst possible moment for the target to move.
 - **The search box changed height when the regex switch changed the font**, and everything
   under it moved: measured 29.96 px with the system font against 28.05 with Consolas. The
   template now holds the row open with a hidden spacer in the proportional font, so the
