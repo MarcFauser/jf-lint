@@ -575,6 +575,7 @@ public partial class MainWindow : Window
         }
 
         grid.PreviewKeyDown += OnGridPreviewKeyDown;
+        grid.GotKeyboardFocus += OnGridGotFocus;
 
         TabPage page;
         if (tab.ScanKey is null)
@@ -646,6 +647,7 @@ public partial class MainWindow : Window
         grid.ContextMenu = BuildRowMenu();
         grid.PreviewMouseRightButtonDown += OnGridRightButtonDown;
         grid.PreviewKeyDown += OnGridPreviewKeyDown;
+        grid.GotKeyboardFocus += OnGridGotFocus;
 
         var mark = new Button
         {
@@ -924,6 +926,107 @@ public partial class MainWindow : Window
     /// <summary>Ctrl+D copies the diagnosis, the same as the menu entry.</summary>
     /// <param name="sender">The grid.</param>
     /// <param name="e">The key.</param>
+    /// <summary>
+    /// Puts the focus on the row worth looking at when the keyboard arrives in a grid.
+    /// </summary>
+    /// <param name="sender">The grid.</param>
+    /// <param name="e">Where the focus came from.</param>
+    /// <remarks>
+    /// <para>
+    /// A DataGrid focuses its CURRENT CELL, and that starts at the first row and stays there,
+    /// which produced both halves of the complaint: tabbing in put a black focus rectangle on
+    /// row one while nothing was selected, and tabbing back in after picking row four landed
+    /// on row one again.
+    /// </para>
+    /// <para>
+    /// It has to happen AFTER the focus lands, which is why this is GotKeyboardFocus and not
+    /// its preview. Setting the current cell in the preview was the first attempt and it
+    /// measured as doing nothing: the focus was on its way to a particular cell, and arriving
+    /// there set the current cell back. So the cell is focused outright instead, and the
+    /// second pass through here returns at the guard below.
+    /// </para>
+    /// <para>
+    /// An existing selection is left exactly as it is, several rows included; only an empty
+    /// one is filled, because a focused list with nothing picked is a list whose toolbar can
+    /// do nothing.
+    /// </para>
+    /// </remarks>
+    private void OnGridGotFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (sender is not DataGrid grid || grid.Items.Count == 0)
+        {
+            return;
+        }
+
+        // Only when the focus comes from OUTSIDE. Moving from cell to cell inside the grid
+        // raises this too, and correcting that would fight the arrow keys.
+        if (e.OldFocus is DependencyObject old && IsInside(old, grid))
+        {
+            return;
+        }
+
+        var target = grid.SelectedItems.Count > 0
+            ? grid.SelectedItems[0]
+            : grid.Items.Cast<object>().FirstOrDefault(r => r is not IScanRow { IsPlaceholder: true });
+        if (target is null)
+        {
+            return;
+        }
+
+        if (grid.SelectedItems.Count == 0)
+        {
+            grid.SelectedItem = target;
+        }
+
+        grid.ScrollIntoView(target);
+        grid.UpdateLayout();
+
+        // The container exists only once the row is realized, which the scroll above sees to.
+        if (grid.ItemContainerGenerator.ContainerFromItem(target) is DataGridRow row
+            && FirstCell(row) is { } cell)
+        {
+            cell.Focus();
+        }
+    }
+
+    /// <summary>The first cell of a row, which is what carries the focus rectangle.</summary>
+    /// <param name="node">The row, or anything below it.</param>
+    /// <returns>The cell, or null before the row is realized.</returns>
+    private static DataGridCell? FirstCell(DependencyObject node)
+    {
+        if (node is DataGridCell found)
+        {
+            return found;
+        }
+
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
+        {
+            if (FirstCell(VisualTreeHelper.GetChild(node, i)) is { } cell)
+            {
+                return cell;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Whether an element sits inside a given one.</summary>
+    /// <param name="node">The element to test.</param>
+    /// <param name="ancestor">The container.</param>
+    /// <returns>True when <paramref name="node"/> is <paramref name="ancestor"/> or below it.</returns>
+    private static bool IsInside(DependencyObject? node, DependencyObject ancestor)
+    {
+        for (; node is not null; node = VisualTreeHelper.GetParent(node))
+        {
+            if (ReferenceEquals(node, ancestor))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private void OnGridPreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.D && Keyboard.Modifiers == ModifierKeys.Control)

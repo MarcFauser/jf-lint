@@ -69,8 +69,17 @@ public static extern void keybd_event(byte vk, byte scan, uint flags, System.Int
     $window.Topmost = $true
     $window.Show()
     $null = $window.Activate()
-    $window.UpdateLayout(); Pump $window 600
 
+    # Wait for the scans even though this half needs no rows. It used to start straight away
+    # and reported "Ctrl+Tab is stuck" once, on a run where nothing was wrong: rows arriving
+    # mid-test move the focus about. A check that fails at random is worse than no check.
+    $script:done = $false
+    $window.add_AllScansFinished({ $script:done = $true })
+    $deadline = [datetime]::UtcNow.AddMinutes(5)
+    while (-not $script:done -and [datetime]::UtcNow -lt $deadline) { Pump $window 50 }
+    $window.UpdateLayout(); Pump $window 400
+
+    if (-not $window.IsActive) { $null = $window.Activate(); Pump $window 400 }
     if (-not $window.IsActive) { $window.Close(); throw 'the window did not come to the front - not sending keys anywhere' }
 
     $tabs = $window.FindName('Tabs_Main')
@@ -103,16 +112,30 @@ public static extern void keybd_event(byte vk, byte scan, uint flags, System.Int
         foreach ($n in 1, 2)
         {
             $before = $tabs.SelectedIndex
+            $f = [System.Windows.Input.Keyboard]::FocusedElement
+            $onBefore = if ($f) { $f.GetType().Name } else { '(none)' }
             Press $true $false
             Pump $window 200
-            $rows.Add([pscustomobject]@{ Key = 'Ctrl+Tab'; From = $before; To = $tabs.SelectedIndex })
+            $f2 = [System.Windows.Input.Keyboard]::FocusedElement
+            $rows.Add([pscustomobject]@{
+                Key = 'Ctrl+Tab'; From = $before; To = $tabs.SelectedIndex
+                FocusBefore = $onBefore
+                FocusAfter = $(if ($f2) { $f2.GetType().Name } else { '(none)' })
+                Active = $window.IsActive })
         }
         foreach ($n in 1, 2, 3, 4)
         {
             $before = $tabs.SelectedIndex
+            $f = [System.Windows.Input.Keyboard]::FocusedElement
+            $onBefore = if ($f) { $f.GetType().Name } else { '(none)' }
             Press $true $true
             Pump $window 200
-            $rows.Add([pscustomobject]@{ Key = 'Ctrl+Shift+Tab'; From = $before; To = $tabs.SelectedIndex })
+            $f2 = [System.Windows.Input.Keyboard]::FocusedElement
+            $rows.Add([pscustomobject]@{
+                Key = 'Ctrl+Shift+Tab'; From = $before; To = $tabs.SelectedIndex
+                FocusBefore = $onBefore
+                FocusAfter = $(if ($f2) { $f2.GetType().Name } else { '(none)' })
+                Active = $window.IsActive })
         }
 
         # Plain Tab must NOT change the tab - it moves the focus on instead.
@@ -132,6 +155,135 @@ public static extern void keybd_event(byte vk, byte scan, uint flags, System.Int
     [pscustomobject]@{ Runs = $rows.ToArray(); FocusWas = $focusName; FocusAfterTab = $movedTo }
 }
 
+# --- and WHERE the focus lands once it is in a grid ----------------------------------------
+# A DataGrid focuses its current cell, which starts at the first row and stays there: tabbing
+# in put a focus rectangle on row one with nothing selected, and tabbing back in after picking
+# row twenty landed on row one again.
+$sb2 = {
+    param($dll)
+    Set-StrictMode -Version Latest
+    $ErrorActionPreference = 'Stop'
+    Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
+    Add-Type -Path $dll
+    Add-Type -Namespace Probe2 -Name Keys -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern void keybd_event(byte vk, byte scan, uint flags, System.IntPtr extra);
+'@
+    $VK_TAB = 0x09; $VK_SHIFT = 0x10; $VK_DOWN = 0x28; $KEYUP = 2
+
+    function Pump($w, $ms = 0)
+    {
+        $end = [datetime]::UtcNow.AddMilliseconds($ms)
+        do
+        {
+            $f = [System.Windows.Threading.DispatcherFrame]::new()
+            $null = $w.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background,
+                [action]{ $f.Continue = $false })
+            [System.Windows.Threading.Dispatcher]::PushFrame($f)
+            Start-Sleep -Milliseconds 15
+        }
+        while ([datetime]::UtcNow -lt $end)
+    }
+
+    function Find-Grid($el, $name)
+    {
+        if ($el -is [System.Windows.Controls.DataGrid] -and $el.Name -eq $name) { return $el }
+        for ($i = 0; $i -lt [System.Windows.Media.VisualTreeHelper]::GetChildrenCount($el); $i++)
+        {
+            $hit = Find-Grid ([System.Windows.Media.VisualTreeHelper]::GetChild($el, $i)) $name
+            if ($hit) { return $hit }
+        }
+        return $null
+    }
+
+    function Inside($node, $ancestor)
+    {
+        while ($node)
+        {
+            if ([object]::ReferenceEquals($node, $ancestor)) { return $true }
+            $node = [System.Windows.Media.VisualTreeHelper]::GetParent($node)
+        }
+        return $false
+    }
+
+    function Tap($vk, $shift)
+    {
+        if ($shift) { [Probe2.Keys]::keybd_event($VK_SHIFT, 0, 0, [IntPtr]::Zero) }
+        Start-Sleep -Milliseconds 35
+        [Probe2.Keys]::keybd_event($vk, 0, 0, [IntPtr]::Zero)
+        Start-Sleep -Milliseconds 35
+        [Probe2.Keys]::keybd_event($vk, 0, $KEYUP, [IntPtr]::Zero)
+        if ($shift) { [Probe2.Keys]::keybd_event($VK_SHIFT, 0, $KEYUP, [IntPtr]::Zero) }
+        Start-Sleep -Milliseconds 50
+    }
+
+    $session = [JfLint.Session]::Open('en')
+    $window = [JfLint.Ui.MainWindow]::new($session)
+    $window.MaySaveState = $false
+    $window.WindowStartupLocation = 'Manual'
+    $window.Left = 100; $window.Top = 100; $window.Width = 1000; $window.Height = 650
+    $window.Topmost = $true
+    $window.Show()
+    $null = $window.Activate()
+
+    # This half needs rows, so it waits for the scans - the first half does not.
+    $script:done = $false
+    $window.add_AllScansFinished({ $script:done = $true })
+    $deadline = [datetime]::UtcNow.AddMinutes(5)
+    while (-not $script:done -and [datetime]::UtcNow -lt $deadline) { Pump $window 50 }
+    if (-not $window.IsActive) { $null = $window.Activate(); Pump $window 400 }
+    if (-not $window.IsActive) { $window.Close(); throw 'the window is not in front - not sending keys anywhere' }
+
+    $tabs = $window.FindName('Tabs_Main')
+    $tabs.SelectedIndex = [array]::IndexOf([JfLint.Ui.MainWindow]::TabKeys, 'NoId')
+    $window.UpdateLayout(); Pump $window 400
+    $grid = Find-Grid $tabs 'Grid_NoId'
+    if (-not $grid) { $window.Close(); throw 'no Grid_NoId - the probe is broken, not the window' }
+    $grid.UnselectAll()
+    $window.UpdateLayout(); Pump $window 200
+
+    $out = [ordered]@{}
+    try
+    {
+        # In from the search box, the way a person gets there.
+        $null = $window.FindName('Search_Global').Focus()
+        Pump $window 250
+        for ($i = 0; $i -lt 25; $i++)
+        {
+            Tap $VK_TAB $false
+            Pump $window 60
+            if (Inside ([System.Windows.Input.Keyboard]::FocusedElement) $grid) { break }
+        }
+        $out.ReachedGrid = Inside ([System.Windows.Input.Keyboard]::FocusedElement) $grid
+        $out.SelectedOnEntry = $grid.SelectedItems.Count
+        $out.EntryIndex = $grid.Items.IndexOf($grid.CurrentItem)
+        $out.CurrentIsSelected = [object]::ReferenceEquals($grid.CurrentItem, $grid.SelectedItem)
+
+        # Walk down, then leave and come back: the row picked must still be the row focused.
+        for ($i = 0; $i -lt 4; $i++) { Tap $VK_DOWN $false }
+        Pump $window 250
+        $picked = $grid.SelectedItem
+        $out.PickedIndex = $grid.Items.IndexOf($picked)
+
+        Tap $VK_TAB $true
+        Pump $window 250
+        $out.LeftTheGrid = -not (Inside ([System.Windows.Input.Keyboard]::FocusedElement) $grid)
+
+        Tap $VK_TAB $false
+        Pump $window 300
+        $out.BackInGrid = Inside ([System.Windows.Input.Keyboard]::FocusedElement) $grid
+        $out.BackIndex = $grid.Items.IndexOf($grid.CurrentItem)
+        $out.BackOnPicked = [object]::ReferenceEquals($grid.CurrentItem, $picked)
+        $out.StillSelected = [object]::ReferenceEquals($grid.SelectedItem, $picked)
+    }
+    finally
+    {
+        $window.Close()
+    }
+
+    [pscustomobject]$out
+}
+
 try
 {
     $rs = [runspacefactory]::CreateRunspace()
@@ -140,7 +292,13 @@ try
     $null = $ps.AddScript($sb.ToString()).AddArgument($dll)
     $r = @($ps.Invoke())[-1]
     foreach ($e in $ps.Streams.Error) { "  ERROR: $e" }
-    $ps.Dispose(); $rs.Close()
+    $ps.Dispose()
+
+    $ps2 = [powershell]::Create(); $ps2.Runspace = $rs
+    $null = $ps2.AddScript($sb2.ToString()).AddArgument($dll)
+    $r2 = @($ps2.Invoke())[-1]
+    foreach ($e in $ps2.Streams.Error) { "  ERROR: $e" }
+    $ps2.Dispose(); $rs.Close()
 }
 finally
 {
@@ -157,3 +315,12 @@ $plain = @($r.Runs | Where-Object { $_.Key -eq 'Tab' })[0]
 '  Ctrl+Tab moves on           : {0}' -f $(if (@($fwd | Where-Object { $_.To -ne $_.From }).Count -eq $fwd.Count) { 'OK' } else { '!! stuck' })
 '  Ctrl+Shift+Tab moves back   : {0}' -f $(if (@($back | Where-Object { $_.To -ne $_.From }).Count -eq $back.Count) { 'OK' } else { '!! stuck' })
 '  plain Tab keeps the tab     : {0}' -f $(if ($plain.To -eq $plain.From) { 'OK' } else { '!! it switched tabs' })
+
+''
+'  --- where the focus lands in a grid ---'
+if (-not $r2) { throw 'the second half returned nothing' }
+$r2 | Format-List
+'  tabbing in reached the grid   : {0}' -f $(if ($r2.ReachedGrid) { 'OK' } else { '!! never got there - everything below is meaningless' })
+'  ... and picks a row           : {0}' -f $(if ($r2.SelectedOnEntry -ge 1 -and $r2.CurrentIsSelected) { 'OK' } else { '!! focused with nothing selected' })
+'  leaving works                 : {0}' -f $(if ($r2.LeftTheGrid) { 'OK' } else { '!! stuck in the grid' })
+'  coming back lands on the row  : {0}' -f $(if ($r2.BackInGrid -and $r2.BackOnPicked -and $r2.StillSelected) { 'OK' } else { '!! back on row {0} instead of {1}' -f $r2.BackIndex, $r2.PickedIndex })

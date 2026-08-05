@@ -44,6 +44,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **Tab was trapped inside every grid.** A DataGrid claims the key for cell navigation, so
   it walked down the rows instead of moving to the next control. These grids are read-only
   lists; Tab now leaves them, Shift+Tab backwards.
+- **Tabbing into a grid put a focus rectangle on the first row without selecting anything**,
+  and tabbing back in after picking a row landed on the first one again. A DataGrid focuses
+  its current cell, which starts at row one and stays there. The keyboard now arrives on the
+  selected row - or picks the first real one when nothing is selected, because a focused list
+  with no selection is a list whose toolbar can do nothing. An existing selection is left
+  alone, several rows included.
 - **Ctrl+Tab did not switch tabs while a grid had the focus** - a DataGrid claims Tab with
   any modifier, and the handler that freed plain Tab took Ctrl+Tab with it. The tab strip is
   now walked at the window, which sees the key first, so the two cannot fight over it.
