@@ -937,7 +937,13 @@ public partial class MainWindow : Window
         // through the window stopped dead in the first grid and went down the rows instead.
         // These grids are read-only lists - there is nothing inside a cell to reach - so Tab
         // means what it means everywhere else in the window: the next control.
-        if (e.Key == Key.Tab && sender is DataGrid grid)
+        //
+        // PLAIN Tab only. Ctrl+Tab belongs to the tab strip and is handled at the window,
+        // which sees the key first - this claimed it as well at first, and switching tabs
+        // from a grid stopped working the moment the grids stopped swallowing Tab.
+        if (e.Key == Key.Tab
+            && (Keyboard.Modifiers & ModifierKeys.Control) == 0
+            && sender is DataGrid grid)
         {
             var direction = (Keyboard.Modifiers & ModifierKeys.Shift) != 0
                 ? FocusNavigationDirection.Previous
@@ -1424,7 +1430,29 @@ public partial class MainWindow : Window
                 SetZoom(1.0);
                 e.Handled = true;
                 break;
+
+            // Ctrl+Tab walks the tabs, wherever the focus happens to be. Here rather than on
+            // each control, because a DataGrid claims Tab with any modifier and so would the
+            // handler that frees plain Tab from the grids - the two would have fought over
+            // it. The window sees the key first, so this settles it in one place.
+            case Key.Tab:
+                StepTab((Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? -1 : 1);
+                e.Handled = true;
+                break;
         }
+    }
+
+    /// <summary>Moves to the next or previous tab, wrapping round.</summary>
+    /// <param name="delta">+1 forwards, -1 back.</param>
+    private void StepTab(int delta)
+    {
+        var count = Tabs_Main.Items.Count;
+        if (count == 0)
+        {
+            return;
+        }
+
+        Tabs_Main.SelectedIndex = ((Tabs_Main.SelectedIndex + delta) % count + count) % count;
     }
 
     private void OnPreviewMouseWheel(object sender, MouseWheelEventArgs e)

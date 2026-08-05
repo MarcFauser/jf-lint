@@ -44,6 +44,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **Tab was trapped inside every grid.** A DataGrid claims the key for cell navigation, so
   it walked down the rows instead of moving to the next control. These grids are read-only
   lists; Tab now leaves them, Shift+Tab backwards.
+- **Ctrl+Tab did not switch tabs while a grid had the focus** - a DataGrid claims Tab with
+  any modifier, and the handler that freed plain Tab took Ctrl+Tab with it. The tab strip is
+  now walked at the window, which sees the key first, so the two cannot fight over it.
+  Measured with the keys really pressed: raising the event is not enough, because
+  `Keyboard.Modifiers` comes from the device rather than from the event - see
+  `acceptance\probe-keyboard.ps1`.
 - **"Everything: season" was disabled on the missing-episode tab** - the one tab where
   searching the disk matters most, because the file may be there and simply not in the
   library. A missing episode has no folder, so the season's own path is fetched (the round

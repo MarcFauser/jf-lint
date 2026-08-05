@@ -100,6 +100,22 @@ is also exactly how the header could end up claiming a number nobody can see.
 > said "ready" at startup. So it stopped before the 200 ms debounce had fired, measured 30 ms
 > of nothing happening, and reported a pass. It waits for the header to change now.
 
+## `probe-keyboard.ps1` — Tab and Ctrl+Tab, with the keys really pressed
+
+> **It takes over the keyboard for about two seconds.** The window is shown at 100,100, put in
+> front, and real key presses are sent through `keybd_event`. It refuses to send anything if
+> the window did not come to the front, because keys go wherever the focus is.
+
+That cost is not avoidable here: **`Keyboard.Modifiers` comes from the device, not from the
+event**, so a raised `KeyEventArgs` for LeftCtrl leaves it empty. The first version of this
+did exactly that, measured "Ctrl+Tab does nothing", and would have sent me looking for a
+fault in a handler that was fine.
+
+What it measures, with the focus in a grid: Ctrl+Tab walks forwards, Ctrl+Shift+Tab back, and
+plain Tab leaves the tab strip alone and moves the focus out of the grid instead. The three
+pull against each other - a DataGrid claims Tab with any modifier, so the handler that frees
+plain Tab took Ctrl+Tab with it until the two were separated.
+
 ## `probe-search-regex.ps1` — the regex switch, and every box being a search box
 
 Four things, each of which fails differently:
