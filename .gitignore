@@ -43,3 +43,7 @@ jf-lint-config.cache.dll
 # root; kept unanchored so it covers JfLint\bin and JfLint\obj wherever they end up.
 bin/
 obj/
+
+# Written when the tool dies unexpectedly. Evidence about one machine and one run, not a
+# source - and it can hold library paths, so it stays out of the repository.
+jf-lint-crash.log

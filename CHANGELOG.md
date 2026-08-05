@@ -125,6 +125,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   compiled.
 
 ### Added
+- **A crash report, because the tool once died without leaving one.** The window vanished
+  during a Ctrl+MouseWheel zoom and there was nothing to look at afterwards: no .NET Runtime
+  event, no Application Error event, and the tool's own log lives in memory and in a tab that
+  goes with it. All Windows had for it was a `RADAR_PRE_LEAK_64` record — a memory notice, not
+  a fault — so the cause could not be established at all.
+  `jf-lint-crash.log` now gets the exception, its stack, the memory at that moment and the
+  last forty log lines. Neither handler swallows anything: a tool that carries on after an
+  unhandled exception is a tool whose next answer cannot be trusted.
+  `--crashtest` throws on purpose so the report can be verified rather than hoped for — and
+  it earned its keep immediately. The first version of that test used
+  `Dispatcher.InvokeAsync`, which captures the exception into the operation it returns exactly
+  as a `Task` does; nothing became unhandled, no report was written, and the process sat there
+  for five minutes proving nothing. A `DispatcherTimer` tick is a plain dispatcher callback
+  with nobody holding the result, which is what a mouse-wheel handler is.
 - **The C# tool has a version number, and it is `1.5.0`** — the PowerShell tool's, continued
   rather than restarted, because it is the same tool in the same repository with the same
   changelog. Written once, in `JfLint.csproj`; `AppInfo` reads it back off the assembly, so

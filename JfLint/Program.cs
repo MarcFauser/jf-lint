@@ -29,9 +29,18 @@ public static class Program
         try
         {
             UseUtf8OnTheConsole();
+            CrashLog.Install();
             Log.Info(AppInfo.Title + " starting on an " + Thread.CurrentThread.GetApartmentState() + " thread");
             Log.Info("arguments: " + (args.Length == 0 ? "(none)" : string.Join(" ", args)));
             WarnIfSourcesAreNewer();
+
+            // An untested crash handler is not a crash handler. This throws on the UI thread,
+            // which is where a mouse-wheel handler runs and where the one crash this was
+            // written for happened, so the report can be checked rather than hoped for.
+            if (args.Contains("--crashtest", StringComparer.OrdinalIgnoreCase))
+            {
+                return CrashTest();
+            }
 
             var scan = Argument(args, "--scan");
             return scan is null ? ShowWindow(args) : RunScan(scan, args);
@@ -59,6 +68,7 @@ public static class Program
         Log.Info("server " + session.Config.ServerUrl + ", language " + session.Lang.Code);
 
         var app = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnMainWindowClose };
+        CrashLog.Install(app);
         var window = new Ui.MainWindow(session);
         app.MainWindow = window;
 
@@ -220,6 +230,40 @@ public static class Program
         catch (System.IO.IOException)
         {
         }
+    }
+
+    /// <summary>
+    /// Throws on the dispatcher, on purpose, so the crash report can be verified.
+    /// </summary>
+    /// <returns>Never returns normally.</returns>
+    /// <remarks>
+    /// On the UI thread rather than on this one, because that is where the crash it was
+    /// written for happened - a Ctrl+MouseWheel handler - and because the two handlers catch
+    /// different threads. Testing the easy one would prove the wrong half.
+    /// </remarks>
+    private static int CrashTest()
+    {
+        Log.Warn("--crashtest: throwing on the dispatcher on purpose");
+        var app = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
+        CrashLog.Install(app);
+
+        // A timer tick, NOT Dispatcher.InvokeAsync. InvokeAsync captures the exception into
+        // the DispatcherOperation it returns, exactly as a Task does, so it never becomes
+        // unhandled and DispatcherUnhandledException never fires - the first version of this
+        // test sat there for five minutes proving nothing. A timer tick is a plain dispatcher
+        // callback with nobody holding the result, which is what a mouse-wheel handler is.
+        var timer = new System.Windows.Threading.DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(50)
+        };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            throw new InvalidOperationException(
+                "deliberate crash from --crashtest, to prove " + CrashLog.FileName + " gets written");
+        };
+        timer.Start();
+        return app.Run();
     }
 
     private sealed class ServerIdentity
