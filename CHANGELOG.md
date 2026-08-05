@@ -152,6 +152,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   compiled.
 
 ### Added
+- **One search over every findings tab, above the tab strip.** Type once and all of them
+  filter; each header then reads `Subtitles (3/2936)` — matches out of the total, because a
+  bare `(3)` cannot be told apart from a tab that simply has three findings. The two log tabs
+  are deliberately out of it and keep boxes of their own: a needle meant for a series name
+  has no business hiding log lines. The per-tab boxes are otherwise gone, so there is one
+  place to type and one answer.
+  **Built around a measurement.** Filtering every tab eagerly cost **677 ms** across the
+  thirteen, which is three seconds for a five-letter word — and the cost turned out not to
+  scale with rows (60 rows took 59 ms, 261 rows took 87, empty tabs 0.3) but to sit in
+  rebuilding the grouped view. So counting and rebuilding are separated: every tab is
+  counted, only the tab in front is rebuilt, the rest catch up when selected, and the whole
+  thing is debounced by 200 ms. Measured after: 379–482 ms per pass including the debounce,
+  and each header's count equals what its grid shows.
+  The filter also stopped doing reflection per cell. A `PropertyInfo` is resolved once per
+  grid and kept, with the row type remembered beside it so a different shape resolves its own
+  rather than silently matching nothing.
 - **A crash report, because the tool once died without leaving one.** The window vanished
   during a Ctrl+MouseWheel zoom and there was nothing to look at afterwards: no .NET Runtime
   event, no Application Error event, and the tool's own log lives in memory and in a tab that

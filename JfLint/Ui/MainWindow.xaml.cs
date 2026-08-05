@@ -38,6 +38,15 @@ public partial class MainWindow : Window
     private readonly Dictionary<string, ScanState> _running = new(StringComparer.OrdinalIgnoreCase);
     private readonly ObservableCollection<LogEntry> _appLog = [];
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(200) };
+
+    /// <summary>
+    /// Collapses a burst of keystrokes in the global search into one pass.
+    /// </summary>
+    /// <remarks>
+    /// 200 ms: long enough that ordinary typing produces one pass rather than one per letter,
+    /// short enough that it does not feel like waiting for an answer.
+    /// </remarks>
+    private readonly DispatcherTimer _searchDebounce = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private readonly WindowSettings _state = WindowSettings.Load();
     private readonly ScaleTransform _zoom;
 
@@ -114,8 +123,33 @@ public partial class MainWindow : Window
         foreach (var entry in Log.Snapshot()) { _appLog.Add(entry); }
         Log.Written += OnLogWritten;
 
+        Search_Label.Text = Lang.T("SearchAll");
+        Search_Global.ToolTip = Lang.T("SearchAllTip");
+        Search_Clear.ToolTip = Lang.T("SearchAllClear");
+        Search_Clear.Click += (_, _) => Search_Global.Clear();
+
+        // Debounced, and not out of politeness. Applying a needle to every tab eagerly cost
+        // 677 ms measured across all thirteen, so typing five letters would have frozen the
+        // window for three seconds. The timer collapses a burst of keystrokes into one pass.
+        Search_Global.TextChanged += (_, _) =>
+        {
+            _searchDebounce.Stop();
+            _searchDebounce.Start();
+        };
+        _searchDebounce.Tick += (_, _) =>
+        {
+            _searchDebounce.Stop();
+            ApplyGlobalSearch();
+        };
+
         _tick.Tick += (_, _) => UpdateStatus();
-        Tabs_Main.SelectionChanged += (_, _) => UpdateButtons();
+        Tabs_Main.SelectionChanged += (_, _) =>
+        {
+            // The tab being looked at is the only one whose view is rebuilt eagerly; the
+            // others were counted and marked stale, and catch up here.
+            CurrentPage()?.EnsureFiltered();
+            UpdateButtons();
+        };
         PreviewKeyDown += OnPreviewKeyDown;
         PreviewMouseWheel += OnPreviewMouseWheel;
         Loaded += OnLoaded;
@@ -395,10 +429,21 @@ public partial class MainWindow : Window
 
         var layout = new DockPanel();
         DockPanel.SetDock(hint, Dock.Top);
-        DockPanel.SetDock(filter, Dock.Top);
         DockPanel.SetDock(message, Dock.Top);
         layout.Children.Add(hint);
-        layout.Children.Add(filter);
+
+        // A box of its own only for the two log tabs. The findings tabs are covered by the
+        // global search above the tab strip, and leaving a second box on each of them would
+        // be two places to type and two answers to reconcile. The TextBox is still built for
+        // them because it is what the filter reads from - it is simply never shown, and the
+        // needle for those tabs comes from the global one.
+        var ownBox = tab.Key is "AppLog" or "Log";
+        if (ownBox)
+        {
+            DockPanel.SetDock(filter, Dock.Top);
+            layout.Children.Add(filter);
+        }
+
         layout.Children.Add(message);
 
         var okPane = tab.OkColumns is null ? null : BuildOkPane(tab);
@@ -445,7 +490,10 @@ public partial class MainWindow : Window
             }
         }
 
-        filter.TextChanged += (_, _) => page.ApplyFilter();
+        if (ownBox)
+        {
+            filter.TextChanged += (_, _) => page.ApplyFilterAndCount();
+        }
         return page;
     }
 
@@ -610,6 +658,38 @@ public partial class MainWindow : Window
             Width = 900, ElementStyle = cell
         });
     }
+
+    /// <summary>
+    /// Hands the global needle to every findings tab.
+    /// </summary>
+    /// <remarks>
+    /// Counting for all of them, rebuilding for one. The counts are what the tab headers
+    /// show, and they are cheap; rebuilding a grouped view is not, so the tabs nobody is
+    /// looking at are marked stale and catch up when they are selected.
+    /// </remarks>
+    private void ApplyGlobalSearch()
+    {
+        var needle = Search_Global.Text.Trim();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        foreach (var page in _pages.Values)
+        {
+            if (page.TakesGlobalSearch)
+            {
+                page.SetNeedle(needle);
+            }
+        }
+
+        CurrentPage()?.EnsureFiltered();
+        watch.Stop();
+
+        Status_Text.Text = needle.Length == 0
+            ? Lang.T("StReady")
+            : Lang.T("StSearched", needle, Matches(), watch.Elapsed.TotalMilliseconds);
+    }
+
+    private int Matches()
+        => _pages.Values.Where(p => p.TakesGlobalSearch).Sum(p => p.MatchCount);
 
     // ---- the row menu -----------------------------------------------------------------
 
@@ -1416,6 +1496,21 @@ public partial class MainWindow : Window
         private ICollectionView? _view;
         private ICollectionView? _okView;
         private IReadOnlyList<IScanRow> _lastRows = [];
+        private string _needle = string.Empty;
+        private int _matches;
+        private bool _viewStale;
+
+        /// <summary>Gets whether the global search covers this tab.</summary>
+        /// <remarks>
+        /// The two log tabs are out. Neither lists library findings - one is what this tool
+        /// did, the other is what the server did - so a needle meant for a series name would
+        /// only ever hide their rows for reasons that have nothing to do with the search.
+        /// They keep a box of their own instead.
+        /// </remarks>
+        public bool TakesGlobalSearch => Definition.Key is not ("AppLog" or "Log");
+
+        /// <summary>Gets how many real rows the current needle matches.</summary>
+        public int MatchCount => _matches;
 
         /// <summary>Gets what this tab is.</summary>
         public TabDefinition Definition { get; } = definition;
@@ -1516,10 +1611,109 @@ public partial class MainWindow : Window
                 }
             }
 
+            _viewStale = false;
             ApplyFilter();
 
-            var found = rows.Count(r => !r.IsPlaceholder);
-            item.Header = string.Create(CultureInfo.InvariantCulture, $"{header} ({found})");
+            _matches = Needle.Length == 0
+                ? rows.Count(r => !r.IsPlaceholder)
+                : rows.Count(r => !r.IsPlaceholder && Text.Matches(r, Needle));
+            UpdateHeader();
+        }
+
+        /// <summary>Gets the needle this tab filters by.</summary>
+        /// <remarks>
+        /// The global box for the findings tabs, its own box for the two log tabs. One place
+        /// decides, so nothing can filter by one and count by the other.
+        /// </remarks>
+        private string Needle => TakesGlobalSearch ? _needle : filter.Text.Trim();
+
+        /// <summary>Gets the matcher for this tab's own columns, resolved once.</summary>
+        private RowText Text { get; } = new(
+            definition.Columns.Select(c => c.Binding)
+                .Concat(definition.GroupBy)
+                .Distinct(StringComparer.Ordinal)
+                .ToList());
+
+        /// <summary>Gets the matcher for the lower "checked & OK" grid, which shows other columns.</summary>
+        private RowText? OkText { get; } = definition.OkColumns is null ? null : new RowText(
+            definition.OkColumns.Select(c => c.Binding)
+                .Concat(definition.GroupBy)
+                .Distinct(StringComparer.Ordinal)
+                .ToList());
+
+        /// <summary>
+        /// Writes the tab header: the total, and the matches when something is being searched.
+        /// </summary>
+        /// <remarks>
+        /// <c>Subtitles (3/2936)</c> rather than a bare <c>(3)</c>: with the total gone one
+        /// cannot tell a tab that has three findings from a tab that has three thousand and
+        /// is showing three of them.
+        /// </remarks>
+        private void UpdateHeader()
+        {
+            var total = _lastRows.Count(r => !r.IsPlaceholder);
+            item.Header = Needle.Length == 0
+                ? string.Create(CultureInfo.InvariantCulture, $"{header} ({total})")
+                : string.Create(CultureInfo.InvariantCulture, $"{header} ({_matches}/{total})");
+        }
+
+        /// <summary>
+        /// Takes a new needle: counts the matches, but does not rebuild the view.
+        /// </summary>
+        /// <param name="needle">What to look for, or empty to show everything.</param>
+        /// <remarks>
+        /// <para>
+        /// Counting and rebuilding are separated because they cost wildly different amounts.
+        /// Measured across all thirteen tabs, filtering them the old way - predicate plus
+        /// <c>Refresh()</c> plus the regrouping and relayout that follows - came to 677 ms,
+        /// which is unusable on every keystroke.
+        /// </para>
+        /// <para>
+        /// The counting is the cheap half and it is the half the tab headers need. The
+        /// rebuild is only wanted for the tab somebody is actually looking at, so the rest
+        /// are marked stale and rebuilt when they are selected.
+        /// </para>
+        /// </remarks>
+        public void SetNeedle(string needle)
+        {
+            if (string.Equals(_needle, needle, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _needle = needle;
+            _viewStale = true;
+            _matches = needle.Length == 0
+                ? _lastRows.Count(r => !r.IsPlaceholder)
+                : _lastRows.Count(r => !r.IsPlaceholder && Text.Matches(r, needle));
+            UpdateHeader();
+        }
+
+        /// <summary>
+        /// Refilters and recounts, for a tab that has a box of its own.
+        /// </summary>
+        public void ApplyFilterAndCount()
+        {
+            ApplyFilter();
+            var needle = Needle;
+            _matches = needle.Length == 0
+                ? _lastRows.Count(r => !r.IsPlaceholder)
+                : _lastRows.Count(r => !r.IsPlaceholder && Text.Matches(r, needle));
+            UpdateHeader();
+        }
+
+        /// <summary>
+        /// Rebuilds the view if a needle arrived while this tab was not being looked at.
+        /// </summary>
+        public void EnsureFiltered()
+        {
+            if (!_viewStale)
+            {
+                return;
+            }
+
+            _viewStale = false;
+            ApplyFilter();
         }
 
         /// <summary>Splits the last scan again, after a decision changed.</summary>
@@ -1568,8 +1762,8 @@ public partial class MainWindow : Window
         {
             // Both views, over each one's OWN columns: the lower list shows the reason and the
             // date, which the upper one does not, and typing a reason has to find it.
-            Filter(_view, Definition.Columns);
-            Filter(_okView, Definition.OkColumns);
+            Filter(_view, Text);
+            Filter(_okView, OkText);
         }
 
         /// <summary>Puts back the column widths from the last run.</summary>
@@ -1641,14 +1835,14 @@ public partial class MainWindow : Window
             }
         }
 
-        private void Filter(ICollectionView? view, IReadOnlyList<ColumnSpec>? columns)
+        private void Filter(ICollectionView? view, RowText? text)
         {
-            if (view is null || columns is null)
+            if (view is null || text is null)
             {
                 return;
             }
 
-            var needle = filter.Text.Trim();
+            var needle = Needle;
             if (needle.Length == 0)
             {
                 view.Filter = null;
@@ -1656,30 +1850,11 @@ public partial class MainWindow : Window
                 return;
             }
 
-            var paths = columns.Select(c => c.Binding)
-                .Concat(Definition.GroupBy)
-                .Distinct(StringComparer.Ordinal)
-                .ToList();
-
+            // Each grid brings its own matcher: the lower "checked & OK" list shows columns
+            // the upper one does not - the reason and the date - and typing a reason has to
+            // find it.
             view.Filter = candidate =>
-            {
-                if (candidate is IScanRow { IsPlaceholder: true })
-                {
-                    return true;
-                }
-
-                var type = candidate.GetType();
-                foreach (var path in paths)
-                {
-                    var value = type.GetProperty(path)?.GetValue(candidate)?.ToString();
-                    if (value is not null && value.Contains(needle, StringComparison.CurrentCultureIgnoreCase))
-                    {
-                        return true;
-                    }
-                }
-
-                return false;
-            };
+                candidate is IScanRow { IsPlaceholder: true } || text.Matches(candidate, needle);
 
             view.Refresh();
         }

@@ -86,6 +86,20 @@ afterwards whatever happens — including when the probe itself throws — and t
 prints says whether the file came back identical. That file is hand-curated and cannot be
 regenerated, so read that line.
 
+## `probe-global-search.ps1` — one search over every tab
+
+Types four needles into the global box and checks three things: how long a pass takes, that
+each tab header's match count is what its grid actually shows, and that the two log tabs are
+left alone.
+
+The count is the part worth checking. It is computed for every tab, but the view is only
+rebuilt for the tab in front — that split is the whole reason the search is usable, and it
+is also exactly how the header could end up claiming a number nobody can see.
+
+> Its first version waited for the status line to say something, and the status line already
+> said "ready" at startup. So it stopped before the 200 ms debounce had fired, measured 30 ms
+> of nothing happening, and reported a pass. It waits for the header to change now.
+
 ## `probe-zoom-freeze.ps1` — the zoom transform must stay writable
 
 Two things that pull against each other. A tooltip is its own popup window, so it only

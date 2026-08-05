@@ -215,5 +215,9 @@
   "WarnScanTip": "Ein Jellyfin-Bibliotheks-Scan läuft – die Zahlen können unvollständig sein. Nach dem Scan im Tool auf Aktualisieren klicken.",
   "ToolbarTabStrip": "Tabs",
   "ToolbarTabStripTip": "Stellt die Tab-Leiste an den linken Rand. Fünfzehn Tabs passen oben nicht in eine Zeile und brechen um; seitlich können sie das nicht. Kostet etwas Breite.",
-  "ToolbarTabStripTipTop": "Stellt die Tab-Leiste wieder nach oben. Das gibt die Breite zurück, und die Tabs brechen wieder auf zwei Zeilen um."
+  "ToolbarTabStripTipTop": "Stellt die Tab-Leiste wieder nach oben. Das gibt die Breite zurück, und die Tabs brechen wieder auf zwei Zeilen um.",
+  "SearchAll": "Alle Tabs durchsuchen:",
+  "SearchAllTip": "Filtert alle Befund-Tabs auf einmal. Im Tab-Kopf steht dann die Trefferzahl von der Gesamtzahl. Die beiden Log-Tabs behalten ihr eigenes Feld — ein Suchwort für einen Serientitel soll keine Logzeilen ausblenden.",
+  "SearchAllClear": "Suche zurücksetzen",
+  "StSearched": "Nach „{0}\" gesucht: {1} passende Zeile(n) über alle Tabs, in {2:F0} ms."
 }

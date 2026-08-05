@@ -229,6 +229,21 @@
                 </StatusBarItem>
             </StatusBar>
 
+            <!--
+                One search over every findings tab, above them rather than inside one. Its
+                text is applied to all of them at once; the two log tabs keep boxes of their
+                own, because a needle meant for a series name has no business hiding log
+                lines.
+            -->
+            <DockPanel DockPanel.Dock="Top" Margin="8,6,8,6">
+                <TextBlock x:Name="Search_Label" DockPanel.Dock="Left"
+                           VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <Button x:Name="Search_Clear" DockPanel.Dock="Right" Content="&#xE711;"
+                        FontFamily="Segoe MDL2 Assets" FontSize="12"
+                        Padding="6,2" Margin="6,0,0,0"/>
+                <TextBox x:Name="Search_Global" Padding="4"/>
+            </DockPanel>
+
             <TabControl x:Name="Tabs_Main"/>
         </DockPanel>
     </Grid>
