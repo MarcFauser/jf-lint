@@ -80,6 +80,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   that has only just started, and then the line carries none rather than an invented zero.
 
 ### Changed
+- **The dialog buttons wear the window's own livery.** The purple chip for the one that acts
+  and a quiet outlined one beside it, matched in width - two filled buttons side by side ask
+  the eye to choose between equals, and in a question about restarting a server the one that
+  ACTS should be the only coloured thing there. The quiet one shows the accent edge while it
+  has the focus, which it does in both dialogs on purpose: without that the window gave no
+  sign at all of what Return would press, because a programmatic `Focus()` draws no ring.
 - **The questions are proper windows now, not `MessageBox`.** A system dialog does not take
   the window's zoom, cannot be styled, and turns a list of sessions into one wrapped
   paragraph. This one scales with everything else, shows what it would affect in a
@@ -89,6 +95,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   (712 x 122 on screen at 100 % and the same 712 x 122 at 140 %); on the content it scales.
 
 ### Fixed
+- **The removal dialog never scaled with the zoom.** It had carried the window's transform
+  since the day it was written, and a comment saying so - on the `Window`, where it does
+  nothing whatsoever, because a window is the root of its own visual tree and takes its size
+  from the operating system. Nobody noticed because the thing it was compared against, the
+  main window, was the one scaling correctly. Measured now: 852 x 384 at 100 % and
+  1212 x 537 at 140 %.
 - **A removal reported 58 failures and changed nothing**, and it was two faults at once.
   `410 Gone` was counted as a failure when it means the entry is not there - the wanted end
   state, exactly like the `404` the code already accepted. And a series entry cannot be

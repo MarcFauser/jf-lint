@@ -454,25 +454,27 @@ public static class Removal
             Margin = new Thickness(0, 0, 0, 12)
         });
 
-        var ok = new Button
-        {
-            Content = lang.T("RemoveBtnOk"),
-            Padding = new Thickness(16, 4, 16, 4),
-            Margin = new Thickness(0, 0, 8, 0),
-            IsDefault = true,
-            IsEnabled = blocked.Count == 0
-        };
-        var cancel = new Button
-        {
-            Content = lang.T("RemoveBtnCancel"),
-            Padding = new Thickness(16, 4, 16, 4),
-            IsCancel = true
-        };
+        var ok = Ask.Chip(owner, lang.T("RemoveBtnOk"), true);
+        ok.Margin = new Thickness(0, 0, 8, 0);
+        ok.IsDefault = true;
+        ok.IsEnabled = blocked.Count == 0;
+        var cancel = Ask.Chip(owner, lang.T("RemoveBtnCancel"), false);
+        cancel.IsCancel = true;
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         buttons.Children.Add(ok);
         buttons.Children.Add(cancel);
         stack.Children.Add(buttons);
+
+        // The same transform the window uses, not a copy - a dialog is its own window and
+        // would otherwise sit at 100 % beside content scaled to 140 %.
+        //
+        // On the CONTENT, though. It sat on the Window here from the day this dialog was
+        // written, and did nothing at all: a window is the root of its own visual tree and
+        // takes its size from the operating system. Measured on the sibling dialog, screen
+        // pixels: 712 x 122 at 100 % and the same 712 x 122 at 140 %. The width has to be
+        // scaled by hand for the same reason.
+        stack.LayoutTransform = zoom;
 
         var dialog = new Window
         {
@@ -480,14 +482,10 @@ public static class Removal
             Owner = owner,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             SizeToContent = SizeToContent.Height,
-            Width = 900,
+            Width = 900 * zoom.ScaleX,
             ResizeMode = ResizeMode.CanResize,
             ShowInTaskbar = false,
-            Content = stack,
-
-            // The same transform the window uses, not a copy - a dialog is its own window and
-            // would otherwise sit at 100 % beside content scaled to 140 %.
-            LayoutTransform = zoom
+            Content = stack
         };
 
         ok.Click += (_, _) => { dialog.DialogResult = true; };

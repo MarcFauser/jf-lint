@@ -287,6 +287,11 @@
             <Setter Property="Padding" Value="10,4"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
 
+            <!-- A Button's own default is 1, and the template used to ignore it. It draws it
+                 now, for the quiet variant below - so the coloured ones have to say they
+                 want none, or they would suddenly grow the system's grey outline. -->
+            <Setter Property="BorderThickness" Value="0"/>
+
             <!-- White ants on the colour. The system's own visual is a black dotted rectangle,
                  which on a purple button is a smudge. -->
             <Setter Property="FocusVisualStyle" Value="{StaticResource Jf_Focus_OnColour}"/>
@@ -295,6 +300,8 @@
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Chip" CornerRadius="4"
                                 Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
@@ -323,6 +330,37 @@
 
         <Style x:Key="Jf_Action_Undo" TargetType="Button" BasedOn="{StaticResource Jf_Action}">
             <Setter Property="Background" Value="{StaticResource Jf_Blue_Solid}"/>
+        </Style>
+
+        <!--
+            The quiet half of a pair, for the second button in a dialog. Same chip, same
+            corners, no colour: two filled buttons side by side ask the eye to choose between
+            equals, and in a question about restarting a server or throwing a decision away
+            the one that ACTS should be the only coloured thing in the window.
+
+            It carries the outline because a near-white chip on a white dialog is not a button
+            at all - and its own hover colour, because the shared template darkens by opacity,
+            which on something this pale is not visible.
+        -->
+        <Style x:Key="Jf_Action_Quiet" TargetType="Button" BasedOn="{StaticResource Jf_Action}">
+            <Setter Property="Background" Value="#FFF7F7F7"/>
+            <Setter Property="BorderBrush" Value="#FFBBBBBB"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Foreground" Value="#FF303030"/>
+            <Setter Property="FontWeight" Value="Normal"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource Jf_Focus_OnLight}"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#FFE9E9E9"/>
+                </Trigger>
+
+                <!-- Which one Return would press. It is the quiet button that has the focus
+                     in both dialogs, deliberately - and without this the dialog gave no sign
+                     of that at all, because a programmatic Focus() draws no focus ring. -->
+                <Trigger Property="IsKeyboardFocused" Value="True">
+                    <Setter Property="BorderBrush" Value="{StaticResource Jf_Purple_Solid}"/>
+                </Trigger>
+            </Style.Triggers>
         </Style>
 
         <!--

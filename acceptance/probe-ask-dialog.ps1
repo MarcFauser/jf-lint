@@ -18,7 +18,7 @@ $root = Split-Path $PSScriptRoot -Parent
 $dll = Join-Path $root 'JfLint\bin\Debug\net10.0-windows\jf-lint.dll'
 
 $sb = {
-    param($dll)
+    param($dll, $png)
     Set-StrictMode -Version Latest
     $ErrorActionPreference = 'Stop'
     Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
@@ -94,7 +94,7 @@ $sb = {
 
         $script:seen = $null
         $timer = [System.Windows.Threading.DispatcherTimer]::new()
-        $timer.Interval = [timespan]::FromMilliseconds(120)
+        $timer.Interval = [timespan]::FromMilliseconds(250)
         $timer.Add_Tick({
             $timer.Stop()
             # OwnedWindows, not Application.Current.Windows: there is no Application in a
@@ -103,6 +103,27 @@ $sb = {
             if ($dlg) {
                 $dlg.UpdateLayout()
                 $script:seen = ScreenSize $dlg.Content
+
+                # And a picture of it, once, so the buttons can be LOOKED at rather than
+                # asserted about - a style that resolved to null still measures fine.
+                if ($factor -eq 1.0) {
+                    # DesiredSize, not ActualSize: a window with SizeToContent has not always
+                    # finished growing when this fires, and the first picture had the buttons
+                    # cut off at the bottom - which looks exactly like a button that is not
+                    # there.
+                    $el = $dlg.Content
+                    $w = [math]::Ceiling([math]::Max($el.ActualWidth, $el.DesiredSize.Width))
+                    $h = [math]::Ceiling([math]::Max($el.ActualHeight, $el.DesiredSize.Height))
+                    $rtb = [System.Windows.Media.Imaging.RenderTargetBitmap]::new(
+                        [int]$w, [int]$h, 96, 96,
+                        [System.Windows.Media.PixelFormats]::Pbgra32)
+                    $rtb.Render($el)
+                    $enc = [System.Windows.Media.Imaging.PngBitmapEncoder]::new()
+                    $enc.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($rtb))
+                    $fs = [System.IO.File]::Create($png)
+                    $enc.Save($fs); $fs.Close()
+                }
+
                 $dlg.DialogResult = $false
             }
         })
@@ -119,14 +140,41 @@ $sb = {
     $out.DialogAt140 = '{0} x {1}' -f $sizes[1].W, $sizes[1].H
     $out.ScaleMeasured = [math]::Round($sizes[1].W / $sizes[0].W, 3)
 
+    # The removal dialog got the transform in the same wrong place, so it is measured here
+    # too - it is built without being shown, which is what makes that possible at all.
+    $victims = [System.Collections.Generic.List[JfLint.Victim]]::new()
+    $victims.Add([JfLint.Victim]::new('id', 'Series', 'a series', '/somewhere', $null))
+    $none = [System.Collections.Generic.List[JfLint.Victim]]::new()
+    $removalSizes = @()
+    foreach ($factor in 1.0, 1.4) {
+        $zoom.ScaleX = $factor; $zoom.ScaleY = $factor
+        Pump $window
+        $dlg = [JfLint.Ui.Removal]::BuildConfirm($window, $session.Lang, $victims, $none, $zoom)
+        $dlg.Left = -10000
+        $dlg.Show()
+        Pump $window
+        $dlg.UpdateLayout()
+        $removalSizes += ScreenSize $dlg.Content
+        $dlg.Close()
+        Pump $window
+    }
+
+    $out.RemovalAt100 = '{0} x {1}' -f $removalSizes[0].W, $removalSizes[0].H
+    $out.RemovalAt140 = '{0} x {1}' -f $removalSizes[1].W, $removalSizes[1].H
+    $out.RemovalScale = [math]::Round($removalSizes[1].W / $removalSizes[0].W, 3)
+
     $window.Close()
     [pscustomobject]$out
 }
 
+$tmp = Join-Path $root 'tmp'
+if (-not (Test-Path $tmp)) { $null = New-Item -ItemType Directory -Path $tmp }
+$png = Join-Path $tmp 'ask-dialog.png'
+
 $rs = [runspacefactory]::CreateRunspace()
 $rs.ApartmentState = 'STA'; $rs.ThreadOptions = 'ReuseThread'; $rs.Open()
 $ps = [powershell]::Create(); $ps.Runspace = $rs
-$null = $ps.AddScript($sb.ToString()).AddArgument($dll)
+$null = $ps.AddScript($sb.ToString()).AddArgument($dll).AddArgument($png)
 $r = @($ps.Invoke())[-1]
 foreach ($e in $ps.Streams.Error) { "  ERROR: $e" }
 $ps.Dispose(); $rs.Close()
@@ -140,3 +188,6 @@ $r.Lines | ForEach-Object { '  | ' + $_ }
 '  Dialog bei 100 %                : {0}' -f $r.DialogAt100
 '  Dialog bei 140 %                : {0}' -f $r.DialogAt140
 '  skaliert mit dem Fenster        : {0}' -f $(if ([math]::Abs($r.ScaleMeasured - 1.4) -lt 0.05) { 'OK  Faktor ' + $r.ScaleMeasured } else { '!! Faktor ' + $r.ScaleMeasured })
+'  Entfernen-Dialog 100 / 140 %    : {0}  /  {1}' -f $r.RemovalAt100, $r.RemovalAt140
+'  ... skaliert ebenfalls          : {0}' -f $(if ([math]::Abs($r.RemovalScale - 1.4) -lt 0.05) { 'OK  Faktor ' + $r.RemovalScale } else { '!! Faktor ' + $r.RemovalScale })
+'  Bild                            : {0}' -f $png

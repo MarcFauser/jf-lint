@@ -73,19 +73,11 @@ public static class Ask
             stack.Children.Add(list);
         }
 
-        var ok = new Button
-        {
-            Content = lang.T("AskBtnOk"),
-            Padding = new Thickness(16, 4, 16, 4),
-            Margin = new Thickness(0, 0, 8, 0)
-        };
-        var cancel = new Button
-        {
-            Content = lang.T("AskBtnCancel"),
-            Padding = new Thickness(16, 4, 16, 4),
-            IsCancel = true,
-            IsDefault = true
-        };
+        var ok = Chip(owner, lang.T("AskBtnOk"), true);
+        ok.Margin = new Thickness(0, 0, 8, 0);
+        var cancel = Chip(owner, lang.T("AskBtnCancel"), false);
+        cancel.IsCancel = true;
+        cancel.IsDefault = true;
 
         var buttons = new StackPanel
         {
@@ -122,4 +114,29 @@ public static class Ask
         dialog.Loaded += (_, _) => cancel.Focus();
         return dialog.ShowDialog() == true;
     }
+
+    /// <summary>
+    /// A dialog button in the window's own livery.
+    /// </summary>
+    /// <param name="owner">The window whose resources hold the styles.</param>
+    /// <param name="text">Its caption.</param>
+    /// <param name="primary">Whether it is the one that acts.</param>
+    /// <returns>The button.</returns>
+    /// <remarks>
+    /// The styles have to be fetched from the OWNER: a dialog is the root of its own tree, so
+    /// resource lookup from inside it never reaches the main window - and there is no
+    /// Application-level dictionary to fall back on. Fetched rather than assumed, too: a
+    /// missing key returns null and leaves the system button, which is ugly but works.
+    /// </remarks>
+    public static Button Chip(Window owner, string text, bool primary)
+        => new()
+        {
+            Content = text,
+            Style = owner.TryFindResource(primary ? "Jf_Action_Mark" : "Jf_Action_Quiet") as Style,
+            Padding = new Thickness(16, 5, 16, 5),
+
+            // Wide enough that "OK" and "Cancel" are the same size. Two buttons of different
+            // widths read as two different kinds of thing.
+            MinWidth = 104
+        };
 }
