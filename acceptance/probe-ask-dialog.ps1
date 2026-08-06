@@ -88,21 +88,43 @@ $sb = {
     # is up, and code of ours is running.
     $zoom = $window.FindName('Zoom')
     $sizes = @()
+    $script:ringOffsets = @()
     foreach ($factor in 1.0, 1.4) {
         $zoom.ScaleX = $factor; $zoom.ScaleY = $factor
         Pump $window
 
         $script:seen = $null
+        $script:tick = 0
         $timer = [System.Windows.Threading.DispatcherTimer]::new()
         $timer.Interval = [timespan]::FromMilliseconds(250)
         $timer.Add_Tick({
-            $timer.Stop()
             # OwnedWindows, not Application.Current.Windows: there is no Application in a
             # bare runspace, and Current is null.
             $dlg = @($window.OwnedWindows | Where-Object { $_.Title -eq 'probe' })[0]
             if ($dlg) {
+                $script:tick++
                 $dlg.UpdateLayout()
                 $script:seen = ScreenSize $dlg.Content
+
+                # The ring, WITHOUT a single Tab having been pressed - which is the whole
+                # point: WPF draws a FocusVisualStyle only after real keyboard navigation, so
+                # the dialog used to open with the focus somewhere invisible. Drawn by the
+                # template it is an ordinary part of the button and can simply be read.
+                #
+                # Sampled on two SEPARATE ticks, not twice around a Start-Sleep: sleeping
+                # blocks the dispatcher, so the animation clock cannot advance either and the
+                # first attempt reported a ring standing still that was turning perfectly
+                # well. A measurement that stops the thing it measures proves nothing.
+                if ($factor -eq 1.0) {
+                    $btn = [System.Windows.Input.FocusManager]::GetFocusedElement($dlg)
+                    $script:ringOn = "$($btn.Content)"
+                    $ring = $btn.Template.FindName('Ants', $btn)
+                    $script:ringOpacity = $ring.Opacity
+                    $script:ringOffsets += $ring.StrokeDashOffset
+                    if ($script:tick -lt 2) { return }
+                }
+
+                $timer.Stop()
 
                 # And a picture of it, once, so the buttons can be LOOKED at rather than
                 # asserted about - a style that resolved to null still measures fine.
@@ -136,6 +158,9 @@ $sb = {
         $sizes += $script:seen
     }
 
+    $out.RingOn = $script:ringOn
+    $out.RingOpacity = $script:ringOpacity
+    $out.RingOffsets = ($script:ringOffsets | ForEach-Object { [math]::Round($_, 3) }) -join ' -> '
     $out.DialogAt100 = '{0} x {1}' -f $sizes[0].W, $sizes[0].H
     $out.DialogAt140 = '{0} x {1}' -f $sizes[1].W, $sizes[1].H
     $out.ScaleMeasured = [math]::Round($sizes[1].W / $sizes[0].W, 3)
@@ -198,6 +223,9 @@ $r.Lines | ForEach-Object { '  | ' + $_ }
 '  ohne Zeiten bleibt es leer      : {0}' -f $(if ($r.ProgressWhenUnknown -eq '[]') { 'OK' } else { '!! ' + $r.ProgressWhenUnknown })
 '  Knopf ohne Wiedergabe           : {0}' -f $r.LabelZero
 '  Knopf mit zweien                : {0}' -f $(if ($r.LabelTwo -like '*(2)') { 'OK  ' + $r.LabelTwo } else { '!! ' + $r.LabelTwo })
+$moved = @($r.RingOffsets -split ' -> ')
+'  Ring sofort da, ohne Tab        : {0}' -f $(if ($r.RingOpacity -eq 1 -and $r.RingOn -like '*Cancel*') { 'OK  auf ' + $r.RingOn } else { '!! Opacity ' + $r.RingOpacity + ' auf ' + $r.RingOn })
+'  ... und er dreht sich           : {0}' -f $(if ($moved.Count -eq 2 -and $moved[0] -ne $moved[1]) { 'OK  ' + $r.RingOffsets } else { '!! steht still: ' + $r.RingOffsets })
 '  Dialog bei 100 %                : {0}' -f $r.DialogAt100
 '  Dialog bei 140 %                : {0}' -f $r.DialogAt140
 '  skaliert mit dem Fenster        : {0}' -f $(if ([math]::Abs($r.ScaleMeasured - 1.4) -lt 0.05) { 'OK  Faktor ' + $r.ScaleMeasured } else { '!! Faktor ' + $r.ScaleMeasured })

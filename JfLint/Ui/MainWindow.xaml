@@ -292,19 +292,35 @@
                  want none, or they would suddenly grow the system's grey outline. -->
             <Setter Property="BorderThickness" Value="0"/>
 
-            <!-- White ants on the colour. The system's own visual is a black dotted rectangle,
-                 which on a purple button is a smudge. -->
-            <Setter Property="FocusVisualStyle" Value="{StaticResource Jf_Focus_OnColour}"/>
+            <!--
+                No FocusVisualStyle: the ring is part of the template instead, further down.
+
+                WPF only DRAWS a focus visual once the keyboard has really been navigated
+                with - a Focus() from code sets the focus but leaves the adorner invisible.
+                In a dialog that opens with a button already focused that is exactly the
+                wrong moment to say nothing: the ring appeared on the first Tab and not
+                before, so the dialog opened looking as though nothing had the keyboard.
+                Drawn by the template, it follows IsKeyboardFocused and nothing else.
+            -->
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Chip" CornerRadius="4"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
+                        <Grid>
+                            <Border x:Name="Chip" CornerRadius="4"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+
+                            <!-- Inside the chip, in white: every button wearing this style is
+                                 coloured while it has the focus. -->
+                            <Rectangle x:Name="Ants" RadiusX="3" RadiusY="3" Margin="2"
+                                       Stroke="White" StrokeThickness="1.6" StrokeDashArray="3 2"
+                                       SnapsToDevicePixels="True" Opacity="0" IsHitTestVisible="False"/>
+                        </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Chip" Property="Opacity" Value="0.85"/>
@@ -312,6 +328,27 @@
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="Chip" Property="Opacity" Value="0.70"/>
                             </Trigger>
+
+                            <!-- The turning ring. Started by the trigger rather than by Loaded:
+                                 a storyboard that runs from the moment the button exists would
+                                 be animating an invisible rectangle for the whole session. -->
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Ants" Property="Opacity" Value="1"/>
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard x:Name="Spin">
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Ants"
+                                                             Storyboard.TargetProperty="StrokeDashOffset"
+                                                             From="0" To="5" Duration="0:0:0.6"
+                                                             RepeatBehavior="Forever"/>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <StopStoryboard BeginStoryboardName="Spin"/>
+                                </Trigger.ExitActions>
+                            </Trigger>
+
                             <!-- Grey rather than faint: a disabled button that is merely pale
                                  still reads as available at a glance. -->
                             <Trigger Property="IsEnabled" Value="False">
@@ -348,9 +385,6 @@
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Foreground" Value="#FF303030"/>
             <Setter Property="FontWeight" Value="Normal"/>
-
-            <!-- White ants, because the focused button is the coloured one. -->
-            <Setter Property="FocusVisualStyle" Value="{StaticResource Jf_Focus_OnColour}"/>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
                     <Setter Property="Background" Value="#FFE9E9E9"/>

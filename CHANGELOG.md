@@ -98,6 +98,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   (712 x 122 on screen at 100 % and the same 712 x 122 at 140 %); on the content it scales.
 
 ### Fixed
+- **A dialog opened with the focus on a button and no ring around it.** WPF draws a
+  `FocusVisualStyle` only after the keyboard has really been navigated with - a `Focus()` from
+  code sets the focus and leaves the adorner invisible - so the ring appeared on the first Tab
+  and not before, which in a dialog is exactly the wrong moment to say nothing. The ring is
+  part of the button template now and follows `IsKeyboardFocused`, nothing else. It is also
+  testable that way, an adorner being absent from an element render: measured with no Tab
+  pressed at all, opacity 1 on Cancel and the dash offset moving 0.568 to 2.234 across two
+  ticks.
 - **The removal dialog never scaled with the zoom.** It had carried the window's transform
   since the day it was written, and a comment saying so - on the `Window`, where it does
   nothing whatsoever, because a window is the root of its own visual tree and takes its size
