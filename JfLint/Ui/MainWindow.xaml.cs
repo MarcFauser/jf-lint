@@ -56,6 +56,14 @@ public partial class MainWindow : Window
     /// </remarks>
     private readonly DispatcherTimer _sessionPoll = new() { Interval = TimeSpan.FromSeconds(30) };
 
+    /// <summary>Watches Jellyfin's own library scan, for the banner.</summary>
+    /// <remarks>
+    /// Five seconds, as in the PowerShell tool: this one is worth being current, because
+    /// while a scan runs the numbers in the tabs are unreliable and somebody reading them
+    /// should be told before they act on them, not half a minute later.
+    /// </remarks>
+    private readonly DispatcherTimer _scanPoll = new() { Interval = TimeSpan.FromSeconds(5) };
+
     /// <summary>
     /// Collapses a burst of keystrokes in the global search into one pass.
     /// </summary>
@@ -169,6 +177,7 @@ public partial class MainWindow : Window
 
         _tick.Tick += (_, _) => UpdateStatus();
         _sessionPoll.Tick += (_, _) => PollSessions();
+        _scanPoll.Tick += (_, _) => PollLibraryScan();
         Tabs_Main.SelectionChanged += (_, _) =>
         {
             // The tab being looked at is the only one whose view is rebuilt eagerly; the
@@ -182,6 +191,7 @@ public partial class MainWindow : Window
         Closing += (_, _) =>
         {
             _sessionPoll.Stop();
+            _scanPoll.Stop();
             SaveState();
         };
         Closed += (_, _) => Log.Written -= OnLogWritten;
@@ -361,6 +371,10 @@ public partial class MainWindow : Window
         _tick.Start();
         _sessionPoll.Start();
         PollSessions();
+
+        Warn_Scan.ToolTip = Lang.T("WarnScanTip");
+        _scanPoll.Start();
+        PollLibraryScan();
 
         // Each toolbar becomes ONE tab stop. Setting that on the ToolBar in the XAML is only
         // half of it: the buttons live in the template's own panel, which navigates Continue
@@ -1434,6 +1448,44 @@ public partial class MainWindow : Window
                 t => Dispatcher.InvokeAsync(() => RemoveConfirmed(
                     t.IsCompletedSuccessfully ? t.Result : picked)),
                 TaskScheduler.Default);
+    }
+
+    /// <summary>
+    /// Asks whether Jellyfin is scanning its library and shows the banner accordingly.
+    /// </summary>
+    /// <remarks>
+    /// Quiet on failure, like the session poll: an unreachable server is already obvious
+    /// from everything else in the window, and an error about a banner nobody asked for
+    /// would bury the one that matters.
+    /// </remarks>
+    private void PollLibraryScan()
+        => Task.Run(() => ServerControl.LibraryScan(_session.Client))
+            .ContinueWith(
+                t =>
+                {
+                    if (t.IsCompletedSuccessfully)
+                    {
+                        Dispatcher.InvokeAsync(() => ShowLibraryScan(t.Result));
+                    }
+                },
+                TaskScheduler.Default);
+
+    /// <summary>
+    /// Puts the library-scan warning up or takes it down.
+    /// </summary>
+    /// <param name="status">What the server said.</param>
+    private void ShowLibraryScan(ServerControl.ScanStatus status)
+    {
+        if (!status.Running)
+        {
+            Warn_Scan.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        Warn_Scan.Text = status.Percent >= 0
+            ? Lang.T("WarnScanPercent", status.Percent)
+            : Lang.T("WarnScan");
+        Warn_Scan.Visibility = Visibility.Visible;
     }
 
     /// <summary>

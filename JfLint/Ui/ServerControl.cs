@@ -145,6 +145,39 @@ public static class ServerControl
                 Ago(lang, s.LastActivity))).ToList();
     }
 
+    /// <summary>What Jellyfin's own library scan is doing.</summary>
+    /// <param name="Running">Whether it is running at all.</param>
+    /// <param name="Percent">How far, or -1 when it has not said.</param>
+    public sealed record ScanStatus(bool Running, int Percent);
+
+    /// <summary>
+    /// Whether a library scan is in progress.
+    /// </summary>
+    /// <param name="client">The server.</param>
+    /// <returns>The state of the <c>RefreshLibrary</c> task.</returns>
+    /// <remarks>
+    /// It matters to this tool more than it looks: while the scan runs, items are briefly
+    /// out of the index, so counts drop and a tab can read as though a finding fixed itself.
+    /// The PowerShell tool showed a banner for exactly that reason and the port lost it - the
+    /// language files still carried the three keys, unused, which is how it stayed unnoticed.
+    /// <para>
+    /// <c>CurrentProgressPercentage</c> is a number while the task runs and absent otherwise,
+    /// so -1 means "running, no figure yet" rather than zero - a banner reading "0 %" for a
+    /// scan that is halfway through would be worse than one with no number at all.
+    /// </para>
+    /// </remarks>
+    public static ScanStatus LibraryScan(JellyfinClient client)
+    {
+        var task = client.GetJson<List<ScheduledTaskDto>>("/ScheduledTasks")
+            .FirstOrDefault(t => string.Equals(t.Key, "RefreshLibrary", StringComparison.Ordinal));
+        if (task is null || string.Equals(task.State, "Idle", StringComparison.OrdinalIgnoreCase))
+        {
+            return new ScanStatus(false, -1);
+        }
+
+        return new ScanStatus(true, task.CurrentProgressPercentage is { } p ? (int)p : -1);
+    }
+
     /// <summary>Asks the server to restart.</summary>
     /// <param name="client">The server.</param>
     /// <returns>The status code, or null when the connection dropped - which is a success.</returns>
@@ -185,6 +218,15 @@ public static class ServerControl
         return span.TotalHours < 48
             ? lang.T("AgoHours", (int)span.TotalHours)
             : lang.T("AgoDays", (int)span.TotalDays);
+    }
+
+    private sealed class ScheduledTaskDto
+    {
+        public string? Key { get; set; }
+
+        public string? State { get; set; }
+
+        public double? CurrentProgressPercentage { get; set; }
     }
 
     private sealed class SessionDto

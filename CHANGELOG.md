@@ -79,6 +79,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   Rache` - because its own title alone places nothing. Both times can be missing on a session
   that has only just started, and then the line carries none rather than an invented zero.
 
+### Fixed
+- **The library-scan warning is back.** The PowerShell tool showed a banner while Jellyfin
+  was scanning, because the counts are unreliable then - items are briefly out of the index,
+  so a tab can read as though a finding fixed itself. The port never wired it up, and it
+  stayed unnoticed because nothing was broken: the three language keys `WarnScan`,
+  `WarnScanPercent` and `WarnScanTip` sat in both files, asked for by nobody. Polled every
+  5 s from `/ScheduledTasks`, and without a figure when the server sends none - a "0 %" on a
+  scan that is halfway through would be worse than no number. Verified against a scan that
+  was actually running: the banner came up reading 91 %.
+
 ### Added
 - **A gone-from-disk row says when the database has already forgotten it.** The label reads
   "ALREADY REMOVED: the database no longer holds this, the server is answering from memory.
