@@ -79,6 +79,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   Rache` - because its own title alone places nothing. Both times can be missing on a session
   that has only just started, and then the line carries none rather than an invented zero.
 
+### Added
+- **"Clear cached folders", offered after a library scan.** A scan removes rows through
+  Jellyfin's own path, which leaves them in its in-memory folder tree - so the tool can go on
+  listing entries the database no longer has, and until now the only cure was the restart
+  button. `POST /JFLint/ForgetCachedChildren` (plugin 11.9.0.0) is the small instrument for
+  it; measured on the other side against a real scan, 70 stranded rows cleared and the live
+  count unmoved. The offer appears on the edge from "scanning" to "idle", never while one
+  runs, and **never by itself**: it changes the server, and it stays until it is used rather
+  than vanishing with the next poll five seconds later.
+
 ### Changed
 - **The two expensive checks wait to be asked.** "Subtitles" walks every library root on the
   disks and "Server log" downloads about 30 MB; both ran with everything else at every start,

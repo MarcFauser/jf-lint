@@ -777,9 +777,22 @@
                 it: that window had five tabs and this one has fifteen, and a banner that
                 overlaps a tab header is worse than one that takes a row while it matters.
             -->
-            <TextBlock x:Name="Warn_Scan" DockPanel.Dock="Top" Visibility="Collapsed"
-                       HorizontalAlignment="Right" Margin="0,5,12,0"
-                       Foreground="#FFCC7A00" FontWeight="Bold"/>
+            <StackPanel x:Name="Warn_Bar" DockPanel.Dock="Top" Orientation="Horizontal"
+                        HorizontalAlignment="Right" Margin="0,5,12,0" Visibility="Collapsed">
+                <TextBlock x:Name="Warn_Scan" VerticalAlignment="Center"
+                           Foreground="#FFCC7A00" FontWeight="Bold"/>
+
+                <!--
+                    Only after a scan has finished, and only on a click. A library scan
+                    removes rows through Jellyfin's own path, which leaves the entries in
+                    its in-memory folder tree - so the tool can go on listing things the
+                    database no longer has. This asks the plugin to drop that tree.
+
+                    Never automatically: it is a change to the server, and the one thing
+                    this tool does not do is change the server on its own.
+                -->
+                <Button x:Name="Btn_Forget" Margin="10,0,0,0" Visibility="Collapsed"/>
+            </StackPanel>
 
             <StatusBar DockPanel.Dock="Bottom">
                 <StatusBarItem>

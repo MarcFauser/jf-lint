@@ -178,6 +178,33 @@ public static class ServerControl
         return new ScanStatus(true, task.CurrentProgressPercentage is { } p ? (int)p : -1);
     }
 
+    /// <summary>
+    /// Tells the plugin to drop Jellyfin's cached folder children.
+    /// </summary>
+    /// <param name="client">The server.</param>
+    /// <returns>The folders it cleared.</returns>
+    /// <remarks>
+    /// The small instrument for what the restart button does with a sledgehammer. A query
+    /// without a user context is answered from an in-memory folder tree, and a row removed
+    /// from the database can stay in that tree until the server restarts - measured here on
+    /// three of them. The plugin's own delete route clears it as it goes; a LIBRARY SCAN does
+    /// not, because it removes rows through Jellyfin's own path, so a scan can leave entries
+    /// behind that no longer exist.
+    /// <para>
+    /// It takes no path and no id on purpose: what it clears is precisely what the database
+    /// no longer holds, so there is nothing left to aim with. It returns what it touched, so
+    /// a caller can say what happened rather than report a bare number.
+    /// </para>
+    /// </remarks>
+    public static IReadOnlyList<ClearedFolder> ForgetCachedChildren(JellyfinClient client)
+        => client.PostJson<List<ClearedFolder>>("/JFLint/ForgetCachedChildren") ?? [];
+
+    /// <summary>One folder whose cached children were dropped.</summary>
+    /// <param name="Id">Its id.</param>
+    /// <param name="Name">What it is called.</param>
+    /// <param name="Path">Where it is.</param>
+    public sealed record ClearedFolder(string? Id, string? Name, string? Path);
+
     /// <summary>Asks the server to restart.</summary>
     /// <param name="client">The server.</param>
     /// <returns>The status code, or null when the connection dropped - which is a success.</returns>

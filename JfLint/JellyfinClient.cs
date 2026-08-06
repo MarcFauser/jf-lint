@@ -119,6 +119,33 @@ public sealed class JellyfinClient : IDisposable
         return response.StatusCode;
     }
 
+    /// <summary>
+    /// Sends a POST with no body and reads the answer.
+    /// </summary>
+    /// <typeparam name="T">What to read it as.</typeparam>
+    /// <param name="path">Path and query, starting with a slash.</param>
+    /// <returns>The deserialised body.</returns>
+    /// <exception cref="HttpRequestException">The server answered with anything but success.</exception>
+    /// <remarks>
+    /// This one throws, unlike <see cref="Post(string)"/>: its caller wants the answer, so a
+    /// refusal is a failure rather than one of two ordinary outcomes.
+    /// </remarks>
+    public T? PostJson<T>(string path)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, _baseUrl + path);
+        using var response = _http.Send(request);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new HttpRequestException(
+                "POST " + path + " -> " + (int)response.StatusCode + " " + response.StatusCode,
+                null,
+                response.StatusCode);
+        }
+
+        var body = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+        return JsonSerializer.Deserialize<T>(body, JsonOptions.Read);
+    }
+
     /// <summary>Releases the underlying client.</summary>
     public void Dispose() => _http.Dispose();
 

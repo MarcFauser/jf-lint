@@ -65,6 +65,12 @@ public partial class MainWindow : Window
     /// </remarks>
     private readonly DispatcherTimer _scanPoll = new() { Interval = TimeSpan.FromSeconds(5) };
 
+    /// <summary>Whether the last poll found a library scan in progress.</summary>
+    private bool _scanWasRunning;
+
+    /// <summary>Whether the cache-clear offer is standing and must not be taken away.</summary>
+    private bool _forgetOffered;
+
     /// <summary>
     /// Collapses a burst of keystrokes in the global search into one pass.
     /// </summary>
@@ -374,6 +380,10 @@ public partial class MainWindow : Window
         PollSessions();
 
         Warn_Scan.ToolTip = Lang.T("WarnScanTip");
+        Btn_Forget.Content = Lang.T("BtnForget");
+        Btn_Forget.ToolTip = Lang.T("BtnForgetTip");
+        Btn_Forget.Style = (Style)FindResource("Jf_Action_Mark");
+        Btn_Forget.Click += (_, _) => ForgetCachedChildren();
         _scanPoll.Start();
         PollLibraryScan();
 
@@ -1539,21 +1549,81 @@ public partial class MainWindow : Window
                 TaskScheduler.Default);
 
     /// <summary>
-    /// Puts the library-scan warning up or takes it down.
+    /// Puts the library-scan warning up or takes it down, and offers the cache clear once
+    /// a scan has finished.
     /// </summary>
     /// <param name="status">What the server said.</param>
+    /// <remarks>
+    /// The offer appears on the EDGE from running to idle, not while a scan runs and not at
+    /// startup: a scan removes rows through Jellyfin's own path, which leaves them in its
+    /// in-memory folder tree, so the moment one ends is the moment the tool may start
+    /// listing entries the database no longer has. Measured by the other side on a real
+    /// scan: 70 stranded rows, cleared by one call.
+    /// </remarks>
     private void ShowLibraryScan(ServerControl.ScanStatus status)
     {
-        if (!status.Running)
+        if (status.Running)
         {
-            Warn_Scan.Visibility = Visibility.Collapsed;
+            Warn_Scan.Text = status.Percent >= 0
+                ? Lang.T("WarnScanPercent", status.Percent)
+                : Lang.T("WarnScan");
+            Btn_Forget.Visibility = Visibility.Collapsed;
+            Warn_Bar.Visibility = Visibility.Visible;
+            _scanWasRunning = true;
+            _forgetOffered = false;
             return;
         }
 
-        Warn_Scan.Text = status.Percent >= 0
-            ? Lang.T("WarnScanPercent", status.Percent)
-            : Lang.T("WarnScan");
-        Warn_Scan.Visibility = Visibility.Visible;
+        if (!_scanWasRunning)
+        {
+            // The offer STAYS until it is used. It first vanished on the very next poll
+            // five seconds later, which is long enough to see it and not long enough to
+            // reach it - and the thing it offers is the whole reason the banner exists.
+            if (!_forgetOffered)
+            {
+                Warn_Bar.Visibility = Visibility.Collapsed;
+            }
+
+            return;
+        }
+
+        _scanWasRunning = false;
+        _forgetOffered = true;
+        Warn_Scan.Text = Lang.T("WarnScanDone");
+        Btn_Forget.Visibility = Visibility.Visible;
+        Warn_Bar.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>
+    /// Asks the plugin to drop Jellyfin's cached folder children.
+    /// </summary>
+    /// <remarks>
+    /// On a click and never otherwise. It changes the server, and it is cheap rather than
+    /// free: nothing is loaded, everything is reloaded when next asked for.
+    /// </remarks>
+    private void ForgetCachedChildren()
+    {
+        Btn_Forget.IsEnabled = false;
+        Status_Text.Text = Lang.T("StForgetAsking");
+        Task.Run(() => ServerControl.ForgetCachedChildren(_session.Client))
+            .ContinueWith(
+                t => Dispatcher.InvokeAsync(() =>
+                {
+                    Btn_Forget.IsEnabled = true;
+                    if (!t.IsCompletedSuccessfully)
+                    {
+                        Status_Text.Text = Lang.T(
+                            "StForgetFailed", t.Exception?.GetBaseException().Message ?? string.Empty);
+                        return;
+                    }
+
+                    Status_Text.Text = Lang.T("StForgetDone", t.Result.Count);
+                    Log.Info("cleared the cached children of " + t.Result.Count + " folder(s)");
+                    _forgetOffered = false;
+                    Warn_Bar.Visibility = Visibility.Collapsed;
+                    Btn_Forget.Visibility = Visibility.Collapsed;
+                }),
+                TaskScheduler.Default);
     }
 
     /// <summary>
