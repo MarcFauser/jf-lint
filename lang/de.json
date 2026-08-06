@@ -94,6 +94,7 @@
   "StRefreshDone": "Aktualisierung fertig ({0}).",
   "StRefreshTab": "Aktualisiere Tab…",
   "StRemoveChecking": "{0}: prüfe, was darunter noch hängt…",
+  "StRemoveExpanding": "Frage den Server, was unter der Auswahl haengt...",
   "StRemoveCancelled": "Nichts entfernt.",
   "StRemoveDone": "{0}: {1} Einträge entfernt ({2} über das Plugin, Datei unberührt; {3} über Jellyfins eigene Route), {4} waren schon weg, {5} fehlgeschlagen.",
   "StRemoveNotOrphan": "Entfernen geht nur bei Zeilen unter „Eintrag, dessen übergeordnetes Element es nicht mehr gibt“ — die beiden anderen Gruppen sind schlecht eingelesene Ordner, keine Leichen.",

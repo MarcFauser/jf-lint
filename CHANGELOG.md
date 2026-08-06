@@ -62,9 +62,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   but by the time the button is pressed Jellyfin's own scan has removed those, and what is
   left are the SEASONS plus the virtual episodes the missing-episode fetcher keeps making.
   Measured on one stale series: 4 seasons, 34 episodes, **not one of them with a path**. On a
-  `409 Conflict` the removal now asks what is below the entry and clears that out first -
-  level by level with flat queries, because `Recursive=true` hides virtual children, and in
-  up to three passes, because emptying a season makes the fetcher create more.
+  the selection is expanded against the **server** before the confirmation is shown, so the
+  dialog lists what will really go. Two routes, both needed: the plugin's path route finds
+  what has a path - including generic `Folder` items that no `ParentId` query returns - and a
+  flat `ParentId` walk finds what has none, `Recursive=true` being unusable because it hides
+  virtual children. The walk is filtered by path, and that filter is the part that would do
+  damage without it: a series split across release folders is merged by provider id, so
+  `ParentId` on one of its Series items answers for the **whole** show - a walk from a dead
+  folder would otherwise drag in entries from folders that are perfectly healthy. All of that
+  is the PowerShell tool's design, measured there in August and re-read rather than
+  reinvented.
 - **"Everything: series" searched for the whole release name.** On the tabs without a
   provider id the series name IS the folder, so the search went out as
   `Star.Trek.The.Next.Generation.TNG.Remastered.S01.German.DD20.DL.FS.1080p.BluRay.x264-TVS`

@@ -1387,13 +1387,31 @@ public partial class MainWindow : Window
     /// </remarks>
     private void RemoveSelected()
     {
-        var victims = Removal.Collect(SelectedRows());
-        if (victims.Count == 0)
+        var picked = Removal.Collect(SelectedRows());
+        if (picked.Count == 0)
         {
             Status_Text.Text = Lang.T("RemoveNothingSelected");
             return;
         }
 
+        // What the scan saw is not what is there now: a stale series keeps its seasons and the
+        // virtual episodes the fetcher makes, and none of those are in the rows. Asking the
+        // server first is what makes the confirmation honest - it lists what will actually go.
+        // Off the UI thread, because it is a handful of round trips.
+        Status_Text.Text = Lang.T("StRemoveExpanding");
+        Task.Run(() => Removal.Expand(_session.Client, picked))
+            .ContinueWith(
+                t => Dispatcher.InvokeAsync(() => RemoveConfirmed(
+                    t.IsCompletedSuccessfully ? t.Result : picked)),
+                TaskScheduler.Default);
+    }
+
+    /// <summary>
+    /// Asks, then removes - with the list the server says is really there.
+    /// </summary>
+    /// <param name="victims">Everything to remove, deepest first.</param>
+    private void RemoveConfirmed(IReadOnlyList<Victim> victims)
+    {
         var blocked = Removal.BackOnDisk(victims);
         if (!Removal.Confirm(this, Lang, victims, blocked, _zoom))
         {

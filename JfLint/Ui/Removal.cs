@@ -79,6 +79,143 @@ public static class Removal
     }
 
     /// <summary>
+    /// Everything Jellyfin holds below the picked entries, as the server has it now.
+    /// </summary>
+    /// <param name="client">The server.</param>
+    /// <param name="picked">What the rows stand for.</param>
+    /// <returns>Those entries plus everything under them, deepest first.</returns>
+    /// <remarks>
+    /// <para>
+    /// The scan cannot supply this. It lists entries whose PATH is gone, and a virtual entry
+    /// has no path at all - so a stale series keeps its virtual seasons and the plugin rightly
+    /// refuses to delete a parent that still has children. Measured on one: 4 seasons and 34
+    /// episodes left under it, not one of them with a path.
+    /// </para>
+    /// <para>
+    /// Fetched HERE rather than during the scan, for the same reason the disk check sits here:
+    /// what matters is the state at the moment of acting.
+    /// </para>
+    /// <para>
+    /// Two routes, and both are needed. The path route finds what has a path - including
+    /// generic Folder items that <b>no</b> ParentId query returns. The ParentId walk finds
+    /// what has none. Level by level and FLAT, never <c>Recursive=true</c>: a recursive query
+    /// does not show a virtual season, so the walk would report "nothing new" while the
+    /// deletion kept failing.
+    /// </para>
+    /// <para>
+    /// And the walk is filtered by path, which is the part that would do damage if it were
+    /// missing: a series split across release folders is merged by provider id, so ParentId
+    /// on ONE of its Series items answers for the WHOLE show - measured on a four-folder
+    /// series, 106 items against the 24 in the folder. A walk from a dead folder would drag in
+    /// entries belonging to folders that are perfectly healthy. Path-LESS children are kept:
+    /// they have nothing on disk and hang off the approved parent by definition.
+    /// </para>
+    /// </remarks>
+    public static List<Victim> Expand(JellyfinClient client, IReadOnlyList<Victim> picked)
+    {
+        var known = new HashSet<string>(picked.Select(v => v.Id), StringComparer.OrdinalIgnoreCase);
+        var all = new List<Victim>(picked);
+
+        foreach (var victim in picked.Where(v => !string.IsNullOrEmpty(v.Path)))
+        {
+            foreach (var found in ByPath(client, victim.Path))
+            {
+                if (!string.IsNullOrEmpty(found.Id) && known.Add(found.Id))
+                {
+                    all.Add(new Victim(found.Id, found.ItemType, found.Name, found.Path, null));
+                }
+            }
+        }
+
+        var approved = picked
+            .Where(v => !string.IsNullOrEmpty(v.Path))
+            .Select(v => v.Path.TrimEnd('/'))
+            .ToList();
+
+        var queue = new Queue<string>(
+            all.Where(v => v.Type is "Series" or "Season").Select(v => v.Id));
+        while (queue.Count > 0)
+        {
+            foreach (var child in Children(client, queue.Dequeue()))
+            {
+                if (!string.IsNullOrEmpty(child.Path) && !Inside(child.Path, approved))
+                {
+                    continue;
+                }
+
+                if (!known.Add(child.Id))
+                {
+                    continue;
+                }
+
+                all.Add(new Victim(child.Id, child.Type, child.Name, child.Path ?? string.Empty, null));
+                if (child.Type is "Series" or "Season")
+                {
+                    queue.Enqueue(child.Id);
+                }
+            }
+        }
+
+        return Order(all);
+    }
+
+    /// <summary>Whether a path sits at or below one of the approved ones.</summary>
+    /// <param name="path">The child's path.</param>
+    /// <param name="approved">What the user picked.</param>
+    /// <returns>True when it belongs to the selection.</returns>
+    /// <remarks>
+    /// The separator is what makes it right: without it "/x/Ring" would swallow "/x/Ring2".
+    /// </remarks>
+    private static bool Inside(string path, IEnumerable<string> approved)
+        => approved.Any(a => path.Equals(a, StringComparison.OrdinalIgnoreCase)
+                             || path.StartsWith(a + "/", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Children before parents.</summary>
+    /// <param name="victims">The entries.</param>
+    /// <returns>The same entries, deepest first.</returns>
+    /// <remarks>
+    /// Type first, then path length - and the length falls back to the Jellyfin path, because
+    /// entries picked up by the path route carry no Windows path and would otherwise all tie
+    /// at zero, which could sort an episode after the folder holding it. A generic Folder
+    /// ranks with the leaves, which is right: what matters is that it precedes its Series.
+    /// </remarks>
+    private static List<Victim> Order(IEnumerable<Victim> victims)
+        => victims
+            .OrderBy(v => v.Type switch { "Episode" => 0, "Season" => 1, "Series" => 2, _ => 0 })
+            .ThenByDescending(v => (string.IsNullOrEmpty(v.WinPath) ? v.Path : v.WinPath).Length)
+            .ToList();
+
+    /// <summary>What the plugin knows below a path, including generic folders.</summary>
+    /// <param name="client">The server.</param>
+    /// <param name="path">The Jellyfin path.</param>
+    /// <returns>The entries, or none when the plugin cannot answer.</returns>
+    private static IReadOnlyList<PathItem> ByPath(JellyfinClient client, string path)
+    {
+        try
+        {
+            return client.GetJson<List<PathItem>>(
+                "/JFLint/ItemsByPathDB?path=" + Uri.EscapeDataString(path)) ?? [];
+        }
+        catch (System.Net.Http.HttpRequestException)
+        {
+            // No plugin, or an older one without the route. The ParentId walk still runs.
+            return [];
+        }
+    }
+
+    private sealed class PathItem
+    {
+        public string Id { get; set; } = string.Empty;
+
+        /// <summary>The route names it ItemType, not Type.</summary>
+        public string ItemType { get; set; } = string.Empty;
+
+        public string Name { get; set; } = string.Empty;
+
+        public string Path { get; set; } = string.Empty;
+    }
+
+    /// <summary>
     /// Which of the entries have a path that is on disk again.
     /// </summary>
     /// <param name="victims">The entries.</param>
@@ -114,16 +251,20 @@ public static class Removal
 
             var status = client.Delete("/JFLint/DeleteItemKeepFile/" + victim.Id);
 
-            // A parent whose children the scan did not know about. That is the ordinary case
-            // rather than an oddity: the rows were collected minutes ago, Jellyfin's own scan
-            // has removed the files' entries since, and what is left under the series are the
-            // SEASONS and the virtual episodes the missing-episode fetcher keeps making. So
-            // ask what is under it now and clear that out first.
+            // Something appeared under it between the expansion and now - the missing-episode
+            // fetcher makes a new virtual entry the moment a season is emptied, so the subtree
+            // can grow while it is being taken apart. Expand that one entry again and retry
+            // once. Through Expand, so the path filter applies here too.
             if (status == HttpStatusCode.Conflict)
             {
-                var below = ClearBelow(client, victim.Id, ref removed, ref gone, ref failed);
-                if (below > 0)
+                var below = Expand(client, [victim]).Where(v => v.Id != victim.Id).ToList();
+                if (below.Count > 0)
                 {
+                    Log.Warn(below.Count + " more entries appeared below " + victim.Id + " - removing those first");
+                    var second = Run(client, below, null);
+                    removed += second.Removed;
+                    gone += second.AlreadyGone;
+                    failed += second.Failed;
                     status = client.Delete("/JFLint/DeleteItemKeepFile/" + victim.Id);
                 }
             }
@@ -154,71 +295,6 @@ public static class Removal
         return new Result(removed, gone, failed);
     }
 
-    /// <summary>
-    /// Removes everything hanging below an entry, deepest first.
-    /// </summary>
-    /// <param name="client">The server.</param>
-    /// <param name="id">The parent.</param>
-    /// <param name="removed">Counter for what went.</param>
-    /// <param name="gone">Counter for what was not there.</param>
-    /// <param name="failed">Counter for what refused.</param>
-    /// <returns>How many entries were found below it.</returns>
-    /// <remarks>
-    /// <para>
-    /// Level by level with FLAT queries, never <c>Recursive=true</c>: a recursive query hides
-    /// virtual children - measured on a series whose only child was a virtual season, where
-    /// recursive answered 0 and the flat query answered 1. A "0 children" that is wrong is
-    /// worse here than a slower walk, because it is the answer that made the parent look
-    /// undeletable for no reason.
-    /// </para>
-    /// <para>
-    /// And in passes, because emptying a season makes the missing-episode fetcher create new
-    /// virtual episodes: the subtree grows while it is being taken apart. Three passes, then
-    /// give up - a cap rather than a promise, since the fetcher can always win a race.
-    /// </para>
-    /// </remarks>
-    private static int ClearBelow(
-        JellyfinClient client, string id, ref int removed, ref int gone, ref int failed)
-    {
-        var found = 0;
-        for (var pass = 0; pass < 3; pass++)
-        {
-            var children = Children(client, id);
-            if (children.Count == 0)
-            {
-                break;
-            }
-
-            found += children.Count;
-            foreach (var child in children)
-            {
-                // Depth first: a season has episodes under it, and the same conflict would
-                // otherwise happen one level down.
-                ClearBelow(client, child.Id, ref removed, ref gone, ref failed);
-
-                var status = client.Delete("/JFLint/DeleteItemKeepFile/" + child.Id);
-                switch (status)
-                {
-                    case HttpStatusCode.OK or HttpStatusCode.NoContent:
-                        removed++;
-                        Log.Info("removed " + child.Type + " " + child.Id + " (" + child.Name + ")");
-                        break;
-
-                    case HttpStatusCode.NotFound or HttpStatusCode.Gone:
-                        gone++;
-                        break;
-
-                    default:
-                        failed++;
-                        Log.Err("could not remove " + child.Type + " " + child.Id + ": " + (int)status + " " + status);
-                        break;
-                }
-            }
-        }
-
-        return found;
-    }
-
     /// <summary>The direct children of an entry, as the server has them now.</summary>
     /// <param name="client">The server.</param>
     /// <param name="id">The parent.</param>
@@ -227,7 +303,7 @@ public static class Removal
     {
         try
         {
-            return client.GetJson<ChildList>("/Items?ParentId=" + id).Items ?? [];
+            return client.GetJson<ChildList>("/Items?ParentId=" + id + "&Fields=Path&Limit=100000").Items ?? [];
         }
         catch (System.Net.Http.HttpRequestException ex)
         {
@@ -250,6 +326,9 @@ public static class Removal
         public string Type { get; set; } = string.Empty;
 
         public string Name { get; set; } = string.Empty;
+
+        /// <summary>Empty for a virtual entry, which is most of what this walk finds.</summary>
+        public string Path { get; set; } = string.Empty;
     }
 
     /// <summary>
