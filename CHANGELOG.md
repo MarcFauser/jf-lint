@@ -55,6 +55,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   season heading read as another series.
 
 ### Fixed
+- **A removal reported 58 failures and changed nothing**, and it was two faults at once.
+  `410 Gone` was counted as a failure when it means the entry is not there - the wanted end
+  state, exactly like the `404` the code already accepted. And a series entry cannot be
+  removed while anything hangs under it: the scan's victim list holds the episodes it saw,
+  but by the time the button is pressed Jellyfin's own scan has removed those, and what is
+  left are the SEASONS plus the virtual episodes the missing-episode fetcher keeps making.
+  Measured on one stale series: 4 seasons, 34 episodes, **not one of them with a path**. On a
+  `409 Conflict` the removal now asks what is below the entry and clears that out first -
+  level by level with flat queries, because `Recursive=true` hides virtual children, and in
+  up to three passes, because emptying a season makes the fetcher create more.
+- **"Everything: series" searched for the whole release name.** On the tabs without a
+  provider id the series name IS the folder, so the search went out as
+  `Star.Trek.The.Next.Generation.TNG.Remastered.S01.German.DD20.DL.FS.1080p.BluRay.x264-TVS`
+  and found the one folder already on screen. It is cut at the first year or `Sxx` token now,
+  the same rule the PowerShell tool's `Get-SeriesSearchTerm` applied - the port had dropped
+  it. The dots stay: Everything matches them literally and the library is named with dots.
 - **The app log tab always said `(0)`.** Its header is written in three parts - lines,
   warnings, errors - but the generic tab header ran on every filter change and put a plain
   count over it, and that count was zero because the app log has no scan behind it. The

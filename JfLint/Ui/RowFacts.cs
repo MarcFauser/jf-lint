@@ -95,6 +95,42 @@ public static class RowFacts
     }
 
     /// <summary>
+    /// The series part of a name, for an Everything search.
+    /// </summary>
+    /// <param name="row">The row.</param>
+    /// <returns>The term, or null when the row has no name at all.</returns>
+    /// <remarks>
+    /// <para>
+    /// On the tabs where a row has no provider id, the "series name" IS the release folder -
+    /// there is nothing else to call it - so searching for it sent the whole thing:
+    /// <c>Star.Trek.The.Next.Generation.TNG.Remastered.S01.German.DD20.DL.FS.1080p.BluRay.x264-TVS</c>,
+    /// which finds exactly the one folder already being looked at.
+    /// </para>
+    /// <para>
+    /// Everything up to the first year or <c>Sxx</c> token is the series; the rest is the
+    /// release. Same rule as the PowerShell tool's <c>Get-SeriesSearchTerm</c>, and it was
+    /// lost in the port - the search has been sending release names ever since.
+    /// </para>
+    /// <para>
+    /// The dots stay. Everything matches them literally, and the library is named with dots,
+    /// so <c>Star.Trek.The.Next.Generation</c> finds the other seasons - which is the point of
+    /// the button.
+    /// </para>
+    /// </remarks>
+    public static string? SeriesSearchTerm(object? row)
+    {
+        var name = SeriesName(row);
+        if (name is null)
+        {
+            return null;
+        }
+
+        var cut = System.Text.RegularExpressions.Regex.Match(
+            name, @"^(.+?)[.\s_-]+((?:19|20)\d{2}|[Ss]\d{1,2}([Ee]\d+)?)(?=[.\s_-]|$)");
+        return cut.Success ? cut.Groups[1].Value : name;
+    }
+
+    /// <summary>
     /// What to hand Everything when the question is "the season", for a row that has no
     /// folder of its own.
     /// </summary>

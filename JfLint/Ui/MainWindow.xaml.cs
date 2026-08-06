@@ -1330,7 +1330,9 @@ public partial class MainWindow : Window
                 break;
 
             case "EverythingSeries":
-                Everything(RowFacts.SeriesName(row));
+                // Trimmed to the series: the whole release name finds the one folder it came
+                // from, which is the folder already on screen.
+                Everything(RowFacts.SeriesSearchTerm(row));
                 break;
 
             case "EverythingSeason":

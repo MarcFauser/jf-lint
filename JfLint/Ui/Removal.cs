@@ -113,6 +113,21 @@ public static class Removal
             progress?.Invoke(i, victim);
 
             var status = client.Delete("/JFLint/DeleteItemKeepFile/" + victim.Id);
+
+            // A parent whose children the scan did not know about. That is the ordinary case
+            // rather than an oddity: the rows were collected minutes ago, Jellyfin's own scan
+            // has removed the files' entries since, and what is left under the series are the
+            // SEASONS and the virtual episodes the missing-episode fetcher keeps making. So
+            // ask what is under it now and clear that out first.
+            if (status == HttpStatusCode.Conflict)
+            {
+                var below = ClearBelow(client, victim.Id, ref removed, ref gone, ref failed);
+                if (below > 0)
+                {
+                    status = client.Delete("/JFLint/DeleteItemKeepFile/" + victim.Id);
+                }
+            }
+
             switch (status)
             {
                 case HttpStatusCode.OK or HttpStatusCode.NoContent:
@@ -120,7 +135,12 @@ public static class Removal
                     Log.Info("removed " + victim.Type + " " + victim.Id + " (" + victim.Name + ")");
                     break;
 
-                case HttpStatusCode.NotFound:
+                // GONE means the entry is not there, which is what was wanted - the same as
+                // NotFound. The plugin answers 410 for an id it cannot find, and treating that
+                // as a failure made a removal look broken when it had already succeeded:
+                // measured, 56 of 58 entries reported "410 Gone" because Jellyfin's scan had
+                // taken the file entries first.
+                case HttpStatusCode.NotFound or HttpStatusCode.Gone:
                     gone++;
                     break;
 
@@ -132,6 +152,104 @@ public static class Removal
         }
 
         return new Result(removed, gone, failed);
+    }
+
+    /// <summary>
+    /// Removes everything hanging below an entry, deepest first.
+    /// </summary>
+    /// <param name="client">The server.</param>
+    /// <param name="id">The parent.</param>
+    /// <param name="removed">Counter for what went.</param>
+    /// <param name="gone">Counter for what was not there.</param>
+    /// <param name="failed">Counter for what refused.</param>
+    /// <returns>How many entries were found below it.</returns>
+    /// <remarks>
+    /// <para>
+    /// Level by level with FLAT queries, never <c>Recursive=true</c>: a recursive query hides
+    /// virtual children - measured on a series whose only child was a virtual season, where
+    /// recursive answered 0 and the flat query answered 1. A "0 children" that is wrong is
+    /// worse here than a slower walk, because it is the answer that made the parent look
+    /// undeletable for no reason.
+    /// </para>
+    /// <para>
+    /// And in passes, because emptying a season makes the missing-episode fetcher create new
+    /// virtual episodes: the subtree grows while it is being taken apart. Three passes, then
+    /// give up - a cap rather than a promise, since the fetcher can always win a race.
+    /// </para>
+    /// </remarks>
+    private static int ClearBelow(
+        JellyfinClient client, string id, ref int removed, ref int gone, ref int failed)
+    {
+        var found = 0;
+        for (var pass = 0; pass < 3; pass++)
+        {
+            var children = Children(client, id);
+            if (children.Count == 0)
+            {
+                break;
+            }
+
+            found += children.Count;
+            foreach (var child in children)
+            {
+                // Depth first: a season has episodes under it, and the same conflict would
+                // otherwise happen one level down.
+                ClearBelow(client, child.Id, ref removed, ref gone, ref failed);
+
+                var status = client.Delete("/JFLint/DeleteItemKeepFile/" + child.Id);
+                switch (status)
+                {
+                    case HttpStatusCode.OK or HttpStatusCode.NoContent:
+                        removed++;
+                        Log.Info("removed " + child.Type + " " + child.Id + " (" + child.Name + ")");
+                        break;
+
+                    case HttpStatusCode.NotFound or HttpStatusCode.Gone:
+                        gone++;
+                        break;
+
+                    default:
+                        failed++;
+                        Log.Err("could not remove " + child.Type + " " + child.Id + ": " + (int)status + " " + status);
+                        break;
+                }
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>The direct children of an entry, as the server has them now.</summary>
+    /// <param name="client">The server.</param>
+    /// <param name="id">The parent.</param>
+    /// <returns>The children, or an empty list when the query fails.</returns>
+    private static IReadOnlyList<Child> Children(JellyfinClient client, string id)
+    {
+        try
+        {
+            return client.GetJson<ChildList>("/Items?ParentId=" + id).Items ?? [];
+        }
+        catch (System.Net.Http.HttpRequestException ex)
+        {
+            // One unreachable level must not take the whole removal down; the parent then
+            // fails with its 409 and says so.
+            Log.Warn("could not list what is below " + id + " (" + ex.Message + ")");
+            return [];
+        }
+    }
+
+    private sealed class ChildList
+    {
+        public List<Child>? Items { get; set; }
+    }
+
+    private sealed class Child
+    {
+        public string Id { get; set; } = string.Empty;
+
+        public string Type { get; set; } = string.Empty;
+
+        public string Name { get; set; } = string.Empty;
     }
 
     /// <summary>
