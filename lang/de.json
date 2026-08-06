@@ -187,6 +187,8 @@
   "TabStalePhaseDisk": "halte die Pfade gegen die Platte",
   "TabStalePhaseFetch": "hole die Pfade der Einträge",
   "TabStalePhaseMap": "übersetze in Windows-Pfade",
+  "TabStalePhaseVerify": "frage die Datenbank, welche davon sie noch hat",
+  "TabStaleCacheOnly": "BEREITS ENTFERNT: steht nicht mehr in der Datenbank, der Server antwortet aus dem Speicher. Ein Neustart räumt es weg.",
   "TabLogEmpty": "— nichts gefunden —",
   "TabLogGroupErr": "Fehler ({0})",
   "TabLogGroupWarn": "Warnungen ({0})",

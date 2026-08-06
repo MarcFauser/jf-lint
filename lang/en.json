@@ -187,6 +187,8 @@
   "TabStalePhaseDisk": "holding the paths against the disk",
   "TabStalePhaseFetch": "fetching the item paths",
   "TabStalePhaseMap": "translating to Windows paths",
+  "TabStalePhaseVerify": "asking the database which of them it still has",
+  "TabStaleCacheOnly": "ALREADY REMOVED: the database no longer holds this, the server is answering from memory. A restart clears it.",
   "TabLogEmpty": "— nothing found —",
   "TabLogGroupErr": "Errors ({0})",
   "TabLogGroupWarn": "Warnings ({0})",

@@ -41,7 +41,7 @@ public static class StalePathScan
             return [];
         }
 
-        state.Total = 3;
+        state.Total = 4;
         state.Done = 0;
         state.Phase = lang.T("TabStalePhaseFetch");
 
@@ -69,6 +69,10 @@ public static class StalePathScan
 
         var rows = BuildRows(items, mapped, gone, lang);
         state.Done = 3;
+
+        state.Phase = lang.T("TabStalePhaseVerify");
+        MarkCacheOnly(context.Session.Client, rows, lang);
+        state.Done = 4;
 
         return Finish(rows, lang);
     }
@@ -256,6 +260,60 @@ public static class StalePathScan
         return rows;
     }
 
+    /// <summary>
+    /// Says which findings the database has already forgotten.
+    /// </summary>
+    /// <param name="client">The server.</param>
+    /// <param name="rows">The findings, which are annotated in place.</param>
+    /// <param name="lang">The window's texts.</param>
+    /// <remarks>
+    /// <para>
+    /// A removed entry can keep turning up here. Measured 2026-08-06 on three of them: the
+    /// database no longer holds them - the plugin's route answers <c>[]</c> where it returns
+    /// rows for a live folder - while <c>/Items</c> without a user context still lists them.
+    /// It is not a cache in front of the database; a query without a user is answered from
+    /// Jellyfin's in-memory folder tree (<c>Folder.QueryRecursive</c> takes the
+    /// <c>GetRecursiveChildren</c> branch when <c>query.User is null</c>), and that tree
+    /// keeps the entry until the server restarts.
+    /// </para>
+    /// <para>
+    /// The row STAYS, and that is the point. Filtering it out would take a false alarm away
+    /// and the fault with it - the tool would know the server contradicts itself and say
+    /// nothing. So it is labelled instead: the finding is real, its cause is not on the disk.
+    /// </para>
+    /// <para>
+    /// One call per row, and one is enough: the route returns the path and everything below
+    /// it, so a row's hidden descendants are covered by the same answer. Without the plugin
+    /// nothing is said at all - not knowing and knowing it is fine look the same otherwise.
+    /// </para>
+    /// </remarks>
+    private static void MarkCacheOnly(JellyfinClient client, List<Row> rows, Lang lang)
+    {
+        foreach (var row in rows)
+        {
+            if (string.IsNullOrEmpty(row.JellyfinFolder))
+            {
+                continue;
+            }
+
+            List<PathEntry> inDatabase;
+            try
+            {
+                inDatabase = client.GetJson<List<PathEntry>>(
+                    "/JFLint/ItemsByPathDB?path=" + Uri.EscapeDataString(row.JellyfinFolder));
+            }
+            catch (System.Net.Http.HttpRequestException)
+            {
+                return;
+            }
+
+            if (inDatabase.Count == 0)
+            {
+                row.Finding += "  -  " + lang.T("TabStaleCacheOnly");
+            }
+        }
+    }
+
     private static string? NearestGoneAncestor(string winPath, HashSet<string> goneSet)
     {
         var walk = Path.GetDirectoryName(winPath);
@@ -331,6 +389,12 @@ public static class StalePathScan
     private sealed class ItemsResponse
     {
         public List<Item> Items { get; set; } = [];
+    }
+
+    /// <summary>One row of the plugin's path route - only the count is read.</summary>
+    private sealed class PathEntry
+    {
+        public string? Id { get; set; }
     }
 
     private sealed class Item

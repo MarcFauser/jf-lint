@@ -79,6 +79,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   Rache` - because its own title alone places nothing. Both times can be missing on a session
   that has only just started, and then the line carries none rather than an invented zero.
 
+### Added
+- **A gone-from-disk row says when the database has already forgotten it.** The label reads
+  "ALREADY REMOVED: the database no longer holds this, the server is answering from memory.
+  A restart clears it." Measured: after a removal the plugin's database route answers `[]`
+  for the folder while `/Items` without a user context still lists the entry - a query with
+  no user is answered from Jellyfin's in-memory folder tree
+  (`Folder.QueryRecursive` takes the `GetRecursiveChildren` branch when `query.User is
+  null`), and that tree keeps the entry until a restart. **The row stays**: filtering it
+  would take a false alarm away and the fault with it, leaving the tool knowing the server
+  contradicts itself and saying nothing. One call per row, and nothing is claimed at all
+  without the plugin - not knowing looks the same as knowing it is fine otherwise.
+
 ### Changed
 - **The dialog buttons wear the window's own livery, and the colour follows the keyboard.**
   Rounded chips, matched in width; the one with the focus is filled in Jellyfin's purple with
