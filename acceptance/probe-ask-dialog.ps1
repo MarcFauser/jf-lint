@@ -1,0 +1,142 @@
+#Requires -Version 7.0
+<#
+    The restart button's three new pieces, measured rather than looked at:
+
+      1. Ask.YesNo scales with the window's zoom - the whole reason it exists instead of
+         MessageBox. Measured on SCREEN pixels via PointToScreen, because ActualWidth is
+         the size BEFORE the transform and is the same at every zoom.
+      2. Describe puts the progress into a playing line, in hh:mm:ss / hh:mm:ss.
+      3. The toolbar button carries the count, and drops it again at zero.
+
+    Nothing here restarts anything: Restart() is never called. The sessions are made up
+    locally, so this runs against no server at all.
+#>
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$root = Split-Path $PSScriptRoot -Parent
+$dll = Join-Path $root 'JfLint\bin\Debug\net10.0-windows\jf-lint.dll'
+
+$sb = {
+    param($dll)
+    Set-StrictMode -Version Latest
+    $ErrorActionPreference = 'Stop'
+    Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
+    Add-Type -Path $dll
+
+    function Pump($w) {
+        $frame = [System.Windows.Threading.DispatcherFrame]::new()
+        $null = $w.Dispatcher.BeginInvoke(
+            [System.Windows.Threading.DispatcherPriority]::Background,
+            [action] { $frame.Continue = $false })
+        [System.Windows.Threading.Dispatcher]::PushFrame($frame)
+    }
+
+    # Screen size of an element, i.e. AFTER every transform above it.
+    function ScreenSize($el) {
+        $a = $el.PointToScreen([System.Windows.Point]::new(0, 0))
+        $b = $el.PointToScreen([System.Windows.Point]::new($el.ActualWidth, $el.ActualHeight))
+        [pscustomobject]@{ W = [math]::Round($b.X - $a.X, 1); H = [math]::Round($b.Y - $a.Y, 1) }
+    }
+
+    $session = [JfLint.Session]::Open('en')
+    $out = [ordered]@{}
+
+    # --- 2. the progress in a line ------------------------------------------------------
+    $playing = [JfLint.Ui.ServerControl+SessionInfo]::new(
+        'alice', 'Jellyfin Media Player', 'LIVINGROOM', 'SEAL Team S07E08: Mission: Rache',
+        'Episode', [datetime]::UtcNow, [timespan]::FromSeconds(1403), [timespan]::FromSeconds(2578), $false)
+    $paused = [JfLint.Ui.ServerControl+SessionInfo]::new(
+        'gast', 'Web', 'Firefox', 'Dune', 'Movie',
+        [datetime]::UtcNow, [timespan]::FromSeconds(90), [timespan]::FromSeconds(9000), $true)
+    $idle = [JfLint.Ui.ServerControl+SessionInfo]::new(
+        'x', 'Web', 'Chrome', $null, $null, [datetime]::UtcNow.AddHours(-5), $null, $null, $false)
+
+    $sessions = [System.Collections.Generic.List[JfLint.Ui.ServerControl+SessionInfo]]::new()
+    $sessions.Add($playing); $sessions.Add($paused); $sessions.Add($idle)
+
+    $lines = @([JfLint.Ui.ServerControl]::Describe($session.Lang, $sessions))
+    $out.Lines = $lines
+    $out.Progress = $playing.Progress
+
+    # Positive control for the empty case: a session with no times must NOT invent any.
+    $out.ProgressWhenUnknown = '[' + $idle.Progress + ']'
+
+    # --- 1. and 3. in the window --------------------------------------------------------
+    $window = [JfLint.Ui.MainWindow]::new($session)
+    $window.Left = -10000
+    $window.Show()
+    Pump $window
+
+    $restart = $window.FindName('Toolbar_Main').Items |
+        Where-Object { $_ -is [System.Windows.Controls.Button] -and $_.Tag.Key -eq 'Restart' }
+    $label = $restart.Content.Children[1]
+    $out.LabelPlain = $label.Text
+
+    $window.GetType().GetMethod('ShowPlayingCount', [System.Reflection.BindingFlags]'NonPublic,Instance').
+        Invoke($window, @([int]2))
+    $out.LabelTwo = $label.Text
+    $window.GetType().GetMethod('ShowPlayingCount', [System.Reflection.BindingFlags]'NonPublic,Instance').
+        Invoke($window, @([int]0))
+    $out.LabelZero = $label.Text
+
+    # The dialog, at two zooms, without ever waiting for a click.
+    #
+    # It has to be measured from INSIDE it: ShowDialog pushes a dispatcher frame of its own,
+    # so nothing after the call runs until it is closed. A timer set up beforehand fires
+    # while that frame is pumping, which is the one place both things are true - the dialog
+    # is up, and code of ours is running.
+    $zoom = $window.FindName('Zoom')
+    $sizes = @()
+    foreach ($factor in 1.0, 1.4) {
+        $zoom.ScaleX = $factor; $zoom.ScaleY = $factor
+        Pump $window
+
+        $script:seen = $null
+        $timer = [System.Windows.Threading.DispatcherTimer]::new()
+        $timer.Interval = [timespan]::FromMilliseconds(120)
+        $timer.Add_Tick({
+            $timer.Stop()
+            # OwnedWindows, not Application.Current.Windows: there is no Application in a
+            # bare runspace, and Current is null.
+            $dlg = @($window.OwnedWindows | Where-Object { $_.Title -eq 'probe' })[0]
+            if ($dlg) {
+                $dlg.UpdateLayout()
+                $script:seen = ScreenSize $dlg.Content
+                $dlg.DialogResult = $false
+            }
+        })
+        $timer.Start()
+
+        $null = [JfLint.Ui.Ask]::YesNo(
+            $window, $session.Lang, $zoom, 'probe', 'a question', [string[]]$lines)
+        $timer.Stop()
+        if (-not $script:seen) { throw 'the dialog was never measured' }
+        $sizes += $script:seen
+    }
+
+    $out.DialogAt100 = '{0} x {1}' -f $sizes[0].W, $sizes[0].H
+    $out.DialogAt140 = '{0} x {1}' -f $sizes[1].W, $sizes[1].H
+    $out.ScaleMeasured = [math]::Round($sizes[1].W / $sizes[0].W, 3)
+
+    $window.Close()
+    [pscustomobject]$out
+}
+
+$rs = [runspacefactory]::CreateRunspace()
+$rs.ApartmentState = 'STA'; $rs.ThreadOptions = 'ReuseThread'; $rs.Open()
+$ps = [powershell]::Create(); $ps.Runspace = $rs
+$null = $ps.AddScript($sb.ToString()).AddArgument($dll)
+$r = @($ps.Invoke())[-1]
+foreach ($e in $ps.Streams.Error) { "  ERROR: $e" }
+$ps.Dispose(); $rs.Close()
+
+$r.Lines | ForEach-Object { '  | ' + $_ }
+''
+'  Fortschritt in der Zeile        : {0}' -f $(if ($r.Progress -eq '00:23:23 / 00:42:58') { 'OK  ' + $r.Progress } else { '!! ' + $r.Progress })
+'  ohne Zeiten bleibt es leer      : {0}' -f $(if ($r.ProgressWhenUnknown -eq '[]') { 'OK' } else { '!! ' + $r.ProgressWhenUnknown })
+'  Knopf ohne Wiedergabe           : {0}' -f $r.LabelZero
+'  Knopf mit zweien                : {0}' -f $(if ($r.LabelTwo -like '*(2)') { 'OK  ' + $r.LabelTwo } else { '!! ' + $r.LabelTwo })
+'  Dialog bei 100 %                : {0}' -f $r.DialogAt100
+'  Dialog bei 140 %                : {0}' -f $r.DialogAt140
+'  skaliert mit dem Fenster        : {0}' -f $(if ([math]::Abs($r.ScaleMeasured - 1.4) -lt 0.05) { 'OK  Faktor ' + $r.ScaleMeasured } else { '!! Faktor ' + $r.ScaleMeasured })

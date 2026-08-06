@@ -1,0 +1,125 @@
+#nullable enable
+
+using System.Collections.Generic;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+
+namespace JfLint.Ui;
+
+/// <summary>
+/// A yes/no question with a list under it, as a proper window.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Rather than <see cref="MessageBox"/>, which is a system dialog: it does not take the
+/// window's zoom - at 140 % everything else is bigger and it is not - it cannot be styled,
+/// and a list of sessions or entries in it is one long wrapped paragraph.
+/// </para>
+/// <para>
+/// The removal has had its own dialog for exactly these reasons; this is the same thing for
+/// the smaller questions, so there is one place they all look the same.
+/// </para>
+/// </remarks>
+public static class Ask
+{
+    /// <summary>
+    /// Asks, with Cancel preselected.
+    /// </summary>
+    /// <param name="owner">The window it belongs to.</param>
+    /// <param name="lang">The window's texts.</param>
+    /// <param name="zoom">The window's zoom - the same instance, not a copy.</param>
+    /// <param name="title">The title bar.</param>
+    /// <param name="question">The sentence above the list.</param>
+    /// <param name="lines">What the answer would affect, one per line.</param>
+    /// <returns>True when the user said to go ahead.</returns>
+    /// <remarks>
+    /// Cancel is the default button and takes the focus, so a stray Return does nothing. Both
+    /// callers are irreversible in the small: one throws away a typed reason, the other
+    /// interrupts whoever is watching.
+    /// </remarks>
+    public static bool YesNo(
+        Window owner,
+        Lang lang,
+        ScaleTransform zoom,
+        string title,
+        string question,
+        IReadOnlyList<string> lines)
+    {
+        var stack = new StackPanel { Margin = new Thickness(16) };
+        stack.Children.Add(new TextBlock
+        {
+            Text = question,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 10)
+        });
+
+        if (lines.Count > 0)
+        {
+            // Fixed pitch, because these lines are columns: a time against a time, a user
+            // against a client. In a proportional face they do not line up and the eye has
+            // to read every one of them.
+            var list = new ListBox
+            {
+                MaxHeight = 260,
+                Margin = new Thickness(0, 0, 0, 12),
+                FontFamily = new FontFamily("Consolas")
+            };
+            foreach (var line in lines)
+            {
+                list.Items.Add(line);
+            }
+
+            stack.Children.Add(list);
+        }
+
+        var ok = new Button
+        {
+            Content = lang.T("AskBtnOk"),
+            Padding = new Thickness(16, 4, 16, 4),
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+        var cancel = new Button
+        {
+            Content = lang.T("AskBtnCancel"),
+            Padding = new Thickness(16, 4, 16, 4),
+            IsCancel = true,
+            IsDefault = true
+        };
+
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right
+        };
+        buttons.Children.Add(ok);
+        buttons.Children.Add(cancel);
+        stack.Children.Add(buttons);
+
+        // The transform goes on the CONTENT, not on the window. A window is the root of its
+        // own visual tree and its size comes from the operating system, so a LayoutTransform
+        // there does nothing at all - measured: 712 x 122 on screen at 100 % and the same
+        // 712 x 122 at 140 %. On the panel it scales, and the width has to follow by hand,
+        // or the text is merely bigger inside a box that stayed the same.
+        //
+        // Assigned directly, and that matters: the same transform in a Style setter would be
+        // frozen the first time the style is applied, and the next zoom would throw.
+        stack.LayoutTransform = zoom;
+
+        var dialog = new Window
+        {
+            Title = title,
+            Owner = owner,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            SizeToContent = SizeToContent.Height,
+            Width = 760 * zoom.ScaleX,
+            ResizeMode = ResizeMode.CanResize,
+            ShowInTaskbar = false,
+            Content = stack
+        };
+
+        ok.Click += (_, _) => { dialog.DialogResult = true; };
+        dialog.Loaded += (_, _) => cancel.Focus();
+        return dialog.ShowDialog() == true;
+    }
+}

@@ -134,8 +134,11 @@ $sb = {
     if (-not $back) { throw 'the marked row is not in the lower list' }
     $lower.SelectedItem = $back
 
+    # The question is the sentence; WHAT it would affect is the list under it, which is
+    # where the names live now.
     $script:asked = ''
-    $window.Confirm = [Func[string, string, bool]]{ param($text, $title) $script:asked = $text; return $false }
+    $window.Confirm = [Func[string, string, System.Collections.Generic.IReadOnlyList[string], bool]]{
+        param($title, $question, $lines) $script:asked = $question + ' || ' + ($lines -join ' | '); return $false }
     $undo.RaiseEvent([System.Windows.RoutedEventArgs]::new([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))
     Pump $window
     $window.UpdateLayout()
@@ -143,7 +146,8 @@ $sb = {
     $report.SaidNoStillOk = $lower.Items.Count
     $report.SaidNoFile = @(Get-Content -LiteralPath $okFile -Raw | ConvertFrom-Json).Count
 
-    $window.Confirm = [Func[string, string, bool]]{ param($text, $title) return $true }
+    $window.Confirm = [Func[string, string, System.Collections.Generic.IReadOnlyList[string], bool]]{
+        param($title, $question, $lines) return $true }
     $undo.RaiseEvent([System.Windows.RoutedEventArgs]::new([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))
     Pump $window
     $window.UpdateLayout()

@@ -29,7 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **The selected tab keeps its colour.** It went white before, which threw away the one thing
   the tint says - whether the tab holds anything - at the moment one is looking at it. The
   gradient bar above the tab says "selected" on its own, and says it in a way the tint cannot
-  be confused with.- **A tab that holds something is tinted in Jellyfin's blue.** Blue rather than the purple,
+  be confused with.
+- **A tab that holds something is tinted in Jellyfin's blue.** Blue rather than the purple,
   which already means "selected" through the accent bar - two meanings for one colour would
   be worse than none - and pale, because fifteen saturated tabs would be a wall. It follows
   the number the header SHOWS, so with a search running the tabs with hits light up and the
@@ -69,6 +70,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **A removal now checks the database afterwards and says so.** "The database no longer holds
   them - the list may still show them until the server restarts" is the difference between a
   removal that worked and one that failed, and the rebuilt tab cannot tell them apart.
+- **The restart button carries the number of people watching**, as `Restart server (1)`,
+  refreshed every 30 seconds and left off entirely at zero - a "(0)" would be a number to
+  read on every glance and the only state worth noticing is the other one. Quiet when the
+  server cannot be reached, which it is for a while after this very button has been pressed.
+- **A session line says how far it has got**, as `00:41:10 / 00:42:58`, with `(paused)` where
+  that applies. An episode is named the way a person names it - `SEAL Team S07E08: Mission:
+  Rache` - because its own title alone places nothing. Both times can be missing on a session
+  that has only just started, and then the line carries none rather than an invented zero.
+
+### Changed
+- **The questions are proper windows now, not `MessageBox`.** A system dialog does not take
+  the window's zoom, cannot be styled, and turns a list of sessions into one wrapped
+  paragraph. This one scales with everything else, shows what it would affect in a
+  fixed-pitch list, and has Cancel as the default with the focus - both callers throw
+  something away, one a typed reason and the other whoever is watching. Measured, because a
+  transform is easy to hang in the wrong place: on the **window** it does nothing at all
+  (712 x 122 on screen at 100 % and the same 712 x 122 at 140 %); on the content it scales.
+
 ### Fixed
 - **A removal reported 58 failures and changed nothing**, and it was two faults at once.
   `410 Gone` was counted as a failure when it means the entry is not there - the wanted end

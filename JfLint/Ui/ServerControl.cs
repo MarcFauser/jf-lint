@@ -31,10 +31,28 @@ public static class ServerControl
     /// <param name="Kind">Movie, Episode, and so on - or null when nothing is playing.</param>
     /// <param name="LastActivity">When it was last heard from.</param>
     public sealed record SessionInfo(
-        string User, string Client, string Device, string? NowPlaying, string? Kind, DateTime? LastActivity)
+        string User,
+        string Client,
+        string Device,
+        string? NowPlaying,
+        string? Kind,
+        DateTime? LastActivity,
+        TimeSpan? Position,
+        TimeSpan? Runtime,
+        bool Paused)
     {
         /// <summary>Gets whether this session is playing something right now.</summary>
         public bool IsPlaying => !string.IsNullOrEmpty(NowPlaying);
+
+        /// <summary>Gets how far it has got, as <c>00:23:23 / 00:42:58</c>.</summary>
+        /// <remarks>
+        /// Both come as ticks - hundred-nanosecond units - and both can be missing: a session
+        /// that has just started playing turns up with an item and no position at all.
+        /// </remarks>
+        public string Progress => Position is null || Runtime is null
+            ? string.Empty
+            : Position.Value.ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture)
+              + " / " + Runtime.Value.ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture);
     }
 
     /// <summary>
@@ -54,12 +72,47 @@ public static class ServerControl
                 s.UserName ?? string.Empty,
                 s.Client ?? string.Empty,
                 s.DeviceName ?? string.Empty,
-                s.NowPlayingItem?.Name,
+                Title(s.NowPlayingItem),
                 s.NowPlayingItem?.Type,
-                s.LastActivityDate))
+                s.LastActivityDate,
+                Ticks(s.PlayState?.PositionTicks),
+                Ticks(s.NowPlayingItem?.RunTimeTicks),
+                s.PlayState?.IsPaused ?? false))
             .OrderByDescending(s => s.IsPlaying)
             .ThenByDescending(s => s.LastActivity ?? DateTime.MinValue)
             .ToList();
+
+    /// <summary>What is playing, named the way a person would name it.</summary>
+    /// <param name="item">The item, or null.</param>
+    /// <returns>The title, or null when nothing is playing.</returns>
+    /// <remarks>
+    /// An episode's own name is not enough to place it - "Mission: Rache" says nothing
+    /// without "SEAL Team S07E08" in front of it. And a session can carry an item with every
+    /// field empty, caught here rather than shown as a blank line.
+    /// </remarks>
+    private static string? Title(NowPlaying? item)
+    {
+        if (item is null || string.IsNullOrWhiteSpace(item.Name))
+        {
+            return null;
+        }
+
+        if (string.IsNullOrWhiteSpace(item.SeriesName))
+        {
+            return item.Name;
+        }
+
+        var code = item.ParentIndexNumber is { } season && item.IndexNumber is { } episode
+            ? string.Create(CultureInfo.InvariantCulture, $" S{season:D2}E{episode:D2}")
+            : string.Empty;
+        return item.SeriesName + code + ": " + item.Name;
+    }
+
+    /// <summary>Hundred-nanosecond units as a span, or null.</summary>
+    /// <param name="ticks">What the server sent.</param>
+    /// <returns>The span.</returns>
+    private static TimeSpan? Ticks(long? ticks)
+        => ticks is null or <= 0 ? null : TimeSpan.FromTicks(ticks.Value);
 
     /// <summary>
     /// Describes the sessions for a person about to restart the server.
@@ -67,17 +120,29 @@ public static class ServerControl
     /// <param name="lang">The window's texts.</param>
     /// <param name="sessions">Who is on.</param>
     /// <returns>One line per session, playing ones first.</returns>
-    public static string Describe(Lang lang, IReadOnlyList<SessionInfo> sessions)
+    public static IReadOnlyList<string> Describe(Lang lang, IReadOnlyList<SessionInfo> sessions)
     {
         if (sessions.Count == 0)
         {
-            return lang.T("RestartNobody");
+            return [lang.T("RestartNobody")];
         }
 
-        var lines = sessions.Select(s => s.IsPlaying
-            ? lang.T("RestartPlaying", s.User, s.NowPlaying ?? string.Empty, s.Kind ?? string.Empty, s.Client)
-            : lang.T("RestartIdle", s.User, s.Client, s.Device, Ago(lang, s.LastActivity)));
-        return string.Join("\n", lines);
+        // Padded, because the dialog shows them in a fixed-pitch list and the names are what
+        // one scans down. The width is the longest name, so nothing is ever cut.
+        var width = sessions.Max(s => s.User.Length);
+        return sessions.Select(s => s.IsPlaying
+            ? lang.T(
+                "RestartPlaying",
+                s.User.PadRight(width),
+                s.NowPlaying ?? string.Empty,
+                s.Progress,
+                s.Paused ? lang.T("RestartPaused") : string.Empty)
+            : lang.T(
+                "RestartIdle",
+                s.User.PadRight(width),
+                s.Client,
+                s.Device,
+                Ago(lang, s.LastActivity))).ToList();
     }
 
     /// <summary>Asks the server to restart.</summary>
@@ -133,6 +198,8 @@ public static class ServerControl
         public DateTime? LastActivityDate { get; set; }
 
         public NowPlaying? NowPlayingItem { get; set; }
+
+        public PlayStateDto? PlayState { get; set; }
     }
 
     private sealed class NowPlaying
@@ -140,5 +207,20 @@ public static class ServerControl
         public string? Name { get; set; }
 
         public string? Type { get; set; }
+
+        public string? SeriesName { get; set; }
+
+        public int? ParentIndexNumber { get; set; }
+
+        public int? IndexNumber { get; set; }
+
+        public long? RunTimeTicks { get; set; }
+    }
+
+    private sealed class PlayStateDto
+    {
+        public long? PositionTicks { get; set; }
+
+        public bool IsPaused { get; set; }
     }
 }

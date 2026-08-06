@@ -36,9 +36,25 @@ public partial class MainWindow : Window
     private readonly Session _session;
     private readonly Dictionary<string, TabPage> _pages = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Button> _buttons = new(StringComparer.Ordinal);
+
+    /// <summary>The caption inside each toolbar button, for the ones that change.</summary>
+    /// <remarks>
+    /// Only the restart button uses it, but it is filled for all of them by the one method
+    /// that builds them - a lookup that is filled where the buttons are made cannot fall
+    /// behind them, and reaching into a button's content to find its second child would.
+    /// </remarks>
+    private readonly Dictionary<string, TextBlock> _buttonLabels = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ScanState> _running = new(StringComparer.OrdinalIgnoreCase);
     private readonly ObservableCollection<LogEntry> _appLog = [];
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(200) };
+
+    /// <summary>Keeps the count in the restart button roughly current.</summary>
+    /// <remarks>
+    /// 30 seconds: the number is there to say "somebody is watching, think twice", and for
+    /// that it need not be to the second. Anything faster would be a request a minute at rest
+    /// for a button most sessions never press.
+    /// </remarks>
+    private readonly DispatcherTimer _sessionPoll = new() { Interval = TimeSpan.FromSeconds(30) };
 
     /// <summary>
     /// Collapses a burst of keystrokes in the global search into one pass.
@@ -152,6 +168,7 @@ public partial class MainWindow : Window
         };
 
         _tick.Tick += (_, _) => UpdateStatus();
+        _sessionPoll.Tick += (_, _) => PollSessions();
         Tabs_Main.SelectionChanged += (_, _) =>
         {
             // The tab being looked at is the only one whose view is rebuilt eagerly; the
@@ -162,7 +179,11 @@ public partial class MainWindow : Window
         PreviewKeyDown += OnPreviewKeyDown;
         PreviewMouseWheel += OnPreviewMouseWheel;
         Loaded += OnLoaded;
-        Closing += (_, _) => SaveState();
+        Closing += (_, _) =>
+        {
+            _sessionPoll.Stop();
+            SaveState();
+        };
         Closed += (_, _) => Log.Written -= OnLogWritten;
 
         RestoreState();
@@ -338,6 +359,8 @@ public partial class MainWindow : Window
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         _tick.Start();
+        _sessionPoll.Start();
+        PollSessions();
 
         // Each toolbar becomes ONE tab stop. Setting that on the ToolBar in the XAML is only
         // half of it: the buttons live in the template's own panel, which navigates Continue
@@ -499,13 +522,15 @@ public partial class MainWindow : Window
                 VerticalAlignment = VerticalAlignment.Center
             };
 
-            var content = new StackPanel { Orientation = Orientation.Horizontal };
-            content.Children.Add(glyph);
-            content.Children.Add(new TextBlock
+            var label = new TextBlock
             {
                 Text = Lang.T(button.LabelKey),
                 VerticalAlignment = VerticalAlignment.Center
-            });
+            };
+
+            var content = new StackPanel { Orientation = Orientation.Horizontal };
+            content.Children.Add(glyph);
+            content.Children.Add(label);
 
             // The same marching ants as the action buttons, in the colour that shows on a
             // pale toolbar. Measured before it was added: a focused toolbar button drew
@@ -522,6 +547,7 @@ public partial class MainWindow : Window
             control.Click += OnToolbarClick;
 
             _buttons[button.Key] = control;
+            _buttonLabels[button.Key] = label;
             return control;
     }
 
@@ -1192,13 +1218,13 @@ public partial class MainWindow : Window
         // typed and a date - small, but not regenerable - and the two buttons sit next to
         // each other, so a slip is one click. Cancel is the default answer for the same
         // reason: a stray Return must undo nothing.
-        var names = string.Join("\n", rows.Take(12).Select(r => r.JellyfinName + "  -  " + r.Folder));
+        var names = rows.Take(12).Select(r => r.JellyfinName + "  -  " + r.Folder).ToList();
         if (rows.Count > 12)
         {
-            names += "\n... " + (rows.Count - 12).ToString(CultureInfo.InvariantCulture);
+            names.Add("... " + (rows.Count - 12).ToString(CultureInfo.InvariantCulture));
         }
 
-        if (!Confirm(Lang.T("AskUndoOk", rows.Count) + "\n\n" + names, Lang.T("AskUndoOkTitle")))
+        if (!Confirm(Lang.T("AskUndoOkTitle"), Lang.T("AskUndoOk", rows.Count), names))
         {
             Status_Text.Text = Lang.T("StUndoCancelled");
             return;
@@ -1411,6 +1437,47 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
+    /// Asks who is playing something and puts the number in the restart button.
+    /// </summary>
+    /// <remarks>
+    /// Quietly: a server that is unreachable - which it is, for a while, after this very
+    /// button has been pressed - leaves the caption as it was rather than raising an error
+    /// about a number nobody asked for. The button itself still says what happened when it
+    /// is used.
+    /// </remarks>
+    private void PollSessions()
+        => Task.Run(() => ServerControl.Sessions(_session.Client).Count(s => s.IsPlaying))
+            .ContinueWith(
+                t =>
+                {
+                    if (t.IsCompletedSuccessfully)
+                    {
+                        Dispatcher.InvokeAsync(() => ShowPlayingCount(t.Result));
+                    }
+                },
+                TaskScheduler.Default);
+
+    /// <summary>
+    /// Writes the number of sessions playing something into the restart button.
+    /// </summary>
+    /// <param name="playing">How many.</param>
+    /// <remarks>
+    /// Nothing in brackets when nobody is watching - a "(0)" would be a number to read on
+    /// every glance, and the only state worth noticing here is the other one.
+    /// </remarks>
+    private void ShowPlayingCount(int playing)
+    {
+        if (!_buttonLabels.TryGetValue("Restart", out var label))
+        {
+            return;
+        }
+
+        label.Text = playing > 0
+            ? Lang.T("ToolbarRestart") + string.Create(CultureInfo.InvariantCulture, $" ({playing})")
+            : Lang.T("ToolbarRestart");
+    }
+
+    /// <summary>
     /// Restarts the server, after showing who is on it.
     /// </summary>
     /// <remarks>
@@ -1444,11 +1511,13 @@ public partial class MainWindow : Window
 
                     var sessions = t.Result;
                     var playing = sessions.Count(s => s.IsPlaying);
+                    ShowPlayingCount(playing);
                     Status_Text.Text = Lang.T("StSessions", sessions.Count, playing);
 
-                    var question = Lang.T("AskRestart", sessions.Count, playing)
-                                   + "\n\n" + ServerControl.Describe(Lang, sessions);
-                    if (!Confirm(question, Lang.T("AskRestartTitle")))
+                    if (!Confirm(
+                            Lang.T("AskRestartTitle"),
+                            Lang.T("AskRestart", sessions.Count, playing),
+                            ServerControl.Describe(Lang, sessions)))
                     {
                         Status_Text.Text = Lang.T("StRestartCancelled");
                         return;
@@ -1782,15 +1851,13 @@ public partial class MainWindow : Window
     /// that clicked the button would hang rather than measure. Replacing this tests both
     /// answers deterministically, and the default is the real dialog with Cancel preselected.
     /// </remarks>
-    public Func<string, string, bool> Confirm
+    public Func<string, string, IReadOnlyList<string>, bool> Confirm
     {
-        get => _confirm ??= (text, title) => MessageBox.Show(
-            this, text, title, MessageBoxButton.OKCancel, MessageBoxImage.Question,
-            MessageBoxResult.Cancel) == MessageBoxResult.OK;
+        get => _confirm ??= (title, question, lines) => Ask.YesNo(this, Lang, _zoom, title, question, lines);
         set => _confirm = value;
     }
 
-    private Func<string, string, bool>? _confirm;
+    private Func<string, string, IReadOnlyList<string>, bool>? _confirm;
 
     private void SaveState()
     {
