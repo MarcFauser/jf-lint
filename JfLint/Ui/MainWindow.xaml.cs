@@ -6,6 +6,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
@@ -419,8 +420,11 @@ public partial class MainWindow : Window
 
     private void RefreshAll()
     {
+        // Everything except the two that cost minutes - those have a button of their own.
+        // Refreshing "all" used to mean walking every disk and downloading the server log,
+        // which is not what somebody pressing Refresh after fixing one folder is asking for.
         foreach (var scanKey in TabRegistry.All
-                     .Where(t => t.ScanKey is not null)
+                     .Where(t => t.ScanKey is not null && !t.OnDemand)
                      .Select(t => t.ScanKey!)
                      .Distinct(StringComparer.OrdinalIgnoreCase))
         {
@@ -462,7 +466,7 @@ public partial class MainWindow : Window
 
     private void FinishScan(string scanKey, Task<IReadOnlyList<IScanRow>> task)
     {
-        _running.Remove(scanKey);
+        _running.Remove(scanKey, out var state);
 
         if (!task.IsCompletedSuccessfully)
         {
@@ -487,6 +491,7 @@ public partial class MainWindow : Window
                 ? rows
                 : rows.Where(r => r is Row row && string.Equals(row.TabKey, tab.Key, StringComparison.Ordinal)).ToList();
             _pages[tab.Key].Bind(mine);
+            _pages[tab.Key].ShowWarning(FallbackWarning(state));
         }
 
         UpdateStatus();
@@ -495,6 +500,29 @@ public partial class MainWindow : Window
         {
             AllScansFinished?.Invoke();
         }
+    }
+
+    /// <summary>
+    /// What to put above a tab whose scan had to take a slower route, if any.
+    /// </summary>
+    /// <param name="state">The finished scan's state.</param>
+    /// <returns>The warning, or null when the fast route answered.</returns>
+    /// <remarks>
+    /// The console gets a line per fallback and this gets one line for the tab: repeating
+    /// four of them above a grid would push the rows off the screen to say the same thing
+    /// four times. The worse stage wins, since that is the one worth acting on.
+    /// </remarks>
+    private string? FallbackWarning(ScanState? state)
+    {
+        if (state is null || state.Fallbacks.Count == 0)
+        {
+            return null;
+        }
+
+        var worst = state.Fallbacks.OrderByDescending(f => f.Stage).First();
+        return Lang.T(
+            worst.Stage == 2 ? "TabUnknownWarnLib" : "TabUnknownWarnSlow",
+            worst.Reason ?? "no answer");
     }
 
     // ---- building ---------------------------------------------------------------------
@@ -595,6 +623,18 @@ public partial class MainWindow : Window
             Foreground = Brushes.DimGray
         };
 
+        // Says that this tab was filled the slow way, and why. Beside the message block
+        // rather than in it: that one HIDES the grid, which is right for "loading" and wrong
+        // for a warning that has to stand next to the rows it applies to.
+        var warning = new TextBlock
+        {
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(8, 2, 8, 2),
+            Foreground = new SolidColorBrush(Color.FromRgb(0xCC, 0x7A, 0x00)),
+            FontWeight = FontWeights.Bold,
+            Visibility = Visibility.Collapsed
+        };
+
         var filter = new TextBox
         {
             Style = (Style)FindResource("Search_Box"),
@@ -603,8 +643,36 @@ public partial class MainWindow : Window
 
         var layout = new DockPanel();
         DockPanel.SetDock(hint, Dock.Top);
+        DockPanel.SetDock(warning, Dock.Top);
         DockPanel.SetDock(message, Dock.Top);
         layout.Children.Add(hint);
+        layout.Children.Add(warning);
+
+        // The two expensive checks start here rather than with everything else. The button
+        // is in the tab and not only on the toolbar because an empty tab has to say how it
+        // gets filled - "Refresh this tab" is the same thing and nobody would look for it.
+        if (tab.ScanButtonKey is { } buttonKey)
+        {
+            var start = new Button
+            {
+                Content = Lang.T(buttonKey),
+                ToolTip = Lang.T(buttonKey + "Tip"),
+                Style = (Style)FindResource("Jf_Action_Mark"),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Margin = new Thickness(8, 2, 8, 6)
+            };
+            start.Click += (_, _) =>
+            {
+                if (tab.ScanNoticeKey is { } noticeKey)
+                {
+                    Status_Text.Text = Lang.T(noticeKey);
+                }
+
+                StartScan(tab.ScanKey!);
+            };
+            DockPanel.SetDock(start, Dock.Top);
+            layout.Children.Add(start);
+        }
 
         // A box of its own only for the two log tabs. The findings tabs are covered by the
         // global search above the tab strip, and leaving a second box on each of them would
@@ -646,7 +714,7 @@ public partial class MainWindow : Window
             item.Header = _appLogHeader;
             // No group styles: the app log is the one tab that is not grouped at all.
             page = new TabPage(
-                tab, Lang.T(tab.HeaderKey), item, grid, message, filter, () => _regexSearch, null, null);
+                tab, Lang.T(tab.HeaderKey), item, grid, message, warning, filter, () => _regexSearch, null, null);
 
             // Through the page rather than straight onto the grid, so the page has a view to
             // filter. Without one its box did nothing at all.
@@ -661,7 +729,7 @@ public partial class MainWindow : Window
             grid.PreviewMouseRightButtonDown += OnGridRightButtonDown;
             item.Header = Lang.T(tab.HeaderKey);
             page = new TabPage(
-                tab, Lang.T(tab.HeaderKey), item, grid, message, filter, () => _regexSearch,
+                tab, Lang.T(tab.HeaderKey), item, grid, message, warning, filter, () => _regexSearch,
                 (GroupStyle)FindResource("Group_Findings"),
                 (GroupStyle)FindResource("Group_Findings_Sub"),
                 okPane);
@@ -1764,7 +1832,16 @@ public partial class MainWindow : Window
         }
     }
 
-    private static void StartDetached(string fileName, string[]? arguments)
+    /// <summary>Starts something and lets it live on its own.</summary>
+    /// <param name="fileName">The program, or a URL for the shell to resolve.</param>
+    /// <param name="arguments">Its arguments, each quoted separately.</param>
+    /// <remarks>
+    /// Guarded, because every caller is a click: a URL with no browser association and a
+    /// configured exe that has moved both throw out of <see cref="Process.Start(ProcessStartInfo)"/>,
+    /// and an unhandled exception on the dispatcher takes the window with it. The message for
+    /// it was in the language files from the start and had never been sent.
+    /// </remarks>
+    private void StartDetached(string fileName, string[]? arguments)
     {
         var info = new ProcessStartInfo(fileName) { UseShellExecute = true };
         foreach (var argument in arguments ?? [])
@@ -1772,7 +1849,14 @@ public partial class MainWindow : Window
             info.ArgumentList.Add(argument);
         }
 
-        Process.Start(info);
+        try
+        {
+            Process.Start(info);
+        }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            Status_Text.Text = Lang.T("StStartFailed", ex.Message);
+        }
     }
 
     // ---- the zoom ---------------------------------------------------------------------
@@ -2076,10 +2160,52 @@ public partial class MainWindow : Window
             return;
         }
 
-        // /select, wants the item itself; without it Explorer opens the item as a folder,
-        // which fails for a file. Not through StartDetached: the comma and the quotes are
-        // one argument to Explorer and ArgumentList would quote them apart.
-        Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + win + "\"") { UseShellExecute = true });
+        // A path off THIS tab is very often gone - that is what the finding says - and
+        // Explorer given a path that does not exist opens the user's Documents instead,
+        // which looks like the tool sent them somewhere at random. So walk up to the first
+        // folder that does exist and say so. Only if nothing on the way exists is there
+        // nothing to open.
+        if (!Directory.Exists(win) && !File.Exists(win))
+        {
+            var parent = Directory.GetParent(win);
+            while (parent is not null && !parent.Exists)
+            {
+                parent = parent.Parent;
+            }
+
+            if (parent is null)
+            {
+                Status_Text.Text = Lang.T("StFolderUnreachable", win);
+                return;
+            }
+
+            Status_Text.Text = Lang.T("StOpenedParent", win, parent.FullName);
+            Explore("/select,\"" + parent.FullName + "\"");
+            return;
+        }
+
+        Status_Text.Text = Lang.T("StOpening", win);
+        Explore("/select,\"" + win + "\"");
+    }
+
+    /// <summary>Opens Explorer with the item selected.</summary>
+    /// <param name="argument">The whole command line after the exe.</param>
+    /// <remarks>
+    /// One argument rather than <see cref="StartDetached"/>: the comma and the quotes belong
+    /// together and <c>ArgumentList</c> would quote them apart. And <c>/select,</c> is what
+    /// selects the item in its folder - without it Explorer opens the item AS a folder,
+    /// which fails for a file.
+    /// </remarks>
+    private void Explore(string argument)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo("explorer.exe", argument) { UseShellExecute = true });
+        }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            Status_Text.Text = Lang.T("StStartFailed", ex.Message);
+        }
     }
 
     private string? ToWindowsPath(string? jellyfinPath) => _paths.ToWindows(jellyfinPath);
@@ -2103,6 +2229,7 @@ public partial class MainWindow : Window
         TabItem item,
         DataGrid grid,
         TextBlock message,
+        TextBlock warning,
         TextBox filter,
         Func<bool> regexSearch,
         GroupStyle? groupStyle,
@@ -2174,6 +2301,18 @@ public partial class MainWindow : Window
             message.Text = text;
             message.Visibility = Visibility.Visible;
             grid.Visibility = Visibility.Collapsed;
+        }
+
+        /// <summary>Shows a warning above the rows, or takes it away.</summary>
+        /// <param name="text">What to say, or null for nothing.</param>
+        /// <remarks>
+        /// Above the rows and not instead of them: the rows are real, they were just found
+        /// the slow way. Somebody who sees only a warning would think the check failed.
+        /// </remarks>
+        public void ShowWarning(string? text)
+        {
+            warning.Text = text ?? string.Empty;
+            warning.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
         }
 
         /// <summary>

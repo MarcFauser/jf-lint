@@ -159,9 +159,13 @@ public sealed class Session : IDisposable
         // broken - and stage 3 answers a slightly different question, so the rows differ too.
         foreach (var fallback in state.Fallbacks)
         {
-            Log.Warn(string.Create(
-                System.Globalization.CultureInfo.InvariantCulture,
-                $"{fallback.Kind}: fell back to stage {fallback.Stage} ({fallback.Reason ?? "no reason given"})"));
+            // Through the language file, in English: these two texts were written for this
+            // and went unused in the port, which is how the warning ended up saying less on
+            // the console than the tool it replaced.
+            Log.Warn(Lang.InEnglish.T(
+                fallback.Stage == 2 ? "WarnRouteLib" : "WarnRouteSlow",
+                fallback.Kind,
+                fallback.Reason ?? "no answer"));
         }
 
         Log.Info(string.Create(

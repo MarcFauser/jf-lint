@@ -65,6 +65,25 @@ public sealed record TabDefinition(
     /// wants a "checked" list is one line rather than a second copy of all of it.
     /// </remarks>
     public IReadOnlyList<ColumnSpec>? OkColumns { get; init; }
+
+    /// <summary>
+    /// Gets the caption of this tab's own start button, or null when the check runs by
+    /// itself with all the others.
+    /// </summary>
+    /// <remarks>
+    /// Two checks cost real time rather than a round trip: one walks every library root on
+    /// the disks and the other downloads about 30 MB of server log. The PowerShell tool put
+    /// both behind a button and the port started them with everything else, so every start
+    /// paid for two answers nobody had asked for. A tab with a button is also the only tab
+    /// that says what it is going to cost before it does it.
+    /// </remarks>
+    public string? ScanButtonKey { get; init; }
+
+    /// <summary>Gets what the status line says while that button's check runs.</summary>
+    public string? ScanNoticeKey { get; init; }
+
+    /// <summary>Gets a value indicating whether this tab only fills when asked.</summary>
+    public bool OnDemand => ScanButtonKey is not null;
 }
 
 /// <summary>
@@ -182,7 +201,8 @@ public static class TabRegistry
             new("ColVideos", nameof(UnassignedRow.Videos), 80)
         ]),
 
-        new("Subs", "subtitles", "TabSubsHeader", "TabSubsHint", FindingColumns),
+        new("Subs", "subtitles", "TabSubsHeader", "TabSubsHint", FindingColumns)
+        { ScanButtonKey = "TabSubsScan", ScanNoticeKey = "StScanFolders" },
         new("Stale", "stale", "TabStaleHeader", "TabStaleHint", FindingColumns),
         new("DupEpisode", "duplicates", "TabDupEpisodeHeader", "TabDupEpisodeHint", FindingColumns),
         new("DupMovie", "duplicates", "TabDupMovieHeader", "TabDupMovieHint", FindingColumns),
@@ -192,7 +212,7 @@ public static class TabRegistry
             new("ColMessage", nameof(Row.Finding), 620),
             new("ColPath", nameof(Row.JellyfinFolder), 420)
         ])
-        { Monospace = true }
+        { Monospace = true, ScanButtonKey = "TabLogScan", ScanNoticeKey = "StScanLog" }
     ];
 
     /// <summary>

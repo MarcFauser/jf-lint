@@ -37,6 +37,20 @@ public sealed class Lang
     public string Code { get; }
 
     /// <summary>
+    /// Gets the same texts in English, for anything written to the console.
+    /// </summary>
+    /// <remarks>
+    /// The window is translated and the console is not - a line in a log or a pasted terminal
+    /// window is read by whoever is helping, not only by whoever ran it. The PowerShell tool
+    /// kept a second table for exactly this and passed it around as <c>$LangEn</c>.
+    /// </remarks>
+    public Lang InEnglish => string.Equals(Code, "en", StringComparison.OrdinalIgnoreCase)
+        ? this
+        : _english ??= Load("en");
+
+    private Lang? _english;
+
+    /// <summary>
     /// Loads English plus the requested language.
     /// </summary>
     /// <param name="wanted">

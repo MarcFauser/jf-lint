@@ -79,7 +79,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   Rache` - because its own title alone places nothing. Both times can be missing on a session
   that has only just started, and then the line carries none rather than an invented zero.
 
+### Changed
+- **The two expensive checks wait to be asked.** "Subtitles" walks every library root on the
+  disks and "Server log" downloads about 30 MB; both ran with everything else at every start,
+  so every start paid for two answers nobody had asked for. Each tab now has its own start
+  button, as in the PowerShell tool, and says what it will cost while it runs. Refresh-all
+  leaves them alone - somebody pressing it after fixing one folder is not asking for a disk
+  walk. Measured: the automatic round now finishes in about 9 s.
+
 ### Fixed
+- **A check that had to take a slower route says so in the tab.** The three-stage fallback
+  was only in the app log, and in a hardcoded English sentence rather than through the
+  language file - so a run that had lost the plugin's fast route looked merely slow. The
+  warning now stands above the rows it applies to (they are real, they were just found the
+  slow way), and the console line comes from the same file, in English. The four keys for
+  this had been sitting in both language files unused since the port.
+- **A folder that is no longer there leads to a message.** Explorer given a path that does
+  not exist opens the user's Documents, which reads as the tool sending you somewhere at
+  random - and on the gone-from-disk tab the path is missing by definition. It now walks up
+  to the first folder that does exist and says which one it opened, or says the path is
+  unreachable when nothing on the way is left.
+- **A program that cannot be started no longer takes the window with it.** `Process.Start`
+  was unguarded in two places; a URL with no browser association or a configured exe that has
+  moved threw straight out of a click handler. The message for it was in the language files
+  from the start and had never been sent.
 - **The library-scan warning is back.** The PowerShell tool showed a banner while Jellyfin
   was scanning, because the counts are unreliable then - items are briefly out of the index,
   so a tab can read as though a finding fixed itself. The port never wired it up, and it
