@@ -408,8 +408,14 @@
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Shell" Property="Background" Value="{StaticResource Jf_Tab_Hover}"/>
                             </Trigger>
+                            <!--
+                                The selected tab KEEPS its colour. It used to go white, which
+                                threw away the one thing the colour says - whether the tab
+                                holds anything - at the moment one is looking at it. The
+                                gradient bar above says "selected" on its own, and it says it
+                                in a way the tint cannot be confused with.
+                            -->
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Shell" Property="Background" Value="White"/>
                                 <Setter TargetName="Accent" Property="Visibility" Value="Visible"/>
                                 <Setter Property="Panel.ZIndex" Value="1"/>
                             </Trigger>

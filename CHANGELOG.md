@@ -26,7 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   name - so it is a setting here and the default is to send the term alone.
 
 ### Changed
-- **A tab that holds something is tinted in Jellyfin's blue.** Blue rather than the purple,
+- **The selected tab keeps its colour.** It went white before, which threw away the one thing
+  the tint says - whether the tab holds anything - at the moment one is looking at it. The
+  gradient bar above the tab says "selected" on its own, and says it in a way the tint cannot
+  be confused with.- **A tab that holds something is tinted in Jellyfin's blue.** Blue rather than the purple,
   which already means "selected" through the accent bar - two meanings for one colour would
   be worse than none - and pale, because fifteen saturated tabs would be a wall. It follows
   the number the header SHOWS, so with a search running the tabs with hits light up and the
