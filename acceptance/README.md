@@ -100,6 +100,20 @@ is also exactly how the header could end up claiming a number nobody can see.
 > said "ready" at startup. So it stopped before the 200 ms debounce had fired, measured 30 ms
 > of nothing happening, and reported a pass. It waits for the header to change now.
 
+## `probe-tab-cycle.ps1` — does Tab come home
+
+One trip round the window: search box, tab strip, grid, the two toolbars, back to the search
+box. Five stops, and the point is the last one - **a WPF ToolBar navigates `Cycle` by
+default**, so Tab that reached one went round its buttons for ever. The right-hand tray, with
+its single button, trapped the keyboard just as completely and looked like a dead key.
+
+Setting `TabNavigation="Once"` on the ToolBar is only half of it: the buttons live in the
+template's own panel, which holds `Continue` as a *local* value, and a local value beats an
+implicit style - measured, the style did nothing. The panel is told directly, once the
+template exists.
+
+It also checks the thing that pays for the shortcut: the arrow keys still walk along a bar.
+
 ## `probe-focus-visual.ps1` — can the focus be SEEN
 
 The keyboard reaching a control is worth nothing if nothing shows it, and that is not a

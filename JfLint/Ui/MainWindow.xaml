@@ -643,12 +643,24 @@
                 Docked FIRST, or DockPanel gives the remaining space to whichever came
                 before and the right-hand tray ends up in the middle.
             -->
+            <!--
+                TabNavigation="Once" on both bars, and it is a FIX rather than a preference: a
+                WPF ToolBar defaults to Cycle - measured - so Tab that reached one went round
+                its buttons for ever and never came back to the search box. The right-hand
+                tray has a single button and trapped the keyboard just as completely.
+
+                Once is also what a toolbar should do: one tab stop for the whole bar, arrow
+                keys to move along it. Continue works too and costs thirteen presses to get
+                past.
+            -->
             <DockPanel DockPanel.Dock="Top">
                 <ToolBarTray DockPanel.Dock="Right" IsLocked="True">
-                    <ToolBar x:Name="Toolbar_Right" ToolBarTray.IsLocked="True"/>
+                    <ToolBar x:Name="Toolbar_Right" ToolBarTray.IsLocked="True"
+                             KeyboardNavigation.TabNavigation="Once"/>
                 </ToolBarTray>
                 <ToolBarTray IsLocked="True">
-                    <ToolBar x:Name="Toolbar_Main" ToolBarTray.IsLocked="True"/>
+                    <ToolBar x:Name="Toolbar_Main" ToolBarTray.IsLocked="True"
+                             KeyboardNavigation.TabNavigation="Once"/>
                 </ToolBarTray>
             </DockPanel>
 

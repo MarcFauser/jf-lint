@@ -339,6 +339,22 @@ public partial class MainWindow : Window
     {
         _tick.Start();
 
+        // Each toolbar becomes ONE tab stop. Setting that on the ToolBar in the XAML is only
+        // half of it: the buttons live in the template's own panel, which navigates Continue
+        // and holds that as a local value - so an implicit style for ToolBarPanel loses to
+        // it, measured. Reaching the part directly is what works, and it only exists once the
+        // template has been applied, which is here.
+        //
+        // The arrow keys still walk along a bar; that is directional navigation and this does
+        // not touch it.
+        foreach (var bar in new[] { Toolbar_Main, Toolbar_Right })
+        {
+            if (bar.Template?.FindName("PART_ToolBarPanel", bar) is DependencyObject panel)
+            {
+                KeyboardNavigation.SetTabNavigation(panel, KeyboardNavigationMode.Once);
+            }
+        }
+
         // Both touch the network, so they happen off the UI thread even though neither takes
         // long. A window that is frozen before it has drawn once looks broken, however
         // briefly, and the path mappings run `net view` against the NAS.

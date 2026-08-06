@@ -61,6 +61,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **Tab was trapped inside every grid.** A DataGrid claims the key for cell navigation, so
   it walked down the rows instead of moving to the next control. These grids are read-only
   lists; Tab now leaves them, Shift+Tab backwards.
+- **Tab that reached a toolbar never came back.** A WPF `ToolBar` navigates `Cycle` by
+  default - measured - so the keyboard went round its buttons for ever and never returned to
+  the search box; the right-hand tray with its single "Tabs" button trapped it just as
+  completely and looked like a dead key. Each bar is one tab stop now, with the arrow keys
+  walking along it, which is what a toolbar is for. Setting that on the `ToolBar` was only
+  half the cure: the buttons live in the template's own panel, which holds `Continue` as a
+  local value, and a local value beats an implicit style - so the panel is told directly. One
+  trip round the window is five stops and comes home.
 - **Tab went nowhere from a grid** - most visibly on the "Name ≠ folder" tab, where the
   buttons, the reason box and the second list were unreachable. "Move the focus on" from a
   DataGrid walks into the grid's own cells: measured, `MoveFocus` reported success and landed
