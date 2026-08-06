@@ -454,12 +454,17 @@ public static class Removal
             Margin = new Thickness(0, 0, 0, 12)
         });
 
-        var ok = Ask.Chip(owner, lang.T("RemoveBtnOk"), true);
+        var ok = Ask.Chip(owner, lang.T("RemoveBtnOk"));
         ok.Margin = new Thickness(0, 0, 8, 0);
-        ok.IsDefault = true;
         ok.IsEnabled = blocked.Count == 0;
-        var cancel = Ask.Chip(owner, lang.T("RemoveBtnCancel"), false);
+
+        // Cancel is the default and takes the focus, as in the other dialog. It used to be
+        // the OK button that Return pressed, which is a poor arrangement for a dialog whose
+        // OK deletes - and it became a wrong one as well once the colour started following
+        // the keyboard: the coloured button would have been Cancel while Return deleted.
+        var cancel = Ask.Chip(owner, lang.T("RemoveBtnCancel"));
         cancel.IsCancel = true;
+        cancel.IsDefault = true;
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         buttons.Children.Add(ok);
@@ -489,6 +494,7 @@ public static class Removal
         };
 
         ok.Click += (_, _) => { dialog.DialogResult = true; };
+        dialog.Loaded += (_, _) => cancel.Focus();
         return dialog;
     }
 

@@ -73,9 +73,9 @@ public static class Ask
             stack.Children.Add(list);
         }
 
-        var ok = Chip(owner, lang.T("AskBtnOk"), true);
+        var ok = Chip(owner, lang.T("AskBtnOk"));
         ok.Margin = new Thickness(0, 0, 8, 0);
-        var cancel = Chip(owner, lang.T("AskBtnCancel"), false);
+        var cancel = Chip(owner, lang.T("AskBtnCancel"));
         cancel.IsCancel = true;
         cancel.IsDefault = true;
 
@@ -118,21 +118,25 @@ public static class Ask
     /// <summary>
     /// A dialog button in the window's own livery.
     /// </summary>
-    /// <param name="owner">The window whose resources hold the styles.</param>
+    /// <param name="owner">The window whose resources hold the style.</param>
     /// <param name="text">Its caption.</param>
-    /// <param name="primary">Whether it is the one that acts.</param>
     /// <returns>The button.</returns>
     /// <remarks>
-    /// The styles have to be fetched from the OWNER: a dialog is the root of its own tree, so
+    /// Both buttons of a dialog get the same one: it is quiet until it has the keyboard and
+    /// coloured while it has it, so the colour says what Return would press rather than which
+    /// button somebody thought was the important one.
+    /// <para>
+    /// The style has to be fetched from the OWNER: a dialog is the root of its own tree, so
     /// resource lookup from inside it never reaches the main window - and there is no
     /// Application-level dictionary to fall back on. Fetched rather than assumed, too: a
     /// missing key returns null and leaves the system button, which is ugly but works.
+    /// </para>
     /// </remarks>
-    public static Button Chip(Window owner, string text, bool primary)
+    public static Button Chip(Window owner, string text)
         => new()
         {
             Content = text,
-            Style = owner.TryFindResource(primary ? "Jf_Action_Mark" : "Jf_Action_Quiet") as Style,
+            Style = owner.TryFindResource("Jf_Action_Dialog") as Style,
             Padding = new Thickness(16, 5, 16, 5),
 
             // Wide enough that "OK" and "Cancel" are the same size. Two buttons of different

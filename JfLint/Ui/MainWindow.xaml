@@ -333,32 +333,33 @@
         </Style>
 
         <!--
-            The quiet half of a pair, for the second button in a dialog. Same chip, same
-            corners, no colour: two filled buttons side by side ask the eye to choose between
-            equals, and in a question about restarting a server or throwing a decision away
-            the one that ACTS should be the only coloured thing in the window.
+            Both buttons of a dialog. Quiet by default and coloured only where the keyboard
+            is: the colour then says what Return would press, which is worth more than
+            marking one of them as the important one. Two filled buttons side by side ask the
+            eye to choose between equals anyway.
 
-            It carries the outline because a near-white chip on a white dialog is not a button
-            at all - and its own hover colour, because the shared template darkens by opacity,
-            which on something this pale is not visible.
+            The outline is there because a near-white chip on a white dialog is not a button
+            at all, and the hover colour is its own, because the shared template darkens by
+            opacity - on something this pale that is not visible.
         -->
-        <Style x:Key="Jf_Action_Quiet" TargetType="Button" BasedOn="{StaticResource Jf_Action}">
+        <Style x:Key="Jf_Action_Dialog" TargetType="Button" BasedOn="{StaticResource Jf_Action}">
             <Setter Property="Background" Value="#FFF7F7F7"/>
             <Setter Property="BorderBrush" Value="#FFBBBBBB"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Foreground" Value="#FF303030"/>
             <Setter Property="FontWeight" Value="Normal"/>
-            <Setter Property="FocusVisualStyle" Value="{StaticResource Jf_Focus_OnLight}"/>
+
+            <!-- White ants, because the focused button is the coloured one. -->
+            <Setter Property="FocusVisualStyle" Value="{StaticResource Jf_Focus_OnColour}"/>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
                     <Setter Property="Background" Value="#FFE9E9E9"/>
                 </Trigger>
-
-                <!-- Which one Return would press. It is the quiet button that has the focus
-                     in both dialogs, deliberately - and without this the dialog gave no sign
-                     of that at all, because a programmatic Focus() draws no focus ring. -->
                 <Trigger Property="IsKeyboardFocused" Value="True">
+                    <Setter Property="Background" Value="{StaticResource Jf_Purple_Solid}"/>
                     <Setter Property="BorderBrush" Value="{StaticResource Jf_Purple_Solid}"/>
+                    <Setter Property="Foreground" Value="White"/>
+                    <Setter Property="FontWeight" Value="SemiBold"/>
                 </Trigger>
             </Style.Triggers>
         </Style>

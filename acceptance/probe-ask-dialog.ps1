@@ -155,6 +155,19 @@ $sb = {
         Pump $window
         $dlg.UpdateLayout()
         $removalSizes += ScreenSize $dlg.Content
+
+        # Who would get the Return. Asked through FocusManager rather than IsKeyboardFocused:
+        # an offscreen Show() does not activate the window, so the KEYBOARD focus is nobody's
+        # - but the logical focus is set, and that is what decides once it is activated.
+        $focused = [System.Windows.Input.FocusManager]::GetFocusedElement($dlg)
+        $out.RemovalFocus = if ($focused -is [System.Windows.Controls.Button]) { "$($focused.Content)" }
+                            else { $focused.GetType().Name }
+        $out.RemovalDefaultIsCancel = $dlg.Content.Children |
+            Where-Object { $_ -is [System.Windows.Controls.StackPanel] } |
+            ForEach-Object { $_.Children } |
+            Where-Object { $_ -is [System.Windows.Controls.Button] -and $_.IsDefault } |
+            ForEach-Object { "$($_.Content)" }
+
         $dlg.Close()
         Pump $window
     }
@@ -190,4 +203,6 @@ $r.Lines | ForEach-Object { '  | ' + $_ }
 '  skaliert mit dem Fenster        : {0}' -f $(if ([math]::Abs($r.ScaleMeasured - 1.4) -lt 0.05) { 'OK  Faktor ' + $r.ScaleMeasured } else { '!! Faktor ' + $r.ScaleMeasured })
 '  Entfernen-Dialog 100 / 140 %    : {0}  /  {1}' -f $r.RemovalAt100, $r.RemovalAt140
 '  ... skaliert ebenfalls          : {0}' -f $(if ([math]::Abs($r.RemovalScale - 1.4) -lt 0.05) { 'OK  Faktor ' + $r.RemovalScale } else { '!! Faktor ' + $r.RemovalScale })
+'  ... Fokus liegt auf             : {0}' -f $(if ($r.RemovalFocus -like '*Cancel*') { 'OK  ' + $r.RemovalFocus } else { '!! ' + $r.RemovalFocus })
+'  ... und die Eingabetaste drueckt: {0}' -f $(if ($r.RemovalDefaultIsCancel -like '*Cancel*') { 'OK  ' + $r.RemovalDefaultIsCancel } else { '!! ' + $r.RemovalDefaultIsCancel })
 '  Bild                            : {0}' -f $png

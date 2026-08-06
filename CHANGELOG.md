@@ -80,12 +80,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   that has only just started, and then the line carries none rather than an invented zero.
 
 ### Changed
-- **The dialog buttons wear the window's own livery.** The purple chip for the one that acts
-  and a quiet outlined one beside it, matched in width - two filled buttons side by side ask
-  the eye to choose between equals, and in a question about restarting a server the one that
-  ACTS should be the only coloured thing there. The quiet one shows the accent edge while it
-  has the focus, which it does in both dialogs on purpose: without that the window gave no
-  sign at all of what Return would press, because a programmatic `Focus()` draws no ring.
+- **The dialog buttons wear the window's own livery, and the colour follows the keyboard.**
+  Rounded chips, matched in width; the one with the focus is filled in Jellyfin's purple with
+  the turning ring on it, the other is quiet and outlined. So the colour says what Return
+  would press rather than which button somebody decided was the important one - and the focus
+  starts on Cancel in both dialogs, which is the one to reach for by accident.
+- **The removal dialog's Return no longer deletes.** Cancel is the default there now, as in
+  the other dialog. It was a poor arrangement for a dialog whose OK removes entries, and it
+  became a wrong one the moment the colour started following the focus: the coloured button
+  would have been Cancel while Return deleted.
 - **The questions are proper windows now, not `MessageBox`.** A system dialog does not take
   the window's zoom, cannot be styled, and turns a list of sessions into one wrapped
   paragraph. This one scales with everything else, shows what it would affect in a
