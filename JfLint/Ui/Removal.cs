@@ -159,6 +159,55 @@ public static class Removal
         return Order(all);
     }
 
+    /// <summary>
+    /// Asks the DATABASE whether the removed entries are really gone.
+    /// </summary>
+    /// <param name="client">The server.</param>
+    /// <param name="victims">What was removed.</param>
+    /// <returns>How many entries the database still holds under those paths, or -1 when it could not be asked.</returns>
+    /// <remarks>
+    /// <para>
+    /// Because the list the tab is rebuilt from does not answer this question. Measured after
+    /// a removal of 58 entries: the plugin's database route answered <c>[]</c> for all three
+    /// folders while <c>GET /Items</c> still returned 38, 11 and 9 - and the very same ids,
+    /// asked one at a time, came back empty. The removal had worked; Jellyfin was serving the
+    /// entries from memory.
+    /// </para>
+    /// <para>
+    /// So the tool asks the one route that reads the database and says which of the two it is
+    /// looking at. Without that, a removal that succeeded is indistinguishable from one that
+    /// failed - which is exactly how the last two runs looked.
+    /// </para>
+    /// </remarks>
+    public static int StillInDatabase(JellyfinClient client, IEnumerable<Victim> victims)
+    {
+        var folders = victims
+            .Where(v => !string.IsNullOrEmpty(v.Path) && v.Type is "Series" or "Folder" or "Season")
+            .Select(v => v.Path)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (folders.Count == 0)
+        {
+            return -1;
+        }
+
+        var left = 0;
+        foreach (var folder in folders)
+        {
+            try
+            {
+                left += client.GetJson<List<PathItem>>(
+                    "/JFLint/ItemsByPathDB?path=" + Uri.EscapeDataString(folder))?.Count ?? 0;
+            }
+            catch (System.Net.Http.HttpRequestException)
+            {
+                return -1;
+            }
+        }
+
+        return left;
+    }
+
     /// <summary>Whether a path sits at or below one of the approved ones.</summary>
     /// <param name="path">The child's path.</param>
     /// <param name="approved">What the user picked.</param>

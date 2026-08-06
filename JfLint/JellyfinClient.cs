@@ -102,6 +102,23 @@ public sealed class JellyfinClient : IDisposable
         return response.StatusCode;
     }
 
+    /// <summary>
+    /// Sends a POST with no body and says whether it was accepted.
+    /// </summary>
+    /// <param name="path">Path and query, starting with a slash.</param>
+    /// <returns>The status code the server answered with.</returns>
+    /// <remarks>
+    /// Like <see cref="Delete"/>, it hands back the code instead of throwing: the one caller
+    /// asks the server to restart itself, and "the connection dropped" is then the ordinary
+    /// outcome rather than a fault.
+    /// </remarks>
+    public HttpStatusCode Post(string path)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, _baseUrl + path);
+        using var response = _http.Send(request);
+        return response.StatusCode;
+    }
+
     /// <summary>Releases the underlying client.</summary>
     public void Dispose() => _http.Dispose();
 

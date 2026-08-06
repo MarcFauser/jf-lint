@@ -57,6 +57,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   block. They had the same weight and nothing between them, so on the missing-episode tab a
   season heading read as another series.
 
+### Added
+- **A "Restart server" button, and it shows who is on first.** A removal takes the entries out
+  of the database but Jellyfin keeps serving them from memory - measured: the plugin's
+  database route answered empty for all three folders while the list query still returned 58
+  entries, and the very same ids, asked one at a time, came back empty. No endpoint clears
+  that: 363 routes on 10.11.11 and not one touches a cache. A restart does. The dialog lists
+  every session with what it is playing, because restarting a server somebody is watching is
+  the one mistake this button can make - and a session is not a person: measured, five
+  sessions of which one was playing and three had last been heard from days earlier.
+- **A removal now checks the database afterwards and says so.** "The database no longer holds
+  them - the list may still show them until the server restarts" is the difference between a
+  removal that worked and one that failed, and the rebuilt tab cannot tell them apart.
 ### Fixed
 - **A removal reported 58 failures and changed nothing**, and it was two faults at once.
   `410 Gone` was counted as a failure when it means the entry is not there - the wanted end

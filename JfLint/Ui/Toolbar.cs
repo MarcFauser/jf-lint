@@ -50,7 +50,13 @@ public static class Toolbar
 
         // Last of the actions, and on its own. It is the only button here that changes
         // anything.
-        new("Remove", "\uE74D", "ToolbarRemove", "ToolbarRemoveTip", true)
+        new("Remove", "\uE74D", "ToolbarRemove", "ToolbarRemoveTip", true),
+        null,
+
+        // Further still from the rest, because it is the only one that touches the SERVER
+        // rather than the library - and because somebody may be watching. It needs no row,
+        // and what it asks first is who is on.
+        new("Restart", "\uE777", "ToolbarRestart", "ToolbarRestartTip", false)
     ];
 
     /// <summary>Gets the buttons that sit at the far right, after the zoom.</summary>

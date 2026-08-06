@@ -1343,6 +1343,10 @@ public partial class MainWindow : Window
                 RemoveSelected();
                 break;
 
+            case "Restart":
+                RestartServer();
+                break;
+
             case "TabStrip":
                 SetTabStrip(Tabs_Main.TabStripPlacement != Dock.Left);
                 break;
@@ -1407,6 +1411,57 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
+    /// Restarts the server, after showing who is on it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// It exists because of what a removal leaves behind: the entries are out of the database
+    /// - the plugin's database route answers empty - but Jellyfin keeps serving them from
+    /// memory, so the tab shows the same rows and a removal that worked reads as one that did
+    /// not. There is no endpoint that clears that; a restart is what does.
+    /// </para>
+    /// <para>
+    /// The sessions come first, and they are the point of the dialog rather than decoration:
+    /// restarting a server somebody is watching is the one mistake this button can make. A
+    /// session is not the same as a person, though - measured, five sessions of which three
+    /// had last been heard from days earlier - so what is playing is counted separately and
+    /// named.
+    /// </para>
+    /// </remarks>
+    private void RestartServer()
+    {
+        Status_Text.Text = Lang.T("StRestartAsking");
+        Task.Run(() => ServerControl.Sessions(_session.Client))
+            .ContinueWith(
+                t => Dispatcher.InvokeAsync(() =>
+                {
+                    if (!t.IsCompletedSuccessfully)
+                    {
+                        Status_Text.Text = Lang.T(
+                            "StRestartNoSessions", t.Exception?.GetBaseException().Message ?? string.Empty);
+                        return;
+                    }
+
+                    var sessions = t.Result;
+                    var playing = sessions.Count(s => s.IsPlaying);
+                    Status_Text.Text = Lang.T("StSessions", sessions.Count, playing);
+
+                    var question = Lang.T("AskRestart", sessions.Count, playing)
+                                   + "\n\n" + ServerControl.Describe(Lang, sessions);
+                    if (!Confirm(question, Lang.T("AskRestartTitle")))
+                    {
+                        Status_Text.Text = Lang.T("StRestartCancelled");
+                        return;
+                    }
+
+                    var status = ServerControl.Restart(_session.Client);
+                    Log.Info("asked the server to restart: " + (status?.ToString() ?? "connection dropped, which is normal"));
+                    Status_Text.Text = Lang.T("StRestartSent");
+                }),
+                TaskScheduler.Default);
+    }
+
+    /// <summary>
     /// Asks, then removes - with the list the server says is really there.
     /// </summary>
     /// <param name="victims">Everything to remove, deepest first.</param>
@@ -1437,6 +1492,28 @@ public partial class MainWindow : Window
                     }
 
                     Status_Text.Text = Removal.Describe(Lang, task.Result);
+
+                    // And then ask the DATABASE, because the rescan below cannot answer the
+                    // question the user actually has. Measured: after a removal the plugin's
+                    // database route said empty for all three folders while the list query
+                    // still returned 58 entries - so the rows come back and a removal that
+                    // worked looks like one that failed. Off the UI thread, then said plainly.
+                    Task.Run(() => Removal.StillInDatabase(_session.Client, victims))
+                        .ContinueWith(
+                            check => Dispatcher.InvokeAsync(() =>
+                            {
+                                if (!check.IsCompletedSuccessfully || check.Result < 0)
+                                {
+                                    return;
+                                }
+
+                                var line = check.Result == 0
+                                    ? Lang.T("StRemoveVerifiedGone")
+                                    : Lang.T("StRemoveVerifiedLeft", check.Result);
+                                Log.Info(line);
+                                Status_Text.Text += "  " + line;
+                            }),
+                            TaskScheduler.Default);
 
                     // Straight back to the server rather than striking the rows out here: the
                     // list is only worth anything if it says what the library says now, and
