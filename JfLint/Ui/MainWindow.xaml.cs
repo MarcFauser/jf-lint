@@ -2062,6 +2062,12 @@ public partial class MainWindow : Window
             item.Header = Needle.Length == 0
                 ? string.Create(CultureInfo.InvariantCulture, $"{header} ({total})")
                 : string.Create(CultureInfo.InvariantCulture, $"{header} ({_matches}/{total})");
+
+            // Tint the tab when it holds something, from the number the header SHOWS - so a
+            // search lights up the tabs with hits and leaves the rest plain. The two log tabs
+            // are out: TakesGlobalSearch is the same distinction, made once.
+            var shown = Needle.Length == 0 ? total : _matches;
+            item.Tag = TakesGlobalSearch && shown > 0 ? "hits" : null;
         }
 
         /// <summary>

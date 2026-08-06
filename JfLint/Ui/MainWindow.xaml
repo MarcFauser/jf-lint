@@ -47,6 +47,18 @@
             <GradientStop Color="#FFE2D8EE" Offset="1"/>
         </LinearGradientBrush>
 
+        <!--
+            A tab that holds findings, in Jellyfin's blue rather than its purple: the purple
+            already means "selected" through the accent bar above, and two meanings for one
+            colour would be worse than none. Pale, because on fifteen tabs a saturated blue
+            would be a wall - it has to say "something here" at a glance without becoming the
+            thing one looks at.
+        -->
+        <LinearGradientBrush x:Key="Jf_Tab_Hits" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#FFEAF7FD" Offset="0"/>
+            <GradientStop Color="#FFC9E9F7" Offset="1"/>
+        </LinearGradientBrush>
+
         <SolidColorBrush x:Key="Jf_Purple_Solid" Color="{StaticResource Jf_Purple}"/>
         <SolidColorBrush x:Key="Jf_Blue_Solid" Color="{StaticResource Jf_Blue}"/>
 
@@ -380,6 +392,19 @@
                                     Background="{StaticResource Jf_Accent}" Visibility="Collapsed"/>
                         </Grid>
                         <ControlTemplate.Triggers>
+                            <!--
+                                A tab holding something is tinted in Jellyfin's blue. FIRST of
+                                the three, so hover and selection still win: what a tab holds
+                                matters less than where the mouse and the reader are.
+
+                                The tag is set where the header is written, from the number
+                                the header shows - so with a search running it is the tabs
+                                with HITS that light up, and the two log tabs never do.
+                            -->
+                            <Trigger Property="Tag" Value="hits">
+                                <Setter TargetName="Shell" Property="Background" Value="{StaticResource Jf_Tab_Hits}"/>
+                                <Setter TargetName="Shell" Property="BorderBrush" Value="#FFA8D8EC"/>
+                            </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Shell" Property="Background" Value="{StaticResource Jf_Tab_Hover}"/>
                             </Trigger>

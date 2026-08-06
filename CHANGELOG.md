@@ -26,6 +26,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   name - so it is a setting here and the default is to send the term alone.
 
 ### Changed
+- **A tab that holds something is tinted in Jellyfin's blue.** Blue rather than the purple,
+  which already means "selected" through the accent bar - two meanings for one colour would
+  be worse than none - and pale, because fifteen saturated tabs would be a wall. It follows
+  the number the header SHOWS, so with a search running the tabs with hits light up and the
+  rest go plain. The two log tabs never do: they are not findings, and `Server log (26)` is
+  not a thing to go and look at.
 - **The focused button is now visible.** It was not: a focused toolbar button drew a faint
   blue tint indistinguishable from hover, so following the keyboard out of a grid looked like
   the focus had got stuck when it had merely moved up to the toolbar. Both kinds of button
