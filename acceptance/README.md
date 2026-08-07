@@ -204,6 +204,55 @@ It also opens the menu on a tab whose rows can be removed and on one whose canno
 > `TabItem` — and reported *"0 tabs without a menu"* for it. There is a positive control now
 > that throws instead. Worth remembering when reading any line here that says OK.
 
+## `check-ghosts.ps1` — does the server still agree with its own database
+
+Asks the library two ways and subtracts. The user-less recursive listing is answered from
+Jellyfin's **in-memory folder tree**; the same ids asked back by id are answered from SQL.
+Anything in the first and not in the second is an entry the database no longer holds and the
+server is still handing out — the thing that makes a removal look as though it failed, and
+that only a restart or the plugin's `ForgetCachedChildren` clears.
+
+It prints three numbers, and the middle one is the point:
+
+```
+walked : 48831
+live   : 48831
+ghosts : 0
+Kontrolle: von 48831 befragten Ids kamen 48831 zurueck (100,0 %)
+```
+
+**A route that cleared too much would also report 0 ghosts.** Only an unchanged `live` says
+nothing real was lost, which is why the count is printed rather than a verdict. The control
+line is there for the opposite failure: if the id route answered nothing at all, every row
+would look like a ghost.
+
+Read-only, and slow in a harmless way — 326 requests of 150 ids each, 30 s to 3 minutes
+depending on what else the server is doing. Ids are batched because a URL has a length
+limit, not for speed.
+
+> Measured with it on 2026-08-07: pressing "Clear cached folders" left `walked`, `live` and
+> `ghosts` exactly as they were, and the walk immediately afterwards took 23.2 s against
+> 11.5 s before and 9.9–11.2 s on the three runs after. That single outlier is the folder
+> tree being rebuilt from the database - an independent sign that the button did something,
+> next to the plugin's own report of 98 folders.
+
+## `probe-ask-dialog.ps1`, `probe-stale-cacheonly.ps1`, `probe-lost-messages.ps1`
+
+Three smaller ones, each with its own positive control, because each measures something
+whose failure looks like a pass:
+
+* **`probe-ask-dialog.ps1`** — the question dialog scales with the zoom, and the restart
+  button carries the number of sessions playing. A `LayoutTransform` on a **window** does
+  nothing at all (712 × 122 on screen at 100 % and the same at 140 %), so this measures
+  screen pixels at both zooms rather than `ActualWidth`.
+* **`probe-stale-cacheonly.ps1`** — the "already removed" label on the gone-from-disk tab.
+  Three rows out of three marked proves nothing, so it calls the check with a live folder
+  as well, which must come back **unmarked**.
+* **`probe-lost-messages.ps1`** — the three texts the port had promised in `lang\*.json` and
+  never sent: the fallback warning in the tab, the folder that is gone, the program that
+  cannot be started. It forces a fallback with `FirstStage = 3` and drives the two failure
+  paths through a mapping pointing at a drive that does not exist, so nothing is launched.
+
 ## What "passed" means, and what it does not
 
 The line to look for is **`every field of every row identical`**. Anything else is a
