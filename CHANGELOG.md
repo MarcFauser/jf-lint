@@ -80,6 +80,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   that has only just started, and then the line carries none rather than an invented zero.
 
 ### Added
+- **A tab for entries whose title is their file name.** 874 of 44,288 here - the release
+  name, shown to everyone who opens the library. Grouped by whether Jellyfin identified the
+  entry at all, because the two want different repairs: without a provider id the MATCH
+  failed, with one only the name is wrong (83 of them). The 261 **Season** rows are a
+  structural finding rather than a cosmetic one - a season named after an episode's release
+  folder means one season per episode folder.
+  - **Counting dots does not work**, which is why the rule counts dot-separated pieces of
+    two characters or more. An acronym title has single letters between its dots: measured,
+    "more than three dots" catches 37 real titles - `S.W.A.T.` three times over,
+    `C.R.E.A.M.`, `Codename U.N.C.L.E.` - and misses 66 file-name titles with fewer dots.
+  - **It is not the "no provider id" check with more item types**, and that was measured
+    before it was rejected: extending that one to seasons and episodes adds 2,083 rows of
+    which 1,464 are perfectly fine (`Season 1`, `Ein mörderisches Spiel`). An episode
+    without an id of its own is the normal case, not a finding.
+  - Behind a button like the other two expensive checks: it has to fetch every episode in
+    the library, 38.7 MB and 15 s with `EnableImages=false` (68.8 MB and 26 s without).
+    A server-side pre-filter was tried - `searchTerm="."` cuts that to 1.7 MB and 1.4 s but
+    misses 64 findings, every one of them a title with no dot in it, so it was not taken.
+
+### Added
 - **"Clear cached folders", offered after a library scan.** A scan removes rows through
   Jellyfin's own path, which leaves them in its in-memory folder tree - so the tool can go on
   listing entries the database no longer has, and until now the only cure was the restart

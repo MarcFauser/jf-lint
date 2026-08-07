@@ -201,6 +201,8 @@ public static class TabRegistry
             new("ColVideos", nameof(UnassignedRow.Videos), 80)
         ]),
 
+        new("FileTitle", "filetitle", "TabFileTitleHeader", "TabFileTitleHint", FindingColumns)
+        { ScanButtonKey = "TabFileTitleScan", ScanNoticeKey = "StScanTitles" },
         new("Subs", "subtitles", "TabSubsHeader", "TabSubsHint", FindingColumns)
         { ScanButtonKey = "TabSubsScan", ScanNoticeKey = "StScanFolders" },
         new("Stale", "stale", "TabStaleHeader", "TabStaleHint", FindingColumns),

@@ -65,6 +65,7 @@ public static class ScanRegistry
             ["unknown"] = new("unknown", UnknownSeasonScan.Run),
             ["extras"] = new("extras", OrphanedExtrasScan.Run),
             ["noid"] = new("noid", NoProviderIdScan.Run),
+        ["filetitle"] = new("filetitle", FileTitleScan.Run),
             ["mismatch"] = new("mismatch", MismatchScan.Run),
             ["unassigned"] = new("unassigned", UnassignedScan.Run),
 
