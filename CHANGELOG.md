@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **The "title is the file name" tab reported two families of real titles.** Both were found
+  by the plugin side reviewing the rule, not by the library complaining, which is the awkward
+  way to learn that a check is too eager. *Mr. Robot*'s official episode titles are file names
+  on purpose - `eps3.1_undo.gz`, full provider ids, sitting in a file called
+  `Mr.Robot.S03E02.German…mkv` - and 28 of the 30 were reported. And "the title IS the file
+  name" is also what a **well** kept library looks like: it flagged *The Sarah Jane Adventures*
+  in a folder of that name, and films like `eXistenZ`.
+  Now a dotted name is dropped only when all three exonerating facts hold at once - the item
+  has ids, the name carries no release evidence, and neither its file nor its folder begins
+  with it - and the second half only applies to entries nothing identified. Each condition
+  alone was tried and measured first: requiring release evidence loses 114 real findings
+  (`DuckTales.Neues.aus.Entenhausen`), requiring the file to carry the name loses 128, mostly
+  films whose *folder* is the release. Together they remove 37, and all 37 are the two
+  families. 874 → 837, with nine controls in `acceptance/check-filetitle.ps1`.
+
 ### Added
 - **A regex switch inside the search box.** The `.*` chip left of the cross turns the whole
   box into one pattern - no splitting on spaces, no wildcard translation - and the input

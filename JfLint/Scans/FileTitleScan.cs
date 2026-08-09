@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace JfLint.Scans;
 
@@ -26,6 +27,22 @@ namespace JfLint.Scans;
 /// </remarks>
 public static class FileTitleScan
 {
+    /// <summary>
+    /// What a release name carries and a title does not: a resolution, a source, a codec, a
+    /// language tag, an episode code or a group suffix.
+    /// </summary>
+    /// <remarks>
+    /// One of the three facts that can clear a dotted name. It is not enough on its own -
+    /// <c>DuckTales.Neues.aus.Entenhausen</c> carries none of this and is still a file name,
+    /// measured 114 such rows here - which is why it only counts together with the other two.
+    /// </remarks>
+    private static readonly Regex Evidence = new(
+        @"(^|[.\-_])(\d{3,4}p|[xh]\.?26[45]|HEVC|AVC|BluRay|BDRip|WEB|WEBRip|WEB-?DL|HDTV|DVDRip|REMUX|UHD)([.\-_]|$)"
+        + @"|(^|[.\-_])(German|English|Deutsch|MULTi|DL|AC3|DTS|EAC3|DDP?5|TrueHD|Atmos|HDR|DV|SDR)([.\-_]|$)"
+        + @"|(^|[.\-_])(iNTERNAL|REPACK|PROPER|UNRATED|EXTENDED|COMPLETE|UNCUT|ANiME|RETAIL)([.\-_]|$)"
+        + @"|S\d{1,2}E\d{1,3}|(^|[.\-_])E\d{2,4}([.\-_]|$)|(^|[.\-_])OVA\d*([.\-_]|$)|-[A-Za-z0-9]{2,}$",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
     /// <summary>
     /// Lists every entry whose title looks like a file name.
     /// </summary>
@@ -63,12 +80,18 @@ public static class FileTitleScan
 
             var name = item.Name!;
             var leaf = Leaf(item.Path);
-            if (!LooksLikeAFileName(name) && !IsTheLeaf(name, leaf))
+            var identified = item.ProviderIds is not null && item.ProviderIds.Count > 0;
+
+            // Half A, unless all three exonerating facts hold at once - see Cleared.
+            // Half B only for an entry nothing identified: "the title is the file name" is
+            // also what a WELL kept library looks like, and there it means nothing.
+            var dotted = LooksLikeAFileName(name) && !Cleared(name, item.Path, leaf, identified);
+            var named = !identified && IsTheLeaf(name, leaf);
+            if (!dotted && !named)
             {
                 continue;
             }
 
-            var identified = item.ProviderIds is not null && item.ProviderIds.Count > 0;
             rows.Add(new Row
             {
                 Series = name,
@@ -115,6 +138,46 @@ public static class FileTitleScan
         return name.Split('.').Count(piece => piece.Length >= 2) >= 3;
     }
 
+    /// <summary>
+    /// Whether a dotted name is a real title after all.
+    /// </summary>
+    /// <param name="name">The title.</param>
+    /// <param name="path">Where the item is.</param>
+    /// <param name="leaf">The last part of that path.</param>
+    /// <param name="identified">Whether the item carries provider ids.</param>
+    /// <returns>True when the finding should be dropped.</returns>
+    /// <remarks>
+    /// <para>
+    /// Three facts together, and only together: the item was identified, its name carries no
+    /// release evidence, and neither its file nor its folder carries that name. All three
+    /// hold for <i>Mr. Robot</i>, whose official episode titles are file names on purpose -
+    /// <c>eps3.1_undo.gz</c>, full provider ids, sitting in
+    /// <c>Mr.Robot.S03E02.German.AC3.DL.1080p.BluRay.x265-FuN.mkv</c>. A title cannot have
+    /// been taken from a file it does not resemble.
+    /// </para>
+    /// <para>
+    /// Each fact alone would cost real findings, measured on 44,288 entries: requiring
+    /// release evidence drops 114 rows including <c>DuckTales.Neues.aus.Entenhausen</c>;
+    /// requiring the file to carry the name drops 128, most of them films whose FOLDER is the
+    /// release and whose file is called something else entirely
+    /// (<c>Starfire.aka.Solar.Crisis.1990…</c> in <c>bhd-starf-720p.mkv</c>). Together they
+    /// remove 37 rows, and all 37 are the two families this exists for.
+    /// </para>
+    /// </remarks>
+    private static bool Cleared(string name, string? path, string leaf, bool identified)
+    {
+        if (!identified || Evidence.IsMatch(name))
+        {
+            return false;
+        }
+
+        // The folder as well as the file: a film's path is the video file, and the release
+        // name usually sits on the folder above it.
+        var parent = Leaf(Parent(path));
+        return !leaf.StartsWith(name, StringComparison.OrdinalIgnoreCase)
+               && !parent.StartsWith(name, StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>Whether the title is simply the file or folder it came from.</summary>
     /// <param name="name">The title.</param>
     /// <param name="leaf">The last part of its path.</param>
@@ -140,6 +203,21 @@ public static class FileTitleScan
         => string.IsNullOrEmpty(path)
             ? string.Empty
             : path.TrimEnd('/', '\\').Split('/', '\\').LastOrDefault() ?? string.Empty;
+
+    /// <summary>The folder a path sits in, or empty.</summary>
+    /// <param name="path">The path.</param>
+    /// <returns>Everything before the last separator.</returns>
+    private static string Parent(string? path)
+    {
+        if (string.IsNullOrEmpty(path))
+        {
+            return string.Empty;
+        }
+
+        var trimmed = path.TrimEnd('/', '\\');
+        var cut = trimmed.LastIndexOfAny(['/', '\\']);
+        return cut > 0 ? trimmed[..cut] : string.Empty;
+    }
 
     private static string Kind(Lang lang, string? type) => type switch
     {
