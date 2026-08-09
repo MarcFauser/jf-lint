@@ -58,7 +58,7 @@ public static class NoProviderIdScan
     /// for the ride with a real id and say nothing on their own, so counting them would hide
     /// exactly the items this looks for.
     /// </remarks>
-    private static readonly HashSet<string> RealIds = new(StringComparer.Ordinal)
+    internal static readonly HashSet<string> RealIds = new(StringComparer.Ordinal)
     {
         "Tmdb", "Tvdb", "Imdb", "AniList", "AniDb", "AniSearch", "TvRage", "Zap2It"
     };

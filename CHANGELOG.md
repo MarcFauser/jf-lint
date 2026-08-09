@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **Both title checks mean the same thing by "identified".** The new tab counted any provider
+  id, the older one counts only the eight that establish identity - `TvdbSlug` and
+  `TmdbCollection` arrive with a real id and say nothing on their own. Measured before
+  changing it: 837 findings either way, difference 0 rows, because not one of the 44,288
+  entries here carries only the soft kind. So it is a no-op on this library, which is the
+  point - the two would have disagreed the first time one met an entry that did.
+
 ### Fixed
 - **The "title is the file name" tab reported two families of real titles.** Both were found
   by the plugin side reviewing the rule, not by the library complaining, which is the awkward

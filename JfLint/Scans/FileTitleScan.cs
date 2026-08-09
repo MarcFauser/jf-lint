@@ -80,7 +80,14 @@ public static class FileTitleScan
 
             var name = item.Name!;
             var leaf = Leaf(item.Path);
-            var identified = item.ProviderIds is not null && item.ProviderIds.Count > 0;
+
+            // The same notion of "identified" the no-provider-id tab uses, and for the same
+            // reason: TvdbSlug and TmdbCollection come along for the ride with a real id and
+            // say nothing on their own. Measured, it changes nothing on this library - not
+            // one entry carries only those - but two checks that mean different things by
+            // the same word will disagree the day one does.
+            var identified = item.ProviderIds is not null
+                             && item.ProviderIds.Keys.Any(NoProviderIdScan.RealIds.Contains);
 
             // Half A, unless all three exonerating facts hold at once - see Cleared.
             // Half B only for an entry nothing identified: "the title is the file name" is
