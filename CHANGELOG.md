@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **The title check compares the two stages by id, not by count.** Stage 1 is the plugin's
+  implementation of the rule and stage 3 is this one, ported by hand from the same predicate -
+  so running both and subtracting is a diff between two independent implementations, which is
+  the comparison the plugin side offered to do by exchanging files. It runs on every check
+  now: **837 against 837, no row on either side alone**. It matters because 837 against 837
+  with different members passes a count and fails a library, and a token is being ported
+  between the two as this is written.
 - **A tab for releases that put every episode in its own folder.** Jellyfin resolves each of
   those folders as a SEASON, so the series shows one season per episode and the season names
   are release strings - no refresh helps, the folders have to be flattened on disk. One row

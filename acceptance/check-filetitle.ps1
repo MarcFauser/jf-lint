@@ -19,26 +19,53 @@ $root = Split-Path $PSScriptRoot -Parent
 $dll = Join-Path $root 'JfLint\bin\Debug\net10.0-windows\jf-lint.dll'
 
 $sb = {
-    param($dll)
+    param($dll, $stage)
     Set-StrictMode -Version Latest
     $ErrorActionPreference = 'Stop'
     Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
     Add-Type -Path $dll
     $s = [JfLint.Session]::Open('en')
     $st = [JfLint.ScanState]::new()
-    @($s.Run('filetitle', $st)) | Where-Object { -not $_.IsPlaceholder } |
-        ForEach-Object { [pscustomobject]@{ Name = $_.Series; Finding = $_.Finding; Path = $_.JellyfinFolder } }
+    $o = [JfLint.ScanOptions]::new()
+    $o.FirstStage = $stage
+    @($s.Run('filetitle', $st, $o)) | Where-Object { -not $_.IsPlaceholder } |
+        ForEach-Object {
+            [pscustomobject]@{ Id = $_.ItemId; Name = $_.Series; Finding = $_.Finding; Path = $_.JellyfinFolder }
+        }
 }
 
-$rs = [runspacefactory]::CreateRunspace()
-$rs.ApartmentState = 'STA'; $rs.ThreadOptions = 'ReuseThread'; $rs.Open()
-$ps = [powershell]::Create(); $ps.Runspace = $rs
-$null = $ps.AddScript($sb.ToString()).AddArgument($dll)
-$rows = @($ps.Invoke())
-foreach ($e in $ps.Streams.Error) { "  ERROR: $e" }
-$ps.Dispose(); $rs.Close()
+function Run($stage) {
+    $rs = [runspacefactory]::CreateRunspace()
+    $rs.ApartmentState = 'STA'; $rs.ThreadOptions = 'ReuseThread'; $rs.Open()
+    $ps = [powershell]::Create(); $ps.Runspace = $rs
+    $null = $ps.AddScript($sb.ToString()).AddArgument($dll).AddArgument($stage)
+    $out = @($ps.Invoke())
+    foreach ($e in $ps.Streams.Error) { "  ERROR: $e" }
+    $ps.Dispose(); $rs.Close()
+    $out
+}
+
+$rows = Run 1
 
 '  Funde insgesamt : {0}' -f $rows.Count
+''
+
+# The plugin runs the same predicate, ported by hand. That is the arrangement's strength and
+# its exposure: the day one side changes a token - `4k` is being ported as this is written -
+# the two answers can drift apart while both still look plausible. So the two stages are
+# compared BY ID, not by count. 837 against 837 with different members would pass a count.
+$own = Run 3
+$onlyRoute = @(@($rows.Id) | Where-Object { $_ -notin @($own.Id) })
+$onlyOwn = @(@($own.Id) | Where-Object { $_ -notin @($rows.Id) })
+'--- die beiden Stufen gegeneinander ---'
+'  Route {0}, hier gerechnet {1}' -f $rows.Count, $own.Count
+'  nur von der Route {0}, nur hier {1}' -f $onlyRoute.Count, $onlyOwn.Count
+'  Zeile fuer Zeile gleich : {0}' -f $(if ($onlyRoute.Count -eq 0 -and $onlyOwn.Count -eq 0) { 'OK' } else { '!! sie widersprechen sich' })
+$all = @($rows) + @($own)
+foreach ($id in @($onlyRoute + $onlyOwn) | Select-Object -First 6) {
+    $hit = @($all | Where-Object { $_.Id -eq $id })[0]
+    '    {0}  {1}' -f $id, $(if ($hit) { $hit.Name } else { '' })
+}
 ''
 
 function Count($pattern) { @($rows | Where-Object { $_.Name -like $pattern }).Count }
