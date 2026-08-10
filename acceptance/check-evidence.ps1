@@ -34,7 +34,14 @@ $vectors = @(
     @{ n = 'Irgendwas.2019.German.DL.x265-FuN';   e = $true;  w = 'group tag at the end' },
     @{ n = 'Irgendwas.OVA2.Der.Keim';             e = $true;  w = 'OVA' },
     @{ n = 'Irgendwas.2019.DVD.Fassung';          e = $false; w = 'DVD alone is not DVDRip' },
-    @{ n = 'Irgendwas.2019.German.WEB-DL';        e = $true;  w = 'hyphenated source' })
+    @{ n = 'Irgendwas.2019.German.WEB-DL';        e = $true;  w = 'hyphenated source' },
+
+    # The fifteenth, from the plugin side, and it is the sharpest of them: row 11 carries
+    # x265 as well, so it fires through two branches and confirms only that SOMETHING
+    # matched. This one has a group tag and nothing else, in the middle rather than at the
+    # end - it is the only vector that can catch an unanchored -[A-Za-z0-9]{2,}, which is
+    # precisely the mistake made once when the clause was rebuilt from prose.
+    @{ n = 'Irgendwas-FuN.Der.Titel';             e = $false; w = 'the ANCHOR, isolated' })
 
 $sb = {
     param($dll, $names)
@@ -64,4 +71,4 @@ foreach ($i in 0..($vectors.Count - 1)) {
 }
 ''
 '  {0} von {1} wie erwartet {2}' -f ($vectors.Count - $bad), $vectors.Count, $(if ($bad -eq 0) { '- OK' } else { '- !! ' + $bad + ' abweichend' })
-'  Die Gegenseite laeuft dieselben vierzehn. Weicht eine Zeile ab, ist der Token benannt.'
+'  Die Gegenseite laeuft dieselben Vektoren. Weicht eine Zeile ab, ist der Token benannt.'

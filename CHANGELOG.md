@@ -14,8 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   forgotten - and it was being ported between two implementations at the time. The vectors
   run without a server and pin the near misses rather than the easy cases: `4kids` is not
   `4k`, `Teil` is not evidence, `DVD` alone is not `DVDRip`, and a hyphen inside a title is
-  not a group tag. The plugin side runs the same fourteen, so a divergence names the token
-  instead of hiding in a list of 837.
+  not a group tag. The plugin side runs the same set, so a divergence names the token instead
+  of hiding in a list of 837 - they returned 14 of 14 and added the fifteenth: a group tag in
+  the MIDDLE of a name. The original eleventh carried `x265` as well and so fired through two
+  branches at once, confirming that something matched rather than that the anchor held.
 - **The title check compares the two stages by id, not by count.** Stage 1 is the plugin's
   implementation of the rule and stage 3 is this one, ported by hand from the same predicate -
   so running both and subtracting is a diff between two independent implementations, which is
