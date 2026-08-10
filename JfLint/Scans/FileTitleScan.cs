@@ -49,6 +49,20 @@ public static class FileTitleScan
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     /// <summary>
+    /// Whether a name carries release evidence.
+    /// </summary>
+    /// <param name="name">The title to judge.</param>
+    /// <returns>True when it does.</returns>
+    /// <remarks>
+    /// Exposed for one reason: the plugin runs a hand-ported copy of this pattern, and a
+    /// library where a token happens to occur nowhere cannot tell a correct port from a
+    /// missing one. <c>acceptance/check-evidence.ps1</c> puts fourteen invented names through
+    /// it, which is the only way the agreement on a token like <c>4k</c> can be shown at all -
+    /// not one of the 44,288 real titles here carries it.
+    /// </remarks>
+    internal static bool HasReleaseEvidence(string name) => Evidence.IsMatch(name);
+
+    /// <summary>
     /// Lists every entry whose title looks like a file name.
     /// </summary>
     /// <param name="context">The session and progress.</param>

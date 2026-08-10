@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Fourteen invented names as a permanent check of the release-evidence pattern.** The
+  whole-library diff cannot test a token that occurs in no title: `4k` is in 134 paths and in
+  **zero** of the 44,288 names, so a run would look identical whether it had been ported or
+  forgotten - and it was being ported between two implementations at the time. The vectors
+  run without a server and pin the near misses rather than the easy cases: `4kids` is not
+  `4k`, `Teil` is not evidence, `DVD` alone is not `DVDRip`, and a hyphen inside a title is
+  not a group tag. The plugin side runs the same fourteen, so a divergence names the token
+  instead of hiding in a list of 837.
 - **The title check compares the two stages by id, not by count.** Stage 1 is the plugin's
   implementation of the rule and stage 3 is this one, ported by hand from the same predicate -
   so running both and subtracting is a diff between two independent implementations, which is
