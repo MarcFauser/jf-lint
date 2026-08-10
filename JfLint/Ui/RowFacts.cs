@@ -58,6 +58,7 @@ public static class RowFacts
         UnknownRow u => Blank(u.SeriesId),
         NoIdRow n => Blank(n.SeriesId),
         MismatchRow m => Blank(m.SeriesId),
+        Row r when r.ItemId.Length > 0 => Blank(r.ItemId),
         Row r when r.Victims.Count > 0 => Blank(r.Victims[0].Id),
         _ => null
     };

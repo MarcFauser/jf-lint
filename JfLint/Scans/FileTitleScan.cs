@@ -37,7 +37,12 @@ public static class FileTitleScan
     /// measured 114 such rows here - which is why it only counts together with the other two.
     /// </remarks>
     private static readonly Regex Evidence = new(
-        @"(^|[.\-_])(\d{3,4}p|[xh]\.?26[45]|HEVC|AVC|BluRay|BDRip|WEB|WEBRip|WEB-?DL|HDTV|DVDRip|REMUX|UHD)([.\-_]|$)"
+        // 4k alongside the p-resolutions: the plugin side spotted that a name whose only
+        // release marker is "4k" would be exonerated, measured it as zero rows on this
+        // library, and deliberately did NOT add it on their side - a unilateral change would
+        // break the three-way agreement that makes the number 837 mean anything. Added here
+        // first, for them to port in the same shape.
+        @"(^|[.\-_])(\d{3,4}p|4k|[xh]\.?26[45]|HEVC|AVC|BluRay|BDRip|WEB|WEBRip|WEB-?DL|HDTV|DVDRip|REMUX|UHD)([.\-_]|$)"
         + @"|(^|[.\-_])(German|English|Deutsch|MULTi|DL|AC3|DTS|EAC3|DDP?5|TrueHD|Atmos|HDR|DV|SDR)([.\-_]|$)"
         + @"|(^|[.\-_])(iNTERNAL|REPACK|PROPER|UNRATED|EXTENDED|COMPLETE|UNCUT|ANiME|RETAIL)([.\-_]|$)"
         + @"|S\d{1,2}E\d{1,3}|(^|[.\-_])E\d{2,4}([.\-_]|$)|(^|[.\-_])OVA\d*([.\-_]|$)|-[A-Za-z0-9]{2,}$",
@@ -101,6 +106,7 @@ public static class FileTitleScan
 
             rows.Add(new Row
             {
+                ItemId = item.Id ?? string.Empty,
                 Series = name,
                 Finding = lang.T("TabFileTitleFinding", Kind(lang, item.Type)),
                 JellyfinFolder = item.Path ?? string.Empty,

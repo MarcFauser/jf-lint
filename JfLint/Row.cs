@@ -134,4 +134,13 @@ public sealed class Row : IScanRow
     /// failed halfway is what made this check exist in the first place.
     /// </remarks>
     public IReadOnlyList<Victim> Victims { get; set; } = [];
+
+    /// <summary>Gets or sets the item this row is about, for the Jellyfin link.</summary>
+    /// <remarks>
+    /// Separate from <see cref="Victims"/> on purpose. That list is what the removal acts on,
+    /// so putting an id there to make "open in Jellyfin" work would put a naming finding one
+    /// click away from being deleted. A row can be worth looking at without being a candidate
+    /// for removal, and this is the field that says so.
+    /// </remarks>
+    public string ItemId { get; set; } = string.Empty;
 }

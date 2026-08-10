@@ -7,7 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **A findings row can carry the item it is about**, so "open in Jellyfin" and "copy the URL"
+  work on the title tab, which had no id at all. Deliberately its own field rather than the
+  `Victims` list the other tabs use for this: that list is what the removal acts on, so
+  borrowing it would have put a naming finding one click from being deleted.
+
 ### Changed
+- **`4k` counts as release evidence.** Spotted by the plugin side while porting the predicate:
+  a name whose only marker is `4k` would have been exonerated. They measured it as **zero
+  rows** on this library and deliberately did **not** add it on their side, because a
+  unilateral change would break the three-way agreement that makes the shared number mean
+  anything. Added here first; the count stays 837.
 - **Both title checks mean the same thing by "identified".** The new tab counted any provider
   id, the older one counts only the eight that establish identity - `TvdbSlug` and
   `TmdbCollection` arrive with a real id and say nothing on their own. Measured before
