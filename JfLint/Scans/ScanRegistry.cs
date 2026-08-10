@@ -66,6 +66,7 @@ public static class ScanRegistry
             ["extras"] = new("extras", OrphanedExtrasScan.Run),
             ["noid"] = new("noid", NoProviderIdScan.Run),
         ["filetitle"] = new("filetitle", FileTitleScan.Run),
+        ["flatten"] = new("flatten", PerEpisodeFolderScan.Run),
             ["mismatch"] = new("mismatch", MismatchScan.Run),
             ["unassigned"] = new("unassigned", UnassignedScan.Run),
 

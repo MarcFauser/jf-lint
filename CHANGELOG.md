@@ -8,6 +8,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **A tab for releases that put every episode in its own folder.** Jellyfin resolves each of
+  those folders as a SEASON, so the series shows one season per episode and the season names
+  are release strings - no refresh helps, the folders have to be flattened on disk. One row
+  per series, because flattening is done per release and 261 rows would be a wall rather than
+  a list of work; the path points at the series folder. Here: **14 series, 261 folders**.
+- **Both title checks now ask the plugin first**, with the walk as stage 3 as everywhere else.
+  Measured on the same library: `filetitle` 837 rows in **0.4 s** against 16.5 s computed here,
+  `flatten` 14 rows in **0.2 s** against 8.9 s - and both stages return the same rows, which
+  is the only reason the fast one is allowed to replace the slow one rather than just precede
+  it. `acceptance/check-flatten.ps1` runs both and compares them rather than believing either.
+  The two tabs lost their start buttons with that.
+
+### Added
 - **A findings row can carry the item it is about**, so "open in Jellyfin" and "copy the URL"
   work on the title tab, which had no id at all. Deliberately its own field rather than the
   `Victims` list the other tabs use for this: that list is what the removal acts on, so

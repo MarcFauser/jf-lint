@@ -62,6 +62,49 @@ public static class FileTitleScan
         var lang = context.Session.Lang;
         var state = context.State;
 
+        // The plugin answers this in 490 KB and 2.5 s where the walk below costs 38.7 MB and
+        // 15 s - measured on the same library, same 837 rows. Both sides run the same
+        // predicate: the plugin took it verbatim rather than reconstructing it, and the two
+        // agree row for row, which is the only reason the fast route can be trusted to
+        // REPLACE this one rather than merely precede it.
+        var fallbacks = new List<ScanFallback>();
+        var fromPlugin = PluginRoute.Fetch<TitleFinding>(
+            context.Session.Client, "FileNameTitle", context.Options.FirstStage, fallbacks);
+        state.Fallbacks = fallbacks;
+        if (fromPlugin is not null)
+        {
+            state.Total = 1;
+            state.Done = 1;
+            return Finish(FromPlugin(fromPlugin, lang), lang);
+        }
+
+        return Finish(FromWalk(context, lang, state), lang);
+    }
+
+    /// <summary>Turns the plugin's answer into rows.</summary>
+    /// <param name="found">What the route returned.</param>
+    /// <param name="lang">The window's texts.</param>
+    /// <returns>The rows, ungrouped.</returns>
+    private static List<Row> FromPlugin(List<TitleFinding> found, Lang lang)
+        => found.Select(f => new Row
+        {
+            ItemId = f.ItemId ?? string.Empty,
+            Series = f.Name ?? string.Empty,
+            Finding = lang.T("TabFileTitleFinding", Kind(lang, f.ItemType)),
+            JellyfinFolder = f.Path ?? string.Empty,
+            Rank = f.HasProviderIds == true ? 1 : 0,
+            SortKey = (f.ItemType ?? string.Empty) + " " + (f.Name ?? string.Empty)
+        }).ToList();
+
+    /// <summary>
+    /// The same finding computed here, for a server without the plugin.
+    /// </summary>
+    /// <param name="context">The session and progress.</param>
+    /// <param name="lang">The window's texts.</param>
+    /// <param name="state">Where to report progress.</param>
+    /// <returns>The rows, ungrouped.</returns>
+    private static List<Row> FromWalk(ScanContext context, Lang lang, ScanState state)
+    {
         state.Phase = lang.T("TabFileTitlePhaseFetch");
 
         // EnableImages=false halves it: 68.8 MB and 26 s against 38.7 MB and 15 s, measured
@@ -115,7 +158,7 @@ public static class FileTitleScan
             });
         }
 
-        return Finish(rows, lang);
+        return rows;
     }
 
     /// <summary>
@@ -135,7 +178,7 @@ public static class FileTitleScan
     /// excludes every one of the acronyms by construction.
     /// </para>
     /// </remarks>
-    private static bool LooksLikeAFileName(string name)
+    internal static bool LooksLikeAFileName(string name)
     {
         if (name.Contains(' ', StringComparison.Ordinal))
         {
@@ -284,6 +327,33 @@ public static class FileTitleScan
         Rank = rank,
         IsPlaceholder = true
     };
+
+    /// <summary>One finding from the plugin's own route.</summary>
+    /// <remarks>
+    /// The shared <c>LayoutFindingDto</c>, of which this kind fills six members. Every
+    /// declared member is present on every row - the plugin carries
+    /// <c>JsonIgnoreCondition.Never</c> on all of them - so unlike the rest of Jellyfin's
+    /// API, where a null field is simply absent, reading one of these never surprises.
+    /// <para>
+    /// <c>Reasons</c> is read but not shown yet: it says which half of the rule matched, and
+    /// 273 of the 837 rows here satisfy both. Kept in the type so the next person to want a
+    /// column has it rather than a fresh round trip.
+    /// </para>
+    /// </remarks>
+    private sealed class TitleFinding
+    {
+        public string? ItemId { get; set; }
+
+        public string? ItemType { get; set; }
+
+        public string? Name { get; set; }
+
+        public string? Path { get; set; }
+
+        public IReadOnlyList<string>? Reasons { get; set; }
+
+        public bool? HasProviderIds { get; set; }
+    }
 
     private sealed class ItemsResponse
     {

@@ -201,8 +201,11 @@ public static class TabRegistry
             new("ColVideos", nameof(UnassignedRow.Videos), 80)
         ]),
 
-        new("FileTitle", "filetitle", "TabFileTitleHeader", "TabFileTitleHint", FindingColumns)
-        { ScanButtonKey = "TabFileTitleScan", ScanNoticeKey = "StScanTitles" },
+        // No button on either of these any more: the plugin answers both in seconds - 490 KB
+        // and 2.5 s where the walk cost 38.7 MB and 15 s. The fallback is still the walk, and
+        // a run that has to take it says so in the tab rather than merely feeling slow.
+        new("FileTitle", "filetitle", "TabFileTitleHeader", "TabFileTitleHint", FindingColumns),
+        new("Flatten", "flatten", "TabFlattenHeader", "TabFlattenHint", FindingColumns),
         new("Subs", "subtitles", "TabSubsHeader", "TabSubsHint", FindingColumns)
         { ScanButtonKey = "TabSubsScan", ScanNoticeKey = "StScanFolders" },
         new("Stale", "stale", "TabStaleHeader", "TabStaleHint", FindingColumns),
