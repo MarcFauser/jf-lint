@@ -8,6 +8,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **The checks refuse to run against a stale build.** They load `jf-lint.dll` straight into a
+  runspace, so the tool's own "a source file is newer than this assembly" warning never
+  reaches them - it runs when the exe starts, and they never start it. Edit a rule, forget to
+  build, run the check: it passes, describing code nobody executes. The idea is the plugin
+  side's, which holds its local assembly's version against the server's for the same reason.
+  Its own control earned its keep twice: the first version took a "deployed copy" exit because
+  the path arithmetic landed one directory off, and the second died on
+  `Split-Path -LiteralPath x -Parent`, which is an invalid parameter-set combination whose
+  error names neither parameter. Both times the check still said OK.
+- **A fifteenth vector, from the plugin side: a group tag in the MIDDLE of a name.** The
+  eleventh carries `x265` as well, so it fires through two branches and shows that something
+  matched rather than that the anchor held.
 - **Fourteen invented names as a permanent check of the release-evidence pattern.** The
   whole-library diff cannot test a token that occurs in no title: `4k` is in 134 paths and in
   **zero** of the 44,288 names, so a run would look identical whether it had been ported or

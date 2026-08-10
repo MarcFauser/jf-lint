@@ -19,6 +19,11 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $dll = Join-Path $root 'JfLint\bin\Debug\net10.0-windows\jf-lint.dll'
 
+# Refuse to test a stale build - the checks load the dll directly, so the tool's own
+# warning about newer sources never reaches them.
+. (Join-Path $PSScriptRoot 'assert-fresh-build.ps1')
+Assert-FreshBuild $dll
+
 # name, expected, what it pins down
 $vectors = @(
     @{ n = 'Irgendwas.2019.German.4k';            e = $true;  w = '4k as a token' },
