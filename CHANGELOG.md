@@ -8,6 +8,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **A tab for folders the library shows with nothing playable below them.** A release folder
+  whose video was deleted does not disappear: whatever is still lying in it keeps it a folder
+  on disk, so Jellyfin keeps an entry that holds nothing. Measured against the disk before the
+  check existed: 96 of them, 95 holding only a `checksum.blake2s` of a few hundred bytes and
+  one a 9.7 GB release that was never extracted. Both are worth seeing and one question finds
+  both, which is why it asks about content rather than about files.
+  The condition is **nothing below it but folders**, and that is not the same as "no
+  children" - `Transformers.2007…` still holds a `Tonspur` subfolder, so counting children
+  clears it while the folder shows nothing all the same. Counting children says 95, counting
+  what is playable says 96, and 96 is what the disk said. It also needs no list of media
+  types: if everything underneath is a folder, there is nothing to play.
+  Only folders directly under a library are listed, which is a correctness decision rather
+  than a performance one - there are 4,543 folder items server-wide and the deeper ones are
+  resolution folders, per-episode releases and `Subs` directories, none of which hold library
+  items by design. `Fields=ChildCount` cannot be used: the server returns it for 0 of those
+  4,543, so a filter on it passes everything, the same trap the season check already carries.
+  No plugin route in front of it yet, and deliberately not a `PluginRoute.Fetch` on a route
+  that does not exist - that records a stage-3 fallback and would raise the warning banner on
+  every run, claiming the plugin was broken. No row offers to delete anything either: the fix
+  is on the disk, and removing the library entry only brings it back on the next scan.
+  Its check drives `jf-lint.exe --scan/--out` instead of loading the assembly into a runspace
+  the way its neighbours do. `[JfLint.Session]::Open` compiles the config with Roslyn and
+  PowerShell 7.6 has already loaded a `Microsoft.CodeAnalysis` of its own, so the load dies
+  with "the located assembly's manifest definition does not match the assembly reference".
+  That is not specific to this check - the same three lines fail for every acceptance script
+  that opens a session - but a check that cannot run is worth nothing.
+  Writing the rows out then found a second thing worth knowing: **`--out` serialises each row
+  by its DECLARED type**, so a scan whose list is typed as `List<IScanRow>` writes the three
+  properties the interface has and drops the finding, the path and the id. It reads as a scan
+  that found nothing worth saying. This one returns the concrete `List<Row>` and covariance
+  carries it back through `IReadOnlyList<IScanRow>` unchanged. `filetitle` and `flatten` still
+  build the interface list; their checks read the rows in-process, so nothing has broken there
+  yet - but `--scan filetitle --out x.json` writes three-property rows today.
 - **The checks refuse to run against a stale build.** They load `jf-lint.dll` straight into a
   runspace, so the tool's own "a source file is newer than this assembly" warning never
   reaches them - it runs when the exe starts, and they never start it. Edit a rule, forget to

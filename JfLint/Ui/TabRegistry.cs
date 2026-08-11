@@ -209,6 +209,11 @@ public static class TabRegistry
         new("Subs", "subtitles", "TabSubsHeader", "TabSubsHint", FindingColumns)
         { ScanButtonKey = "TabSubsScan", ScanNoticeKey = "StScanFolders" },
         new("Stale", "stale", "TabStaleHeader", "TabStaleHint", FindingColumns),
+
+        // Next to "gone from disk" because it is the same question from the other side: there
+        // the path is missing, here it is present and holds nothing. Grouped by library, which
+        // is the only grouping that means anything - almost all of them sit in one.
+        new("Childless", "childless", "TabChildlessHeader", "TabChildlessHint", FindingColumns),
         new("DupEpisode", "duplicates", "TabDupEpisodeHeader", "TabDupEpisodeHint", FindingColumns),
         new("DupMovie", "duplicates", "TabDupMovieHeader", "TabDupMovieHint", FindingColumns),
         new("Log", "log", "TabLogHeader", "TabLogHint",
