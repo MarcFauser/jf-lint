@@ -34,13 +34,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   with "the located assembly's manifest definition does not match the assembly reference".
   That is not specific to this check - the same three lines fail for every acceptance script
   that opens a session - but a check that cannot run is worth nothing.
-  Writing the rows out then found a second thing worth knowing: **`--out` serialises each row
-  by its DECLARED type**, so a scan whose list is typed as `List<IScanRow>` writes the three
-  properties the interface has and drops the finding, the path and the id. It reads as a scan
-  that found nothing worth saying. This one returns the concrete `List<Row>` and covariance
-  carries it back through `IReadOnlyList<IScanRow>` unchanged. `filetitle` and `flatten` still
-  build the interface list; their checks read the rows in-process, so nothing has broken there
-  yet - but `--scan filetitle --out x.json` writes three-property rows today.
+  Writing the rows out is what turned up the `--out` fault fixed below.
+
+### Fixed
+- **`--out` wrote stub rows for any scan whose list is typed as the interface.** It passed the
+  list as `object` so the runtime type would be used, and that settled the LIST only: its
+  elements are still declared `IScanRow`, and `System.Text.Json` writes the declared type. So
+  every row came out as `Group`, `Group2`, `IsPlaceholder` - no finding, no path, no id -
+  which reads as a scan that ran and found nothing worth saying rather than as a fault. It hit
+  `filetitle`, `flatten` and the new folders check, the three whose acceptance reads rows
+  in-process and so never opened the file; `layout`, `stale`, `log` and the rest were fine
+  because they happen to hand back `List<Row>`.
+  Fixed in the writer, by casting each row rather than the list, so it no longer depends on
+  what type a scan chose for its list. The first attempt fixed the three scans instead, which
+  worked and was three places to remember; the control that settled it was pointing `flatten`
+  deliberately back at `List<IScanRow>` and watching all twelve properties come out anyway.
+  Measured after: `filetitle` 837 rows, `flatten` 14, `childless` 97, twelve properties each.
 - **The checks refuse to run against a stale build.** They load `jf-lint.dll` straight into a
   runspace, so the tool's own "a source file is newer than this assembly" warning never
   reaches them - it runs when the exe starts, and they never start it. Edit a rule, forget to

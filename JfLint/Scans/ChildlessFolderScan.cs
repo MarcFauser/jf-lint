@@ -174,13 +174,11 @@ public static class ChildlessFolderScan
     /// <param name="lang">The window's texts.</param>
     /// <returns>The rows to show.</returns>
     /// <remarks>
-    /// It returns <c>List&lt;Row&gt;</c> rather than <c>List&lt;IScanRow&gt;</c>, and that is
-    /// not a formality. <c>--out</c> serialises each element by its DECLARED type, so a list
-    /// declared as the interface writes the three properties the interface has and drops the
-    /// finding, the path and the id - which looks like a scan that found nothing worth saying.
-    /// Covariance carries the concrete list back through the <c>IReadOnlyList&lt;IScanRow&gt;</c>
-    /// the caller wants, so nothing else has to change. The tabs that already do it the other
-    /// way get away with it because their checks read the rows in-process.
+    /// The concrete list goes back rather than <c>List&lt;IScanRow&gt;</c>; covariance carries
+    /// it through the <c>IReadOnlyList&lt;IScanRow&gt;</c> the caller wants. Nothing depends on
+    /// that any more - <c>--out</c> used to serialise each row by its declared type and so
+    /// wrote three properties for an interface list, and that is fixed where it belongs, in
+    /// the writer.
     /// </remarks>
     private static List<Row> Finish(List<Row> rows, Lang lang)
     {

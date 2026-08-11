@@ -185,13 +185,17 @@ public static class Program
             // UTF-8 without a BOM: the reader on the other side is PowerShell's
             // ConvertFrom-Json, and a BOM is exactly the kind of thing that makes a
             // comparison fail for a reason that has nothing to do with the rows.
-            // Serialized as object, NOT as IReadOnlyList<IScanRow>: System.Text.Json writes
-            // the DECLARED type, so through the interface every row would come out as three
-            // properties and the comparison would be against nothing. Passing it as object
-            // makes it use the runtime type instead.
+            // Every ROW is passed as object, not just the list. System.Text.Json writes the
+            // DECLARED type, and declaring the list as object only settles the list: its
+            // elements are still declared IScanRow, so each row came out as the three
+            // properties the interface has - no finding, no path, no id - which reads as a
+            // scan that found nothing worth saying. It bit the three newest tabs, whose
+            // checks read rows in-process and so never looked at this file. Casting each
+            // element makes the runtime type decide, whatever list a scan hands back.
             System.IO.File.WriteAllText(
                 outPath,
-                System.Text.Json.JsonSerializer.Serialize<object>(rows, JsonOptions.Write),
+                System.Text.Json.JsonSerializer.Serialize(
+                    rows.Select(r => (object)r).ToList(), JsonOptions.Write),
                 new System.Text.UTF8Encoding(false));
             Log.Info("wrote " + outPath);
         }
