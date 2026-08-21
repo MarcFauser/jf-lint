@@ -102,15 +102,21 @@ public static class RowFacts
     /// <returns>The term, or null when the row has no name at all.</returns>
     /// <remarks>
     /// <para>
-    /// On the tabs where a row has no provider id, the "series name" IS the release folder -
-    /// there is nothing else to call it - so searching for it sent the whole thing:
-    /// <c>Star.Trek.The.Next.Generation.TNG.Remastered.S01.German.DD20.DL.FS.1080p.BluRay.x264-TVS</c>,
-    /// which finds exactly the one folder already being looked at.
+    /// It is taken from the PATH, not from the name in the row. Everything searches the disk,
+    /// and on disk the library is named in release folders, while the row carries whatever
+    /// Jellyfin displays - a translated title on most tabs. "Dark Matter - Der Zeitenläufer"
+    /// finds nothing at all; <c>Dark.Matter</c> finds every folder of both series.
+    /// ARCHITECTURE.md says the same of the PowerShell tool: the term came from the release
+    /// folder name. The port swapped the source as well as dropping the trim.
     /// </para>
     /// <para>
-    /// Everything up to the first year or <c>Sxx</c> token is the series; the rest is the
-    /// release. Same rule as the PowerShell tool's <c>Get-SeriesSearchTerm</c>, and it was
-    /// lost in the port - the search has been sending release names ever since.
+    /// Everything up to the first year, <c>Sxx</c> or <c>Exx</c> token is the series; the rest
+    /// is the release. Measured over all 25468 episode paths in the library: with year and
+    /// <c>Sxx</c> alone, 289 of 774 distinct terms still carried release tags - folders named
+    /// <c>Es.war.einmal.der.Mensch.E01.…</c> have no <c>Sxx</c>, and a double episode
+    /// <c>S01E01E02</c> did not match either. Taking <c>Exx</c> and repeated episode numbers
+    /// as well leaves 21 of 519, and those name no episode at all
+    /// (<c>Full.Metal.Panic.Fumoffu.German.…</c>).
     /// </para>
     /// <para>
     /// The dots stay. Everything matches them literally, and the library is named with dots,
@@ -119,15 +125,82 @@ public static class RowFacts
     /// </para>
     /// </remarks>
     public static string? SeriesSearchTerm(object? row)
+        => SeriesFromPath(Path(row)) ?? SeriesPart(SeriesName(row));
+
+    /// <summary>
+    /// The release folder in a path, trimmed to the series.
+    /// </summary>
+    /// <param name="path">The row's path, pointing at a file or at a folder.</param>
+    /// <returns>The term, or null when the row has no path.</returns>
+    /// <remarks>
+    /// <para>
+    /// A file name is skipped in favour of its folder: a release like <c>tvs-…-s01e01.mkv</c>
+    /// names the group and not the series, while the folder above it does name the series.
+    /// A bare season folder (<c>S01</c>, <c>Season 7</c>) is skipped for the same reason -
+    /// 74 episodes sit in one, all under a single release folder that has the name.
+    /// </para>
+    /// <para>
+    /// Then it climbs while the folder ABOVE still looks like a release, because a library
+    /// with one folder per episode has two of them stacked and the outer one is the season.
+    /// Measured: the inner folder of Star Trek TNG yields <c>Star.Trek.TNG</c>, and not one of
+    /// the seven season folders on disk is called that - they are all
+    /// <c>Star.Trek.The.Next.Generation.TNG.Remastered.Sxx</c>, which is what the outer folder
+    /// gives. Same for all ten JAG seasons. The climb stops on its own at the library layout
+    /// (<c>1080p</c>, <c>Series</c>): those carry no year or episode token, so they do not
+    /// match. The step limit is a belt for a name that does.
+    /// </para>
+    /// </remarks>
+    private static string? SeriesFromPath(string? path)
     {
-        var name = SeriesName(row);
+        if (path is null)
+        {
+            return null;
+        }
+
+        var segments = path.Split(new[] { '/', '\\' }, StringSplitOptions.RemoveEmptyEntries);
+        var index = segments.Length - 1;
+        if (index < 0)
+        {
+            return null;
+        }
+
+        if (MediaExtensions.Contains(System.IO.Path.GetExtension(segments[index])))
+        {
+            index--;
+        }
+
+        while (index > 0 && SeasonFolder.IsMatch(segments[index]))
+        {
+            index--;
+        }
+
+        if (index < 0)
+        {
+            return null;
+        }
+
+        if (ReleaseCut.IsMatch(segments[index]))
+        {
+            for (var step = 0; step < 3 && index > 0 && ReleaseCut.IsMatch(segments[index - 1]); step++)
+            {
+                index--;
+            }
+        }
+
+        return SeriesPart(segments[index]);
+    }
+
+    /// <summary>Cuts a release name down to its series part.</summary>
+    /// <param name="name">The folder or file name.</param>
+    /// <returns>The part before the first year or episode token, or the name unchanged.</returns>
+    private static string? SeriesPart(string? name)
+    {
         if (name is null)
         {
             return null;
         }
 
-        var cut = System.Text.RegularExpressions.Regex.Match(
-            name, @"^(.+?)[.\s_-]+((?:19|20)\d{2}|[Ss]\d{1,2}([Ee]\d+)?)(?=[.\s_-]|$)");
+        var cut = ReleaseCut.Match(name);
         return cut.Success ? cut.Groups[1].Value : name;
     }
 
@@ -160,4 +233,19 @@ public static class RowFacts
 
     private static string? Blank(string? value)
         => string.IsNullOrWhiteSpace(value) ? null : value;
+
+    private static readonly System.Text.RegularExpressions.Regex ReleaseCut = new(
+        @"^(.+?)[.\s_-]+((?:19|20)\d{2}|[Ss]\d{1,2}(?:[Ee]\d{1,3})*|(?:[Ee]\d{1,3})+)(?=[.\s_-]|$)",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    private static readonly System.Text.RegularExpressions.Regex SeasonFolder = new(
+        @"^(?:[Ss]eason|[Ss]taffel|[Ss])[\s._-]*\d{1,3}$",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    private static readonly System.Collections.Generic.HashSet<string> MediaExtensions =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            ".mkv", ".mp4", ".avi", ".m4v", ".ts", ".m2ts", ".mpg", ".mpeg",
+            ".wmv", ".mov", ".flv", ".webm", ".iso"
+        };
 }

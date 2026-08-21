@@ -1,0 +1,98 @@
+#Requires -Version 7.0
+<#
+    What does the "Everything: series" button hand to Everything?
+
+    The complaint: it searched the name in the row, which is the title Jellyfin displays -
+    translated on most tabs. "Dark Matter - Der Zeitenlaeufer" exists nowhere on disk, where
+    the folders are called Dark.Matter.2015.Sxx and Dark.Matter.2024.S01. ARCHITECTURE.md
+    says the PowerShell tool took the term from the release FOLDER name; the port swapped the
+    source.
+
+    Every path below is real, taken from the library on 2026-08-22, and every expectation was
+    checked against the folders that actually sit on the disk. Two cases carry the weight:
+
+      Star Trek TNG   one folder per episode inside the season folder. The inner one gives
+                      Star.Trek.TNG, and not one of the seven season folders is named that -
+                      they are all Star.Trek.The.Next.Generation.TNG.Remastered.Sxx. So the
+                      rule has to climb out of the per-episode folder.
+      Parker Lewis    episodes in a bare S01 folder, which names nothing at all.
+
+    The control is the first case: it also carries a Series name, and the term must NOT be it.
+    Without that, a rule that ignored the path entirely could still pass everything else.
+#>
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+# NOT Split-Path -LiteralPath .. -Parent: that combination is not a valid parameter set, and
+# the error it throws names neither parameter.
+$root = [System.IO.Path]::GetDirectoryName($PSScriptRoot)
+$dll = @(Get-ChildItem -LiteralPath $root -Recurse -Filter 'jf-lint.dll' -File |
+    Where-Object { $_.FullName -notmatch '\\obj\\' } |
+    Sort-Object LastWriteTime -Descending)
+
+if ($dll.Count -eq 0) { '  FAILED  no jf-lint.dll - build first'; exit 1 }
+Add-Type -Path $dll[0].FullName
+
+$cases = @(
+    @{ Was = 'translated title, file in a release folder'
+       Pfad = '/_jellyfin.example/library-mnt/nas-example/Disk 1 - 18 TB/Series/1080p/Dark.Matter.2015.S01.German.AC3D.DL.1080p.BDRip.x265.Repack-FuN/Dark.Matter.S01E01.German.AC3D.DL.1080p.BDRip.x265-FuN.mkv'
+       Name = 'Dark Matter - Der Zeitenlaeufer'
+       Soll = 'Dark.Matter' }
+    @{ Was = 'anime series, year in the folder'
+       Pfad = '/_jellyfin.example/library-mnt/nas-example/Disk 4 - 6 TB/Anime Series/1080p/Devil.May.Cry.2007.S01.German.DTS.5.1.DL.1080p.BluRay.x264-AST4u/Devil.May.Cry.S01E01.German.DTS.5.1.DL.1080p.BluRay.x264-AST4u.mkv'
+       Name = 'Devil May Cry'
+       Soll = 'Devil.May.Cry' }
+    @{ Was = 'bare S01 folder - has to climb one'
+       Pfad = '/_jellyfin.example/library-mnt/nas-example/Disk 2 - 18 TB/Series/430p/Parker.Lewis.Der.coole.von.der.Schule.1990.S01-S03.German.AC3.DVDRip.x264-iND/S01/S01E00 - Bonus (english).mkv'
+       Name = 'Parker Lewis - Der Coole von der Schule'
+       Soll = 'Parker.Lewis.Der.coole.von.der.Schule' }
+    @{ Was = 'one folder per episode - has to climb out of it'
+       Pfad = '/_jellyfin.example/library-mnt/nas-example/Disk 1 - 18 TB/Series/1080p/Star.Trek.The.Next.Generation.TNG.Remastered.S01.German.DD20.DL.FS.1080p.BluRay.x264-TVS/Star.Trek.TNG.S01E01E02.Der.Maechtige.Mission.Farpoint.REPACK.READNFO.German.DD20.DL.1080p.FS.BD.x264-TVS/tvs-sttng-dd20-dl-18p-bd-x264-10102-rp.mkv'
+       Name = 'Raumschiff Enterprise - Das naechste Jahrhundert'
+       Soll = 'Star.Trek.The.Next.Generation.TNG.Remastered' }
+    @{ Was = 'Exx without a season number'
+       Pfad = '/_jellyfin.example/library-mnt/nas-example/Disk 3 - 10 TB/Anime Series/1080p/Es.war.einmal.der.Mensch.1980.German.1080p.BluRay.x264-TV4A/Es.war.einmal.der.Mensch.E01.Eine.neue.Welt.entsteht.German.1080p.BluRay.x264-TV4A/tv4a-eswareinmale01-1080p.mkv'
+       Name = 'Es war einmal... der Mensch'
+       Soll = 'Es.war.einmal.der.Mensch' }
+    @{ Was = 'folder naming no episode at all - left whole'
+       Pfad = '/_jellyfin.example/library-mnt/nas-example/Disk 3 - 10 TB/Anime Series/1080p/Wolfs.Rain.German.DTS.DL.1080p.BluRay.x264-AST4u/Wolfs Rain - S00E01.mkv'
+       Name = "Wolf's Rain"
+       Soll = 'Wolfs.Rain.German.DTS.DL.1080p.BluRay.x264-AST4u' }
+    @{ Was = 'row pointing at a folder, not a file'
+       Pfad = '/_jellyfin.example/library-mnt/nas-example/Disk 2 - 18 TB/Series/1080p/JAG.Im.Auftrag.der.Ehre.1995.S06.German.DL.720p.HDTV.x264-ATAX'
+       Name = 'JAG - Im Auftrag der Ehre'
+       Soll = 'JAG.Im.Auftrag.der.Ehre' }
+)
+
+$fail = 0
+foreach ($c in $cases) {
+    $row = [JfLint.Row]::new()
+    $row.Series = $c.Name
+    $row.JellyfinFolder = $c.Pfad
+    $ist = [JfLint.Ui.RowFacts]::SeriesSearchTerm($row)
+    $ok = $ist -ceq $c.Soll
+    '  {0}  {1}' -f $(if ($ok) { 'ok     ' } else { 'FAILED ' }), $c.Was
+    if (-not $ok) { '            soll: {0}' -f $c.Soll; '            ist : {0}' -f $ist; $fail++ }
+}
+
+# The control. The first case has a display name that appears nowhere on disk; a rule reading
+# the row instead of the path would return it, and every path-shaped expectation above would
+# be meaningless.
+$row = [JfLint.Row]::new()
+$row.Series = 'Dark Matter - Der Zeitenlaeufer'
+$row.JellyfinFolder = $cases[0].Pfad
+$ist = [JfLint.Ui.RowFacts]::SeriesSearchTerm($row)
+if ($ist -eq $row.Series) { '  FAILED  the term is still the displayed name'; $fail++ }
+else { '  ok      the term does not come from the displayed name' }
+
+# And the other way round: with no path there is nothing but the name, and the button must
+# still hand over something rather than going dead.
+$row2 = [JfLint.Row]::new()
+$row2.Series = 'Dark Matter'
+$row2.JellyfinFolder = ''
+$ist2 = [JfLint.Ui.RowFacts]::SeriesSearchTerm($row2)
+if ($ist2 -ceq 'Dark Matter') { '  ok      without a path it falls back to the name' }
+else { '  FAILED  fallback gave: {0}' -f $ist2; $fail++ }
+
+''
+if ($fail -eq 0) { '  PASSED' } else { '  {0} CHECK(S) FAILED' -f $fail; exit 1 }

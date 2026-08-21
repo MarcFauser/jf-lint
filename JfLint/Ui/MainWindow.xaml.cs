@@ -1469,7 +1469,9 @@ public partial class MainWindow : Window
             {
                 "OpenFolder" or "CopyFolder" => actionable,
                 "OpenUrl" or "CopyUrl" => actionable && RowFacts.ItemId(row) is not null && _serverId.Length > 0,
-                "EverythingSeries" => actionable && everything && RowFacts.SeriesName(row) is not null,
+                // Asked of the term the button will really search, not of the name it used to
+                // take: a row can have a path and no series name, and then the button works.
+                "EverythingSeries" => actionable && everything && RowFacts.SeriesSearchTerm(row) is not null,
                 "EverythingSeason" => actionable && everything && RowFacts.SeasonName(row) is not null,
                 "Remove" => _canRemove && Removal.Collect(SelectedRows()).Count > 0,
                 _ => !button.NeedsRow || actionable

@@ -84,6 +84,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   through, which is less than this normally gets.
 
 ### Fixed
+- **"Everything: series" searched the name on screen instead of the one on disk.** The row
+  carries the title Jellyfin displays, which on most tabs is translated: `Dark Matter - Der
+  Zeitenläufer` exists nowhere on a disk whose folders are called `Dark.Matter.2015.Sxx`, so
+  the search came back empty. It now reads the path, which is what `ARCHITECTURE.md` says the
+  PowerShell tool did - the port had swapped the source as well as dropping the trim that was
+  restored earlier.
+  Three things had to be measured rather than assumed, and all 25,468 episode paths in the
+  library were run through each candidate rule. **Trimming at a year or `Sxx` alone leaves 289
+  of 774 distinct terms carrying release tags:** a folder named
+  `Es.war.einmal.der.Mensch.E01.…` has no season number and a double episode `S01E01E02` did
+  not match either. Taking `Exx` and repeated episode numbers as well leaves 21 of 519, and
+  those name no episode at all. **A bare `S01` folder names nothing** - 74 episodes sit in
+  one - so it is skipped. And **the deepest folder is not always the release folder:** a
+  library with one folder per episode stacks two, and the inner one gives `Star.Trek.TNG`
+  while all seven season folders on disk are `Star.Trek.The.Next.Generation.TNG.Remastered.Sxx`
+  - the term that finds none of them versus the term that finds all seven. So it climbs while
+  the folder above still looks like a release, which stops on its own at `1080p` and `Series`
+  because those carry no token.
+  The button's enabled state asks the same function now: a row with a path and no name works,
+  and one with neither is what switches it off.
+  `acceptance\probe-series-search-term.ps1` pins all of it against real paths, and it was made
+  to fail once before being believed.
 - **Clicking a cell no longer drags the table sideways.** Scrolled hard left in the duplicate
   episodes tab, a click on the wide path column jumped to the right. Not that tab's fault and
   not the tool's: a clicked cell takes the keyboard focus, focus raises
