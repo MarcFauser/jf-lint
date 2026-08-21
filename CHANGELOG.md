@@ -84,6 +84,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   through, which is less than this normally gets.
 
 ### Fixed
+- **The cure for ghost rows was offered after a library scan, which is not when they appear.**
+  Entries the database no longer holds but the server still answers from memory are made by
+  **deleting** things - through this tool, through a context menu, through Explorer - and none
+  of that runs a library scan. The "Clear cached folders" button hung on `_scanWasRunning`, so
+  it appeared for the one case that rarely produces ghosts and never for the cases that do.
+  It now follows the **finding**: a row that the plugin reports as absent from the database
+  raises the banner, whatever produced it.
+  Three things came with it. The row carries a `CacheOnly` flag rather than the window
+  matching on a substring of the translated finding text - a trap set for the first person to
+  run the tool in the other language. The remove button skips those rows, so it greys out
+  instead of offering to delete something that is already gone, which is what "deleting does
+  not work" meant. And the row now says what does help: *"Deleting cannot work here - there is
+  nothing left to delete. Clear cached folders above clears it, and so does a restart."*
+  Measured on four live ghosts (Supergirl, ALDNOAH.ZERO and two episodes): all four flagged,
+  and `Removal.Collect` returns 1 of 2 rows with the ghost skipped, 0 for the ghost alone.
 - **Two scans downloaded image metadata they never look at.** The window log showed `noid` at
   24 s, `mismatch` at 25 s and `stale` at 35 s, which reads as three slow checks. None of them
   is slow - run on their own they take 0.1 s, 1.0 s and 6.2 s. They **wait**: the checks run

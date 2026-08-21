@@ -61,7 +61,11 @@ public static class Removal
         var victims = new List<Victim>();
         foreach (var row in rows)
         {
-            if (row is not Row { IsPlaceholder: false } finding)
+            // A row the database no longer holds is skipped, which greys the button out when
+            // nothing else is selected. Offering to delete something that is already gone can
+            // only end in an error the user has to interpret - and the row says what does
+            // help: clearing the server's cached folders.
+            if (row is not Row { IsPlaceholder: false, CacheOnly: false } finding)
             {
                 continue;
             }

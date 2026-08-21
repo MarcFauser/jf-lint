@@ -310,6 +310,7 @@ public static class StalePathScan
 
             if (inDatabase.Count == 0)
             {
+                row.CacheOnly = true;
                 row.Finding += "  -  " + lang.T("TabStaleCacheOnly");
             }
         }

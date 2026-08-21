@@ -135,6 +135,19 @@ public sealed class Row : IScanRow
     /// </remarks>
     public IReadOnlyList<Victim> Victims { get; set; } = [];
 
+    /// <summary>
+    /// Gets or sets a value indicating whether this row exists only in the server's memory.
+    /// </summary>
+    /// <remarks>
+    /// The database no longer holds it; a user-less query still answers with it because
+    /// <c>Folder.QueryRecursive</c> reads the in-memory tree. Deleting such a row cannot work -
+    /// there is nothing left to delete - and the cure is to make the server drop its cached
+    /// children. A flag rather than a substring of the finding text, because the window has to
+    /// act on it and matching on a translated sentence is a trap waiting for the first person
+    /// who runs the tool in the other language.
+    /// </remarks>
+    public bool CacheOnly { get; set; }
+
     /// <summary>Gets or sets the item this row is about, for the Jellyfin link.</summary>
     /// <remarks>
     /// Separate from <see cref="Victims"/> on purpose. That list is what the removal acts on,

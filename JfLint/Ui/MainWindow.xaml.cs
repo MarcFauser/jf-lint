@@ -528,6 +528,15 @@ public partial class MainWindow : Window
             _pages[tab.Key].ShowWarning(FallbackWarning(state));
         }
 
+        // The cure is offered when the FINDING calls for it, not when a scan happens to have
+        // finished. Ghost rows are made by deleting things - through this tool, through a
+        // context menu, through Explorer - and none of those runs a library scan, so the
+        // banner that used to carry the button never appeared for the people who needed it.
+        if (rows.Any(r => r is Row { CacheOnly: true }))
+        {
+            OfferForget();
+        }
+
         UpdateStatus();
         UpdateButtons();
         if (_running.Count == 0)
@@ -1617,6 +1626,23 @@ public partial class MainWindow : Window
         _scanWasRunning = false;
         _forgetOffered = true;
         Warn_Scan.Text = Lang.T("WarnScanDone");
+        Btn_Forget.Visibility = Visibility.Visible;
+        Warn_Bar.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>
+    /// Puts the "forget cached folders" offer on screen and keeps it there.
+    /// </summary>
+    /// <remarks>
+    /// Raised by a finding rather than by an event: rows that exist only in the server's
+    /// memory are what the button cures, and they are made by deleting things, which no
+    /// library scan is involved in. It stays until it is used - it first vanished on the next
+    /// poll five seconds later, which is long enough to see and not long enough to reach.
+    /// </remarks>
+    private void OfferForget()
+    {
+        _forgetOffered = true;
+        Warn_Scan.Text = Lang.T("WarnCacheOnly");
         Btn_Forget.Visibility = Visibility.Visible;
         Warn_Bar.Visibility = Visibility.Visible;
     }
