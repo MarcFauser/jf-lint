@@ -84,6 +84,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   through, which is less than this normally gets.
 
 ### Fixed
+- **Written down that `ClearedFolder` is a name of ours, not the route's.** The companion
+  project was told the `ForgetCachedChildren` response is a list of `ClearedFolder` and went
+  looking for a type that does not exist on the wire. The plugin answers with its ordinary
+  `PathItemDto` — `Id`, `ItemType`, `Name`, `Path` — and this record reads three of the four,
+  dropping the type because a cleared folder is always a folder. They measured the real shape
+  and sent it back; the remark is there so the next reader is not sent after the same ghost.
 - **The cure for ghost rows was offered after a library scan, which is not when they appear.**
   Entries the database no longer holds but the server still answers from memory are made by
   **deleting** things - through this tool, through a context menu, through Explorer - and none

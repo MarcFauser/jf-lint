@@ -203,6 +203,13 @@ public static class ServerControl
     /// <param name="Id">Its id.</param>
     /// <param name="Name">What it is called.</param>
     /// <param name="Path">Where it is.</param>
+    /// <remarks>
+    /// A name of ours, not the route's. The plugin answers with its ordinary
+    /// <c>PathItemDto</c> - <c>Id</c>, <c>ItemType</c>, <c>Name</c>, <c>Path</c> - and this
+    /// reads three of those four, ignoring the type because a cleared folder is always a
+    /// folder. Written down because the name was passed to another project as if it were the
+    /// wire contract, and they went looking for a type that does not exist.
+    /// </remarks>
     public sealed record ClearedFolder(string? Id, string? Name, string? Path);
 
     /// <summary>Asks the server to restart.</summary>
