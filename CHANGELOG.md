@@ -84,6 +84,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   through, which is less than this normally gets.
 
 ### Fixed
+- **Clicking a cell no longer drags the table sideways.** Scrolled hard left in the duplicate
+  episodes tab, a click on the wide path column jumped to the right. Not that tab's fault and
+  not the tool's: a clicked cell takes the keyboard focus, focus raises
+  `RequestBringIntoView`, and the `ScrollViewer` scrolls until the cell shows **whole**. The
+  click was about picking the row; being taken to the far end was never asked for. It applied
+  to every findings tab, as suspected.
+  The handler sits on the **cell**, not on the grid, and that is not a preference: the event
+  bubbles from the cell up *through* the ScrollViewer, which handles it and scrolls on the
+  way, so a handler on the `DataGrid` runs afterwards with nothing left to prevent.
+  Suppressed only while a mouse button is down, so the keyboard keeps its behaviour —
+  arrowing onto a cell past the right edge still scrolls to it, which is the one case where
+  being taken there is the point.
+  Measured in `acceptance/probe-cell-scroll.ps1`, which needs no session and therefore runs
+  while the other probes are blocked: without the handler the offset jumps 0 → 571 px, with
+  it the offset stays at 0, and the control confirms there were 571 px to scroll — otherwise
+  "it did not move" would also describe a table that cannot move. The button-state part is
+  not machine-checked: a focus set from code has no button down, so the probe suppresses
+  unconditionally.
 - **Written down that `ClearedFolder` is a name of ours, not the route's.** The companion
   project was told the `ForgetCachedChildren` response is a list of `ClearedFolder` and went
   looking for a type that does not exist on the wire. The plugin answers with its ordinary

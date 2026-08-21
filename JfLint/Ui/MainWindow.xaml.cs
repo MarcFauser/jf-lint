@@ -1176,6 +1176,35 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// Stops a clicked cell from dragging the table sideways.
+    /// </summary>
+    /// <param name="sender">The cell.</param>
+    /// <param name="e">The request to scroll it into view.</param>
+    /// <remarks>
+    /// <para>
+    /// A clicked cell takes the keyboard focus, focus raises <c>RequestBringIntoView</c>, and
+    /// the <see cref="System.Windows.Controls.ScrollViewer"/> scrolls until the cell shows
+    /// whole. On the wide path column that means a jump to the right for a click that was
+    /// only meant to pick the row.
+    /// </para>
+    /// <para>
+    /// Suppressed only while a mouse button is down. The keyboard raises the same event, and
+    /// there it is wanted: arrowing onto a cell past the right edge should take you there.
+    /// The button is still down when the cell takes focus - <c>DataGridCell</c> does that in
+    /// its mouse-DOWN handler - so the state of the button separates the two cases without
+    /// keeping a flag that would have to be reset.
+    /// </para>
+    /// </remarks>
+    private void OnCellRequestBringIntoView(object sender, RequestBringIntoViewEventArgs e)
+    {
+        if (Mouse.LeftButton == MouseButtonState.Pressed
+            || Mouse.RightButton == MouseButtonState.Pressed)
+        {
+            e.Handled = true;
+        }
+    }
+
     /// <summary>The first cell of a row, which is what carries the focus rectangle.</summary>
     /// <param name="node">The row, or anything below it.</param>
     /// <returns>The cell, or null before the row is realized.</returns>

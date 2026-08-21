@@ -600,6 +600,30 @@
             <Setter Property="IsTabStop" Value="True"/>
 
             <!--
+                Clicking a cell used to scroll the table sideways. A clicked cell takes the
+                keyboard focus, focus raises RequestBringIntoView, and the ScrollViewer scrolls
+                until the cell is showing WHOLE - so a click on the wide path column, from the
+                left edge, jumped to the right. Nobody asked to go there; the click was about
+                picking the row.
+
+                The handler sits on the CELL and not on the grid, and that is not a preference:
+                the event bubbles from the cell UP through the ScrollViewer, which handles it
+                and scrolls on the way. A handler on the DataGrid runs after that and has
+                nothing left to prevent.
+
+                It only fires while a mouse button is down, so the keyboard keeps its
+                behaviour: arrowing to a cell off the right edge still scrolls to it, which is
+                the one case where being taken there is the point.
+            -->
+            <Setter Property="CellStyle">
+                <Setter.Value>
+                    <Style TargetType="DataGridCell">
+                        <EventSetter Event="RequestBringIntoView" Handler="OnCellRequestBringIntoView"/>
+                    </Style>
+                </Setter.Value>
+            </Setter>
+
+            <!--
                 The column headings sat at the TOP of their row rather than in the middle of
                 it, which shows as soon as the header is taller than one line of text - and
                 it always is here, because the padding and the sort arrow make it so. The
