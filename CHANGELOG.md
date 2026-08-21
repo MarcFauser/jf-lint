@@ -37,6 +37,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   Writing the rows out is what turned up the `--out` fault fixed below.
 
 ### Changed
+- **Files of one episode that are not the same cut get their own group.** The duplicates tab
+  called every collision a copy, so Buck Rogers read "S01E01 — copy 2 of 2" for a file that is
+  an *alternate cut spanning two episodes*: `s01e01e02.alternate.cut` next to `s01e01`.
+  Jellyfin files the double episode under its first number, gives both entries the same title
+  and groups neither as versions - measured, both carry `MediaSources=1` and no
+  `PrimaryVersionId` - so the file name is the only place the distinction survives.
+  Classified per GROUP rather than per row: if one file of a number is another cut, the other
+  is not a "copy 1 of 2" either, it is the ordinary one.
+  And on **difference**, not on presence, which took a second measurement. Asking "does any
+  file carry an edition marker" flagged Knight Rider, where both files are `S02E21E22` and
+  differ only in the encode - two copies of one double episode, exactly what the tab is for.
+  Two files that agree about what they are are copies, whatever they agree on.
+  `Remastered` was in the marker list at first and is not any more: a remaster is a different
+  transfer of the same cut, so it is the case where one file should go. It alone accounted for
+  eighty of the ninety-seven rows the first version moved - Captain Future, a 1642 MB remaster
+  beside an 818 MB older encode, forty times over.
+  Result: 11 rows of 1494 in the new group, Buck Rogers 8 and Lost 3, with Captain Future and
+  Knight Rider back where they belong. The heading says the files are not all the same cut
+  rather than that they are not duplicates: Lost S06E17 holds one single episode and *two*
+  `E17E18` encodes, so within that group two of the three still are.
 - **The regex switch belongs to its search box, not to the tool.** Turning it on in the
   global search turned it on in every tab filter as well, and the other way round - one field
   quietly changing another is what a fault looks like, whatever the intent was. The old

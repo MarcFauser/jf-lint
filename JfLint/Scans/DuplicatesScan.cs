@@ -34,6 +34,42 @@ public static class DuplicatesScan
     private const long Megabyte = 1024 * 1024;
 
     /// <summary>
+    /// The words a release uses to say "this is a different cut of the same thing".
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Anchored on separators so a title cannot trip them: a film called <c>Extended Family</c>
+    /// is not an extended cut. Deliberately does not include resolution or source tokens - two
+    /// files of one episode in 720p and 1080p ARE a duplicate, and the point of the tab is to
+    /// let one of them go.
+    /// </para>
+    /// <para>
+    /// <c>Remastered</c> is deliberately NOT in here, and it was at first. A remaster is a
+    /// different transfer of the same cut, so it is exactly the case where one file should
+    /// go - measured on Captain Future, where a 1642 MB remaster sits beside an 818 MB older
+    /// encode of the same episode, forty times over. Listing it as "another version" would
+    /// have moved eighty rows out of reach of the tab that exists to resolve them.
+    /// </para>
+    /// </remarks>
+    private static readonly System.Text.RegularExpressions.Regex EditionMarker = new(
+        @"(^|[.\-_ ])(alternate[.\-_ ]?cut|alternative[.\-_ ]?cut|director'?s[.\-_ ]?cut"
+        + @"|final[.\-_ ]?cut|extended[.\-_ ]?(cut|edition|version)|uncut|unrated"
+        + @"|theatrical|open[.\-_ ]?matte|imax|special[.\-_ ]?edition)([.\-_ ]|$)",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase
+        | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>
+    /// A file that covers several episode numbers at once, <c>S01E01E02</c> or <c>E01-E02</c>.
+    /// </summary>
+    /// <remarks>
+    /// Jellyfin files it under the FIRST number, so it lands on top of the single episode that
+    /// already carries that number - which looks exactly like a second copy and is not one.
+    /// </remarks>
+    private static readonly System.Text.RegularExpressions.Regex MultiEpisode = new(
+        @"[sS]\d{1,2}[eE]\d{1,3}(?:[eE]\d{1,3})+|[eE]\d{1,3}\s*-\s*[eE]\d{1,3}",
+        System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>
     /// Lists every file that shares an episode number or a movie identity with another.
     /// </summary>
     /// <param name="context">The session, progress and options.</param>
@@ -98,9 +134,46 @@ public static class DuplicatesScan
         return rows;
     }
 
+    /// <summary>
+    /// What a file says about which cut it is, as one comparable string.
+    /// </summary>
+    /// <param name="e">The file.</param>
+    /// <returns>Its edition tokens and whether it spans several numbers.</returns>
+    /// <remarks>
+    /// The FILE NAME is the evidence, because it is the only place the distinction survives:
+    /// Jellyfin gives both files the same season, the same number and the same title, so
+    /// nothing in the library says one of them is an alternate cut.
+    /// </remarks>
+    private static string EditionSignature(DupEpisode e)
+    {
+        var leaf = (e.Path ?? string.Empty).Split('/', '\\').LastOrDefault() ?? string.Empty;
+        var tokens = EditionMarker.Matches(leaf)
+            .Select(m => m.Groups[2].Value.ToLowerInvariant().Replace(".", string.Empty)
+                .Replace("-", string.Empty).Replace("_", string.Empty).Replace(" ", string.Empty))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(x => x, StringComparer.Ordinal);
+
+        return string.Join("+", tokens) + (MultiEpisode.IsMatch(leaf) ? "|multi" : string.Empty);
+    }
+
     private static void AddEpisodeRows(
         List<Row> rows, List<DupEpisode> episodes, Dictionary<string, int> sizes, Lang lang)
     {
+        // Classified per GROUP, not per row, and on DIFFERENCE rather than on presence. If one
+        // file of a number is an alternate cut then the collision has a reason that is not
+        // duplication - and the other file is not a "copy 1 of 2" either, it is the ordinary
+        // cut. Moving only the marked row would leave the plain one under a heading that has
+        // become false.
+        //
+        // Difference is the part that took a second measurement. Asking "does any file carry a
+        // marker" put Knight Rider here, where BOTH files are S02E21E22 and differ only in the
+        // encode - two copies of one double episode, which is precisely what the tab is for.
+        // Two files that agree about what they are are copies, whatever they agree on.
+        var alternate = episodes
+            .GroupBy(EpisodeKey, StringComparer.Ordinal)
+            .Where(g => g.Select(EditionSignature).Distinct(StringComparer.Ordinal).Count() > 1)
+            .Select(g => g.Key)
+            .ToHashSet(StringComparer.Ordinal);
         // Count GROUPS per series, not rows: "3 episodes with copies" is the number that
         // means something, and every row of a group would otherwise count again.
         //
@@ -111,9 +184,19 @@ public static class DuplicatesScan
         // name left every row carrying the other one counting zero, and PowerShell, which
         // took the last row's name, printed nothing at all there. Both were wrong in the
         // same place; the comparison is what showed it.
+        // Counted once per kind, so a series with both says "3 with copies" and "2 with
+        // another version" rather than "5" twice.
         var perSeries = episodes
             .Select(e => (Name: e.SeriesName ?? string.Empty, Key: EpisodeKey(e)))
             .Distinct()
+            .Where(x => !alternate.Contains(x.Key))
+            .GroupBy(x => x.Name, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+
+        var perSeriesAlt = episodes
+            .Select(e => (Name: e.SeriesName ?? string.Empty, Key: EpisodeKey(e)))
+            .Distinct()
+            .Where(x => alternate.Contains(x.Key))
             .GroupBy(x => x.Name, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
 
@@ -137,13 +220,16 @@ public static class DuplicatesScan
 
             copy++;
             var series = e.SeriesName ?? string.Empty;
+            var isAlt = alternate.Contains(key);
             rows.Add(new Row
             {
                 TabKey = "DupEpisode",
-                Group = lang.T("TabDupEpisodeGroup", series, perSeries.GetValueOrDefault(series)),
+                Group = isAlt
+                    ? lang.T("TabDupEpisodeGroupAlt", series, perSeriesAlt.GetValueOrDefault(series))
+                    : lang.T("TabDupEpisodeGroup", series, perSeries.GetValueOrDefault(series)),
                 Series = series,
                 Finding = lang.T(
-                    "TabDupEpisodeFinding",
+                    isAlt ? "TabDupEpisodeFindingAlt" : "TabDupEpisodeFinding",
                     Number(e.SeasonNumber),
                     Number(e.EpisodeNumber),
                     copy,
