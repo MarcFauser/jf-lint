@@ -90,8 +90,19 @@ public partial class MainWindow : Window
     /// </remarks>
     private readonly List<TextBox> _searchBoxes = [];
 
-    /// <summary>Whether the boxes hold a regular expression rather than words.</summary>
-    private bool _regexSearch;
+    /// <summary>Whether a box holds a regular expression rather than words, one answer each.</summary>
+    /// <remarks>
+    /// One mode per box, not one for the tool. It used to be shared, on the argument that two
+    /// boxes reading the same text differently is a question nobody should have to ask - but
+    /// the boxes do different jobs. The global box hunts across every tab and is where a
+    /// pattern earns its keep; a tab filter is usually three letters to narrow a list. Sharing
+    /// the switch meant turning it on in one place silently turned it on in the other, which
+    /// is what a control changing a control somewhere else always looks like: a fault.
+    /// </remarks>
+    private readonly Dictionary<TextBox, bool> _regexSearch = [];
+
+    /// <summary>Where each box's mode is remembered between runs.</summary>
+    private readonly Dictionary<TextBox, string> _regexStateKey = [];
 
     /// <summary>
     /// The zoom percentage beside the view controls.
@@ -166,7 +177,7 @@ public partial class MainWindow : Window
         foreach (var entry in Log.Snapshot()) { _appLog.Add(entry); }
         Log.Written += OnLogWritten;
 
-        WireSearchBox(Search_Global, "SearchAll", "SearchAllTip");
+        WireSearchBox(Search_Global, "SearchAll", "SearchAllTip", "Global");
 
         // Debounced, and not out of politeness. Applying a needle to every tab eagerly cost
         // 677 ms measured across all thirteen, so typing five letters would have frozen the
@@ -228,13 +239,14 @@ public partial class MainWindow : Window
     /// applied - which is what Loaded guarantees.
     /// </para>
     /// </remarks>
-    private void WireSearchBox(TextBox box, string cueKey, string tipKey)
+    private void WireSearchBox(TextBox box, string cueKey, string tipKey, string stateKey)
     {
         // Through Tag, because the cue text is drawn by the template and no user-visible
         // string lives in the XAML.
         box.Tag = Lang.T(cueKey);
         box.ToolTip = Lang.T(tipKey);
         _searchBoxes.Add(box);
+        _regexStateKey[box] = "RegexSearch." + stateKey;
 
         box.Loaded += (_, _) =>
         {
@@ -251,9 +263,14 @@ public partial class MainWindow : Window
             if (box.Template.FindName("PART_Regex", box) is ToggleButton toggle)
             {
                 toggle.ToolTip = Lang.T("SearchRegex");
-                toggle.IsChecked = _regexSearch;
-                toggle.Checked += (_, _) => SetRegexSearch(true);
-                toggle.Unchecked += (_, _) => SetRegexSearch(false);
+
+                // The stored mode is picked up here rather than during the state load: this
+                // runs once the template has been applied, so it does not depend on whether
+                // the box was wired before or after the settings were read.
+                _regexSearch[box] = _state.Flag(_regexStateKey[box]);
+                toggle.IsChecked = _regexSearch[box];
+                toggle.Checked += (_, _) => SetRegexSearch(box, true);
+                toggle.Unchecked += (_, _) => SetRegexSearch(box, false);
             }
 
             ShowRegexMode(box);
@@ -261,42 +278,49 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Switches every box between plain words and regular expressions.
+    /// Switches ONE box between plain words and regular expressions.
     /// </summary>
-    /// <param name="on">Whether the box contents are one regular expression.</param>
+    /// <param name="box">The box whose mode changed.</param>
+    /// <param name="on">Whether its contents are one regular expression.</param>
     /// <remarks>
-    /// One mode for the whole tool rather than one per box. Two boxes that read the same
-    /// text differently is a question nobody should have to ask, and it is one value in the
-    /// state file instead of one per tab.
+    /// Only that box, and only what that box filters. The global box drives every tab that
+    /// takes the global search; a tab's own filter drives that tab. Re-filtering everything
+    /// here would undo the point of separating them.
     /// </remarks>
-    private void SetRegexSearch(bool on)
+    private void SetRegexSearch(TextBox box, bool on)
     {
-        if (_regexSearch == on)
+        if (IsRegexOn(box) == on)
         {
             return;
         }
 
-        _regexSearch = on;
-        foreach (var other in _searchBoxes)
-        {
-            if (other.Template?.FindName("PART_Regex", other) is ToggleButton toggle)
-            {
-                toggle.IsChecked = on;
-            }
+        _regexSearch[box] = on;
+        ShowRegexMode(box);
 
-            ShowRegexMode(other);
+        // What is in this box now means something else than it did a moment ago.
+        if (ReferenceEquals(box, Search_Global))
+        {
+            ApplyGlobalSearch();
+            return;
         }
 
-        // What is in the boxes now means something else than it did a moment ago.
-        ApplyGlobalSearch();
         foreach (var page in _pages.Values)
         {
-            if (!page.TakesGlobalSearch)
+            if (!page.TakesGlobalSearch && ReferenceEquals(page.FilterBox, box))
             {
                 page.ApplyFilterAndCount();
             }
         }
     }
+
+    /// <summary>Whether one box reads its text as a pattern.</summary>
+    /// <param name="box">The box to ask about.</param>
+    /// <returns>True while its switch is on.</returns>
+    /// <remarks>
+    /// False for a box that has not been through <c>Loaded</c> yet, which is the same answer
+    /// the switch itself would give: plain words until told otherwise.
+    /// </remarks>
+    private bool IsRegexOn(TextBox box) => _regexSearch.TryGetValue(box, out var on) && on;
 
     /// <summary>Puts a box into the typeface its mode deserves.</summary>
     /// <param name="box">The box.</param>
@@ -305,7 +329,7 @@ public partial class MainWindow : Window
     /// face is a row of shapes rather than characters one can count brackets in.
     /// </remarks>
     private void ShowRegexMode(TextBox box)
-        => box.FontFamily = _regexSearch ? new FontFamily("Consolas") : SystemFonts.MessageFontFamily;
+        => box.FontFamily = IsRegexOn(box) ? new FontFamily("Consolas") : SystemFonts.MessageFontFamily;
 
     /// <summary>
     /// Raised on the UI thread once no check is still running.
@@ -724,7 +748,7 @@ public partial class MainWindow : Window
             item.Header = _appLogHeader;
             // No group styles: the app log is the one tab that is not grouped at all.
             page = new TabPage(
-                tab, Lang.T(tab.HeaderKey), item, grid, message, warning, filter, () => _regexSearch, null, null);
+                tab, Lang.T(tab.HeaderKey), item, grid, message, warning, filter, () => IsRegexOn(filter), null, null);
 
             // Through the page rather than straight onto the grid, so the page has a view to
             // filter. Without one its box did nothing at all.
@@ -739,7 +763,10 @@ public partial class MainWindow : Window
             grid.PreviewMouseRightButtonDown += OnGridRightButtonDown;
             item.Header = Lang.T(tab.HeaderKey);
             page = new TabPage(
-                tab, Lang.T(tab.HeaderKey), item, grid, message, warning, filter, () => _regexSearch,
+                // The mode of the box this tab actually reads from: its own when it has one,
+                // the global box otherwise - the same box its needle comes from.
+                tab, Lang.T(tab.HeaderKey), item, grid, message, warning, filter,
+                () => IsRegexOn(ownBox ? filter : Search_Global),
                 (GroupStyle)FindResource("Group_Findings"),
                 (GroupStyle)FindResource("Group_Findings_Sub"),
                 okPane);
@@ -753,7 +780,7 @@ public partial class MainWindow : Window
 
         if (ownBox)
         {
-            WireSearchBox(filter, "SearchTab", "SearchTabTip");
+            WireSearchBox(filter, "SearchTab", "SearchTabTip", tab.Key);
             filter.TextChanged += (_, _) => page.ApplyFilterAndCount();
         }
         return page;
@@ -927,7 +954,7 @@ public partial class MainWindow : Window
         // A pattern that is only half typed must LOOK half typed. Left to run it would filter
         // every tab down to nothing, and a fifth of a second after the opening bracket every
         // header would read (0/9683) - which is an answer, not a question in progress.
-        if (!SearchQuery.TryParse(needle, _regexSearch, out var query, out var error))
+        if (!SearchQuery.TryParse(needle, IsRegexOn(Search_Global), out var query, out var error))
         {
             SearchBox.SetIsInvalid(Search_Global, true);
             Status_Text.Text = Lang.T("StBadPattern", error ?? string.Empty);
@@ -2023,10 +2050,9 @@ public partial class MainWindow : Window
         SetZoom(_state.Number("Zoom") ?? 1.0);
         SetTabStrip(_state.Flag("TabsOnTheSide"));
 
-        // Straight into the field rather than through SetRegexSearch: this runs from the
-        // constructor, where no box has been through Loaded yet and there is nothing to
-        // re-filter. Each box picks the mode up when its template is applied.
-        _regexSearch = _state.Flag("RegexSearch");
+        // The regex modes are NOT restored here. Each box reads its own when its template is
+        // applied, which is the only moment the switch inside it exists - and it removes the
+        // question of whether a box was wired before or after this ran.
         if (_state.Flag("Maximized")) { this.WindowState = System.Windows.WindowState.Maximized; }
 
         foreach (var page in _pages.Values)
@@ -2092,7 +2118,14 @@ public partial class MainWindow : Window
         // PATCHED rather than rewritten - its own keys survive this build and this one
         // survives it.
         _state.Set("TabsOnTheSide", Tabs_Main.TabStripPlacement == Dock.Left);
-        _state.Set("RegexSearch", _regexSearch);
+
+        // One key per box now: "RegexSearch.Global" and "RegexSearch.<tab>". The old single
+        // "RegexSearch" is simply left behind rather than migrated - a state file is cheap to
+        // rewrite once, and translation code for it would outlive the reason for it.
+        foreach (var box in _searchBoxes)
+        {
+            _state.Set(_regexStateKey[box], IsRegexOn(box));
+        }
 
         foreach (var page in _pages.Values)
         {
@@ -2313,6 +2346,14 @@ public partial class MainWindow : Window
         private SearchQuery _query = SearchQuery.Empty;
         private int _matches;
         private bool _viewStale;
+
+        /// <summary>Gets this tab's own filter box.</summary>
+        /// <remarks>
+        /// Exposed so the window can tell which page a box belongs to when that box's regex
+        /// switch is flipped. Matching on the object is exact; matching on the tab key would
+        /// mean keeping a second mapping in step with this one.
+        /// </remarks>
+        public TextBox FilterBox => filter;
 
         /// <summary>Gets whether the global search covers this tab.</summary>
         /// <remarks>

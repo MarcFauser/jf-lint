@@ -36,6 +36,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   that opens a session - but a check that cannot run is worth nothing.
   Writing the rows out is what turned up the `--out` fault fixed below.
 
+### Changed
+- **The regex switch belongs to its search box, not to the tool.** Turning it on in the
+  global search turned it on in every tab filter as well, and the other way round - one field
+  quietly changing another is what a fault looks like, whatever the intent was. The old
+  argument was that two boxes reading the same text differently is a question nobody should
+  have to ask; the answer is that the boxes do different jobs. The global box hunts across
+  every tab and is where a pattern earns its keep, a tab filter is usually three letters to
+  narrow a list.
+  Each box now keeps and remembers its own mode, under `RegexSearch.Global` and
+  `RegexSearch.<tab>`. The old single `RegexSearch` key is left behind rather than migrated:
+  a state file is cheap to rewrite once and translation code for it would outlive its reason.
+  Flipping a switch now re-filters only what that box drives.
+  **Not verified in the window**: every acceptance probe that opens a session dies on a
+  `Microsoft.CodeAnalysis` version mismatch, see below. It compiles, and the wiring was read
+  through, which is less than this normally gets.
+
 ### Fixed
 - **Two scans downloaded image metadata they never look at.** The window log showed `noid` at
   24 s, `mismatch` at 25 s and `stale` at 35 s, which reads as three slow checks. None of them
@@ -50,6 +66,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   Found by grepping *every* `/Items` query for the parameter rather than by reading the two
   that looked suspicious - 14 of 16 already had it, which is exactly why the two that did not
   were invisible.
+- **Known and unfixed: no acceptance probe that opens a session can run.**
+  `[JfLint.Session]::Open` compiles the config with Roslyn, and PowerShell 7.6 has already
+  loaded a `Microsoft.CodeAnalysis` of its own by then, so the load dies with *"the located
+  assembly's manifest definition does not match the assembly reference"*. It is not specific
+  to any one check - the same three lines fail for all of them. Loading the tool's own Roslyn
+  from `bin` first does not help: PowerShell's copy is in memory before the probe gets a turn,
+  and the explicit load then fails outright. A real fix needs the probe to run the assembly in
+  its own `AssemblyLoadContext`. Until then `--scan`/`--out` is the way in, which is what
+  `check-childless.ps1` does.
 - **`--out` wrote stub rows for any scan whose list is typed as the interface.** It passed the
   list as `object` so the runtime type would be used, and that settled the LIST only: its
   elements are still declared `IScanRow`, and `System.Text.Json` writes the declared type. So
