@@ -53,10 +53,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   transfer of the same cut, so it is the case where one file should go. It alone accounted for
   eighty of the ninety-seven rows the first version moved - Captain Future, a 1642 MB remaster
   beside an 818 MB older encode, forty times over.
-  Result: 11 rows of 1494 in the new group, Buck Rogers 8 and Lost 3, with Captain Future and
-  Knight Rider back where they belong. The heading says the files are not all the same cut
-  rather than that they are not duplicates: Lost S06E17 holds one single episode and *two*
-  `E17E18` encodes, so within that group two of the three still are.
+  A third signal is the user's own notation: **a letter after the episode number**, `S02E20a`,
+  meaning "an extra episode belongs at this position" - a crossover filed between E20 and E21.
+  Jellyfin drops the letter and files it under the plain number, so it reads as a copy of an
+  episode it has nothing to do with.
+  Whether the letters count is decided per NUMBER, not per file, and only when they run from
+  **a**: `E00a`/`E00b`/`E00c` is an enumeration of parts, a lone letter further along is a
+  typo. That distinction is not theory - Supergirl season 1 is a complete duplicate set of
+  nineteen episodes, and exactly one file is called `s01e14e` where every sibling is
+  `s01eXX`. Counting any letter excused that real duplicate; counting only enumerations from
+  `a` keeps it where it belongs.
+  Result: 27 rows of 1494 in the new group - Remington Steele 12 (`E00a`–`E00c` per season),
+  Buck Rogers 8, Lost 3, Chicago P.D. 2, Scorpion 2 (`s02e06a`/`b`) - with Supergirl, Captain
+  Future and Knight Rider back among the duplicates. The heading says the files are not all
+  the same cut rather than that they are not duplicates: Lost S06E17 holds one single episode
+  and *two* `E17E18` encodes, so within that group two of the three still are.
 - **The regex switch belongs to its search box, not to the tool.** Turning it on in the
   global search turned it on in every tab filter as well, and the other way round - one field
   quietly changing another is what a fault looks like, whatever the intent was. The old

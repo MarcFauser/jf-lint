@@ -70,6 +70,27 @@ public static class DuplicatesScan
         System.Text.RegularExpressions.RegexOptions.Compiled);
 
     /// <summary>
+    /// An episode number with a letter after it, <c>S02E20a</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The user's own notation for "an extra episode belongs at this position" - a crossover
+    /// filed between E20 and E21, for instance. Jellyfin drops the letter and files the file
+    /// under the plain number, so it lands on top of the episode that already carries it and
+    /// reads as a second copy. It is not one: the two are different episodes of different
+    /// series that happen to share a slot.
+    /// </para>
+    /// <para>
+    /// The letter must not be followed by a digit or another letter, which is what keeps
+    /// <c>s01e01e02</c> out: there the <c>e</c> is followed by <c>0</c>. Without that guard
+    /// every multi-episode file would match here as well and the two rules would fight.
+    /// </para>
+    /// </remarks>
+    private static readonly System.Text.RegularExpressions.Regex NumberedSuffix = new(
+        @"[sS]\d{1,2}[eE]\d{1,3}([a-zA-Z])(?![a-zA-Z0-9])",
+        System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>
     /// Lists every file that shares an episode number or a movie identity with another.
     /// </summary>
     /// <param name="context">The session, progress and options.</param>
@@ -144,7 +165,47 @@ public static class DuplicatesScan
     /// Jellyfin gives both files the same season, the same number and the same title, so
     /// nothing in the library says one of them is an alternate cut.
     /// </remarks>
-    private static string EditionSignature(DupEpisode e)
+    /// <summary>The letter after a file's episode number, or null when it has none.</summary>
+    /// <param name="e">The file.</param>
+    /// <returns>The lower-case letter.</returns>
+    private static char? SuffixLetter(DupEpisode e)
+    {
+        var leaf = (e.Path ?? string.Empty).Split('/', '\\').LastOrDefault() ?? string.Empty;
+        var m = NumberedSuffix.Match(leaf);
+        return m.Success ? char.ToLowerInvariant(m.Groups[1].Value[0]) : null;
+    }
+
+    /// <summary>
+    /// Whether a number's suffix letters are an enumeration of parts rather than noise.
+    /// </summary>
+    /// <param name="letters">The distinct letters found on that number, sorted.</param>
+    /// <returns>True when they run a, a+b, a+b+c and so on.</returns>
+    /// <remarks>
+    /// Parts are counted from the beginning: <c>E00a</c>, <c>E00b</c>, <c>E00c</c>. A lone
+    /// letter further along the alphabet is a typo in a release name, and treating it as a
+    /// marker excuses a real duplicate. Measured on Supergirl, where season 1 is a complete
+    /// duplicate set of nineteen episodes and exactly one of them is called
+    /// <c>s01e14e</c> while every sibling is <c>s01eXX</c> - a stray letter, not a part.
+    /// </remarks>
+    private static bool AreParts(IReadOnlyList<char> letters)
+    {
+        if (letters.Count == 0)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < letters.Count; i++)
+        {
+            if (letters[i] != (char)('a' + i))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static string EditionSignature(DupEpisode e, bool useSuffix)
     {
         var leaf = (e.Path ?? string.Empty).Split('/', '\\').LastOrDefault() ?? string.Empty;
         var tokens = EditionMarker.Matches(leaf)
@@ -153,7 +214,10 @@ public static class DuplicatesScan
             .Distinct(StringComparer.Ordinal)
             .OrderBy(x => x, StringComparer.Ordinal);
 
-        return string.Join("+", tokens) + (MultiEpisode.IsMatch(leaf) ? "|multi" : string.Empty);
+        var suffix = useSuffix ? SuffixLetter(e) : null;
+        return string.Join("+", tokens)
+               + (MultiEpisode.IsMatch(leaf) ? "|multi" : string.Empty)
+               + (suffix.HasValue ? "|suffix" + suffix.Value : string.Empty);
     }
 
     private static void AddEpisodeRows(
@@ -171,7 +235,16 @@ public static class DuplicatesScan
         // Two files that agree about what they are are copies, whatever they agree on.
         var alternate = episodes
             .GroupBy(EpisodeKey, StringComparer.Ordinal)
-            .Where(g => g.Select(EditionSignature).Distinct(StringComparer.Ordinal).Count() > 1)
+            .Where(g =>
+            {
+                // Whether the letters count is decided per NUMBER, not per file: a part
+                // enumeration starts at "a", and a lone letter from further along is noise.
+                var letters = g.Select(SuffixLetter).Where(c => c.HasValue).Select(c => c!.Value)
+                    .Distinct().OrderBy(c => c).ToList();
+                var useSuffix = AreParts(letters);
+                return g.Select(e => EditionSignature(e, useSuffix))
+                    .Distinct(StringComparer.Ordinal).Count() > 1;
+            })
             .Select(g => g.Key)
             .ToHashSet(StringComparer.Ordinal);
         // Count GROUPS per series, not rows: "3 episodes with copies" is the number that
