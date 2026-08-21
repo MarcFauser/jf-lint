@@ -143,7 +143,7 @@ public static class MissingScan
     private static List<Item> FetchMissing(JellyfinClient client, string userId, ScanState state)
     {
         var query = "/Items?Recursive=true&IncludeItemTypes=Episode&IsMissing=true"
-            + "&Fields=PremiereDate,SeriesId,SeasonId"
+            + "&Fields=PremiereDate,SeriesId,SeasonId&EnableImages=false"
             + "&SortBy=SeriesSortName,ParentIndexNumber,IndexNumber&SortOrder=Ascending"
             + (string.IsNullOrEmpty(userId) ? string.Empty : "&userId=" + userId);
 

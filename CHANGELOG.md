@@ -37,6 +37,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   Writing the rows out is what turned up the `--out` fault fixed below.
 
 ### Fixed
+- **Two scans downloaded image metadata they never look at.** The window log showed `noid` at
+  24 s, `mismatch` at 25 s and `stale` at 35 s, which reads as three slow checks. None of them
+  is slow - run on their own they take 0.1 s, 1.0 s and 6.2 s. They **wait**: the checks run
+  concurrently over one link, and six of the queries pull 145 MB between them, so a run is
+  bound by what it drags across rather than by any single check.
+  Two queries were missing `EnableImages=false` and so carried `ImageTags` and `BlurHashes`
+  for every row into code that reads neither. Measured on the exact queries, with and without:
+  `stale` **72.2 MB → 38.8 MB**, `missing` **5.6 MB → 3.0 MB**. Thirty-six megabytes off a run
+  for one parameter in two places, row counts unchanged at 2 and 4332, and `stale` alone goes
+  from 6.2 s to 3.8 s.
+  Found by grepping *every* `/Items` query for the parameter rather than by reading the two
+  that looked suspicious - 14 of 16 already had it, which is exactly why the two that did not
+  were invisible.
 - **`--out` wrote stub rows for any scan whose list is typed as the interface.** It passed the
   list as `object` so the runtime type would be used, and that settled the LIST only: its
   elements are still declared `IScanRow`, and `System.Text.Json` writes the declared type. So

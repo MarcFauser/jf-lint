@@ -51,7 +51,8 @@ public static class StalePathScan
         // what made the removal fail. Measured 2026-08-01 on one stale series: 1 item found
         // without 'Folder', 13 with it.
         var response = context.Session.Client.GetJson<ItemsResponse>(
-            "/Items?Recursive=true&IncludeItemTypes=Series,Season,Episode,Movie,Folder&Fields=Path&Limit=200000");
+            "/Items?Recursive=true&IncludeItemTypes=Series,Season,Episode,Movie,Folder&Fields=Path"
+            + "&EnableImages=false&Limit=200000");
 
         // Items without a path are virtual provider entries - the "missing episodes" the
         // first tab is about. They cannot be stale; there is nothing to be stale.
