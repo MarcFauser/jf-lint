@@ -1,7 +1,6 @@
 #nullable enable
 
 using System;
-using System.Linq;
 using JfLint.Scans;
 
 namespace JfLint.Ui;
@@ -79,21 +78,18 @@ public static class RowFacts
     };
 
     /// <summary>
-    /// The name of the folder the row points at, for the second Everything search.
+    /// The release folder the row sits in, for the "season" Everything search.
     /// </summary>
     /// <param name="row">The row.</param>
-    /// <returns>The leaf, or null.</returns>
-    public static string? FolderName(object? row)
-    {
-        var path = Path(row);
-        if (path is null)
-        {
-            return null;
-        }
-
-        var leaf = path.TrimEnd('/', '\\').Split('/', '\\').LastOrDefault();
-        return Blank(leaf);
-    }
+    /// <returns>The folder name, or null when the row has no path.</returns>
+    /// <remarks>
+    /// It used to be the last part of the path, whatever that was. On every tab whose rows
+    /// point at a FILE - duplicates, gone from disk, title is the file name, subtitles - that
+    /// is the file, so the button searched one exact file name and found the one file already
+    /// on screen. The season is the folder holding it, which is the same folder the series
+    /// button picks; the two differ only in that this one is not trimmed to the series.
+    /// </remarks>
+    public static string? ReleaseFolderName(object? row) => Blank(ReleaseFolder(Path(row)));
 
     /// <summary>
     /// The series part of a name, for an Everything search.
@@ -125,13 +121,13 @@ public static class RowFacts
     /// </para>
     /// </remarks>
     public static string? SeriesSearchTerm(object? row)
-        => SeriesFromPath(Path(row)) ?? SeriesPart(SeriesName(row));
+        => SeriesPart(ReleaseFolder(Path(row))) ?? SeriesPart(SeriesName(row));
 
     /// <summary>
-    /// The release folder in a path, trimmed to the series.
+    /// The release folder a path points into.
     /// </summary>
     /// <param name="path">The row's path, pointing at a file or at a folder.</param>
-    /// <returns>The term, or null when the row has no path.</returns>
+    /// <returns>The folder name, or null when there is no path.</returns>
     /// <remarks>
     /// <para>
     /// A file name is skipped in favour of its folder: a release like <c>tvs-…-s01e01.mkv</c>
@@ -150,7 +146,7 @@ public static class RowFacts
     /// match. The step limit is a belt for a name that does.
     /// </para>
     /// </remarks>
-    private static string? SeriesFromPath(string? path)
+    private static string? ReleaseFolder(string? path)
     {
         if (path is null)
         {
@@ -187,7 +183,7 @@ public static class RowFacts
             }
         }
 
-        return SeriesPart(segments[index]);
+        return segments[index];
     }
 
     /// <summary>Cuts a release name down to its series part.</summary>
@@ -222,7 +218,7 @@ public static class RowFacts
         MissingRow m => Blank(m.Series) is { } series
             ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{series} S{m.Season:D2}")
             : null,
-        _ => FolderName(row)
+        _ => ReleaseFolderName(row)
     };
 
     /// <summary>Whether a row is a real finding rather than an empty group's placeholder.</summary>

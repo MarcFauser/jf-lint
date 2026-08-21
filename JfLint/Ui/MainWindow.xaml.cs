@@ -1889,7 +1889,7 @@ public partial class MainWindow : Window
     {
         if (row is not MissingRow missing)
         {
-            Everything(RowFacts.FolderName(row));
+            Everything(RowFacts.ReleaseFolderName(row));
             return;
         }
 

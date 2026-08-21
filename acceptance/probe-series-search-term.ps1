@@ -1,6 +1,6 @@
 #Requires -Version 7.0
 <#
-    What does the "Everything: series" button hand to Everything?
+    What do the two Everything buttons hand to Everything?
 
     The complaint: it searched the name in the row, which is the title Jellyfin displays -
     translated on most tabs. "Dark Matter - Der Zeitenlaeufer" exists nowhere on disk, where
@@ -93,6 +93,45 @@ $row2.JellyfinFolder = ''
 $ist2 = [JfLint.Ui.RowFacts]::SeriesSearchTerm($row2)
 if ($ist2 -ceq 'Dark Matter') { '  ok      without a path it falls back to the name' }
 else { '  FAILED  fallback gave: {0}' -f $ist2; $fail++ }
+
+
+# --- and the "Everything: season" button, which picks the SAME folder untrimmed -------------
+#
+# It used to hand over the last part of the path. On every tab whose rows point at a file that
+# is the file, so the button searched one exact file name and found the file already on screen.
+
+$seasonCases = @(
+    @{ Was = 'file in a release folder -> the folder, not the file'
+       Pfad = $cases[0].Pfad
+       Soll = 'Dark.Matter.2015.S01.German.AC3D.DL.1080p.BDRip.x265.Repack-FuN' }
+    @{ Was = 'one folder per episode -> the season above it'
+       Pfad = $cases[3].Pfad
+       Soll = 'Star.Trek.The.Next.Generation.TNG.Remastered.S01.German.DD20.DL.FS.1080p.BluRay.x264-TVS' }
+    @{ Was = 'bare S01 folder -> the folder that has a name'
+       Pfad = $cases[2].Pfad
+       Soll = 'Parker.Lewis.Der.coole.von.der.Schule.1990.S01-S03.German.AC3.DVDRip.x264-iND' }
+    @{ Was = 'row already pointing at a folder -> unchanged'
+       Pfad = $cases[6].Pfad
+       Soll = 'JAG.Im.Auftrag.der.Ehre.1995.S06.German.DL.720p.HDTV.x264-ATAX' }
+)
+
+foreach ($c in $seasonCases) {
+    $row = [JfLint.Row]::new()
+    $row.JellyfinFolder = $c.Pfad
+    $ist = [JfLint.Ui.RowFacts]::ReleaseFolderName($row)
+    $ok = $ist -ceq $c.Soll
+    '  {0}  season: {1}' -f $(if ($ok) { 'ok     ' } else { 'FAILED ' }), $c.Was
+    if (-not $ok) { '            soll: {0}' -f $c.Soll; '            ist : {0}' -f $ist; $fail++ }
+}
+
+# The control for this half: the old behaviour was the leaf of the path, so on a row pointing
+# at a file the term must not be a file name. Without this a rule that returned the leaf could
+# still pass the folder case above.
+$row3 = [JfLint.Row]::new()
+$row3.JellyfinFolder = $cases[0].Pfad
+$ist3 = [JfLint.Ui.RowFacts]::ReleaseFolderName($row3)
+if ($ist3 -like '*.mkv') { '  FAILED  the season term is still a file name'; $fail++ }
+else { '  ok      the season term is not a file name' }
 
 ''
 if ($fail -eq 0) { '  PASSED' } else { '  {0} CHECK(S) FAILED' -f $fail; exit 1 }

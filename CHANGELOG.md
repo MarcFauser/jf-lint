@@ -84,6 +84,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   through, which is less than this normally gets.
 
 ### Fixed
+- **"Everything: season" searched a file name instead of the season folder.** It handed over
+  the last part of the path, and on every tab whose rows point at a *file* - duplicates, gone
+  from disk, title is the file name, subtitles - that is the file. So the button searched one
+  exact file name and found the one file already on screen, which is the same defect the
+  series button had and the same one `ARCHITECTURE.md` describes away: "season" is meant to be
+  the whole season folder name.
+  Both buttons now pick the same folder and differ only in the trim, so a library with one
+  folder per episode gets the season above rather than the episode's own
+  (`Star.Trek.The.Next.Generation.TNG.Remastered.S01.German.…`, not
+  `Star.Trek.TNG.S01E01E02.…`), and a bare `S01` folder climbs to the folder that has a name.
+  A row already pointing at a folder is unchanged, which is what the other tabs relied on.
 - **"Everything: series" searched the name on screen instead of the one on disk.** The row
   carries the title Jellyfin displays, which on most tabs is translated: `Dark Matter - Der
   Zeitenläufer` exists nowhere on a disk whose folders are called `Dark.Matter.2015.Sxx`, so
