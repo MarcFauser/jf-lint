@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [1.6.0](#160---2026-08-23) - 2026-08-23
 - [1.5.0](#150---2026-07-31) - 2026-07-31
 - [1.4.3](#143---2026-07-31) - 2026-07-31
 - [1.4.2](#142---2026-07-31) - 2026-07-31
@@ -22,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [1.6.0] - 2026-08-23
 
 ### Added
 - **`CA1305` is an error now — a number or date formatted without an `IFormatProvider` fails
