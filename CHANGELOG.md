@@ -50,6 +50,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   would otherwise run.
 
 ### Added
+- **`Rename-LocalPosters.ps1`** — puts an underscore in FRONT of every local poster the new tab
+  lists, so Jellyfin stops preferring it. The underscore goes in front rather than at the end
+  because the library already uses `_c`, `_l` and `_r` for centre, left and right views of a
+  cover; a suffix would collide with a scheme that means something.
+  It works for a reason read out of `LocalImageProvider.cs` rather than tried out: there are
+  exactly two ways a local image is found — a file named like the video, and one of `poster`,
+  `folder`, `cover`, `default`, `movie`/`show` — and an arbitrary image in the folder is not
+  picked up at all. A leading underscore defeats both.
+  Same shape as `Flatten-EpisodeFolders.ps1`, deliberately: dry run by default, `-Apply` to act,
+  a journal written **before** the first rename, `-Undo` to put everything back. Nothing is
+  deleted, and the whole plan is validated first — a missing source or an existing target name
+  aborts the run rather than leaving it half done, because a journal that describes a state
+  never reached is worse than no journal. It never contacts the server; the refresh afterwards
+  is a separate, deliberate step, and the journal carries the item ids for it.
+
 - **A tab for where each poster comes from.** Jellyfin prefers a local image over one it
   fetched, and it finds a local image by NAME — `cover.jpg`, `poster.jpg`, `folder.jpg`, or a
   file called like the video. Scene releases ship exactly such a file: a thumbnail of about
