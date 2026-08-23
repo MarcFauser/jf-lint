@@ -47,6 +47,17 @@ public static class LocalImageScan
     private const int UsableWidth = 400;
 
     /// <summary>
+    /// Above this width-to-height ratio an image is not a poster.
+    /// </summary>
+    /// <remarks>
+    /// A hair over square rather than a real threshold, because there is nothing in between:
+    /// measured over 3,932 entries, 3,795 are portrait, 107 are between 2.37:1 and 2.41:1,
+    /// and NOT ONE is square-ish. The gap is the finding - anything not portrait here is a
+    /// video frame in scope, so where exactly the line sits does not matter.
+    /// </remarks>
+    private const double Landscape = 1.05;
+
+    /// <summary>
     /// Lists every movie and series whose primary image is not one Jellyfin downloaded.
     /// </summary>
     /// <param name="context">The session and progress.</param>
@@ -147,10 +158,32 @@ public static class LocalImageScan
             };
         }
 
-        if (path.StartsWith(metadataRoot, StringComparison.Ordinal)) { return null; }
-
         var width = primary.Width ?? 0;
         var height = primary.Height ?? 0;
+
+        if (path.StartsWith(metadataRoot, StringComparison.Ordinal))
+        {
+            // Jellyfin's own image, so nothing to rename - but it may not be a POSTER. A
+            // primary at 2.39:1 is a film frame or a backdrop that ended up in the poster
+            // slot, and it makes the tile the wrong shape in every view. Measured on this
+            // library: 107 of 3,932, all of them between 2.37:1 and 2.41:1, which is cinema
+            // scope rather than anything a cover would be.
+            return height > 0 && (double)width / height > Landscape
+                ? new Row
+                {
+                    ItemId = item.Id ?? string.Empty,
+                    Series = item.Name ?? string.Empty,
+                    Finding = lang.T(
+                        "TabLocalImageFindingWide",
+                        Kind(lang, item.Type),
+                        width.ToString(CultureInfo.InvariantCulture),
+                        height.ToString(CultureInfo.InvariantCulture)),
+                    JellyfinFolder = item.Path ?? string.Empty,
+                    Rank = 3,
+                    SortKey = "88888 " + (item.Name ?? string.Empty)
+                }
+                : null;
+        }
 
         return new Row
         {
@@ -194,14 +227,16 @@ public static class LocalImageScan
         {
             lang.T("TabLocalImageGroupTiny", rows.Count(r => r.Rank == 0)),
             lang.T("TabLocalImageGroupOk", rows.Count(r => r.Rank == 1)),
-            lang.T("TabLocalImageGroupNone", rows.Count(r => r.Rank == 2))
+            lang.T("TabLocalImageGroupNone", rows.Count(r => r.Rank == 2)),
+            lang.T("TabLocalImageGroupWide", rows.Count(r => r.Rank == 3))
         };
 
         var formats = new[]
         {
             lang.T("TabLocalImageGroupTiny", GroupHeading.CountSlot),
             lang.T("TabLocalImageGroupOk", GroupHeading.CountSlot),
-            lang.T("TabLocalImageGroupNone", GroupHeading.CountSlot)
+            lang.T("TabLocalImageGroupNone", GroupHeading.CountSlot),
+            lang.T("TabLocalImageGroupWide", GroupHeading.CountSlot)
         };
 
         var totals = new int[titles.Length];

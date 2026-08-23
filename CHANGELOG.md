@@ -100,6 +100,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   hidden the larger half of its own subject.
   Cross-checked against an independent PowerShell measurement of the same question: 145 + 178 +
   272, the same numbers down the line.
+  A fourth group came later and is now the biggest: **the poster is landscape**. 107 entries
+  carry a primary image between 2.37:1 and 2.41:1 — cinema scope, so a film frame or a backdrop
+  that ended up in the poster slot, and the tile is the wrong shape everywhere it appears. The
+  threshold sits just over square only because there is nothing in between: 3,795 portrait, 107
+  in scope, and **not one square-ish**. That gap is the finding; where exactly the line falls
+  does not matter.
+  These survive every gentle treatment, which is the same measured rule from the other side:
+  they HAVE an image, so `replaceAllImages=false` will not touch them and only `true` reaches
+  them. Of the 107 just nine had an id an active fetcher can use; four of those nine now have a
+  real poster, and the other five failed for a reason already documented — an IMDb id alone,
+  which none of this library's fetchers can look up.
 
 ### Changed
 - **A path column too narrow for its value now loses its START, not its end.** Every row of one

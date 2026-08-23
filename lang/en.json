@@ -225,6 +225,8 @@
   "TabLocalImageGroupTiny": "Too small for a poster, under 400 px ({0})",
   "TabLocalImageGroupOk": "A local file, but a usable size ({0})",
   "TabLocalImageGroupNone": "No poster at all ({0})",
+  "TabLocalImageGroupWide": "The poster is landscape — a film frame, not a cover ({0})",
+  "TabLocalImageFindingWide": "{0}: the primary image is {1}×{2} — landscape, so not a poster",
   "TabLocalImageError": "could not be asked: {0}",
   "TabLocalImageEmpty": "— nothing found —",
   "TabYearHeader": "Year does not fit",

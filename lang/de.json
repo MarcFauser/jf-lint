@@ -225,6 +225,8 @@
   "TabLocalImageGroupTiny": "Zu klein für ein Poster, unter 400 px ({0})",
   "TabLocalImageGroupOk": "Lokale Datei, aber brauchbare Größe ({0})",
   "TabLocalImageGroupNone": "Gar kein Poster ({0})",
+  "TabLocalImageGroupWide": "Das Poster ist querformatig — ein Filmbild, kein Cover ({0})",
+  "TabLocalImageFindingWide": "{0}: das Primärbild ist {1}×{2} — querformatig, also kein Poster",
   "TabLocalImageError": "nicht abfragbar: {0}",
   "TabLocalImageEmpty": "— nichts gefunden —",
   "TabYearHeader": "Jahr passt nicht",
