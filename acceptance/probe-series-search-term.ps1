@@ -65,6 +65,15 @@ $cases = @(
 )
 
 $fail = 0
+
+# Before judging anything: was there anything to judge? An empty case list walks through every
+# loop below without a word and prints PASSED. A control on the comparison proves the verdict
+# works, not that data reached it.
+if ($cases.Count -lt 7) {
+    '  FAILED  the case list is short ({0} of 7) - the run below would pass on nothing' -f $cases.Count
+    exit 1
+}
+
 foreach ($c in $cases) {
     $row = [JfLint.Row]::new()
     $row.Series = $c.Name
@@ -114,6 +123,11 @@ $seasonCases = @(
        Pfad = $cases[6].Pfad
        Soll = 'JAG.Im.Auftrag.der.Ehre.1995.S06.German.DL.720p.HDTV.x264-ATAX' }
 )
+
+if ($seasonCases.Count -lt 4) {
+    '  FAILED  the season case list is short ({0} of 4)' -f $seasonCases.Count
+    exit 1
+}
 
 foreach ($c in $seasonCases) {
     $row = [JfLint.Row]::new()

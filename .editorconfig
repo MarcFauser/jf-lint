@@ -1,0 +1,22 @@
+root = true
+
+[*.cs]
+
+# CA1305 - a number or a date formatted without an IFormatProvider follows whatever culture
+# the machine happens to run. On this machine that is de-DE, which uses ":" as the time
+# separator and would therefore never show the fault; 21 installed cultures use "." instead,
+# and a date written as 14.05.07 comes back as nonsense. The same applies to numbers: written
+# with a decimal comma, read back invariant, and the value is off by a factor of ten with no
+# error anywhere.
+#
+# Enabled on 2026-08-23 after an audit found ZERO violations - so it costs nothing today and
+# is a guard from here on. It was verified to fire: a deliberate v.ToString("F1") failed the
+# build with CA1305 before this line was believed.
+#
+# CA1307 and CA1308 from the same category are deliberately NOT enabled. They are about
+# string comparison, not about numbers or dates: 2 places would gain an explicit
+# StringComparison, 8 would swap ToLowerInvariant for ToUpperInvariant - and those 8 sit in
+# EditionSignature, Tokenize and Squish, the matching logic that took the longest to get
+# right. No behaviour changes for ASCII release names, so it would be churn where churn is
+# most expensive.
+dotnet_diagnostic.CA1305.severity = error

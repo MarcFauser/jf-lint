@@ -64,6 +64,15 @@ function Run($stage) {
 $route = Run 1
 $own = Run 3
 
+# The comparison below is trivially true when both sides are empty, and so is every check
+# that follows. A control on the VERDICT proves the judgement works; it says nothing about
+# whether data was put in front of it. So the line is checked before anything is judged.
+if (@($route.Zeilen).Count -eq 0 -or @($own.Zeilen).Count -eq 0) {
+    '  FEHLER  eine der beiden Stufen lieferte gar keine Zeilen ({0} / {1}) -' -f @($route.Zeilen).Count, @($own.Zeilen).Count
+    '          der Vergleich waere leer und trotzdem gruen.'
+    exit 1
+}
+
 '  ueber die Plugin-Route : {0,3} Zeilen in {1,5:N1} s   (Rueckfaelle {2})' -f @($route.Zeilen).Count, $route.Sekunden, $route.Fallbacks
 '  hier gerechnet         : {0,3} Zeilen in {1,5:N1} s   (Rueckfaelle {2})' -f @($own.Zeilen).Count, $own.Sekunden, $own.Fallbacks
 ''

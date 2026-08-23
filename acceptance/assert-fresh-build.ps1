@@ -66,4 +66,26 @@ function Assert-FreshBuild([string]$Dll) {
         throw ("the build is older than the sources - {0} changed {1:HH:mm:ss}, the dll is from {2:HH:mm:ss}. Run build.cmd, or this check would pass on code nobody runs." -f
             $newest.Name, $newest.LastWriteTime, (Get-Item -LiteralPath $Dll).LastWriteTime)
     }
+
+    # The other stale artefact, and this one fails much later and much less clearly. The
+    # config is compiled once into jf-lint-config.cache.dll. Is that cache missing or older
+    # than the dll, Session.Open compiles it with Roslyn - inside a PowerShell process that
+    # has already loaded a different Microsoft.CodeAnalysis. The runspace then dies with
+    # "the located assembly's manifest definition does not match the assembly reference",
+    # which names neither the config nor the cache and sends the reader hunting for a version
+    # conflict that is not the point.
+    #
+    # Measured on 2026-08-23: after a rebuild the cache was 12:22 and the dll 12:36, and every
+    # probe that opens a session broke. Running the exe once - it compiles in its own process,
+    # where no other Roslyn is loaded - rebuilt the cache and they all passed again. So the
+    # failure is not "probes cannot open a session", as it was written down before; it is
+    # "not with a cache older than the build".
+    $repoRoot = [System.IO.Path]::GetDirectoryName($sourceDir)
+    $cache = Join-Path $repoRoot 'jf-lint-config.cache.dll'
+    $cacheTime = if (Test-Path -LiteralPath $cache) { (Get-Item -LiteralPath $cache).LastWriteTimeUtc } else { [datetime]::MinValue }
+    if ($cacheTime -lt $built) {
+        throw ("the config cache is older than the build - cache {0}, dll {1:HH:mm:ss}. Run jf-lint.exe once (any scan) so it recompiles the config in its own process; opening a session from here would die on a Microsoft.CodeAnalysis version clash instead." -f
+            $(if ($cacheTime -eq [datetime]::MinValue) { 'missing' } else { $cacheTime.ToLocalTime().ToString('HH:mm:ss') }),
+            (Get-Item -LiteralPath $Dll).LastWriteTime)
+    }
 }

@@ -8,6 +8,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **`CA1305` is an error now — a number or date formatted without an `IFormatProvider` fails
+  the build.** Raised by the plugin side, which measured it: a bare `:` in a .NET format
+  string is not a colon, it is the current culture's time separator, and 21 installed cultures
+  put a `.` there. On this machine the culture is `de-DE`, which happens to use `:` as well —
+  so the fault would never show locally and no test would catch it. The number half is the
+  same trap from the other end: written with a decimal comma, read back invariant, and the
+  value is off by a factor of ten with no error anywhere.
+  The audit found **nothing to fix**. The state files were checked as artefacts rather than by
+  reading code — `"Zoom": 1.4`, `359.9961904761906`, `"Added": "2026-07-24"`, zero decimal
+  commas, zero dotted times — and the one hand-formatted persisted number, the column widths,
+  already passes `InvariantCulture` on both the write and the read. All three date and time
+  format strings already carry it too. A run under `da-DK` reproduced the failure
+  (`14.05.07`) and showed the shapes the tool uses are immune.
+  Then the analyzer was asked the same question rather than trusted to agree: a rebuild with
+  the globalization category on reports 20 diagnostics and **zero `CA1305`**, which is the
+  positive control for the instrument as much as the answer. Enabling the rule therefore costs
+  nothing today and guards from here on. It was verified to fire before it was believed — a
+  deliberate `value.ToString("F1")` failed the build with `CA1305`.
+  `CA1307` and `CA1308` from the same category stay off. They are about string comparison, not
+  numbers: two places would gain an explicit `StringComparison`, eight would swap
+  `ToLowerInvariant` for `ToUpperInvariant` — and those eight sit in `EditionSignature`,
+  `Tokenize` and `Squish`, the matching logic that took longest to get right, with no
+  behaviour change for ASCII release names.
+- **The acceptance checks assert that data reached them, not just that their verdict works.**
+  Also from the plugin side, and it is the sharper half of the same lesson: a control on the
+  *predicate* proves the judgement functions; it says nothing about whether anything was put
+  in front of it. Their suite passed a check that saw one row instead of 99,029 because an
+  `@(…)` had wrapped the result twice, and "none of these rows contains a `%`" was trivially
+  true. `check-flatten.ps1` compares two stages and would have called two empty stages equal;
+  it now refuses before judging. `probe-series-search-term.ps1` would have walked through an
+  empty case list and printed PASSED; it now counts the cases first.
+- **`assert-fresh-build.ps1` also refuses a stale config cache.** It already guarded the one
+  build artefact that fails silently; this is the other one, which fails loudly but in the
+  wrong place. `Session.Open` compiles the config into `jf-lint-config.cache.dll`, and if that
+  cache is older than the dll it recompiles with Roslyn — inside a PowerShell process that has
+  already loaded a different `Microsoft.CodeAnalysis`. The runspace then dies with "the
+  located assembly's manifest definition does not match the assembly reference", naming
+  neither the config nor the cache.
+  Measured: after a rebuild the cache was 12:22 against a 12:36 dll and every session-opening
+  probe broke; running the exe once, which compiles in its own process, fixed all of them.
+  That also corrects what was written here before — the probes do not fail *because* they open
+  a session, they fail with a cache older than the build. The guard was made to fire and then
+  to stay quiet, both measured.
 - **A tab for folders the library shows with nothing playable below them.** A release folder
   whose video was deleted does not disappear: whatever is still lying in it keeps it a folder
   on disk, so Jellyfin keeps an entry that holds nothing. Measured against the disk before the
