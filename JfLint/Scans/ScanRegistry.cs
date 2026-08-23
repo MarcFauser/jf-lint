@@ -68,6 +68,11 @@ public static class ScanRegistry
         ["filetitle"] = new("filetitle", FileTitleScan.Run),
         ["flatten"] = new("flatten", PerEpisodeFolderScan.Run),
             ["childless"] = new("childless", ChildlessFolderScan.Run),
+
+            // One request per movie and series - about 12 ms each, so a few seconds in
+            // parallel. It is the only way to ask WHICH FILE an image came from; no /Items
+            // field carries an image path, only the hash.
+            ["localimage"] = new("localimage", LocalImageScan.Run),
             ["mismatch"] = new("mismatch", MismatchScan.Run),
             ["unassigned"] = new("unassigned", UnassignedScan.Run),
 

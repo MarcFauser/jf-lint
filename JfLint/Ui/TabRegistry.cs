@@ -239,6 +239,11 @@ public static class TabRegistry
         { FirstGroupIsSevere = true },
         new("Flatten", "flatten", "TabFlattenHeader", "TabFlattenHint", FindingColumns)
         { FirstGroupIsSevere = true },
+        // Next to the title tab because it is the same kind of damage from the other side:
+        // there a scene file supplied the NAME, here it supplies the PICTURE.
+        new("LocalImage", "localimage", "TabLocalImageHeader", "TabLocalImageHint", FindingColumns)
+        { FirstGroupIsSevere = true },
+
         new("Subs", "subtitles", "TabSubsHeader", "TabSubsHint", FindingColumns)
         { ScanButtonKey = "TabSubsScan", ScanNoticeKey = "StScanFolders" },
         new("Stale", "stale", "TabStaleHeader", "TabStaleHint", FindingColumns),

@@ -49,6 +49,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   still not the same as being stale — an unreadable source directory does not stop a tool that
   would otherwise run.
 
+### Added
+- **A tab for where each poster comes from.** Jellyfin prefers a local image over one it
+  fetched, and it finds a local image by NAME — `cover.jpg`, `poster.jpg`, `folder.jpg`, or a
+  file called like the video. Scene releases ship exactly such a file: a thumbnail of about
+  90×140 next to the video, named after the release. So the release's screenshot silently wins
+  over the 2000×3000 poster the provider would have supplied. Nothing is logged, nothing is
+  broken, and the only symptom is a library that looks bad. Measured here: 538 entries, 143 of
+  them under 200 px wide.
+  It does not guess at file names. It asks the server which file each image actually came from
+  and compares that against the metadata folder — which is read from `/System/Info` rather than
+  assumed, because hard-coding `/var/lib/jellyfin` would have made the answer wrong on any
+  other installation. One request per entry, about 12 ms, so 3,932 movies and series take 5 s
+  in parallel; the 30,000 episodes are deliberately not asked, since an episode thumbnail from
+  the media folder is normal.
+  Three groups, and the third is the one that was not in the plan: **no poster at all**. That is
+  what renaming the local file leaves behind — Jellyfin does not fall back to the provider on
+  its own, so the entry simply has none until something refreshes it. It went from 57 to 272
+  within an hour of a batch rename, and a tab showing only the remaining local files would have
+  hidden the larger half of its own subject.
+  Cross-checked against an independent PowerShell measurement of the same question: 145 + 178 +
+  272, the same numbers down the line.
+
 ### Changed
 - **A path column too narrow for its value now loses its START, not its end.** Every row of one
   library begins with the same hundred characters — mount point, share, disk — and what tells the
