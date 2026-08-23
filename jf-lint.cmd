@@ -19,6 +19,15 @@ rem  timestamp against the sources and says "run build.cmd" instead - free, and
 rem  it cannot be forgotten.
 rem ---------------------------------------------------------------------------
 
+rem  DEBUG on purpose, and stated here rather than left to be inferred: build.cmd passes
+rem  -c Debug, so this path and that build are the same thing by agreement instead of by
+rem  coincidence. They used to agree only because "dotnet build" with no -c produces Debug -
+rem  and the day someone built Release instead, this launcher kept starting a stale exe that
+rem  then refused to run because the sources were newer than it was.
+rem
+rem  Measured before choosing: Debug 394 ms against Release 377 ms on a real scan, same file
+rem  size. The time goes on the server and on SMB, so Release would buy 17 ms and cost the
+rem  stack traces in the crash log.
 set "HERE=%~dp0"
 set "EXE=%HERE%JfLint\bin\Debug\net10.0-windows\jf-lint.exe"
 
@@ -31,7 +40,9 @@ where dotnet >nul 2>&1
 if %ERRORLEVEL%==0 (
     echo [jf-lint info] no build yet - building once with the SDK
     pushd "%HERE%JfLint"
-    dotnet build -v q --nologo
+    rem -c Debug for the same reason as above: the very next line runs %EXE%, which is the
+    rem Debug path. Building one configuration and starting another is the whole bug.
+    dotnet build -c Debug -v q --nologo
     popd
     if exist "%EXE%" (
         "%EXE%" %*
