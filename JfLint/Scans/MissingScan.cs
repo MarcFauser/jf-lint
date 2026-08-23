@@ -46,6 +46,21 @@ public sealed record MissingRow(
 
     /// <summary>Gets false: this tab has no placeholders.</summary>
     public bool IsPlaceholder => false;
+
+    /// <summary>
+    /// Gets the SEASON heading with its count left open, for redrawing under a filter.
+    /// </summary>
+    /// <remarks>
+    /// The season level only. The series heading above it reads "3 / 24 missing", where the
+    /// pair already means missing out of the episodes the series has - a second ratio in the
+    /// same shape would look like the first one and mean something else. The season heading
+    /// has no such pair: its number is the rows underneath it, so counting what a filter left
+    /// is exactly what it already claims to say.
+    /// </remarks>
+    public string? Group2Format { get; init; }
+
+    /// <summary>Gets how many rows the season group holds before any filter.</summary>
+    public int Group2Total { get; init; }
 }
 
 /// <summary>
@@ -125,7 +140,14 @@ public static class MissingScan
                 Title: i.Name ?? string.Empty,
                 Aired: i.PremiereDate?.LocalDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty,
                 SeriesMissing: missBySeries.GetValueOrDefault(series),
-                SeriesTotal: totalBySeries.TryGetValue(series, out var t) ? t : missBySeries.GetValueOrDefault(series)));
+                SeriesTotal: totalBySeries.TryGetValue(series, out var t) ? t : missBySeries.GetValueOrDefault(series))
+            {
+                // The season heading again with its count still open, so a search can redraw
+                // it as "1/5 missing" - see GroupHeading. The series heading above is left
+                // alone on purpose; the reason is on Group2Format.
+                Group2Format = lang.T("GroupSeason", season, GroupHeading.CountSlot),
+                Group2Total = missByKey.GetValueOrDefault(key)
+            });
         }
 
         return rows;

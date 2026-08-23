@@ -122,9 +122,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   A placeholder row keeps an empty group visible without counting towards it, which is the one
   thing a plain `ItemCount` binding cannot do and the reason the count was baked in to begin
   with.
-  **Not** applied to the missing-episode tab: `3 / 24 missing` there already means missing out
-  of total episodes, and a second ratio over the top of it would say something else in the same
-  shape. Left alone deliberately rather than overlooked.
+  On the missing-episode tab it is the SEASON heading only — `Season 2   2/39 missing`. The
+  series heading above it reads `39 / 91 missing`, where the pair already means missing out of
+  the episodes the series has; a second ratio in the same shape would look like the first one
+  and mean something else, so that one is left alone. The two are easy to tell apart in
+  practice, the tight `2/39` being the filter and the spaced `39 / 91` the library.
   `acceptance/probe-group-heading.ps1` drives a real grouped view with a real filter through
   the real converter, and its controls are the cases that must NOT change — a scan that hands
   over no format, and a heading carrying digits and brackets of its own.

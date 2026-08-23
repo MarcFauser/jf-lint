@@ -106,6 +106,38 @@ $sb = {
     $r = $conv.Convert($group, [string], '1', $inv)
     Say $out 'and goes back when the filter is dropped' ($r -eq 'To be flattened (3)') $r
 
+    # ------------------------------------------------- two levels, missing episodes
+    # Series above, season below. The SEASON heading counts its rows. The SERIES heading
+    # says "3 / 24 missing" - missing out of the episodes the series has, a different
+    # figure - and is handed over with no format, so it has to survive the same filter
+    # untouched. That pair is the point of this block.
+    $two = [System.Collections.Generic.List[object]]::new()
+    foreach ($e in @('S02E01', 'S02E02', 'S02E03')) {
+        $two.Add([JfLint.Scans.MissingRow]::new(
+            'Chicago Fire   3 / 24 missing',
+            'Season 2   3 missing',
+            'Chicago Fire', 'sid', 'seid', 2, 1, $e, 'title', '2020-01-01', 3, 24))
+    }
+
+    foreach ($row in $two) {
+        $row.Group2Format = 'Season 2   ' + $slot + ' missing'
+        $row.Group2Total = 3
+    }
+
+    $twoView = [System.Windows.Data.CollectionViewSource]::GetDefaultView($two)
+    $twoView.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('Group'))
+    $twoView.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('Group2'))
+    $twoView.Filter = [Predicate[object]]{ param($x) $x.Code -eq 'S02E02' }
+
+    $outer = @($twoView.Groups)[0]
+    $inner = @($outer.Items)[0]
+
+    $r = $conv.Convert($inner, [string], '2', $inv)
+    Say $out 'the season heading counts what is left' ($r -eq 'Season 2   1/3 missing') $r
+
+    $r = $conv.Convert($outer, [string], '1', $inv)
+    Say $out 'the series heading above it is left alone' ($r -eq 'Chicago Fire   3 / 24 missing') $r
+
     # No leading comma. The comma is for surviving ONE unroll, and there is none to survive
     # here: the runspace hands its pipeline output straight to Invoke(), so a wrapped array
     # arrives as a single object and every count taken of it reads 1.
@@ -124,7 +156,7 @@ if ($lines.Count -eq 0) { '  FAILED  the run produced nothing'; exit 1 }
 $lines | ForEach-Object { $_ }
 
 # The line before the verdict: were all the checks even reached?
-if ($lines.Count -lt 8) { '  FAILED  only {0} of 8 checks ran' -f $lines.Count; exit 1 }
+if ($lines.Count -lt 10) { '  FAILED  only {0} of 10 checks ran' -f $lines.Count; exit 1 }
 
 ''
 $bad = @($lines | Where-Object { $_ -match 'FAILED' })
