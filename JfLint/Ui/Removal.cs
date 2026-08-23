@@ -50,37 +50,101 @@ public static class Removal
     /// <param name="rows">What the user picked.</param>
     /// <returns>The entries a removal would walk, in the order it would walk them.</returns>
     /// <remarks>
+    /// <para>
     /// Order is the point. Each row already carries its own descendants deepest first,
     /// because <c>DeleteItem</c> hands an item and ALL its recursive children to the
     /// repository in one batch - and that batch is what trips the UserData unique-constraint
     /// bug on 10.11.x. One call per entry, children before parents, avoids it.
+    /// </para>
+    /// <para>
+    /// Two scans fill <see cref="Row.Victims"/> themselves, because they already know what
+    /// hangs below a finding. Every other row gets a SEED instead: no id, just its path, which
+    /// <see cref="Expand"/> resolves against the database at click time into whatever is
+    /// actually under it. That is what makes the button work on every tab rather than on two -
+    /// and it stays honest, because the confirmation lists each resolved entry before anything
+    /// is removed.
+    /// </para>
+    /// <para>
+    /// A path is all it takes, and deliberately not "a path AND an item id". Requiring an id
+    /// looked tidier and was measured to be wrong: the flatten tab fills one on the fourteen
+    /// series Jellyfin mis-resolved and none on the ninety it merely made a mess of, so the
+    /// button would have stayed off for ninety of a hundred and four rows - the same blind
+    /// spot in a new place.
+    /// </para>
+    /// <para>
+    /// A missing episode still gets nothing, and that falls out rather than being listed: it
+    /// has no path, because it has no file. The unassigned-folders tab is named explicitly,
+    /// being the one whose path is a library ROOT rather than an entry's.
+    /// </para>
+    /// <para>
+    /// The seed carries no Windows path on purpose. <see cref="BackOnDisk"/> only blocks what
+    /// has one, and it is meant for the tab whose finding IS "the path is gone" - where a path
+    /// that came back means the scan is stale. On every other tab the path being there is
+    /// normal, and checking it would block every removal the button now offers.
+    /// </para>
     /// </remarks>
     public static List<Victim> Collect(IEnumerable<object?> rows)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var victims = new List<Victim>();
         foreach (var row in rows)
         {
-            // A row the database no longer holds is skipped, which greys the button out when
-            // nothing else is selected. Offering to delete something that is already gone can
-            // only end in an error the user has to interpret - and the row says what does
-            // help: clearing the server's cached folders.
-            if (row is not Row { IsPlaceholder: false, CacheOnly: false } finding)
+            if (!RowFacts.IsActionable(row))
             {
                 continue;
             }
 
-            foreach (var victim in finding.Victims)
+            // A row the database no longer holds is skipped, which greys the button out when
+            // nothing else is selected. Offering to delete something that is already gone can
+            // only end in an error the user has to interpret - and the row says what does
+            // help: clearing the server's cached folders.
+            if (row is Row { CacheOnly: true })
             {
-                if (!string.IsNullOrEmpty(victim.Id) && seen.Add(victim.Id))
+                continue;
+            }
+
+            if (row is Row { Victims.Count: > 0 } finding)
+            {
+                foreach (var victim in finding.Victims)
                 {
-                    victims.Add(victim);
+                    if (!string.IsNullOrEmpty(victim.Id) && seen.Add(victim.Id))
+                    {
+                        victims.Add(victim);
+                    }
                 }
+
+                continue;
+            }
+
+            // The unassigned-folders tab is the one whose path is not an entry's. Both its
+            // groups name a library ROOT - one Jellyfin does not know about, or one whose
+            // configured path is gone - and resolving that could hand back the library item
+            // itself. The finding there is about the library's configuration, and the fix is
+            // in its settings.
+            if (row is Scans.UnassignedRow || RowFacts.Path(row) is not { } path)
+            {
+                continue;
+            }
+
+            if (seenPaths.Add(path))
+            {
+                victims.Add(new Victim(string.Empty, SeedType, RowFacts.SeriesName(row) ?? path, path, null));
             }
         }
 
         return victims;
     }
+
+    /// <summary>
+    /// The type on a seed - a stand-in for "whatever the database holds under this path".
+    /// </summary>
+    /// <remarks>
+    /// A seed never reaches <see cref="Run"/>: <see cref="Expand"/> drops everything without
+    /// an id once it has resolved it. The name exists so a seed is recognisable in a debugger
+    /// rather than being an empty string among real types.
+    /// </remarks>
+    private const string SeedType = "Path";
 
     /// <summary>
     /// Everything Jellyfin holds below the picked entries, as the server has it now.
@@ -160,7 +224,10 @@ public static class Removal
             }
         }
 
-        return Order(all);
+        // The seeds go here. They were never entries - they said "everything under this path",
+        // and by now the path has answered. Leaving them in would send a DELETE for an empty
+        // id and count its failure against the run.
+        return Order(all.Where(v => !string.IsNullOrEmpty(v.Id)));
     }
 
     /// <summary>

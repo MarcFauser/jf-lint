@@ -1842,6 +1842,15 @@ public partial class MainWindow : Window
     /// <param name="victims">Everything to remove, deepest first.</param>
     private void RemoveConfirmed(IReadOnlyList<Victim> victims)
     {
+        // A row that only named a path can resolve to nothing - the database holds no entry
+        // under it. That is an answer, not an error, and it has to be said rather than shown
+        // as a confirmation dialog listing zero entries.
+        if (victims.Count == 0)
+        {
+            Status_Text.Text = Lang.T("StRemoveNothingUnderPath");
+            return;
+        }
+
         var blocked = Removal.BackOnDisk(victims);
         if (!Removal.Confirm(this, Lang, victims, blocked, _zoom))
         {

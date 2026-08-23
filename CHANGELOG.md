@@ -24,6 +24,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **"Remove from Jellyfin (files are kept)" works on every tab that has entries behind it,
+  not on two.** Only two scans fill the list of entries a row stands for, and the button asked
+  for nothing else — so on "one folder per episode", "name ≠ folder", "no provider id" and the
+  rest it was permanently grey. A row without a list of its own now hands over a SEED instead:
+  no id, just its path, resolved against the database when the button is pressed into whatever
+  actually sits under it. For Queen Millennia that was 85 entries — one series, 42 seasons, 42
+  episodes — which is the set a rescan rebuilds cleanly. The confirmation still lists every
+  resolved entry before anything happens, and the route still cannot touch a file.
+  Two tabs stay out. A missing episode has no path because it has no file, so there is nothing
+  to remove; that falls out of the rule rather than being listed. The unassigned-folders tab is
+  named explicitly, being the one whose path is a library ROOT rather than an entry's — asking
+  a path route about it could hand back the library itself.
+  The gate was nearly "a path AND an item id", which reads tidier and was measured to be wrong:
+  the flatten scan fills an id on the fourteen series Jellyfin mis-resolved and on none of the
+  ninety it merely made a mess of, so the button would have stayed off for ninety of a hundred
+  and four rows — the same blind spot one layer down.
+  The seed deliberately carries no Windows path. `BackOnDisk` refuses a removal whose path is
+  back on disk, which is right for the tab whose finding IS "the path is gone" and would have
+  blocked every removal everywhere else, where the path being there is the normal case.
+  This overrides a rule the code states in `ChildlessFolderScan`: "a row that cannot be fixed by
+  deleting must not offer to delete". That reasoning holds — deleting an entry does not flatten
+  a folder, and the next scan brings the same structure back — but after the disk is fixed,
+  removing the stale entries and letting them rebuild is the repair, and the tool refused to do
+  it. Asked for and confirmed by the user.
+
 ## [1.6.0] - 2026-08-23
 
 ### Added
