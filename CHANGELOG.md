@@ -200,6 +200,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   through, which is less than this normally gets.
 
 ### Fixed
+- **A double-click opens the folder that was clicked, not the one above it.** Every row was
+  handed to Explorer with `/select,`, which opens the CONTAINING folder and highlights the item
+  in it. For a file that is the only thing that works — given a file as a plain argument
+  Explorer tries to open it as a folder and fails — but every row on the findings tabs points
+  at a folder, so every double-click landed one level too high.
+  Both branches are kept and both are asserted in `acceptance/probe-explorer-argument.ps1`. A
+  version that simply dropped `/select,` would pass a check that only looked at folders and
+  would silently break every row that points at a file.
 - **Sorting a grouped table no longer swaps the groups.** Clicking a column header in "one
   folder per episode" lifted the merely untidy folders above the ones Jellyfin got wrong: a
   grouped view orders its groups by whatever sort is applied to it, so the click that sorts the

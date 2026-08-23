@@ -2372,21 +2372,21 @@ public partial class MainWindow : Window
             }
 
             Status_Text.Text = Lang.T("StOpenedParent", win, parent.FullName);
-            Explore("/select,\"" + parent.FullName + "\"");
+            Explore(ExplorerCommand.Argument(parent.FullName, true));
             return;
         }
 
         Status_Text.Text = Lang.T("StOpening", win);
-        Explore("/select,\"" + win + "\"");
+        Explore(ExplorerCommand.Argument(win, Directory.Exists(win)));
     }
 
-    /// <summary>Opens Explorer with the item selected.</summary>
-    /// <param name="argument">The whole command line after the exe.</param>
+    /// <summary>Opens Explorer on something.</summary>
+    /// <param name="argument">The whole command line after the exe, from
+    /// <see cref="ExplorerCommand.Argument"/>.</param>
     /// <remarks>
     /// One argument rather than <see cref="StartDetached"/>: the comma and the quotes belong
-    /// together and <c>ArgumentList</c> would quote them apart. And <c>/select,</c> is what
-    /// selects the item in its folder - without it Explorer opens the item AS a folder,
-    /// which fails for a file.
+    /// together and <c>ArgumentList</c> would quote them apart. Which of the two forms to use
+    /// is decided in <see cref="ExplorerCommand"/>, where it can be checked.
     /// </remarks>
     private void Explore(string argument)
     {
