@@ -151,6 +151,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   through, which is less than this normally gets.
 
 ### Fixed
+- **Sorting a grouped table no longer swaps the groups.** Clicking a column header in "one
+  folder per episode" lifted the merely untidy folders above the ones Jellyfin got wrong: a
+  grouped view orders its groups by whatever sort is applied to it, so the click that sorts the
+  rows re-sorts the headings with them. Those two are not interchangeable — the first group is
+  the one that needs doing.
+  `IScanRow.Rank` goes in as the first sort key now and the clicked column as the second, so a
+  click sorts WITHIN each group and leaves their order where the scan put it. A tab whose
+  groups have no order of their own leaves every row at rank 0; the first key is then a no-op
+  and the groups follow the column, which is what one wants where the grouping is by series.
+  The work is in `JfLint.Ui.GridSort` rather than in the window, so `acceptance/probe-group-
+  order.ps1` can drive it against a real `DataGrid` with real rows — no session, no server, no
+  scan. The probe runs WPF's own sorting first as its control, and that control paid for itself
+  on the first attempt: it did **not** fire. A grouped view orders its groups by the first row
+  of each that the sort puts forward, and the alphabetically first series happened to sit in
+  the first group already, so the groups stayed put on their own and the fix "passed" against a
+  table that never moved. The wanted-first group holds the late names now and the complaint
+  reproduces, which is the only thing that makes the second run mean anything.
 - **"One folder per episode" measured the symptom and missed 90 of 104 series.** It asked for
   seasons whose *name* looks like a file name — which only happens when Jellyfin failed to
   place the episodes. Where the per-episode folder is called `…S01E01.…`, Jellyfin reads the

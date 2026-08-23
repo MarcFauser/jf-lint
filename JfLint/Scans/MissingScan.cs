@@ -41,6 +41,9 @@ public sealed record MissingRow(
     int SeriesMissing,
     int SeriesTotal) : IScanRow
 {
+    /// <summary>Gets 0: this tab's groups have no intended order of their own.</summary>
+    public int Rank => 0;
+
     /// <summary>Gets false: this tab has no placeholders.</summary>
     public bool IsPlaceholder => false;
 }

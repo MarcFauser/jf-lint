@@ -44,6 +44,21 @@ public interface IScanRow
     /// <summary>Gets the second-level heading, or null when the tab groups once.</summary>
     string? Group2 { get; }
 
+    /// <summary>Gets the order the groups are meant to appear in, lowest first.</summary>
+    /// <remarks>
+    /// Here rather than only on <see cref="Row"/> because the window needs it while sorting.
+    /// A grouped view orders its groups by the sort that is applied to it, so clicking a
+    /// column header used to move the second group above the first - errors below warnings,
+    /// the harmless folders above the broken ones. The grid now sorts by this first and by
+    /// the clicked column second, which keeps the groups where the scan put them and sorts
+    /// WITHIN them.
+    /// <para>
+    /// A tab whose groups have no intended order leaves it at 0 for every row; the sort is
+    /// then a no-op and the groups follow the column, which is what one wants there.
+    /// </para>
+    /// </remarks>
+    int Rank { get; }
+
     /// <summary>
     /// Gets a value indicating whether this row only holds an empty group open.
     /// </summary>

@@ -749,6 +749,9 @@ public partial class MainWindow : Window
         grid.PreviewKeyDown += OnGridPreviewKeyDown;
         grid.GotKeyboardFocus += OnGridGotFocus;
 
+        // Every tab, grouped or not - the handler returns straight away for an ungrouped one.
+        grid.Sorting += OnGridSorting;
+
         TabPage page;
         if (tab.ScanKey is null)
         {
@@ -1200,6 +1203,35 @@ public partial class MainWindow : Window
     {
         if (Mouse.LeftButton == MouseButtonState.Pressed
             || Mouse.RightButton == MouseButtonState.Pressed)
+        {
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>
+    /// Sorts inside the groups instead of re-ordering the groups.
+    /// </summary>
+    /// <param name="sender">The table whose header was clicked.</param>
+    /// <param name="e">The column it belongs to.</param>
+    /// <remarks>
+    /// <para>
+    /// A grouped view puts its groups in whatever order the sort produces, so by default
+    /// clicking a column header moved the second group above the first - the harmless folders
+    /// above the ones Jellyfin got wrong, warnings above errors. Those groups are not
+    /// interchangeable: the first one is the one that needs doing.
+    /// </para>
+    /// <para>
+    /// The sort itself is in <see cref="GridSort"/>, so that it can be exercised without a
+    /// window: a grid, a handful of rows and an assertion about the order.
+    /// </para>
+    /// <para>
+    /// Wired in code rather than through the shared style: <c>DataGrid.Sorting</c> is an
+    /// ordinary CLR event, not a routed one, so an <c>EventSetter</c> cannot carry it.
+    /// </para>
+    /// </remarks>
+    private void OnGridSorting(object sender, DataGridSortingEventArgs e)
+    {
+        if (sender is DataGrid grid && GridSort.Apply(grid, e.Column) is not null)
         {
             e.Handled = true;
         }

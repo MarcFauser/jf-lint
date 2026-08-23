@@ -30,6 +30,9 @@ public sealed record UnknownRow(
     string Path,
     int SeriesCount) : IScanRow
 {
+    /// <summary>Gets 0: this tab's groups have no intended order of their own.</summary>
+    public int Rank => 0;
+
     /// <summary>Gets null: this tab groups once.</summary>
     public string? Group2 => null;
 

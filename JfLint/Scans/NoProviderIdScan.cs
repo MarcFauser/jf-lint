@@ -30,6 +30,9 @@ public sealed record NoIdRow(
     string Series,
     string SeriesId) : IScanRow
 {
+    /// <summary>Gets 0: this tab's groups have no intended order of their own.</summary>
+    public int Rank => 0;
+
     /// <summary>Gets an empty heading: this tab is not grouped.</summary>
     public string Group => string.Empty;
 
