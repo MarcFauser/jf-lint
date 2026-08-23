@@ -111,6 +111,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   them. Of the 107 just nine had an id an active fetcher can use; four of those nine now have a
   real poster, and the other five failed for a reason already documented — an IMDb id alone,
   which none of this library's fetchers can look up.
+  The check holds only because this scan asks about movies and series, and that is now written
+  at the constant rather than left to be rediscovered: **every one of the 107 is a film, not one
+  a series**, and an episode's image is a 16:9 still by design — so the same rule one level down
+  would report thirty thousand of them as findings.
 
 ### Changed
 - **A path column too narrow for its value now loses its START, not its end.** Every row of one

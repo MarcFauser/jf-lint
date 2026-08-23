@@ -50,10 +50,20 @@ public static class LocalImageScan
     /// Above this width-to-height ratio an image is not a poster.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// A hair over square rather than a real threshold, because there is nothing in between:
     /// measured over 3,932 entries, 3,795 are portrait, 107 are between 2.37:1 and 2.41:1,
     /// and NOT ONE is square-ish. The gap is the finding - anything not portrait here is a
     /// video frame in scope, so where exactly the line sits does not matter.
+    /// </para>
+    /// <para>
+    /// It holds only because this scan asks about MOVIES AND SERIES. Whoever extends it to
+    /// episodes must drop this check rather than carry it along: an episode's image is a
+    /// 16:9 still by design, so landscape there is not a finding but the norm, and the same
+    /// rule would report some thirty thousand of them. Measured on this library: 107
+    /// landscape entries, every single one a film, not one series - which is what makes the
+    /// check meaningful at this level and meaningless one level down.
+    /// </para>
     /// </remarks>
     private const double Landscape = 1.05;
 
