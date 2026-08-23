@@ -198,7 +198,7 @@ public static class SubtitleScan
             }
 
             var parts = Path.GetFileNameWithoutExtension(file.Name).Split('.');
-            var lastPart = parts.Length > 1 ? parts[^1].ToLowerInvariant() : string.Empty;
+            var lastPart = parts.Length > 1 ? parts[^1] : string.Empty;
             var nameTwo = lastPart.Length > 0 && twoLetter.TryGetValue(lastPart, out var n) ? n : null;
 
             string? finding = null;
@@ -246,7 +246,7 @@ public static class SubtitleScan
                 var m = IdHeader.Match(line);
                 if (m.Success)
                 {
-                    return m.Groups[1].Value.ToLowerInvariant();
+                    return m.Groups[1].Value;
                 }
             }
         }
@@ -272,7 +272,7 @@ public static class SubtitleScan
         var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var ci in CultureInfo.GetCultures(CultureTypes.NeutralCultures))
         {
-            var two = ci.TwoLetterISOLanguageName?.ToLowerInvariant();
+            var two = ci.TwoLetterISOLanguageName;
             if (string.IsNullOrWhiteSpace(two) || two.Length != 2)
             {
                 continue;
@@ -281,12 +281,12 @@ public static class SubtitleScan
             map[two] = two;
             if (!string.IsNullOrEmpty(ci.ThreeLetterISOLanguageName))
             {
-                map[ci.ThreeLetterISOLanguageName.ToLowerInvariant()] = two;
+                map[ci.ThreeLetterISOLanguageName] = two;
             }
 
             if (!string.IsNullOrEmpty(ci.EnglishName))
             {
-                map[ci.EnglishName.ToLowerInvariant()] = two;
+                map[ci.EnglishName] = two;
             }
         }
 

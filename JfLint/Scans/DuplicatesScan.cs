@@ -167,12 +167,12 @@ public static class DuplicatesScan
     /// </remarks>
     /// <summary>The letter after a file's episode number, or null when it has none.</summary>
     /// <param name="e">The file.</param>
-    /// <returns>The lower-case letter.</returns>
+    /// <returns>The upper-case letter.</returns>
     private static char? SuffixLetter(DupEpisode e)
     {
         var leaf = (e.Path ?? string.Empty).Split('/', '\\').LastOrDefault() ?? string.Empty;
         var m = NumberedSuffix.Match(leaf);
-        return m.Success ? char.ToLowerInvariant(m.Groups[1].Value[0]) : null;
+        return m.Success ? char.ToUpperInvariant(m.Groups[1].Value[0]) : null;
     }
 
     /// <summary>
@@ -196,7 +196,7 @@ public static class DuplicatesScan
 
         for (var i = 0; i < letters.Count; i++)
         {
-            if (letters[i] != (char)('a' + i))
+            if (letters[i] != (char)('A' + i))
             {
                 return false;
             }
@@ -209,8 +209,11 @@ public static class DuplicatesScan
     {
         var leaf = (e.Path ?? string.Empty).Split('/', '\\').LastOrDefault() ?? string.Empty;
         var tokens = EditionMarker.Matches(leaf)
-            .Select(m => m.Groups[2].Value.ToLowerInvariant().Replace(".", string.Empty)
-                .Replace("-", string.Empty).Replace("_", string.Empty).Replace(" ", string.Empty))
+            .Select(m => m.Groups[2].Value.ToUpperInvariant()
+                .Replace(".", string.Empty, StringComparison.Ordinal)
+                .Replace("-", string.Empty, StringComparison.Ordinal)
+                .Replace("_", string.Empty, StringComparison.Ordinal)
+                .Replace(" ", string.Empty, StringComparison.Ordinal))
             .Distinct(StringComparer.Ordinal)
             .OrderBy(x => x, StringComparer.Ordinal);
 

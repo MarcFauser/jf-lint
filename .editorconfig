@@ -13,10 +13,20 @@ root = true
 # is a guard from here on. It was verified to fire: a deliberate v.ToString("F1") failed the
 # build with CA1305 before this line was believed.
 #
-# CA1307 and CA1308 from the same category are deliberately NOT enabled. They are about
-# string comparison, not about numbers or dates: 2 places would gain an explicit
-# StringComparison, 8 would swap ToLowerInvariant for ToUpperInvariant - and those 8 sit in
-# EditionSignature, Tokenize and Squish, the matching logic that took the longest to get
-# right. No behaviour changes for ASCII release names, so it would be churn where churn is
-# most expensive.
 dotnet_diagnostic.CA1305.severity = error
+
+# CA1307 - a string comparison that does not say whether it is ordinal or culture-aware. The
+# default differs per method, so the reader cannot tell by looking, and a culture-aware
+# comparison on a file name is almost never what was meant.
+dotnet_diagnostic.CA1307.severity = error
+
+# CA1308 - normalise to upper case, not lower. Lower-casing is not round-trip safe for every
+# character; upper-casing is the documented normalisation for comparison.
+#
+# Both were enabled on 2026-08-23 and the ten places fixed. That was NOT free, and the reason
+# is worth keeping: Tokenize and Squish in MismatchScan strip everything outside [a-z0-9] with
+# a regex. Flipping the normalisation to upper case without touching those two character
+# classes would have deleted every letter - empty tokens, a silently empty tab, and a build
+# that says nothing. The change was made against a before/after comparison of the affected
+# scans rather than by trusting the compiler.
+dotnet_diagnostic.CA1308.severity = error

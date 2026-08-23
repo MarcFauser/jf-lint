@@ -95,7 +95,7 @@ public static class MismatchScan
     /// Words that carry no identity: articles and prepositions in five languages, and the
     /// usual scene-release tags. Dropped from both sides before comparing.
     /// </summary>
-    private static readonly HashSet<string> StopWords = new(StringComparer.Ordinal)
+    private static readonly HashSet<string> StopWords = new(StringComparer.OrdinalIgnoreCase)
     {
         "the", "a", "an", "of", "and", "or", "to", "in", "on", "at", "for",
         "der", "die", "das", "ein", "eine", "und", "von", "im", "zu", "den", "dem",
@@ -110,10 +110,10 @@ public static class MismatchScan
 
     private static readonly Regex Marks = new(@"\p{Mn}+", RegexOptions.Compiled);
     private static readonly Regex Separators = new(@"[._\-]", RegexOptions.Compiled);
-    private static readonly Regex NotWordChars = new(@"[^a-z0-9 ]", RegexOptions.Compiled);
+    private static readonly Regex NotWordChars = new(@"[^A-Z0-9 ]", RegexOptions.Compiled);
     private static readonly Regex Spaces = new(@"\s+", RegexOptions.Compiled);
     private static readonly Regex Digits = new(@"^\d+$", RegexOptions.Compiled);
-    private static readonly Regex NotAlphanumeric = new(@"[^a-z0-9]", RegexOptions.Compiled);
+    private static readonly Regex NotAlphanumeric = new(@"[^A-Z0-9]", RegexOptions.Compiled);
 
     // Everything up to the first year or Sxx / SxxExx token.
     private static readonly Regex TitlePart = new(
@@ -288,11 +288,11 @@ public static class MismatchScan
             return [];
         }
 
-        var t = text.ToLowerInvariant()
-            .Replace("ä", "ae", StringComparison.Ordinal)
-            .Replace("ö", "oe", StringComparison.Ordinal)
-            .Replace("ü", "ue", StringComparison.Ordinal)
-            .Replace("ß", "ss", StringComparison.Ordinal);
+        var t = text.ToUpperInvariant()
+            .Replace("Ä", "AE", StringComparison.Ordinal)
+            .Replace("Ö", "OE", StringComparison.Ordinal)
+            .Replace("Ü", "UE", StringComparison.Ordinal)
+            .Replace("ß", "SS", StringComparison.Ordinal);
 
         t = Marks.Replace(t.Normalize(NormalizationForm.FormD), string.Empty);
         t = NotWordChars.Replace(Separators.Replace(t, " "), " ");
@@ -322,7 +322,7 @@ public static class MismatchScan
 
     /// <summary>The title with every separator removed, for the substring safety net.</summary>
     /// <param name="text">The title.</param>
-    /// <returns>Lower-cased, folded, alphanumeric only.</returns>
+    /// <returns>Upper-cased, folded, alphanumeric only.</returns>
     private static string Squish(string? text)
     {
         if (string.IsNullOrWhiteSpace(text))
@@ -330,11 +330,11 @@ public static class MismatchScan
             return string.Empty;
         }
 
-        var s = text.ToLowerInvariant()
-            .Replace("ä", "ae", StringComparison.Ordinal)
-            .Replace("ö", "oe", StringComparison.Ordinal)
-            .Replace("ü", "ue", StringComparison.Ordinal)
-            .Replace("ß", "ss", StringComparison.Ordinal);
+        var s = text.ToUpperInvariant()
+            .Replace("Ä", "AE", StringComparison.Ordinal)
+            .Replace("Ö", "OE", StringComparison.Ordinal)
+            .Replace("Ü", "UE", StringComparison.Ordinal)
+            .Replace("ß", "SS", StringComparison.Ordinal);
 
         s = Marks.Replace(s.Normalize(NormalizationForm.FormD), string.Empty);
         return NotAlphanumeric.Replace(s, string.Empty);

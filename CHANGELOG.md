@@ -26,11 +26,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   positive control for the instrument as much as the answer. Enabling the rule therefore costs
   nothing today and guards from here on. It was verified to fire before it was believed — a
   deliberate `value.ToString("F1")` failed the build with `CA1305`.
-  `CA1307` and `CA1308` from the same category stay off. They are about string comparison, not
-  numbers: two places would gain an explicit `StringComparison`, eight would swap
-  `ToLowerInvariant` for `ToUpperInvariant` — and those eight sit in `EditionSignature`,
-  `Tokenize` and `Squish`, the matching logic that took longest to get right, with no
-  behaviour change for ASCII release names.
+- **`CA1307` and `CA1308` are errors too, and the ten places are fixed.** They were left off
+  at first — string comparison rather than numbers, and eight of them sit in the matching
+  logic that took longest to get right. On the user's decision they went on anyway, and the
+  work was done as a behaviour-preserving refactor measured rather than argued.
+  **The measurement earned its keep immediately.** `Tokenize` and `Squish` in `MismatchScan`
+  strip everything outside a character class — and the class was `[^a-z0-9]`. Flipping the
+  normalisation to upper case while leaving those two regexes alone would have deleted every
+  letter: empty tokens, an empty tab, and a build that says nothing is wrong. Two more
+  counterparts had to move with it, the umlaut replacements (`"ä"→"ae"` becomes `"Ä"→"AE"`;
+  `ß` upper-cases to itself, so it becomes `"ß"→"SS"`) and the `StopWords` comparer.
+  In `SubtitleScan` the five calls were **removed** rather than flipped: the containers behind
+  them are already `OrdinalIgnoreCase`, so the normalisation was redundant. Measured: all 285
+  neutral cultures return their two- and three-letter codes lower-case already, so neither the
+  keys nor the values change. The one visible consequence is that a language mismatch now
+  quotes the file's own spelling instead of a lower-cased one.
+  Proof rather than assertion: `duplicates`, `mismatch` and `filetitle` were written out
+  before and after and are **byte-identical** — 967, 72 and 806 rows at the same file size —
+  and `check-csharp-duplicates.ps1`, which compares the C# result against the untouched
+  PowerShell implementation, still reports 967 against 967.
 - **The acceptance checks assert that data reached them, not just that their verdict works.**
   Also from the plugin side, and it is the sharper half of the same lesson: a control on the
   *predicate* proves the judgement functions; it says nothing about whether anything was put
