@@ -274,12 +274,21 @@ public static class MismatchScan
     /// Splits a title into the words that carry identity.
     /// </summary>
     /// <param name="text">The title.</param>
-    /// <returns>Lower-cased tokens, stop words and bare numbers removed.</returns>
+    /// <returns>Upper-cased tokens, stop words and bare numbers removed.</returns>
     /// <remarks>
+    /// <para>
     /// German umlauts are transliterated rather than stripped, so "Auslöschung" and
     /// "Ausloeschung" agree. Everything else accented is folded by decomposing and dropping
-    /// the combining marks, which is why the umlauts have to go first: otherwise ü would
-    /// become u rather than ue.
+    /// the combining marks, which is why the umlauts have to go first: otherwise Ü would
+    /// become U rather than UE.
+    /// </para>
+    /// <para>
+    /// Capital ẞ needs a line of its own. Unlike the umlauts it does NOT fold under
+    /// ToUpperInvariant - ß stays ß and ẞ stays ẞ - so one replacement catches only one of
+    /// the two spellings, and the other survives to be stripped as a non-letter. The former
+    /// lower-casing hid this, because ToLowerInvariant does map ẞ to ß. Measured: without the
+    /// second line "STRAẞE" normalises to STRAE while "Straße" gives STRASSE.
+    /// </para>
     /// </remarks>
     private static List<string> Tokenize(string? text)
     {
@@ -292,7 +301,8 @@ public static class MismatchScan
             .Replace("Ä", "AE", StringComparison.Ordinal)
             .Replace("Ö", "OE", StringComparison.Ordinal)
             .Replace("Ü", "UE", StringComparison.Ordinal)
-            .Replace("ß", "SS", StringComparison.Ordinal);
+            .Replace("ß", "SS", StringComparison.Ordinal)
+            .Replace("ẞ", "SS", StringComparison.Ordinal);
 
         t = Marks.Replace(t.Normalize(NormalizationForm.FormD), string.Empty);
         t = NotWordChars.Replace(Separators.Replace(t, " "), " ");
@@ -334,7 +344,8 @@ public static class MismatchScan
             .Replace("Ä", "AE", StringComparison.Ordinal)
             .Replace("Ö", "OE", StringComparison.Ordinal)
             .Replace("Ü", "UE", StringComparison.Ordinal)
-            .Replace("ß", "SS", StringComparison.Ordinal);
+            .Replace("ß", "SS", StringComparison.Ordinal)
+            .Replace("ẞ", "SS", StringComparison.Ordinal);
 
         s = Marks.Replace(s.Normalize(NormalizationForm.FormD), string.Empty);
         return NotAlphanumeric.Replace(s, string.Empty);

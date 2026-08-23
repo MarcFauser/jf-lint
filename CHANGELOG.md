@@ -34,8 +34,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   strip everything outside a character class — and the class was `[^a-z0-9]`. Flipping the
   normalisation to upper case while leaving those two regexes alone would have deleted every
   letter: empty tokens, an empty tab, and a build that says nothing is wrong. Two more
-  counterparts had to move with it, the umlaut replacements (`"ä"→"ae"` becomes `"Ä"→"AE"`;
-  `ß` upper-cases to itself, so it becomes `"ß"→"SS"`) and the `StopWords` comparer.
+  counterparts had to move with it, the umlaut replacements and the `StopWords` comparer.
+  **The sharp s needed two lines, not one**, and the reason is that it does not fold at all:
+  `ß` upper-cases to `ß` and capital `ẞ` upper-cases to `ẞ`, so one replacement catches one
+  spelling and the other survives to be stripped as a non-letter. The old lower-casing hid
+  that, because `ToLowerInvariant` *does* map `ẞ` to `ß`. Measured before the second line went
+  in: `Straße` gave `STRASSE` while `STRAẞE` gave `STRAE` — two spellings of one word that no
+  longer matched. Nothing in the library uses `ẞ` today, so no comparison of results would
+  have caught it; it was found by feeding both spellings through the chain on purpose.
+  The same exercise found the rule paying for itself in the code it was resisted for: the
+  Turkish dotted `İ` was **lost** under the old lower-casing — `ToLowerInvariant` does not map
+  it to `i`, so it fell out as a non-letter and `İstanbul` normalised to `stanbul`. Upper-cased
+  it survives, and `İstanbul` now matches `Istanbul`. That is exactly what CA1308 exists for.
   In `SubtitleScan` the five calls were **removed** rather than flipped: the containers behind
   them are already `OrdinalIgnoreCase`, so the normalisation was redundant. Measured: all 285
   neutral cultures return their two- and three-letter codes lower-case already, so neither the
