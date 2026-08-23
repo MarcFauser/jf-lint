@@ -7,22 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Versions
 
-- [Unreleased](#unreleased)
-- [1.6.0](#160---2026-08-23) - 2026-08-23
-- [1.5.0](#150---2026-07-31) - 2026-07-31
-- [1.4.3](#143---2026-07-31) - 2026-07-31
-- [1.4.2](#142---2026-07-31) - 2026-07-31
-- [1.4.1](#141---2026-07-31) - 2026-07-31
-- [1.4.0](#140---2026-07-31) - 2026-07-31
-- [1.3.2](#132---2026-07-31) - 2026-07-31
-- [1.3.1](#131---2026-07-30) - 2026-07-30
-- [1.3.0](#130---2026-07-30) - 2026-07-30
-- [1.2.1](#121---2026-07-30) - 2026-07-30
-- [1.2.0](#120---2026-07-30) - 2026-07-30
-- [1.1.0](#110---2026-07-30) - 2026-07-30
-- [1.0.0](#100---2026-07-14) - 2026-07-14
+- [Unreleased](CHANGELOG.md#unreleased)
+- [1.6.0](CHANGELOG.md#160---2026-08-23) - 2026-08-23
+- [1.5.0](CHANGELOG.md#150---2026-07-31) - 2026-07-31
+- [1.4.3](CHANGELOG.md#143---2026-07-31) - 2026-07-31
+- [1.4.2](CHANGELOG.md#142---2026-07-31) - 2026-07-31
+- [1.4.1](CHANGELOG.md#141---2026-07-31) - 2026-07-31
+- [1.4.0](CHANGELOG.md#140---2026-07-31) - 2026-07-31
+- [1.3.2](CHANGELOG.md#132---2026-07-31) - 2026-07-31
+- [1.3.1](CHANGELOG.md#131---2026-07-30) - 2026-07-30
+- [1.3.0](CHANGELOG.md#130---2026-07-30) - 2026-07-30
+- [1.2.1](CHANGELOG.md#121---2026-07-30) - 2026-07-30
+- [1.2.0](CHANGELOG.md#120---2026-07-30) - 2026-07-30
+- [1.1.0](CHANGELOG.md#110---2026-07-30) - 2026-07-30
+- [1.0.0](CHANGELOG.md#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+### Fixed
+- **The version index links to `CHANGELOG.md#…` rather than to a bare `#…`.** The anchors were
+  right — checked against the headings by GitHub's own slug rule, all fourteen — but a viewer
+  that resolves a fragment-only link against the *directory* rather than the open file lands on
+  the folder and shows nothing at all. Naming the file costs nothing on GitHub, where a
+  same-file link works either way, and gives every other renderer something to open.
 
 ### Changed
 - **"Remove from Jellyfin (files are kept)" works on every tab that has entries behind it,
