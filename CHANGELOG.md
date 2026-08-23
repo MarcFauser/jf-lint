@@ -5,6 +5,22 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## Versions
+
+- [Unreleased](#unreleased)
+- [1.5.0](#150---2026-07-31) - 2026-07-31
+- [1.4.3](#143---2026-07-31) - 2026-07-31
+- [1.4.2](#142---2026-07-31) - 2026-07-31
+- [1.4.1](#141---2026-07-31) - 2026-07-31
+- [1.4.0](#140---2026-07-31) - 2026-07-31
+- [1.3.2](#132---2026-07-31) - 2026-07-31
+- [1.3.1](#131---2026-07-30) - 2026-07-30
+- [1.3.0](#130---2026-07-30) - 2026-07-30
+- [1.2.1](#121---2026-07-30) - 2026-07-30
+- [1.2.0](#120---2026-07-30) - 2026-07-30
+- [1.1.0](#110---2026-07-30) - 2026-07-30
+- [1.0.0](#100---2026-07-14) - 2026-07-14
+
 ## [Unreleased]
 
 ### Added
@@ -102,6 +118,357 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   That is not specific to this check - the same three lines fail for every acceptance script
   that opens a session - but a check that cannot run is worth nothing.
   Writing the rows out is what turned up the `--out` fault fixed below.
+- **A findings row can carry the item it is about**, so "open in Jellyfin" and "copy the URL"
+  work on the title tab, which had no id at all. Deliberately its own field rather than the
+  `Victims` list the other tabs use for this: that list is what the removal acts on, so
+  borrowing it would have put a naming finding one click from being deleted.
+- **A regex switch inside the search box.** The `.*` chip left of the cross turns the whole
+  box into one pattern - no splitting on spaces, no wildcard translation - and the input
+  turns monospaced, because `^Star.*(2019|2020)` in a proportional face is a row of shapes
+  rather than brackets one can count. The choice is remembered in
+  `Jellyfin-Lint-WpfState.json` beside the zoom and the tab strip. Two things were measured
+  rather than assumed: `RegexOptions.NonBacktracking` refuses lookaround and backreferences
+  **when the Regex is built**, so those fall back to the ordinary engine with a 250 ms limit;
+  and a half-typed `(Star|Trek` gets a red border and the reason in the status line instead
+  of being run, because with the 200 ms debounce every header would otherwise read
+  `(0/9683)` a fifth of a second after the opening bracket - which looks like an answer.
+- **`EverythingPrefix` in the config.** Text put in front of every Everything search;
+  Everything reads it as part of the query, so a named filter or a macro goes there. The
+  PowerShell tool always sent `frfo:`, which is one machine's filter under one machine's
+  name - so it is a setting here and the default is to send the term alone.
+- **A "Restart server" button, and it shows who is on first.** A removal takes the entries out
+  of the database but Jellyfin keeps serving them from memory - measured: the plugin's
+  database route answered empty for all three folders while the list query still returned 58
+  entries, and the very same ids, asked one at a time, came back empty. No endpoint clears
+  that: 363 routes on 10.11.11 and not one touches a cache. A restart does. The dialog lists
+  every session with what it is playing, because restarting a server somebody is watching is
+  the one mistake this button can make - and a session is not a person: measured, five
+  sessions of which one was playing and three had last been heard from days earlier.
+- **A removal now checks the database afterwards and says so.** "The database no longer holds
+  them - the list may still show them until the server restarts" is the difference between a
+  removal that worked and one that failed, and the rebuilt tab cannot tell them apart.
+- **The restart button carries the number of people watching**, as `Restart server (1)`,
+  refreshed every 30 seconds and left off entirely at zero - a "(0)" would be a number to
+  read on every glance and the only state worth noticing is the other one. Quiet when the
+  server cannot be reached, which it is for a while after this very button has been pressed.
+- **A session line says how far it has got**, as `00:41:10 / 00:42:58`, with `(paused)` where
+  that applies. An episode is named the way a person names it - `SEAL Team S07E08: Mission:
+  Rache` - because its own title alone places nothing. Both times can be missing on a session
+  that has only just started, and then the line carries none rather than an invented zero.
+- **A tab for entries whose title is their file name.** 874 of 44,288 here - the release
+  name, shown to everyone who opens the library. Grouped by whether Jellyfin identified the
+  entry at all, because the two want different repairs: without a provider id the MATCH
+  failed, with one only the name is wrong (83 of them). The 261 **Season** rows are a
+  structural finding rather than a cosmetic one - a season named after an episode's release
+  folder means one season per episode folder.
+  - **Counting dots does not work**, which is why the rule counts dot-separated pieces of
+    two characters or more. An acronym title has single letters between its dots: measured,
+    "more than three dots" catches 37 real titles - `S.W.A.T.` three times over,
+    `C.R.E.A.M.`, `Codename U.N.C.L.E.` - and misses 66 file-name titles with fewer dots.
+  - **It is not the "no provider id" check with more item types**, and that was measured
+    before it was rejected: extending that one to seasons and episodes adds 2,083 rows of
+    which 1,464 are perfectly fine (`Season 1`, `Ein mörderisches Spiel`). An episode
+    without an id of its own is the normal case, not a finding.
+  - Behind a button like the other two expensive checks: it has to fetch every episode in
+    the library, 38.7 MB and 15 s with `EnableImages=false` (68.8 MB and 26 s without).
+    A server-side pre-filter was tried - `searchTerm="."` cuts that to 1.7 MB and 1.4 s but
+    misses 64 findings, every one of them a title with no dot in it, so it was not taken.
+- **"Clear cached folders", offered after a library scan.** A scan removes rows through
+  Jellyfin's own path, which leaves them in its in-memory folder tree - so the tool can go on
+  listing entries the database no longer has, and until now the only cure was the restart
+  button. `POST /JFLint/ForgetCachedChildren` (plugin 11.9.0.0) is the small instrument for
+  it; measured on the other side against a real scan, 70 stranded rows cleared and the live
+  count unmoved. The offer appears on the edge from "scanning" to "idle", never while one
+  runs, and **never by itself**: it changes the server, and it stays until it is used rather
+  than vanishing with the next poll five seconds later.
+- **A gone-from-disk row says when the database has already forgotten it.** The label reads
+  "ALREADY REMOVED: the database no longer holds this, the server is answering from memory.
+  A restart clears it." Measured: after a removal the plugin's database route answers `[]`
+  for the folder while `/Items` without a user context still lists the entry - a query with
+  no user is answered from Jellyfin's in-memory folder tree
+  (`Folder.QueryRecursive` takes the `GetRecursiveChildren` branch when `query.User is
+  null`), and that tree keeps the entry until a restart. **The row stays**: filtering it
+  would take a false alarm away and the fault with it, leaving the tool knowing the server
+  contradicts itself and saying nothing. One call per row, and nothing is claimed at all
+  without the plugin - not knowing looks the same as knowing it is fine otherwise.
+- **One search over every findings tab, above the tab strip.** Type once and all of them
+  filter; each header then reads `Subtitles (3/2936)` — matches out of the total, because a
+  bare `(3)` cannot be told apart from a tab that simply has three findings. The two log tabs
+  are deliberately out of it and keep boxes of their own: a needle meant for a series name
+  has no business hiding log lines. The per-tab boxes are otherwise gone, so there is one
+  place to type and one answer.
+  **Built around a measurement.** Filtering every tab eagerly cost **677 ms** across the
+  thirteen, which is three seconds for a five-letter word — and the cost turned out not to
+  scale with rows (60 rows took 59 ms, 261 rows took 87, empty tabs 0.3) but to sit in
+  rebuilding the grouped view. So counting and rebuilding are separated: every tab is
+  counted, only the tab in front is rebuilt, the rest catch up when selected, and the whole
+  thing is debounced by 200 ms. Measured after: 379–482 ms per pass including the debounce,
+  and each header's count equals what its grid shows.
+  The filter also stopped doing reflection per cell. A `PropertyInfo` is resolved once per
+  grid and kept, with the row type remembered beside it so a different shape resolves its own
+  rather than silently matching nothing.
+- **The search takes several terms and wildcards.** The box is split on whitespace and **every
+  term has to be found** — `star trek` finds the rows mentioning both, in whichever column
+  each of them sits — and a term holding `*` or `?` becomes a pattern, so `ger*an` finds
+  "German" and `S0?E01` finds `S01E01` as well as `S09E01`. A term without a wildcard stays a
+  plain substring, so the ordinary case pays nothing for the feature.
+  **It came out faster, not slower**: 244–360 ms per pass against 379–482 before. The
+  wildcards cost something and the comparison moving from `CurrentCultureIgnoreCase` to
+  `OrdinalIgnoreCase` more than paid for them — culture-aware matching was the expensive part
+  all along.
+  Two details that are not decoration: the pattern is built by escaping the whole term and
+  putting only `*` and `?` back, because a release folder is full of dots and treating those
+  as "any character" would quietly widen every search; and it runs `NonBacktracking`, so
+  something like `*a*a*a*` cannot take exponential time on a long name and look like a freeze.
+- **A crash report, because the tool once died without leaving one.** The window vanished
+  during a Ctrl+MouseWheel zoom and there was nothing to look at afterwards: no .NET Runtime
+  event, no Application Error event, and the tool's own log lives in memory and in a tab that
+  goes with it. All Windows had for it was a `RADAR_PRE_LEAK_64` record — a memory notice, not
+  a fault — so the cause could not be established at all.
+  `jf-lint-crash.log` now gets the exception, its stack, the memory at that moment and the
+  last forty log lines. Neither handler swallows anything: a tool that carries on after an
+  unhandled exception is a tool whose next answer cannot be trusted.
+  `--crashtest` throws on purpose so the report can be verified rather than hoped for — and
+  it earned its keep immediately. The first version of that test used
+  `Dispatcher.InvokeAsync`, which captures the exception into the operation it returns exactly
+  as a `Task` does; nothing became unhandled, no report was written, and the process sat there
+  for five minutes proving nothing. A `DispatcherTimer` tick is a plain dispatcher callback
+  with nobody holding the result, which is what a mouse-wheel handler is.
+- **The C# tool has a version number, and it is `1.5.0`** — the PowerShell tool's, continued
+  rather than restarted, because it is the same tool in the same repository with the same
+  changelog. Written once, in `JfLint.csproj`; `AppInfo` reads it back off the assembly, so
+  the title bar (`Jellyfin Lint v1.5.0 - <server>`) and the startup log line cannot drift
+  from it. That is the rule the PowerShell version states in its own header for
+  `$script:Version`.
+- **The single-file publish works.** It could not before: Roslyn compiles the config at
+  startup and needs reference assemblies as files, which a bundled app has none of — and the
+  single-file analyzer would not even let it build, raising IL3000 on the `Assembly.Location`
+  the config cache compares against. `IncludeAllContentForSelfExtract` settles both, and it
+  is conditional on `PublishSingleFile` so the ordinary build is untouched. Measured: 2.40 s
+  on the first run while it unpacks and compiles the config, 0.44 s on every run after —
+  against 0.45 s for the framework-dependent build.
+  `Basic.Reference.Assemblies` was the plan and turned out to be both unnecessary and
+  insufficient: it ships the base class library, while the config says `using JfLint;` and
+  implements `IUserConfig`, which are types out of the tool's own assembly.
+- **`RELEASING.md`** — what a GitHub release has to decide, with the sizes measured and the
+  three files that must never end up in the zip. The workflow itself is not written yet.
+- **The tab strip can be moved down the left-hand side, and stays where it is put.** Fifteen
+  tabs do not fit across the top at any useful zoom, so they wrap and the strip takes a second
+  row of height. Down the side they cannot wrap: measured at 140 % with the real headers, the
+  fifteen take 419 px of the 1,149 available and cost 236 px of width.
+  The choice lives in `Jellyfin-Lint-WpfState.json` beside the zoom, not in
+  `jf-lint-config.csx`. The config is input, written by hand; a placement chosen by clicking
+  is output — and writing to the config on close would invalidate its compile cache every
+  time, taking every start from 0.47 s to 2.45 s.
+- **The C# name-vs-folder tab has its "checked, this is fine" list.** A second grid under the
+  first, reading and writing the same `Jellyfin-Lint-MismatchOk.json` the PowerShell tool
+  uses, so a decision made in one is a decision in the other. A low overlap is a signal, not
+  a verdict — a correct German distributor title over an English release folder scores near
+  zero — and without somewhere to put those the list can never be worked down.
+  A broken file is a hard failure rather than an empty list, because an empty list looks
+  exactly like "nothing marked yet" and the next click would write it over a hand-curated
+  file. Entries are matched by folder path with the bare folder name as a fallback, so a
+  release moved to another disk keeps its decision; entries the scan no longer returns stay
+  listed, greyed out, rather than disappearing into the file unseen.
+- **The two log tabs are set in a fixed-width font.** Log text is written to be read in a
+  fixed pitch: timestamps line up between rows, and the repeat counts, paths and ids inside a
+  message are compared down a column rather than read as prose. It is a flag on the tab table
+  rather than a style applied to two grids by hand, so a third log-like tab asks for it in
+  one word. The family is a fallback chain — Cascadia Mono, Consolas, Courier New — because a
+  single missing family falls back to the proportional default, which is the state this is
+  meant to leave.
+- **The C# window has the row menu and "copy diagnosis" (Ctrl+D).** It copies what the tool
+  knows about a row: the name the server has now, the provider ids, which library it is in
+  and that library's fetcher order, and the `.nfo` files beside it with any `tt…` in them.
+  The last line is the point of the mismatch tab - Jellyfin reads every `.nfo` next to a
+  video, including the release group's text file, and an IMDb id in one of those is the
+  usual reason a film is identified as something else. The tab's hint text had promised this
+  since before the port started.
+  Built from one table for **every** findings tab, including the three the PowerShell
+  version never gave a menu - missing episodes, orphaned extras, unassigned folders - because
+  which diagnosis a row gets is decided by its type, not by which tab it sits on. Each menu
+  gets the window's own zoom transform, the same instance rather than a copy: a menu is its
+  own popup window and cannot be reached by the implicit style that covers tooltips. And a
+  right-click now selects the row under it, which WPF does not do by itself - without it
+  every entry acts on whatever was selected before.
+  Found while looking at the output for the first time: a production year printed as
+  `(2,017)`. A year is a label, not a quantity.
+- **The C# rewrite has its first ported check.** The server-log tab now exists twice: as
+  `$scanLogScript` in `jf-lint.ps1` and as `JfLint/Scans/ServerLogScan.cs`, and
+  `acceptance/check-csharp-log.ps1` runs both against the same server and compares all seven
+  fields of all 49 rows. They are identical, and so are the exe and the no-SDK Add-Type
+  build - two different compilers on the same source. 1.6 s becomes 0.3 s.
+  With it the foundation every other check needs: the language table with per-key English
+  fallback, a read-only Jellyfin client, and the row and progress types.
+- **The config is `jf-lint-config.csx`, compiled when the tool starts.** Not built into it:
+  the tool reads the file's text and hands it to Roslyn, so an edit takes effect on the next
+  start with no rebuild - the same deal `jf-lint-config.ps1` gives today. That matters
+  because the config is not values, it is code: `GetPathMappings` enumerates the shares of
+  the NAS and reads a marker file off each one, which no data format can hold. The compiled
+  result is cached beside it, the way `jf-lint-types.ps1` has always done, which takes the
+  start from 2.3 s back down to 0.3 s; the cache is compared against the config **and** the
+  tool, because adding a property to the settings class makes it stale without the config
+  changing by a byte.
+  This is what made the PowerShell fallback go. `Add-Type` cannot restore NuGet packages, so
+  keeping a no-SDK route meant banning every dependency - including the compiler this needs.
+  The fallback was the constraint, not a workaround for one. A machine without an SDK gets a
+  published copy instead; single-file is the one form that does not work, because Roslyn
+  needs reference assemblies as files and a single-file build has none.
+- **Two tabs for content held more than once - "Duplicate episodes" and "Duplicate
+  movies".** Every other check looks at one folder against itself, so a series present
+  twice is invisible: both folders are internally perfect. *Death Note* sat on two disks,
+  37 files as STARS and 37 as Fuuko, and in the library season 1 simply had 74 episodes.
+  Not one existing tab said a word.
+  The trigger is a **number covered twice**, not "the series lives in several folders" - a
+  season legitimately split by episode range never collides and stays silent. Rows carry
+  size and resolution because that is what decides which copy goes, the copies of one
+  episode share a background so what belongs together is visible without reading the
+  numbers, and the finding counts (`copy 2 of 3`) rather than saying "twice".
+  For movies a second copy is usually *wanted* - 1080p beside 2160p, cut beside uncut - so
+  the tab reports rather than accuses. It turned up 119 shared identities over 250 files,
+  and among them a class of fault nobody was looking for: four different *Ghost in the
+  Shell: Arise* films matched onto a single TMDB id. That is a metadata bug, not a storage
+  decision, and only a duplicate check surfaces it.
+  Both tabs use the usual three-stage fallback, so they work today against a server without
+  the plugin - 22 s for the pair. The plugin route is not a speed-up here but a
+  correctness one: the only sound grouping key, `SeriesPresentationUniqueKey`, is a column
+  on `BaseItemEntity` and absent from `BaseItemDto`, so no HTTP query can reach it.
+  Grouping by `SeriesId` instead loses precisely the multi-folder case - 67 findings
+  against ~750, with Death Note missing from the first - because each folder of a series is
+  its own `Series` item, and an episode keeps its folder's `SeriesId` even in a merged,
+  user-scoped view.
+- **`Flatten-EpisodeFolders.ps1` - dissolving a "one folder per episode" release, done once
+  instead of once per series.** Three times in four days (9-1-1 Lone Star, 9-1-1, Date a
+  Live) the same throwaway script got written again, and each rewrite was a fresh chance to
+  drop the episode title or the subtitles. Jellyfin reads those per-episode folders as
+  *seasons*, so everything piles onto season 1 - Date a Live had 34 episodes from three
+  release folders stacked on twelve slots.
+  It renames in place rather than by a house style: release tags stay untouched, the
+  episode token is replaced by `SxxExx` plus the title taken from the folder name, three
+  digits only when that one season has more than 99 episodes, and the case follows the file
+  (`s01e01` for an all-lowercase name). A redundant season marker in the release name is
+  dropped once `sXX` carries it. Subtitles travel next to the video with their language
+  **read** from the VobSub index or an existing tag - never guessed; if it cannot be
+  determined the run is refused. The group's scene `.nfo` becomes `.txt` (Jellyfin reads
+  every `.nfo` and mis-identifies items from the IMDb link inside), while an
+  `episodedetails` NFO we wrote ourselves stays `.nfo` - the two are told apart by content,
+  not by extension.
+  Nothing is written before the whole plan validates, every move is size-verified, and a
+  journal of all `from -> to` pairs goes into `tmp\` **before** the first file is touched,
+  so `-Undo <journal>` can put everything back. Empty folders are reported, not deleted:
+  that is the user's call and it has to happen before Jellyfin is notified, otherwise the
+  refresh leaves dead entries behind.
+- **The removal prefers a route that cannot delete files.** `DELETE /Items/{itemId}` passes
+  `DeleteFileLocation = true` and there is no way round it from outside - checked against
+  the running server's own `openapi.json`, where the route takes exactly one parameter and
+  nothing anywhere exposes the flag. A JFLint plugin route can pass `false` instead
+  (`DeleteOptions.DeleteFileLocation` defaults to `false`; the database removal, the cache
+  eviction and the event all happen regardless of it). So the click now tries
+  `DELETE /JFLint/ItemsKeepFile/{itemId}` first and only falls back to Jellyfin's own route
+  when the plugin does not answer - **structurally safe instead of safe-by-checking**.
+  - `410` means "no such item" and `404` means "no such route", which is what lets the tool
+    tell "already gone" apart from "plugin absent". With both as `404` a missing plugin
+    would have read as a clean removal. Learned once per run, not per item.
+  - The window says which route will be tried; the status line afterwards says which one
+    did the work, split by count. What the fallback would do to a file that is unexpectedly
+    back depends on the share: it deletes it on a writable one, and on a read-only one
+    `DeleteItemPath` throws for the first path (always `isRequiredForDelete`), so the call
+    aborts and the entry stays. The hint says both rather than only the alarming half.
+  - The disk check stays either way - now as a second line of defence, and because it still
+    catches a row that is stale for a different reason.
+  - The route name lives in one place (`$script:remove_route`); `tmp/check-remove-route.ps1`
+    asks the server whether it matches. It is `DeleteItemKeepFile`, and the plugin requires
+    elevation for it — stricter than the stock delete, and satisfied by the API key the
+    tool already uses for the other JFLint routes.
+  - **The plugin answers `409` for a folder that still has descendants, and that found a
+    real bug here before the first run.** The scan lists items whose *path* is gone, but a
+    virtual item has no path at all, so a stale series kept its virtual seasons and would
+    have been refused: Royal Pains had 14 descendants against 13 in the list, Psych The
+    Movie 2 against 1 — two of four folder rows. The removal now asks Jellyfin what really
+    hangs below each folder, at the moment of the click rather than during the scan, and
+    sorts the result child-before-parent by item type (a virtual season has no path to sort
+    by). Measured after the fix: 19 entries became 21, nothing would be refused, and every
+    child precedes its parent.
+  - A `409` is **not** retried on the stock route. That route would accept it and delete
+    the whole subtree as one batch — the #16120 case the refusal exists to prevent.
+  - **The removal runs in passes, because deleting children creates new ones.** Found on the
+    first live run: the 13 Royal Pains episodes went, the season was then wholly without
+    files, and Jellyfin's Missing Episode Fetcher materialised **12 virtual episodes** for
+    the TVDB entries. The season could no longer be deleted, and the series could not be
+    deleted for still having the season — both refusals correct, and no list computed up
+    front could have survived it, because the subtree grows while it is taken apart.
+    So a `409` now sends the item into another pass, which asks what it has below it *now*.
+    It stops when nothing is refused, when a pass turns up nothing new (a real failure
+    rather than the race), or after three passes. Nothing outside the approved subtree can
+    be pulled in: every added item is a descendant of something already refused.
+  - **The child walk uses flat queries, never `Recursive=true`.** Measured on the stale
+    series right after its season had been recreated by the fetcher:
+    `ParentId=<series>&Recursive=true` returned **0** children while the plain
+    `ParentId=<series>` returned **1**, the virtual "Season 1" — and
+    `/Shows/<series>/Episodes?IsMissing=true` returned 12 below it. The recursive form does
+    not show a virtual season, so the retry pass was told "nothing new" and treated a race
+    it could have won as a real failure. It now walks level by level with a queue.
+    Verified: 19 victims become 33, and nothing would be refused.
+  - **The scan now asks for `Folder` items too, and that was the root cause all along.**
+    A release that puts every episode in its own sub-folder gives Jellyfin a generic
+    `Folder` item per episode. The scan asked for `Series,Season,Episode,Movie`, so it
+    reported the dead series but not the twelve dead folders beneath it — and the plugin
+    rightly refused to delete a parent that still had children. Measured on one stale
+    series: **1 item found without `Folder` in the list, 13 with it.**
+  - **The child walk also goes by path, not only by parent.** Measured on those blockers:
+    `ParentId=<series>` returns 0 in every variant — flat, recursive, even with an explicit
+    `IncludeItemTypes=Folder` — while `Items?Ids=<blocker>` returns the item and
+    `JFLint/ItemsByPathDB?path=<folder>` returns all 13. The items exist and their parent
+    link is intact; no `ParentId`-based query reaches them. So both routes run: the path
+    route finds what has a path, the `ParentId` walk finds what has none (virtual seasons).
+    Ordering falls back to the Jellyfin path length when there is no Windows path, so an
+    episode cannot sort after the folder holding it.
+  - **Items found by the parent walk are dropped when their path lies outside what was
+    approved.** A series split across several release folders is merged by provider id, and
+    `ParentId` on one of those Series items answers for the *whole* show: measured on a
+    four-folder series, `ParentId` on the S02 item returned **106** items — all 90 episodes
+    of all four folders — while that folder holds 24. Walking from a dead folder would drag
+    in items from folders that are perfectly healthy, and the disk gate would then block the
+    removal correctly but incomprehensibly. Path-less items are kept: they are the virtual
+    entries the walk exists for and have nothing on disk.
+  - **The console says what the removal was about.** Both lines now lead with the entry —
+    `Psych The Movie: 3 entry/entries removed (…)` instead of a bare count. A removal cannot
+    be undone, so a log pasted afterwards has to name which entry it was; the numbers alone
+    do not. Several rows at once read as `<first> +N`.
+  - **"Remove from Jellyfin" is now on the Dead-ends tab too — but only for the orphan rows.**
+    An entry whose parent no longer exists is a database leftover with nothing on disk
+    behind it, which is exactly what the action is for; it never showed up on "Gone from
+    disk" because it has no path at all. The tab's other two groups are the opposite —
+    healthy folders that were read badly — and removing one of those would throw away a
+    working series, so the scan marks a row `Removable` rather than the handler guessing.
+    The whole removal (expand, disk gate, confirmation window, passes, reporting) was
+    factored into one scriptblock both tabs call, instead of a second copy.
+  - **A right-click selects the row under the cursor** on every findings tab, and gives the
+    grid focus. WPF does neither by itself: the context menu opened on a row that was never
+    left-clicked, `SelectedItems` stayed empty, and every entry acted on nothing — it looked
+    like a broken menu rather than a missing selection. Focus matters too, because without
+    it the row is drawn in the near-invisible "inactive selection" grey and the menu acts on
+    a row nobody can see is chosen. A multi-row selection survives a click inside it.
+  - The confirmation window inherits the main window's icon, and remembers its size across
+    runs. It is a second `Window`, so it has no state of its own: the size is measured from
+    `RestoreBounds` (maximised or snapped, `Width`/`Height` report the screen instead) and
+    stored in the state file the main window writes on close. Read defensively — a state
+    file from an older version has neither key, which under StrictMode would throw.
+- **"Remove from Jellyfin" on the Gone-from-disk tab** - right-click, and a separate window
+  lists every entry that would go, with type, name and path, before anything happens.
+  The one destructive thing this tool can do, so it is built to be hard to regret:
+  - **`DELETE /Items/{id}` passes `DeleteOptions { DeleteFileLocation = true }`** (read in
+    `LibraryController.cs` of `release-10.11.z`) - it deletes the **file** as well. On this
+    tab that is meant to be harmless because the path is gone by definition, but the rows
+    are only as fresh as the last scan. So every path is held against the disk again the
+    moment the menu is clicked, and one that has come back **blocks the whole removal**
+    instead of being skipped quietly - it is named in red in the window and the button
+    stays disabled.
+  - **Deepest first, one call each.** Handing Jellyfin a series and letting it delete the
+    children as one batch is the exact case that trips #16120 on 10.11.x. Children go
+    individually, the parent last; a 404 on the way counts as "already gone", not as a
+    failure, because emptying a parent can make Jellyfin drop it by itself.
+  - Selecting a parent and something below it queues each id once, not twice.
 
 ### Changed
 - **A group heading counts what the filter left it: `(1/14)`, not `(14)`.** The count was
@@ -198,6 +565,132 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   **Not verified in the window**: every acceptance probe that opens a session dies on a
   `Microsoft.CodeAnalysis` version mismatch, see below. It compiles, and the wiring was read
   through, which is less than this normally gets.
+- **`4k` counts as release evidence.** Spotted by the plugin side while porting the predicate:
+  a name whose only marker is `4k` would have been exonerated. They measured it as **zero
+  rows** on this library and deliberately did **not** add it on their side, because a
+  unilateral change would break the three-way agreement that makes the shared number mean
+  anything. Added here first; the count stays 837.
+- **Both title checks mean the same thing by "identified".** The new tab counted any provider
+  id, the older one counts only the eight that establish identity - `TvdbSlug` and
+  `TmdbCollection` arrive with a real id and say nothing on their own. Measured before
+  changing it: 837 findings either way, difference 0 rows, because not one of the 44,288
+  entries here carries only the soft kind. So it is a no-op on this library, which is the
+  point - the two would have disagreed the first time one met an entry that did.
+- **The selected tab keeps its colour.** It went white before, which threw away the one thing
+  the tint says - whether the tab holds anything - at the moment one is looking at it. The
+  gradient bar above the tab says "selected" on its own, and says it in a way the tint cannot
+  be confused with.
+- **A tab that holds something is tinted in Jellyfin's blue.** Blue rather than the purple,
+  which already means "selected" through the accent bar - two meanings for one colour would
+  be worse than none - and pale, because fifteen saturated tabs would be a wall. It follows
+  the number the header SHOWS, so with a search running the tabs with hits light up and the
+  rest go plain. The two log tabs never do: they are not findings, and `Server log (26)` is
+  not a thing to go and look at.
+- **The focused button is now visible.** It was not: a focused toolbar button drew a faint
+  blue tint indistinguishable from hover, so following the keyboard out of a grid looked like
+  the focus had got stuck when it had merely moved up to the toolbar. Both kinds of button
+  carry marching ants - a dashed outline whose dashes travel - white inside a coloured
+  button, Jellyfin's purple on the pale toolbar. Through `FocusVisualStyle`, so it appears
+  after keyboard navigation and not after a mouse click, which is the behaviour Windows
+  intends.
+- **Taking a decision back asks first, and names what it would undo.** "Back to the top"
+  throws away a reason somebody typed and the date it was marked with - small, but not
+  regenerable - and the two buttons sit next to each other, so a slip is one click. **Cancel
+  is preselected**, so a stray Return undoes nothing. The question is a delegate rather than
+  a `MessageBox` in place: a modal box stops the dispatcher, so a probe clicking the button
+  would hang instead of measuring. Both answers are now measured.
+- **The two buttons under the split carry Jellyfin's colours** - purple for filing a decision
+  away, blue for taking it back, rounded, with the tab order they are used in: mark, then the
+  reason, then back. The DockPanel has to add the docked buttons before the box that fills
+  what is left, so the order comes from `TabIndex` rather than from the child order.
+- **The two group levels are told apart by colour.** A bar of Jellyfin's purple down the
+  series heading and its blue down the season heading, plus a hairline under each series
+  block. They had the same weight and nothing between them, so on the missing-episode tab a
+  season heading read as another series.
+- **The two expensive checks wait to be asked.** "Subtitles" walks every library root on the
+  disks and "Server log" downloads about 30 MB; both ran with everything else at every start,
+  so every start paid for two answers nobody had asked for. Each tab now has its own start
+  button, as in the PowerShell tool, and says what it will cost while it runs. Refresh-all
+  leaves them alone - somebody pressing it after fixing one folder is not asking for a disk
+  walk. Measured: the automatic round now finishes in about 9 s.
+- **The dialog buttons wear the window's own livery, and the colour follows the keyboard.**
+  Rounded chips, matched in width; the one with the focus is filled in Jellyfin's purple with
+  the turning ring on it, the other is quiet and outlined. So the colour says what Return
+  would press rather than which button somebody decided was the important one - and the focus
+  starts on Cancel in both dialogs, which is the one to reach for by accident.
+- **The removal dialog's Return no longer deletes.** Cancel is the default there now, as in
+  the other dialog. It was a poor arrangement for a dialog whose OK removes entries, and it
+  became a wrong one the moment the colour started following the focus: the coloured button
+  would have been Cancel while Return deleted.
+- **The questions are proper windows now, not `MessageBox`.** A system dialog does not take
+  the window's zoom, cannot be styled, and turns a list of sessions into one wrapped
+  paragraph. This one scales with everything else, shows what it would affect in a
+  fixed-pitch list, and has Cancel as the default with the focus - both callers throw
+  something away, one a typed reason and the other whoever is watching. Measured, because a
+  transform is easy to hang in the wrong place: on the **window** it does nothing at all
+  (712 x 122 on screen at 100 % and the same 712 x 122 at 140 %); on the content it scales.
+- **The C# tool moved into the root and the PowerShell one into `powershell/`.** `csharp/`
+  was scaffolding for the port and is gone: `jf-lint.cmd`, `build.cmd`, `JfLint.slnx` and
+  `JfLint/` are the tool now.
+  The PowerShell version was **not** deleted, and the reason is not sentiment: the six
+  acceptance scripts pull their PowerShell scan out of `jf-lint.ps1` by name, so removing it
+  does not retire those checks, it guts them while they still appear to run. It goes when the
+  C# has had a while in daily use.
+  Five paths inside it had to follow. Its own files came along — the config and the types are
+  still beside it — but `lang/`, `logo/` and the two state files did not and must not: both
+  tools read and write those, so a decision made in one has to be the decision in the other.
+  And the `pre-commit` hook matched `^jf-lint\.ps1$`, anchored, so after the move it would
+  have matched nothing at all — a guard retiring in silence. It now covers both tools.
+- **The toolbar's view controls sit at the right-hand edge**, with the zoom to their left and
+  the actions still at the left. Two trays rather than one, because a `ToolBar` lays its
+  items out left to right and has no way to push the last of them over.
+  One measured consequence: at 200 % zoom the left tray no longer has room for the last
+  button and moves *Remove from Jellyfin* into its overflow popup. Still reachable, one click
+  further away. At 100 % and 140 % nothing is hidden.
+- **The acceptance harness is versioned.** The six `check-csharp-*.ps1` scripts that compare
+  each ported check against its PowerShell original moved from the gitignored `tmp/` into
+  `acceptance/`. They are the only thing that says a check is ported - they found three
+  defects, one of them live since the day the plugin was installed - and they sat one
+  `Remove-Item` away from being gone. Their JSON output still goes to `tmp/`, because that
+  is scratch and this is not.
+  Corrected on the way: `PORTING.md` claimed `check-xaml.ps1`, `check-scans.ps1` and
+  `check-lang.ps1` "run against the C# build unchanged". They do not. All three read
+  `jf-lint.ps1` - its XAML here-string, its scriptblocks, its `{{Key}}` placeholders - and
+  test the PowerShell tool, which has none of those in common with a build whose XAML is
+  compiled.
+- **The search box and the tab strip look like they belong to Jellyfin.** The label moved
+  inside the box as grey cue text, the clear cross moved inside it too and only appears when
+  there is something to clear, and both the box and the tab headers got rounded corners and a
+  faint gradient.
+  **The colours were read, not remembered**: `logo\jellyfin.ico` is a gradient, and its most
+  purple and bluest pixels are `#AA5CC3` and `#03A3DC` — which are Jellyfin's brand colours
+  exactly. Unselected tabs carry them at a strength that reads as a tint; the selected one is
+  plain white with the full gradient as a bar along its top, because fifteen headers in full
+  colour would be a wall rather than a strip.
+  Worth saying plainly: none of this was a switch that existed. `-ms-clear` is an Internet
+  Explorer feature for HTML inputs and cue text is WinForms' `CueBanner` or WinUI's
+  `PlaceholderText` — WPF's `TextBox` has neither, so both are a control template.
+- **Row shading only on the episode duplicates, not on the movie ones.** An episode group is
+  a whole series and holds many numbers, so the alternating background is what pairs the
+  copies of one episode. A movie group *is* one identity - every row in it already belongs
+  together, and the stripe only added noise.
+- **Every console line carries a level: `[jf-lint info]`, `[jf-lint warn]`, `[jf-lint err ]`.**
+  Padded to a fixed width so the tags line up and a search for `jf-lint warn` finds all of
+  them and nothing else. Reviewing what belonged where moved one thing: a fallback to a
+  slower route used to print red. It is a **warning** - the finding is correct, only the
+  road there was longer. Red is now reserved for something the user asked for that did not
+  happen: a refused removal, an entry still blocked after three passes. Colour is
+  deliberately not forced on `info`, so those lines look exactly as they did.
+- **"Twice" is gone from the tab names.** It is wrong the moment a third copy shows up, and
+  the library has plenty. "Season number twice" → "Duplicate season numbers", and the two
+  new tabs were named that way from the start. Group headers and findings count instead of
+  claiming a number.
+- **The Everything buttons work on the findings tabs.** They used to answer "this action
+  does not exist on this tab" for all of them, not just the new ones - Phantom seasons,
+  Dead ends and Gone from disk included. One branch covers the lot rather than a case per
+  tab, since they share a row shape: "series" searches the series or movie name, "season"
+  the release folder the file sits in. A tab added later is covered without being listed
+  anywhere.
 
 ### Fixed
 - **A double-click opens the folder that was clicked, not the one above it.** Every row was
@@ -391,27 +884,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   is the only reason the fast one is allowed to replace the slow one rather than just precede
   it. `acceptance/check-flatten.ps1` runs both and compares them rather than believing either.
   The two tabs lost their start buttons with that.
-
-### Added
-- **A findings row can carry the item it is about**, so "open in Jellyfin" and "copy the URL"
-  work on the title tab, which had no id at all. Deliberately its own field rather than the
-  `Victims` list the other tabs use for this: that list is what the removal acts on, so
-  borrowing it would have put a naming finding one click from being deleted.
-
-### Changed
-- **`4k` counts as release evidence.** Spotted by the plugin side while porting the predicate:
-  a name whose only marker is `4k` would have been exonerated. They measured it as **zero
-  rows** on this library and deliberately did **not** add it on their side, because a
-  unilateral change would break the three-way agreement that makes the shared number mean
-  anything. Added here first; the count stays 837.
-- **Both title checks mean the same thing by "identified".** The new tab counted any provider
-  id, the older one counts only the eight that establish identity - `TvdbSlug` and
-  `TmdbCollection` arrive with a real id and say nothing on their own. Measured before
-  changing it: 837 findings either way, difference 0 rows, because not one of the 44,288
-  entries here carries only the soft kind. So it is a no-op on this library, which is the
-  point - the two would have disagreed the first time one met an entry that did.
-
-### Fixed
 - **The "title is the file name" tab reported two families of real titles.** Both were found
   by the plugin side reviewing the rule, not by the library complaining, which is the awkward
   way to learn that a check is too eager. *Mr. Robot*'s official episode titles are file names
@@ -426,118 +898,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   (`DuckTales.Neues.aus.Entenhausen`), requiring the file to carry the name loses 128, mostly
   films whose *folder* is the release. Together they remove 37, and all 37 are the two
   families. 874 → 837, with nine controls in `acceptance/check-filetitle.ps1`.
-
-### Added
-- **A regex switch inside the search box.** The `.*` chip left of the cross turns the whole
-  box into one pattern - no splitting on spaces, no wildcard translation - and the input
-  turns monospaced, because `^Star.*(2019|2020)` in a proportional face is a row of shapes
-  rather than brackets one can count. The choice is remembered in
-  `Jellyfin-Lint-WpfState.json` beside the zoom and the tab strip. Two things were measured
-  rather than assumed: `RegexOptions.NonBacktracking` refuses lookaround and backreferences
-  **when the Regex is built**, so those fall back to the ordinary engine with a 250 ms limit;
-  and a half-typed `(Star|Trek` gets a red border and the reason in the status line instead
-  of being run, because with the 200 ms debounce every header would otherwise read
-  `(0/9683)` a fifth of a second after the opening bracket - which looks like an answer.
-
-### Added
-- **`EverythingPrefix` in the config.** Text put in front of every Everything search;
-  Everything reads it as part of the query, so a named filter or a macro goes there. The
-  PowerShell tool always sent `frfo:`, which is one machine's filter under one machine's
-  name - so it is a setting here and the default is to send the term alone.
-
-### Changed
-- **The selected tab keeps its colour.** It went white before, which threw away the one thing
-  the tint says - whether the tab holds anything - at the moment one is looking at it. The
-  gradient bar above the tab says "selected" on its own, and says it in a way the tint cannot
-  be confused with.
-- **A tab that holds something is tinted in Jellyfin's blue.** Blue rather than the purple,
-  which already means "selected" through the accent bar - two meanings for one colour would
-  be worse than none - and pale, because fifteen saturated tabs would be a wall. It follows
-  the number the header SHOWS, so with a search running the tabs with hits light up and the
-  rest go plain. The two log tabs never do: they are not findings, and `Server log (26)` is
-  not a thing to go and look at.
-- **The focused button is now visible.** It was not: a focused toolbar button drew a faint
-  blue tint indistinguishable from hover, so following the keyboard out of a grid looked like
-  the focus had got stuck when it had merely moved up to the toolbar. Both kinds of button
-  carry marching ants - a dashed outline whose dashes travel - white inside a coloured
-  button, Jellyfin's purple on the pale toolbar. Through `FocusVisualStyle`, so it appears
-  after keyboard navigation and not after a mouse click, which is the behaviour Windows
-  intends.
-- **Taking a decision back asks first, and names what it would undo.** "Back to the top"
-  throws away a reason somebody typed and the date it was marked with - small, but not
-  regenerable - and the two buttons sit next to each other, so a slip is one click. **Cancel
-  is preselected**, so a stray Return undoes nothing. The question is a delegate rather than
-  a `MessageBox` in place: a modal box stops the dispatcher, so a probe clicking the button
-  would hang instead of measuring. Both answers are now measured.
-- **The two buttons under the split carry Jellyfin's colours** - purple for filing a decision
-  away, blue for taking it back, rounded, with the tab order they are used in: mark, then the
-  reason, then back. The DockPanel has to add the docked buttons before the box that fills
-  what is left, so the order comes from `TabIndex` rather than from the child order.
-- **The two group levels are told apart by colour.** A bar of Jellyfin's purple down the
-  series heading and its blue down the season heading, plus a hairline under each series
-  block. They had the same weight and nothing between them, so on the missing-episode tab a
-  season heading read as another series.
-
-### Added
-- **A "Restart server" button, and it shows who is on first.** A removal takes the entries out
-  of the database but Jellyfin keeps serving them from memory - measured: the plugin's
-  database route answered empty for all three folders while the list query still returned 58
-  entries, and the very same ids, asked one at a time, came back empty. No endpoint clears
-  that: 363 routes on 10.11.11 and not one touches a cache. A restart does. The dialog lists
-  every session with what it is playing, because restarting a server somebody is watching is
-  the one mistake this button can make - and a session is not a person: measured, five
-  sessions of which one was playing and three had last been heard from days earlier.
-- **A removal now checks the database afterwards and says so.** "The database no longer holds
-  them - the list may still show them until the server restarts" is the difference between a
-  removal that worked and one that failed, and the rebuilt tab cannot tell them apart.
-- **The restart button carries the number of people watching**, as `Restart server (1)`,
-  refreshed every 30 seconds and left off entirely at zero - a "(0)" would be a number to
-  read on every glance and the only state worth noticing is the other one. Quiet when the
-  server cannot be reached, which it is for a while after this very button has been pressed.
-- **A session line says how far it has got**, as `00:41:10 / 00:42:58`, with `(paused)` where
-  that applies. An episode is named the way a person names it - `SEAL Team S07E08: Mission:
-  Rache` - because its own title alone places nothing. Both times can be missing on a session
-  that has only just started, and then the line carries none rather than an invented zero.
-
-### Added
-- **A tab for entries whose title is their file name.** 874 of 44,288 here - the release
-  name, shown to everyone who opens the library. Grouped by whether Jellyfin identified the
-  entry at all, because the two want different repairs: without a provider id the MATCH
-  failed, with one only the name is wrong (83 of them). The 261 **Season** rows are a
-  structural finding rather than a cosmetic one - a season named after an episode's release
-  folder means one season per episode folder.
-  - **Counting dots does not work**, which is why the rule counts dot-separated pieces of
-    two characters or more. An acronym title has single letters between its dots: measured,
-    "more than three dots" catches 37 real titles - `S.W.A.T.` three times over,
-    `C.R.E.A.M.`, `Codename U.N.C.L.E.` - and misses 66 file-name titles with fewer dots.
-  - **It is not the "no provider id" check with more item types**, and that was measured
-    before it was rejected: extending that one to seasons and episodes adds 2,083 rows of
-    which 1,464 are perfectly fine (`Season 1`, `Ein mörderisches Spiel`). An episode
-    without an id of its own is the normal case, not a finding.
-  - Behind a button like the other two expensive checks: it has to fetch every episode in
-    the library, 38.7 MB and 15 s with `EnableImages=false` (68.8 MB and 26 s without).
-    A server-side pre-filter was tried - `searchTerm="."` cuts that to 1.7 MB and 1.4 s but
-    misses 64 findings, every one of them a title with no dot in it, so it was not taken.
-
-### Added
-- **"Clear cached folders", offered after a library scan.** A scan removes rows through
-  Jellyfin's own path, which leaves them in its in-memory folder tree - so the tool can go on
-  listing entries the database no longer has, and until now the only cure was the restart
-  button. `POST /JFLint/ForgetCachedChildren` (plugin 11.9.0.0) is the small instrument for
-  it; measured on the other side against a real scan, 70 stranded rows cleared and the live
-  count unmoved. The offer appears on the edge from "scanning" to "idle", never while one
-  runs, and **never by itself**: it changes the server, and it stays until it is used rather
-  than vanishing with the next poll five seconds later.
-
-### Changed
-- **The two expensive checks wait to be asked.** "Subtitles" walks every library root on the
-  disks and "Server log" downloads about 30 MB; both ran with everything else at every start,
-  so every start paid for two answers nobody had asked for. Each tab now has its own start
-  button, as in the PowerShell tool, and says what it will cost while it runs. Refresh-all
-  leaves them alone - somebody pressing it after fixing one folder is not asking for a disk
-  walk. Measured: the automatic round now finishes in about 9 s.
-
-### Fixed
 - **A check that had to take a slower route says so in the tab.** The three-stage fallback
   was only in the app log, and in a hardcoded English sentence rather than through the
   language file - so a run that had lost the plugin's fast route looked merely slow. The
@@ -561,38 +921,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   5 s from `/ScheduledTasks`, and without a figure when the server sends none - a "0 %" on a
   scan that is halfway through would be worse than no number. Verified against a scan that
   was actually running: the banner came up reading 91 %.
-
-### Added
-- **A gone-from-disk row says when the database has already forgotten it.** The label reads
-  "ALREADY REMOVED: the database no longer holds this, the server is answering from memory.
-  A restart clears it." Measured: after a removal the plugin's database route answers `[]`
-  for the folder while `/Items` without a user context still lists the entry - a query with
-  no user is answered from Jellyfin's in-memory folder tree
-  (`Folder.QueryRecursive` takes the `GetRecursiveChildren` branch when `query.User is
-  null`), and that tree keeps the entry until a restart. **The row stays**: filtering it
-  would take a false alarm away and the fault with it, leaving the tool knowing the server
-  contradicts itself and saying nothing. One call per row, and nothing is claimed at all
-  without the plugin - not knowing looks the same as knowing it is fine otherwise.
-
-### Changed
-- **The dialog buttons wear the window's own livery, and the colour follows the keyboard.**
-  Rounded chips, matched in width; the one with the focus is filled in Jellyfin's purple with
-  the turning ring on it, the other is quiet and outlined. So the colour says what Return
-  would press rather than which button somebody decided was the important one - and the focus
-  starts on Cancel in both dialogs, which is the one to reach for by accident.
-- **The removal dialog's Return no longer deletes.** Cancel is the default there now, as in
-  the other dialog. It was a poor arrangement for a dialog whose OK removes entries, and it
-  became a wrong one the moment the colour started following the focus: the coloured button
-  would have been Cancel while Return deleted.
-- **The questions are proper windows now, not `MessageBox`.** A system dialog does not take
-  the window's zoom, cannot be styled, and turns a list of sessions into one wrapped
-  paragraph. This one scales with everything else, shows what it would affect in a
-  fixed-pitch list, and has Cancel as the default with the focus - both callers throw
-  something away, one a typed reason and the other whoever is watching. Measured, because a
-  transform is easy to hang in the wrong place: on the **window** it does nothing at all
-  (712 x 122 on screen at 100 % and the same 712 x 122 at 140 %); on the content it scales.
-
-### Fixed
 - **A dialog opened with the focus on a button and no ring around it.** WPF draws a
   `FocusVisualStyle` only after the keyboard has really been navigated with - a `Focus()` from
   code sets the focus and leaves the adorner invisible - so the ring appeared on the first Tab
@@ -771,8 +1099,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   other one looked up a name that was not in the table. Now counted per name **and** group,
   so both names get the count they deserve. Found by holding the PowerShell rows against the
   ported C# ones - both were wrong, in the same place, in different ways.
-
-### Fixed
 - **The exe lost its icon in the move, silently.** Splitting the property group to add the
   single-file switch put the cut above `ApplicationIcon`, so that line ended up inside the
   group conditioned on `PublishSingleFile` — set when publishing one file, never in an
@@ -823,219 +1149,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   because the *written* outputs never were: the row JSON asks for UTF-8 explicitly, so every
   acceptance comparison ran on clean data. `Console.OutputEncoding` is now UTF-8.
 
-### Changed
-- **The C# tool moved into the root and the PowerShell one into `powershell/`.** `csharp/`
-  was scaffolding for the port and is gone: `jf-lint.cmd`, `build.cmd`, `JfLint.slnx` and
-  `JfLint/` are the tool now.
-  The PowerShell version was **not** deleted, and the reason is not sentiment: the six
-  acceptance scripts pull their PowerShell scan out of `jf-lint.ps1` by name, so removing it
-  does not retire those checks, it guts them while they still appear to run. It goes when the
-  C# has had a while in daily use.
-  Five paths inside it had to follow. Its own files came along — the config and the types are
-  still beside it — but `lang/`, `logo/` and the two state files did not and must not: both
-  tools read and write those, so a decision made in one has to be the decision in the other.
-  And the `pre-commit` hook matched `^jf-lint\.ps1$`, anchored, so after the move it would
-  have matched nothing at all — a guard retiring in silence. It now covers both tools.
-- **The toolbar's view controls sit at the right-hand edge**, with the zoom to their left and
-  the actions still at the left. Two trays rather than one, because a `ToolBar` lays its
-  items out left to right and has no way to push the last of them over.
-  One measured consequence: at 200 % zoom the left tray no longer has room for the last
-  button and moves *Remove from Jellyfin* into its overflow popup. Still reachable, one click
-  further away. At 100 % and 140 % nothing is hidden.
-- **The acceptance harness is versioned.** The six `check-csharp-*.ps1` scripts that compare
-  each ported check against its PowerShell original moved from the gitignored `tmp/` into
-  `acceptance/`. They are the only thing that says a check is ported - they found three
-  defects, one of them live since the day the plugin was installed - and they sat one
-  `Remove-Item` away from being gone. Their JSON output still goes to `tmp/`, because that
-  is scratch and this is not.
-  Corrected on the way: `PORTING.md` claimed `check-xaml.ps1`, `check-scans.ps1` and
-  `check-lang.ps1` "run against the C# build unchanged". They do not. All three read
-  `jf-lint.ps1` - its XAML here-string, its scriptblocks, its `{{Key}}` placeholders - and
-  test the PowerShell tool, which has none of those in common with a build whose XAML is
-  compiled.
-
-### Changed
-- **The search box and the tab strip look like they belong to Jellyfin.** The label moved
-  inside the box as grey cue text, the clear cross moved inside it too and only appears when
-  there is something to clear, and both the box and the tab headers got rounded corners and a
-  faint gradient.
-  **The colours were read, not remembered**: `logo\jellyfin.ico` is a gradient, and its most
-  purple and bluest pixels are `#AA5CC3` and `#03A3DC` — which are Jellyfin's brand colours
-  exactly. Unselected tabs carry them at a strength that reads as a tint; the selected one is
-  plain white with the full gradient as a bar along its top, because fifteen headers in full
-  colour would be a wall rather than a strip.
-  Worth saying plainly: none of this was a switch that existed. `-ms-clear` is an Internet
-  Explorer feature for HTML inputs and cue text is WinForms' `CueBanner` or WinUI's
-  `PlaceholderText` — WPF's `TextBox` has neither, so both are a control template.
+## [1.5.0] - 2026-07-31
 
 ### Added
-- **One search over every findings tab, above the tab strip.** Type once and all of them
-  filter; each header then reads `Subtitles (3/2936)` — matches out of the total, because a
-  bare `(3)` cannot be told apart from a tab that simply has three findings. The two log tabs
-  are deliberately out of it and keep boxes of their own: a needle meant for a series name
-  has no business hiding log lines. The per-tab boxes are otherwise gone, so there is one
-  place to type and one answer.
-  **Built around a measurement.** Filtering every tab eagerly cost **677 ms** across the
-  thirteen, which is three seconds for a five-letter word — and the cost turned out not to
-  scale with rows (60 rows took 59 ms, 261 rows took 87, empty tabs 0.3) but to sit in
-  rebuilding the grouped view. So counting and rebuilding are separated: every tab is
-  counted, only the tab in front is rebuilt, the rest catch up when selected, and the whole
-  thing is debounced by 200 ms. Measured after: 379–482 ms per pass including the debounce,
-  and each header's count equals what its grid shows.
-  The filter also stopped doing reflection per cell. A `PropertyInfo` is resolved once per
-  grid and kept, with the row type remembered beside it so a different shape resolves its own
-  rather than silently matching nothing.
-- **The search takes several terms and wildcards.** The box is split on whitespace and **every
-  term has to be found** — `star trek` finds the rows mentioning both, in whichever column
-  each of them sits — and a term holding `*` or `?` becomes a pattern, so `ger*an` finds
-  "German" and `S0?E01` finds `S01E01` as well as `S09E01`. A term without a wildcard stays a
-  plain substring, so the ordinary case pays nothing for the feature.
-  **It came out faster, not slower**: 244–360 ms per pass against 379–482 before. The
-  wildcards cost something and the comparison moving from `CurrentCultureIgnoreCase` to
-  `OrdinalIgnoreCase` more than paid for them — culture-aware matching was the expensive part
-  all along.
-  Two details that are not decoration: the pattern is built by escaping the whole term and
-  putting only `*` and `?` back, because a release folder is full of dots and treating those
-  as "any character" would quietly widen every search; and it runs `NonBacktracking`, so
-  something like `*a*a*a*` cannot take exponential time on a long name and look like a freeze.
-- **A crash report, because the tool once died without leaving one.** The window vanished
-  during a Ctrl+MouseWheel zoom and there was nothing to look at afterwards: no .NET Runtime
-  event, no Application Error event, and the tool's own log lives in memory and in a tab that
-  goes with it. All Windows had for it was a `RADAR_PRE_LEAK_64` record — a memory notice, not
-  a fault — so the cause could not be established at all.
-  `jf-lint-crash.log` now gets the exception, its stack, the memory at that moment and the
-  last forty log lines. Neither handler swallows anything: a tool that carries on after an
-  unhandled exception is a tool whose next answer cannot be trusted.
-  `--crashtest` throws on purpose so the report can be verified rather than hoped for — and
-  it earned its keep immediately. The first version of that test used
-  `Dispatcher.InvokeAsync`, which captures the exception into the operation it returns exactly
-  as a `Task` does; nothing became unhandled, no report was written, and the process sat there
-  for five minutes proving nothing. A `DispatcherTimer` tick is a plain dispatcher callback
-  with nobody holding the result, which is what a mouse-wheel handler is.
-- **The C# tool has a version number, and it is `1.5.0`** — the PowerShell tool's, continued
-  rather than restarted, because it is the same tool in the same repository with the same
-  changelog. Written once, in `JfLint.csproj`; `AppInfo` reads it back off the assembly, so
-  the title bar (`Jellyfin Lint v1.5.0 - <server>`) and the startup log line cannot drift
-  from it. That is the rule the PowerShell version states in its own header for
-  `$script:Version`.
-- **The single-file publish works.** It could not before: Roslyn compiles the config at
-  startup and needs reference assemblies as files, which a bundled app has none of — and the
-  single-file analyzer would not even let it build, raising IL3000 on the `Assembly.Location`
-  the config cache compares against. `IncludeAllContentForSelfExtract` settles both, and it
-  is conditional on `PublishSingleFile` so the ordinary build is untouched. Measured: 2.40 s
-  on the first run while it unpacks and compiles the config, 0.44 s on every run after —
-  against 0.45 s for the framework-dependent build.
-  `Basic.Reference.Assemblies` was the plan and turned out to be both unnecessary and
-  insufficient: it ships the base class library, while the config says `using JfLint;` and
-  implements `IUserConfig`, which are types out of the tool's own assembly.
-- **`RELEASING.md`** — what a GitHub release has to decide, with the sizes measured and the
-  three files that must never end up in the zip. The workflow itself is not written yet.
-- **The tab strip can be moved down the left-hand side, and stays where it is put.** Fifteen
-  tabs do not fit across the top at any useful zoom, so they wrap and the strip takes a second
-  row of height. Down the side they cannot wrap: measured at 140 % with the real headers, the
-  fifteen take 419 px of the 1,149 available and cost 236 px of width.
-  The choice lives in `Jellyfin-Lint-WpfState.json` beside the zoom, not in
-  `jf-lint-config.csx`. The config is input, written by hand; a placement chosen by clicking
-  is output — and writing to the config on close would invalidate its compile cache every
-  time, taking every start from 0.47 s to 2.45 s.
-- **The C# name-vs-folder tab has its "checked, this is fine" list.** A second grid under the
-  first, reading and writing the same `Jellyfin-Lint-MismatchOk.json` the PowerShell tool
-  uses, so a decision made in one is a decision in the other. A low overlap is a signal, not
-  a verdict — a correct German distributor title over an English release folder scores near
-  zero — and without somewhere to put those the list can never be worked down.
-  A broken file is a hard failure rather than an empty list, because an empty list looks
-  exactly like "nothing marked yet" and the next click would write it over a hand-curated
-  file. Entries are matched by folder path with the bare folder name as a fallback, so a
-  release moved to another disk keeps its decision; entries the scan no longer returns stay
-  listed, greyed out, rather than disappearing into the file unseen.
-- **The two log tabs are set in a fixed-width font.** Log text is written to be read in a
-  fixed pitch: timestamps line up between rows, and the repeat counts, paths and ids inside a
-  message are compared down a column rather than read as prose. It is a flag on the tab table
-  rather than a style applied to two grids by hand, so a third log-like tab asks for it in
-  one word. The family is a fallback chain — Cascadia Mono, Consolas, Courier New — because a
-  single missing family falls back to the proportional default, which is the state this is
-  meant to leave.
-- **The C# window has the row menu and "copy diagnosis" (Ctrl+D).** It copies what the tool
-  knows about a row: the name the server has now, the provider ids, which library it is in
-  and that library's fetcher order, and the `.nfo` files beside it with any `tt…` in them.
-  The last line is the point of the mismatch tab - Jellyfin reads every `.nfo` next to a
-  video, including the release group's text file, and an IMDb id in one of those is the
-  usual reason a film is identified as something else. The tab's hint text had promised this
-  since before the port started.
-  Built from one table for **every** findings tab, including the three the PowerShell
-  version never gave a menu - missing episodes, orphaned extras, unassigned folders - because
-  which diagnosis a row gets is decided by its type, not by which tab it sits on. Each menu
-  gets the window's own zoom transform, the same instance rather than a copy: a menu is its
-  own popup window and cannot be reached by the implicit style that covers tooltips. And a
-  right-click now selects the row under it, which WPF does not do by itself - without it
-  every entry acts on whatever was selected before.
-  Found while looking at the output for the first time: a production year printed as
-  `(2,017)`. A year is a label, not a quantity.
-- **The C# rewrite has its first ported check.** The server-log tab now exists twice: as
-  `$scanLogScript` in `jf-lint.ps1` and as `JfLint/Scans/ServerLogScan.cs`, and
-  `acceptance/check-csharp-log.ps1` runs both against the same server and compares all seven
-  fields of all 49 rows. They are identical, and so are the exe and the no-SDK Add-Type
-  build - two different compilers on the same source. 1.6 s becomes 0.3 s.
-  With it the foundation every other check needs: the language table with per-key English
-  fallback, a read-only Jellyfin client, and the row and progress types.
-- **The config is `jf-lint-config.csx`, compiled when the tool starts.** Not built into it:
-  the tool reads the file's text and hands it to Roslyn, so an edit takes effect on the next
-  start with no rebuild - the same deal `jf-lint-config.ps1` gives today. That matters
-  because the config is not values, it is code: `GetPathMappings` enumerates the shares of
-  the NAS and reads a marker file off each one, which no data format can hold. The compiled
-  result is cached beside it, the way `jf-lint-types.ps1` has always done, which takes the
-  start from 2.3 s back down to 0.3 s; the cache is compared against the config **and** the
-  tool, because adding a property to the settings class makes it stale without the config
-  changing by a byte.
-  This is what made the PowerShell fallback go. `Add-Type` cannot restore NuGet packages, so
-  keeping a no-SDK route meant banning every dependency - including the compiler this needs.
-  The fallback was the constraint, not a workaround for one. A machine without an SDK gets a
-  published copy instead; single-file is the one form that does not work, because Roslyn
-  needs reference assemblies as files and a single-file build has none.
-- **Two tabs for content held more than once - "Duplicate episodes" and "Duplicate
-  movies".** Every other check looks at one folder against itself, so a series present
-  twice is invisible: both folders are internally perfect. *Death Note* sat on two disks,
-  37 files as STARS and 37 as Fuuko, and in the library season 1 simply had 74 episodes.
-  Not one existing tab said a word.
-  The trigger is a **number covered twice**, not "the series lives in several folders" - a
-  season legitimately split by episode range never collides and stays silent. Rows carry
-  size and resolution because that is what decides which copy goes, the copies of one
-  episode share a background so what belongs together is visible without reading the
-  numbers, and the finding counts (`copy 2 of 3`) rather than saying "twice".
-  For movies a second copy is usually *wanted* - 1080p beside 2160p, cut beside uncut - so
-  the tab reports rather than accuses. It turned up 119 shared identities over 250 files,
-  and among them a class of fault nobody was looking for: four different *Ghost in the
-  Shell: Arise* films matched onto a single TMDB id. That is a metadata bug, not a storage
-  decision, and only a duplicate check surfaces it.
-  Both tabs use the usual three-stage fallback, so they work today against a server without
-  the plugin - 22 s for the pair. The plugin route is not a speed-up here but a
-  correctness one: the only sound grouping key, `SeriesPresentationUniqueKey`, is a column
-  on `BaseItemEntity` and absent from `BaseItemDto`, so no HTTP query can reach it.
-  Grouping by `SeriesId` instead loses precisely the multi-folder case - 67 findings
-  against ~750, with Death Note missing from the first - because each folder of a series is
-  its own `Series` item, and an episode keeps its folder's `SeriesId` even in a merged,
-  user-scoped view.
-- **`Flatten-EpisodeFolders.ps1` - dissolving a "one folder per episode" release, done once
-  instead of once per series.** Three times in four days (9-1-1 Lone Star, 9-1-1, Date a
-  Live) the same throwaway script got written again, and each rewrite was a fresh chance to
-  drop the episode title or the subtitles. Jellyfin reads those per-episode folders as
-  *seasons*, so everything piles onto season 1 - Date a Live had 34 episodes from three
-  release folders stacked on twelve slots.
-  It renames in place rather than by a house style: release tags stay untouched, the
-  episode token is replaced by `SxxExx` plus the title taken from the folder name, three
-  digits only when that one season has more than 99 episodes, and the case follows the file
-  (`s01e01` for an all-lowercase name). A redundant season marker in the release name is
-  dropped once `sXX` carries it. Subtitles travel next to the video with their language
-  **read** from the VobSub index or an existing tag - never guessed; if it cannot be
-  determined the run is refused. The group's scene `.nfo` becomes `.txt` (Jellyfin reads
-  every `.nfo` and mis-identifies items from the IMDb link inside), while an
-  `episodedetails` NFO we wrote ourselves stays `.nfo` - the two are told apart by content,
-  not by extension.
-  Nothing is written before the whole plan validates, every move is size-verified, and a
-  journal of all `from -> to` pairs goes into `tmp\` **before** the first file is touched,
-  so `-Undo <journal>` can put everything back. Empty folders are reported, not deleted:
-  that is the user's call and it has to happen before Jellyfin is notified, otherwise the
-  refresh leaves dead entries behind.
 - **"Gone from disk" - the check that would have caught every corpse of this week.** The
   exact reverse of "Unassigned": that tab finds folders on the disk the library does not
   know, this one finds paths the library still believes in that are no longer there. Left
@@ -1048,123 +1164,177 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   constraint, fixed in v12 only) - which is exactly how seven Royal Pains season folders
   stayed out of the library. Nothing in the tool showed that, and the scan aborting is
   silent. Only the topmost entry is listed; anything below went the same way.
-- **The removal prefers a route that cannot delete files.** `DELETE /Items/{itemId}` passes
-  `DeleteFileLocation = true` and there is no way round it from outside - checked against
-  the running server's own `openapi.json`, where the route takes exactly one parameter and
-  nothing anywhere exposes the flag. A JFLint plugin route can pass `false` instead
-  (`DeleteOptions.DeleteFileLocation` defaults to `false`; the database removal, the cache
-  eviction and the event all happen regardless of it). So the click now tries
-  `DELETE /JFLint/ItemsKeepFile/{itemId}` first and only falls back to Jellyfin's own route
-  when the plugin does not answer - **structurally safe instead of safe-by-checking**.
-  - `410` means "no such item" and `404` means "no such route", which is what lets the tool
-    tell "already gone" apart from "plugin absent". With both as `404` a missing plugin
-    would have read as a clean removal. Learned once per run, not per item.
-  - The window says which route will be tried; the status line afterwards says which one
-    did the work, split by count. What the fallback would do to a file that is unexpectedly
-    back depends on the share: it deletes it on a writable one, and on a read-only one
-    `DeleteItemPath` throws for the first path (always `isRequiredForDelete`), so the call
-    aborts and the entry stays. The hint says both rather than only the alarming half.
-  - The disk check stays either way - now as a second line of defence, and because it still
-    catches a row that is stale for a different reason.
-  - The route name lives in one place (`$script:remove_route`); `tmp/check-remove-route.ps1`
-    asks the server whether it matches. It is `DeleteItemKeepFile`, and the plugin requires
-    elevation for it — stricter than the stock delete, and satisfied by the API key the
-    tool already uses for the other JFLint routes.
-  - **The plugin answers `409` for a folder that still has descendants, and that found a
-    real bug here before the first run.** The scan lists items whose *path* is gone, but a
-    virtual item has no path at all, so a stale series kept its virtual seasons and would
-    have been refused: Royal Pains had 14 descendants against 13 in the list, Psych The
-    Movie 2 against 1 — two of four folder rows. The removal now asks Jellyfin what really
-    hangs below each folder, at the moment of the click rather than during the scan, and
-    sorts the result child-before-parent by item type (a virtual season has no path to sort
-    by). Measured after the fix: 19 entries became 21, nothing would be refused, and every
-    child precedes its parent.
-  - A `409` is **not** retried on the stock route. That route would accept it and delete
-    the whole subtree as one batch — the #16120 case the refusal exists to prevent.
-  - **The removal runs in passes, because deleting children creates new ones.** Found on the
-    first live run: the 13 Royal Pains episodes went, the season was then wholly without
-    files, and Jellyfin's Missing Episode Fetcher materialised **12 virtual episodes** for
-    the TVDB entries. The season could no longer be deleted, and the series could not be
-    deleted for still having the season — both refusals correct, and no list computed up
-    front could have survived it, because the subtree grows while it is taken apart.
-    So a `409` now sends the item into another pass, which asks what it has below it *now*.
-    It stops when nothing is refused, when a pass turns up nothing new (a real failure
-    rather than the race), or after three passes. Nothing outside the approved subtree can
-    be pulled in: every added item is a descendant of something already refused.
-  - **The child walk uses flat queries, never `Recursive=true`.** Measured on the stale
-    series right after its season had been recreated by the fetcher:
-    `ParentId=<series>&Recursive=true` returned **0** children while the plain
-    `ParentId=<series>` returned **1**, the virtual "Season 1" — and
-    `/Shows/<series>/Episodes?IsMissing=true` returned 12 below it. The recursive form does
-    not show a virtual season, so the retry pass was told "nothing new" and treated a race
-    it could have won as a real failure. It now walks level by level with a queue.
-    Verified: 19 victims become 33, and nothing would be refused.
-  - **The scan now asks for `Folder` items too, and that was the root cause all along.**
-    A release that puts every episode in its own sub-folder gives Jellyfin a generic
-    `Folder` item per episode. The scan asked for `Series,Season,Episode,Movie`, so it
-    reported the dead series but not the twelve dead folders beneath it — and the plugin
-    rightly refused to delete a parent that still had children. Measured on one stale
-    series: **1 item found without `Folder` in the list, 13 with it.**
-  - **The child walk also goes by path, not only by parent.** Measured on those blockers:
-    `ParentId=<series>` returns 0 in every variant — flat, recursive, even with an explicit
-    `IncludeItemTypes=Folder` — while `Items?Ids=<blocker>` returns the item and
-    `JFLint/ItemsByPathDB?path=<folder>` returns all 13. The items exist and their parent
-    link is intact; no `ParentId`-based query reaches them. So both routes run: the path
-    route finds what has a path, the `ParentId` walk finds what has none (virtual seasons).
-    Ordering falls back to the Jellyfin path length when there is no Windows path, so an
-    episode cannot sort after the folder holding it.
-  - **Items found by the parent walk are dropped when their path lies outside what was
-    approved.** A series split across several release folders is merged by provider id, and
-    `ParentId` on one of those Series items answers for the *whole* show: measured on a
-    four-folder series, `ParentId` on the S02 item returned **106** items — all 90 episodes
-    of all four folders — while that folder holds 24. Walking from a dead folder would drag
-    in items from folders that are perfectly healthy, and the disk gate would then block the
-    removal correctly but incomprehensibly. Path-less items are kept: they are the virtual
-    entries the walk exists for and have nothing on disk.
-  - **The console says what the removal was about.** Both lines now lead with the entry —
-    `Psych The Movie: 3 entry/entries removed (…)` instead of a bare count. A removal cannot
-    be undone, so a log pasted afterwards has to name which entry it was; the numbers alone
-    do not. Several rows at once read as `<first> +N`.
-  - **"Remove from Jellyfin" is now on the Dead-ends tab too — but only for the orphan rows.**
-    An entry whose parent no longer exists is a database leftover with nothing on disk
-    behind it, which is exactly what the action is for; it never showed up on "Gone from
-    disk" because it has no path at all. The tab's other two groups are the opposite —
-    healthy folders that were read badly — and removing one of those would throw away a
-    working series, so the scan marks a row `Removable` rather than the handler guessing.
-    The whole removal (expand, disk gate, confirmation window, passes, reporting) was
-    factored into one scriptblock both tabs call, instead of a second copy.
-  - **A right-click selects the row under the cursor** on every findings tab, and gives the
-    grid focus. WPF does neither by itself: the context menu opened on a row that was never
-    left-clicked, `SelectedItems` stayed empty, and every entry acted on nothing — it looked
-    like a broken menu rather than a missing selection. Focus matters too, because without
-    it the row is drawn in the near-invisible "inactive selection" grey and the menu acts on
-    a row nobody can see is chosen. A multi-row selection survives a click inside it.
-  - The confirmation window inherits the main window's icon, and remembers its size across
-    runs. It is a second `Window`, so it has no state of its own: the size is measured from
-    `RestoreBounds` (maximised or snapped, `Width`/`Height` report the screen instead) and
-    stored in the state file the main window writes on close. Read defensively — a state
-    file from an older version has neither key, which under StrictMode would throw.
-- **"Remove from Jellyfin" on the Gone-from-disk tab** - right-click, and a separate window
-  lists every entry that would go, with type, name and path, before anything happens.
-  The one destructive thing this tool can do, so it is built to be hard to regret:
-  - **`DELETE /Items/{id}` passes `DeleteOptions { DeleteFileLocation = true }`** (read in
-    `LibraryController.cs` of `release-10.11.z`) - it deletes the **file** as well. On this
-    tab that is meant to be harmless because the path is gone by definition, but the rows
-    are only as fresh as the last scan. So every path is held against the disk again the
-    moment the menu is clicked, and one that has come back **blocks the whole removal**
-    instead of being skipped quietly - it is named in red in the window and the button
-    stays disabled.
-  - **Deepest first, one call each.** Handing Jellyfin a series and letting it delete the
-    children as one batch is the exact case that trips #16120 on 10.11.x. Children go
-    individually, the parent last; a 404 on the way counts as "already gone", not as a
-    failure, because emptying a parent can make Jellyfin drop it by itself.
-  - Selecting a parent and something below it queues each id once, not twice.
 - **"Server log" - Jellyfin's own errors and warnings of the last 7 days.** jf-lint asks
   the API what the library *looks like*; this asks the server what went *wrong* building
   it, which is a different question and the only one that catches a scan that died halfway.
   Identical messages collapse into one row with a count, newest occurrence shown, most
   frequent first - 833 rows out of ~30 MB of log, and the top entry named the Royal Pains
   folder 103 times. Behind a button, like the subtitle checks: it is 30 MB over HTTP.
+
+## [1.4.3] - 2026-07-31
+
+### Fixed
+- **A single row was drawn indented, now and then.** `VirtualizingPanel.VirtualizationMode`
+  defaults to `Recycling`: WPF reuses `DataGridRow` containers as rows scroll in and out, and
+  a recycled container can carry visual state onto the next row it is handed. The eight
+  grouped grids are now on `Standard`, which still virtualizes but builds a fresh container
+  per row. Measured, it costs nothing: **9.0 ms** per column drag against 9.9 ms, and 52 of
+  332 rows realized either way.
+  **The evidence is behavioural, not a reproduction** - worth being honest about. It could
+  not be triggered offscreen in three attempts (an inactive window takes no keyboard focus),
+  so the cause was narrowed by what the owner could observe: the indent stuck to its row
+  when another was clicked (so not selection or focus), sat on a *different* row after a
+  rebind (so not the data - checked anyway, the row was byte-identical to its neighbours),
+  and appeared only sometimes. That is the signature of a stale recycled container. After
+  the change the owner could no longer reproduce it; for something intermittent that is
+  weaker evidence than a repro, which is why this note says so.
+  My own reading of the screenshots claimed "exactly one per group" from three samples. It
+  was wrong - Death Note showed it on the second-to-last of 37 - and inferring a rule from
+  three pictures was the mistake.
+
+## [1.4.2] - 2026-07-31
+
+_Released as `1.4.2`; the entry it shipped was later folded into another one. Commit `b76738d` — "Every grid scrolls sideways, empty or not - the headers decide, not the rows"._
+
+## [1.4.1] - 2026-07-31
+
+### Fixed
+- **No horizontal scrollbar whenever a grid had no realized rows - all eleven grids.**
+  A `DataGrid` measures its scroll extent from its ROWS, not from its header row. With no
+  rows it reports **0** (or 72 px when collapsed group headers are all there is) against a
+  900-1,200 px column set, so the scrollbar stays hidden and the right-hand column headers
+  cannot be reached at all, let alone dragged.
+  **It is the header widths that decide what is scrollable, not the content**, and every
+  grid was wrong about that in some state:
+  | state | before | after |
+  |---|---|---|
+  | grouped, all collapsed | extent 72, no bar | bar |
+  | empty (before a scan, or nothing found) | extent 0, no bar | bar |
+  | rows on screen | correct already | unchanged |
+  All eleven grids now sit in a `ScrollViewer` that does the horizontal scrolling. Each
+  DataGrid keeps its own vertical scrolling and its virtualization - measured **0 of 2,000
+  rows realized** while collapsed, before and after - and `Grid.Row` moved to the wrapper on
+  the one grid that had it, checked by rendering that tab.
+  Reported as "still a star column somewhere"; there was none. My first pass fixed only the
+  three collapsed-group tabs and explained the rest away with "an empty grid has nothing to
+  scroll", which is wrong, and the owner said so. The measurement that settled it binds
+  **no rows at all** - the earlier probes always bound two, so the case never came up.
+  Two of those probes had also lied by reporting a clean result: the wrapper is a *parent*
+  of the DataGrid, so a walk starting at the grid never sees it, and a `TabItem` carries
+  only its header in the visual tree, not its content. The one that counts walks the
+  `TabControl`.
+
+## [1.4.0] - 2026-07-31
+
+### Changed
+- **No more `Width="*"` columns - all 17 are fixed pixel widths, and the grid scrolls
+  sideways instead.** Started as a bug report ("the Unassigned tab forgets its column
+  widths") and ended somewhere better.
+  The bug was real, and the diagnosis is worth keeping: **a star column stays star when it
+  is dragged.** Measured by raising `DragDelta` on the real gripper Thumb, not by assuming -
+  WPF adjusts the column's *factor* (`1` → `1.192` for a +40 px drag) and leaves the unit
+  alone, so the pixel size exists only in `ActualWidth`. The save path stored `0` for any
+  star column, deliberately, so it would keep stretching with the window - and threw the
+  drag away with it. It showed up on "Unassigned" first because **both** of its wide columns
+  were star; its other four had been restoring correctly all along, which is what made the
+  tab look singled out.
+  A second measurement settled the design: with two star columns, dragging one changes the
+  *other* one's factor (`JellyfinFolder` went 1 → 0.865 when `Folder` was dragged). A column
+  that cannot be dragged predictably is not worth persisting cleverly, so the star columns
+  are gone. Widths are stored as plain pixel counts, and a `"*"` left in an older state file
+  is rejected so the XAML width stands until the next close overwrites it.
+  Verified end to end: a round trip against the real XAML (drag through the real gripper,
+  save, parse back into a fresh window, compare) and a real window closed with `WM_CLOSE`,
+  reading back `{"Level":"130","Drive":"291","Folder":"360",…}` - previously dragged columns
+  intact, no star anywhere.
+
+### Fixed
+- **Dates were formatted in the machine's own calendar.** `ToString('yyyy-MM-dd')` without a
+  culture is not a fixed format: measured under `ar-SA` it writes **`1448-02-16`** for the
+  same instant, in the Hijri calendar and with Arabic-Indic digits. Four places, one of them
+  the `Added` date persisted in the "checked & OK" list, which would then sort and compare
+  as nonsense on any other machine. All four take `InvariantCulture` now.
+  Checked at the same time, and these were already safe: `ConvertTo-Json` /
+  `ConvertFrom-Json` write and read numbers invariantly in every culture tested, and a
+  `[double]` cast on a string parses invariantly - `[double]'1.192'` is 1.192 under de-DE,
+  it is the *writing* side that turns 1.192 into `1,192`.
+
+## [1.3.2] - 2026-07-31
+
+### Changed
+- **`ARCHITECTURE.md` is English, and current.** It was the last German document in the repo
+  and carried its own carve-out saying so. Besides the translation it had gone stale in
+  places worth correcting: "five tabs" (there are ten), the pre-rename variable names
+  (`$startScans`, `$view2`, `$applySort2`), and a tab-2 fallback description that now
+  applies to every plugin-backed check. Real paths replaced by placeholders throughout.
+- **`HISTORY.md` added.** The changelog says what changed; this says why the project exists
+  and why it is built this way - including the paths that were tried and dropped, which is
+  the part nobody can reconstruct from the code afterwards.
+
+## [1.3.1] - 2026-07-30
+
+### Fixed
+- **The "Finding" column sorted its numbers as text.** `150` came between `13` and `190`,
+  which is correct for a dictionary and useless for a count. The rows now carry a numeric
+  `SortKey` and the column sorts on that (`SortMemberPath`, the same mechanism the overlap
+  column on "Name ≠ folder" has always used). Per tab: subtitle files **plus** videos for
+  Subtitles - the size of the job in that folder - the season number for "Season number
+  twice", and the episode-row count for "Dead ends". "Phantom seasons" keeps text sorting,
+  because its finding is a folder name and there alphabetical is the right answer.
+  Measured over the real 3,010 subtitle findings: `SortKey` comes out `Int32`, 0 to 370,
+  and the top of the list is now 310+60, 208+52, 190+34, 150+26. Sorted as text the same
+  eight rows were all `header says "en"…`, which never reached a number at all.
+
+## [1.3.0] - 2026-07-30
+
+### Added
+- **The three-stage fallback now says so, on the console, in colour.** The stages were
+  always there - `XDB`, then `X`, then compute it here - but a run that had silently
+  dropped to stage 3 looked merely slow. Each check that drops a stage now prints one line:
+  **yellow** for stage 2 (right answer, slow route) and **red** for stage 3 (the plugin did
+  not answer at all). Silence means all five came off the database route. The same line is
+  printed for "Episodes without a season", which until now only had the grey banner in the
+  window. `Write-Host` is no use for this - the scans and the window run in runspaces with
+  no host attached, so it would go to the information stream and nowhere a person can see
+  it; `[Console]::ForegroundColor` writes to the process's own stdout.
+  Verified by pointing the plugin calls at routes that cannot exist: all five recorded
+  `stage 3, HTTP 404`, and the locally computed result was **the same 350 rows, split
+  332 / 6 / 12** - which is the cross-check the paired routes exist for.
+- **The state a scan records is cleared when it restarts.** Otherwise a refresh that goes
+  well still prints the previous run's warnings and the plugin looks broken when it is not.
+
+### Fixed
+- **A series has no `SeriesName`, so seven rows showed a blank name.** The plugin is right
+  to omit the field - a Series *is* the series - and the caller has to know that the name
+  is then in `Name`. Fell out of running against the finished plugin rather than against
+  the local fallback, which had been filling both fields from the same value.
+
+## [1.2.1] - 2026-07-30
+
+### Fixed
+- **The dead-end check never looked at `ParentId`, and never at virtual rows.** Both were
+  gaps that found nothing today and would have found nothing on the day it mattered either.
+  Raised by the instance building the plugin, which spotted that `DanglingLink` is a single
+  value while a vanished series makes **two** links dangle at once. Measured, and it does:
+  the Young Sheldon row has `SeriesId` **and** `ParentId` pointing at the same missing
+  series, so counting per link gives 2 where the answer is 1. It is now one finding per
+  **item**, naming the first dangling link in the order `SeriesId` → `SeasonId` →
+  `ParentId`. Nothing is lost - no item in the library dangles on `ParentId` or `SeasonId`
+  alone, and one that did would still report, carrying that name.
+  The scan also asked the server for `IsMissing=false`, which put the 4,648 virtual rows
+  outside the orphan check although a virtual row can dangle just as well. It now fetches
+  all 30,088 and decides "real" locally on `Path != null` - measured to be exactly the same
+  25,440 rows, so the server-side filter bought nothing and cost completeness. Costs 3.9 s.
+- **A season has no `SeasonId`, and reading it killed the whole scan silently.** Introduced
+  by the fix above and caught the same evening: the link loop read each name off every item,
+  which under StrictMode is an *error* rather than `$null`, and the driver's `catch` around
+  `EndInvoke` turned that into three tabs reporting **0 findings** with no message anywhere.
+  Now via `PSObject.Properties[...]`. Worth remembering that the symptom of a scan that
+  throws is identical to one that finds nothing.
+
+## [1.2.0] - 2026-07-30
+
+### Added
 - **Three tabs out of the old "Setup" tab, and a new check that had been finding nothing.**
   Setup mixed a layout fault, a duplicate-detection and a copy of tab 2 under a name that
   promised a configuration check. It is now four honest tabs:
@@ -1190,163 +1360,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   Deliberately **not** user-scoped: with a `userId` Jellyfin merges the per-folder series
   entries (measured 1,585 → 522) and six of the seven blind folders vanish, the seventh
   then reporting `ChildCount=10` and looking healthy.
-- **The window title carries the version:** `Jellyfin Lint v1.2.0 - Missing episodes, …`.
-  It comes from `$script:Version`, which is the only place the number is written down -
-  the comment-based help used to carry a second copy that was already a release behind.
-
-### Added
-- **The three-stage fallback now says so, on the console, in colour.** The stages were
-  always there - `XDB`, then `X`, then compute it here - but a run that had silently
-  dropped to stage 3 looked merely slow. Each check that drops a stage now prints one line:
-  **yellow** for stage 2 (right answer, slow route) and **red** for stage 3 (the plugin did
-  not answer at all). Silence means all five came off the database route. The same line is
-  printed for "Episodes without a season", which until now only had the grey banner in the
-  window. `Write-Host` is no use for this - the scans and the window run in runspaces with
-  no host attached, so it would go to the information stream and nowhere a person can see
-  it; `[Console]::ForegroundColor` writes to the process's own stdout.
-  Verified by pointing the plugin calls at routes that cannot exist: all five recorded
-  `stage 3, HTTP 404`, and the locally computed result was **the same 350 rows, split
-  332 / 6 / 12** - which is the cross-check the paired routes exist for.
-- **The state a scan records is cleared when it restarts.** Otherwise a refresh that goes
-  well still prints the previous run's warnings and the plugin looks broken when it is not.
-
-### Changed
-- **Row shading only on the episode duplicates, not on the movie ones.** An episode group is
-  a whole series and holds many numbers, so the alternating background is what pairs the
-  copies of one episode. A movie group *is* one identity - every row in it already belongs
-  together, and the stripe only added noise.
-- **Every console line carries a level: `[jf-lint info]`, `[jf-lint warn]`, `[jf-lint err ]`.**
-  Padded to a fixed width so the tags line up and a search for `jf-lint warn` finds all of
-  them and nothing else. Reviewing what belonged where moved one thing: a fallback to a
-  slower route used to print red. It is a **warning** - the finding is correct, only the
-  road there was longer. Red is now reserved for something the user asked for that did not
-  happen: a refused removal, an entry still blocked after three passes. Colour is
-  deliberately not forced on `info`, so those lines look exactly as they did.
-- **"Twice" is gone from the tab names.** It is wrong the moment a third copy shows up, and
-  the library has plenty. "Season number twice" → "Duplicate season numbers", and the two
-  new tabs were named that way from the start. Group headers and findings count instead of
-  claiming a number.
-- **The Everything buttons work on the findings tabs.** They used to answer "this action
-  does not exist on this tab" for all of them, not just the new ones - Phantom seasons,
-  Dead ends and Gone from disk included. One branch covers the lot rather than a case per
-  tab, since they share a row shape: "series" searches the series or movie name, "season"
-  the release folder the file sits in. A tab added later is covered without being listed
-  anywhere.
-- **No more `Width="*"` columns - all 17 are fixed pixel widths, and the grid scrolls
-  sideways instead.** Started as a bug report ("the Unassigned tab forgets its column
-  widths") and ended somewhere better.
-  The bug was real, and the diagnosis is worth keeping: **a star column stays star when it
-  is dragged.** Measured by raising `DragDelta` on the real gripper Thumb, not by assuming -
-  WPF adjusts the column's *factor* (`1` → `1.192` for a +40 px drag) and leaves the unit
-  alone, so the pixel size exists only in `ActualWidth`. The save path stored `0` for any
-  star column, deliberately, so it would keep stretching with the window - and threw the
-  drag away with it. It showed up on "Unassigned" first because **both** of its wide columns
-  were star; its other four had been restoring correctly all along, which is what made the
-  tab look singled out.
-  A second measurement settled the design: with two star columns, dragging one changes the
-  *other* one's factor (`JellyfinFolder` went 1 → 0.865 when `Folder` was dragged). A column
-  that cannot be dragged predictably is not worth persisting cleverly, so the star columns
-  are gone. Widths are stored as plain pixel counts, and a `"*"` left in an older state file
-  is rejected so the XAML width stands until the next close overwrites it.
-  Verified end to end: a round trip against the real XAML (drag through the real gripper,
-  save, parse back into a fresh window, compare) and a real window closed with `WM_CLOSE`,
-  reading back `{"Level":"130","Drive":"291","Folder":"360",…}` - previously dragged columns
-  intact, no star anywhere.
-
-### Fixed
-- **A single row was drawn indented, now and then.** `VirtualizingPanel.VirtualizationMode`
-  defaults to `Recycling`: WPF reuses `DataGridRow` containers as rows scroll in and out, and
-  a recycled container can carry visual state onto the next row it is handed. The eight
-  grouped grids are now on `Standard`, which still virtualizes but builds a fresh container
-  per row. Measured, it costs nothing: **9.0 ms** per column drag against 9.9 ms, and 52 of
-  332 rows realized either way.
-  **The evidence is behavioural, not a reproduction** - worth being honest about. It could
-  not be triggered offscreen in three attempts (an inactive window takes no keyboard focus),
-  so the cause was narrowed by what the owner could observe: the indent stuck to its row
-  when another was clicked (so not selection or focus), sat on a *different* row after a
-  rebind (so not the data - checked anyway, the row was byte-identical to its neighbours),
-  and appeared only sometimes. That is the signature of a stale recycled container. After
-  the change the owner could no longer reproduce it; for something intermittent that is
-  weaker evidence than a repro, which is why this note says so.
-  My own reading of the screenshots claimed "exactly one per group" from three samples. It
-  was wrong - Death Note showed it on the second-to-last of 37 - and inferring a rule from
-  three pictures was the mistake.
-- **No horizontal scrollbar whenever a grid had no realized rows - all eleven grids.**
-  A `DataGrid` measures its scroll extent from its ROWS, not from its header row. With no
-  rows it reports **0** (or 72 px when collapsed group headers are all there is) against a
-  900-1,200 px column set, so the scrollbar stays hidden and the right-hand column headers
-  cannot be reached at all, let alone dragged.
-  **It is the header widths that decide what is scrollable, not the content**, and every
-  grid was wrong about that in some state:
-  | state | before | after |
-  |---|---|---|
-  | grouped, all collapsed | extent 72, no bar | bar |
-  | empty (before a scan, or nothing found) | extent 0, no bar | bar |
-  | rows on screen | correct already | unchanged |
-  All eleven grids now sit in a `ScrollViewer` that does the horizontal scrolling. Each
-  DataGrid keeps its own vertical scrolling and its virtualization - measured **0 of 2,000
-  rows realized** while collapsed, before and after - and `Grid.Row` moved to the wrapper on
-  the one grid that had it, checked by rendering that tab.
-  Reported as "still a star column somewhere"; there was none. My first pass fixed only the
-  three collapsed-group tabs and explained the rest away with "an empty grid has nothing to
-  scroll", which is wrong, and the owner said so. The measurement that settled it binds
-  **no rows at all** - the earlier probes always bound two, so the case never came up.
-  Two of those probes had also lied by reporting a clean result: the wrapper is a *parent*
-  of the DataGrid, so a walk starting at the grid never sees it, and a `TabItem` carries
-  only its header in the visual tree, not its content. The one that counts walks the
-  `TabControl`.
-- **Dates were formatted in the machine's own calendar.** `ToString('yyyy-MM-dd')` without a
-  culture is not a fixed format: measured under `ar-SA` it writes **`1448-02-16`** for the
-  same instant, in the Hijri calendar and with Arabic-Indic digits. Four places, one of them
-  the `Added` date persisted in the "checked & OK" list, which would then sort and compare
-  as nonsense on any other machine. All four take `InvariantCulture` now.
-  Checked at the same time, and these were already safe: `ConvertTo-Json` /
-  `ConvertFrom-Json` write and read numbers invariantly in every culture tested, and a
-  `[double]` cast on a string parses invariantly - `[double]'1.192'` is 1.192 under de-DE,
-  it is the *writing* side that turns 1.192 into `1,192`.
-- **The "Finding" column sorted its numbers as text.** `150` came between `13` and `190`,
-  which is correct for a dictionary and useless for a count. The rows now carry a numeric
-  `SortKey` and the column sorts on that (`SortMemberPath`, the same mechanism the overlap
-  column on "Name ≠ folder" has always used). Per tab: subtitle files **plus** videos for
-  Subtitles - the size of the job in that folder - the season number for "Season number
-  twice", and the episode-row count for "Dead ends". "Phantom seasons" keeps text sorting,
-  because its finding is a folder name and there alphabetical is the right answer.
-  Measured over the real 3,010 subtitle findings: `SortKey` comes out `Int32`, 0 to 370,
-  and the top of the list is now 310+60, 208+52, 190+34, 150+26. Sorted as text the same
-  eight rows were all `header says "en"…`, which never reached a number at all.
-- **A series has no `SeriesName`, so seven rows showed a blank name.** The plugin is right
-  to omit the field - a Series *is* the series - and the caller has to know that the name
-  is then in `Name`. Fell out of running against the finished plugin rather than against
-  the local fallback, which had been filling both fields from the same value.
-- **The dead-end check never looked at `ParentId`, and never at virtual rows.** Both were
-  gaps that found nothing today and would have found nothing on the day it mattered either.
-  Raised by the instance building the plugin, which spotted that `DanglingLink` is a single
-  value while a vanished series makes **two** links dangle at once. Measured, and it does:
-  the Young Sheldon row has `SeriesId` **and** `ParentId` pointing at the same missing
-  series, so counting per link gives 2 where the answer is 1. It is now one finding per
-  **item**, naming the first dangling link in the order `SeriesId` → `SeasonId` →
-  `ParentId`. Nothing is lost - no item in the library dangles on `ParentId` or `SeasonId`
-  alone, and one that did would still report, carrying that name.
-  The scan also asked the server for `IsMissing=false`, which put the 4,648 virtual rows
-  outside the orphan check although a virtual row can dangle just as well. It now fetches
-  all 30,088 and decides "real" locally on `Path != null` - measured to be exactly the same
-  25,440 rows, so the server-side filter bought nothing and cost completeness. Costs 3.9 s.
-- **A season has no `SeasonId`, and reading it killed the whole scan silently.** Introduced
-  by the fix above and caught the same evening: the link loop read each name off every item,
-  which under StrictMode is an *error* rather than `$null`, and the driver's `catch` around
-  `EndInvoke` turned that into three tabs reporting **0 findings** with no message anywhere.
-  Now via `PSObject.Properties[...]`. Worth remembering that the symptom of a scan that
-  throws is identical to one that finds nothing.
-- **Toolbar icons sat 2.6 px higher than their labels.** A horizontal `StackPanel` stretches
-  its children, and a stretched `TextBlock` draws its text at the TOP of the space it got;
-  the glyph box was 16 px for a 12 px glyph. `VerticalAlignment="Center"` makes it size to
-  content instead, which drops the glyph by 2 px. Applied through two keyed styles, which
-  also replaced the `FontFamily` and `Margin` repeated on 16 elements. The three ComboBox
-  item templates keep their own - they were already centred and use a wider gap.
-  Measured by rendering the real XAML offscreen at 6x and comparing the **ink**, not the
-  boxes: glyph centre against text centre went from **-2.58 px** to **-0.58 px**. The box
-  measurement says 0.0 both times and is worthless here - `PointToScreen` sees the line box,
-  and the whole fault lives inside it. Two renders and a pixel scan were what settled it.
 
 ### Changed
 - **Language keys are named after their tab, not its position.** `Tab1Header` … `Tab7Hint`
@@ -1361,196 +1374,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   guards make the next omission loud instead of silent: an unknown language key throws at
   start-up, and so does a tab that no scan fills.
 
-### Changed
-- **`ARCHITECTURE.md` is English, and current.** It was the last German document in the repo
-  and carried its own carve-out saying so. Besides the translation it had gone stale in
-  places worth correcting: "five tabs" (there are ten), the pre-rename variable names
-  (`$startScans`, `$view2`, `$applySort2`), and a tab-2 fallback description that now
-  applies to every plugin-backed check. Real paths replaced by placeholders throughout.
-- **`HISTORY.md` added.** The changelog says what changed; this says why the project exists
-  and why it is built this way - including the paths that were tried and dropped, which is
-  the part nobody can reconstruct from the code afterwards.
-- **One naming convention, `Area_Role`, for all 46 `x:Name`s and the variables behind them.**
-  `Grid_Unknown`, `Grid_Mismatch_Ok`, `Filter_Extras`, `Sort_Unknown`, `Warn_Unknown`,
-  `Row_Mismatch_Top`, `Tab_Setup`, `Btn_Scan_Folders`, `Zoom_Label`, `Ok_Reason` - all verified
-  unique - plus **217** variables: `$btn_mismatch_ok` instead of `$btnMmOk`, `$copy_diag_setup`,
-  `$start_one_scan`, `$apply_stored_widths`, `$tab_order`.
-  `Split4Top` and `Split4Bottom` named nothing but the tab's old number; they are
-  `Split_Mismatch_Top` and `Split_Mismatch_Bottom`, and the existing state file was rewritten
-  by hand - keys and values - so the script carries no compatibility code for either those or
-  the column keys.
-- **Code and comments are English throughout.** This session's own code had broken that rule:
-  **98** German identifiers renamed (`$wurzeln`, `$dateien`, `$kopfZwei`, `$befund`) and every
-  German comment translated. Checked three ways - identifier list, word boundaries over
-  umlaut-free German words, and a scan for umlauts. The only umlauts left are the two
-  transliteration tables, where they are the data.
-
-### Changed
-- **A folder that no longer exists opens its nearest existing parent.** "Folder does not exist
-  / not reachable" was all six open-folder paths had to say, which leaves you nowhere. Such a
-  path is usually wrong only in its last part or two - a release folder renamed, a season
-  folder never created, a quality subfolder removed - so the tool climbs to the nearest
-  ancestor that does exist and opens that, naming both in the status line. Measured:
-  `I$\Docus\720p` → opens `I$`; `I$\Series\720p\Gibt.Es.Nicht.S01\Season 3` → opens
-  `I$\Series\720p`; an existing folder opens directly; an unreachable host still reports. It
-  stops at the share root (`Split-Path` on `\\host\I$` returns nothing). All six call sites go
-  through one `Open-FolderOrParent`.
-- **The NFO line of the diagnosis is collapsed.** A season folder holds one scene `.nfo` per
-  episode, all identical in size, kind and embedded id; spelling out twelve of them produced a
-  **1,700-character** line that buried every other field. Grouped by (size, kind, IMDb id) it is
-  **122** characters: `12x (6.880 B, Text, contains tt11418344), e.g. Queen.Zaza…S01E01…nfo`.
-  A single file prints exactly as before, and genuinely different files still get their own
-  entry - only the repetition is gone.
-
 ### Fixed
-- **Ctrl+D on tab 2 took the window down with it.** `$copy_diag` serves tabs 2, 4 and 5 and
-  ended with `Set-Status 'StDiagCopied' $sel[0].Folder`. Tab 4 and 5 rows carry `Folder`; tab 2
-  rows carry `File` and `Series` instead. Until `$ErrorActionPreference = 'Stop'` reached this
-  runspace that was a silent `$null` and the status line just showed nothing - with `Stop` it
-  throws, and an exception in a key handler ends the **process**: the diagnosis was copied and
-  printed, then the window was gone. The label now takes whichever of `Folder`, `File` or
-  `Series` the row actually has, checked against all five row shapes the shared paths can see
-  (tab 2, tab 4, the tab 4 OK list, tab 5, tab 7) - the old expression threw on two of them.
-  This needed a `Get-Prop` **inside** the STA scriptblock: the file-scope one is invisible
-  there, because functions do not travel into a runspace.
-- **"Refreshing all tabs" was reported after the scans it announces.** The seven "scan started"
-  lines are printed from their runspaces as they launch, so a `Set-Status` placed after
-  `$start_scans` appeared below them. Status first, then start, for all three refresh buttons.
-- **`$ErrorActionPreference = 'Stop'` in the WPF runspace - and the two bugs it found.** That
-  scope had `Set-StrictMode` but not the preference; only the six scan blocks had both. A
-  runspace inherits neither, so where most of the code lives a StrictMode violation was a
-  **non-terminating** error: statement skipped, execution carried on, result quietly wrong.
-  It surfaced one immediately - the tool died after two scans with *"The property 'Handle'
-  cannot be found on this object"*. Scan entries get `Handle`, `Ps` and `Rs` only when a scan
-  is **started**, and `SetupFolders` never starts by itself, so the timer's
-  `if (-not $s.Handle -or $s.Bound)` had been reading a property that does not exist and
-  leaning on the silent `$null`. Every entry now gets its full shape up front - same principle
-  as the config class: declare everything, including what is not set yet.
-  And a risk rather than a symptom: **`Start-Process` was unguarded in eight places** inside
-  click handlers. Under `Stop` a failure throws, and an exception in a WPF event handler ends
-  the **process** - a URL with no registered handler, or a folder that vanished between
-  `Test-Path` and the call, would have taken the window down. All eight go through one
-  `Start-Detached` helper that reports to the status line instead.
-  Tested: seven scans bind, the window survives with both timers running, closing writes the
-  state, and splitter plus column widths round-trip (400/200 and `Grid_Setup.Series` 271 both
-  came back). **Not** tested, because it needs a mouse: toolbar buttons, context menus, Ctrl+D.
-- **An unreadable companion file now stops the tool instead of being overwritten.** The state
-  file and tab 4's "checked & OK" list were each read inside a `try { … } catch { }` that
-  swallowed everything. Carrying on with the defaults is the dangerous half: closing the window
-  then writes those defaults **straight over the file**, so a damaged but repairable one is gone
-  - and the OK list is hand-curated, which makes it the worse loss. Both now stop with a message
-  naming the file, the reason and what to do; nothing is written and the file is left exactly as
-  it was. Verified: exit code 1, a clean message without a stack trace, the file byte-identical
-  afterwards, and a normal start unaffected.
-  Two things had to be fixed to get there. **Neither the file scope nor the STA runspace sets
-  `$ErrorActionPreference = 'Stop'`** - only the six scan blocks do - so `ConvertFrom-Json` on a
-  broken file left a *non-terminating* error behind, `$st` as `$null`, and every read below
-  quietly returning nothing: the `catch` never fired. Both reads pass `-ErrorAction Stop`
-  explicitly now; the missing preference in the STA runspace is a wider gap left for its own
-  change. And a terminating error inside the runspace reaches the caller wrapped in a
-  `MethodInvocationException`, which printed a stack trace and still **exited 0**; the caller
-  unwraps the inner message and exits 1.
-- **One missing key in the state file used to discard the entire restore.** Under `StrictMode`
-  reading an absent property throws, and the restore block's single `catch` then threw away
-  window size, zoom, splitter position **and** every column width - silently, over one key.
-  Found while chasing a splitter position that reset itself: it happened in the moment between
-  renaming a key in the code and rewriting the file. Every read now goes through a helper that
-  returns `$null` for a missing key. Verified both directions: known values round-trip
-  (splitter 333/111, `Grid_Setup.Series` 288), and with `Split_Mismatch_Top` deleted from the
-  file the column widths still survive.
+- **Toolbar icons sat 2.6 px higher than their labels.** A horizontal `StackPanel` stretches
+  its children, and a stretched `TextBlock` draws its text at the TOP of the space it got;
+  the glyph box was 16 px for a 12 px glyph. `VerticalAlignment="Center"` makes it size to
+  content instead, which drops the glyph by 2 px. Applied through two keyed styles, which
+  also replaced the `FontFamily` and `Margin` repeated on 16 elements. The three ComboBox
+  item templates keep their own - they were already centred and use a wider gap.
+  Measured by rendering the real XAML offscreen at 6x and comparing the **ink**, not the
+  boxes: glyph centre against text centre went from **-2.58 px** to **-0.58 px**. The box
+  measurement says 0.0 both times and is worthless here - `PointToScreen` sees the line box,
+  and the whole fault lives inside it. Two renders and a pixel scan were what settled it.
 
-### Changed
-- **Nothing is named after its position any more.** The `x:Name`s were `Grid4` and `Grid4Ok`,
-  which said nothing about what they hold; they are now `GridMissing`, `GridUnknown`,
-  `GridExtras`, `GridMismatch`, `GridMismatchOk`, `GridNoId`, `GridOrphan`, `GridSetup`, and the
-  same for `Filter*`, `Sort*`, `WarnUnknown`, `RowMismatchTop`/`Bottom` and `TabOrphan`. Checked
-  first that no `ElementName` binding depends on them and that all 46 names stay unique.
-  **306 variable references** went from camelCase to snake_case: `$grid_setup`,
-  `$filter_unknown`, `$sort_extras`, `$view_mismatch`, `$tab_noid`, `$apply_sort_missing`.
-- **The tab order lives in one line.** `$script:tabOrder` is applied at startup by reordering
-  `TabControl.Items`; a tab missing from that list is a hard error rather than a silently
-  dropped tab. **Correction to what the previous entry claimed:** the order is *not* stuck in
-  the XAML. `TabIndex` does not reorder headers - that much was measured correctly - but
-  `TabControl.Items` can be reordered at runtime, verified: A, B, C become C, A, B with
-  `FindName` still resolving and content and selection intact.
-- **The state files are `Jellyfin-Lint-WpfState.json` and `Jellyfin-Lint-MismatchOk.json`.**
-  The existing files were renamed once and rewritten under the new column keys, so there is no
-  compatibility code in the script; the old positional-list fallback in the width restore is
-  gone as well. `Get-JellyfinMissing-WpfState.json` in the project folder is a leftover from an
-  even earlier name that was never read - safe to delete.
-  A **fifth** hand-written grid list turned up while doing this: the one that *saves* the column
-  widths. `Grid7` was missing from it, so the Setup tab's widths were never written at all. It
-  derives from the tab table now, like the other four.
-- **Every tab element has a speaking name, and one table drives the generic loops.** `$grid5`
-  said nothing about which tab it belonged to; `$gridNoId` does. **309 references** renamed -
-  grid, filter, sort, view, applySort and the sort-state variables now carry the tab's name
-  (`Missing`, `Unknown`, `Extras`, `Mismatch`, `NoId`, `Orphan`, `Setup`), the same names the
-  scan table uses. The `x:Name` values keep their historic form (`Grid2`, `Filter2`, …): they
-  are the XAML side **and** the keys under which column widths sit in the state file, so
-  renaming them would drop every saved width. Verified the new table still yields exactly
-  `Grid`, `Grid2`, `Grid3`, `Grid4`, `Grid4Ok`, `Grid5`, `Grid6`, `Grid7`.
-  The seventeen-line `FindName` block is now one table, `$script:tabUi`, with the names
-  resolved in a loop that **throws on a typo** instead of leaving a `$null` to surface later as
-  a dead button. The three generic loops - ellipsis style, context-menu zoom, `LoadingRow`
-  column widths - iterate that table instead of a hand-written list of grids, which is what
-  silently skipped the Setup tab three separate times.
-  Tab order is deliberately **not** in the table: WPF lays the headers out in the order the
-  `TabItem`s appear in the XAML, and **`TabIndex` does not change that** - measured, headers
-  with `TabIndex` 3, 2, 1 still come out in XAML order and setting it at runtime moves nothing,
-  it only steers the Tab key. Reordering means moving one `<TabItem>` block, and that is now
-  the whole job.
-
-### Fixed
-- **Dragging a column on the Setup tab was sluggish: 148 ms per drag step, now 12 ms.** WPF
-  turns UI virtualization **off** for a grouped `ItemsControl`, so every step re-measured every
-  realized row. `Grid`, `Grid2` and `Grid3` carry
-  `VirtualizingPanel.IsVirtualizingWhenGrouping` - with a comment saying "same on the other
-  grouped grids" - but `Grid6` and `Grid7` never got it. Measured at 348 rows, best of ten:
-
-  | virtualization | ellipsis | zoom | per step |
-  |---|---|---|---:|
-  | off (before) | on | on | **148.4 ms** |
-  | **on** | on | on | **9.2 ms** |
-  | off | off | on | 79.0 ms |
-  | off | on | off | 112.3 ms |
-
-  So it is the virtualization, a factor of 16. The ellipsis/tooltip style roughly doubles what
-  remains and the zoom transform adds about a third; both stay, they earn their cost.
-  Two wrong turns worth recording: a first test that built the `DataGrid` **in code** showed no
-  difference at all (7.8 vs 7.4 ms), because without the XAML's `Expander` `GroupStyle` WPF
-  virtualizes anyway and the bug cannot reproduce; and this was never a tab-7 problem - with
-  the same 348 rows `Grid6` was just as slow (273 ms). It only shows on tab 7 because tab 6
-  normally holds four rows.
-  `Grid6` and `Grid7` were also missing from `$applyStoredWidths`, so their stored column
-  widths were restored from the state file and then lost again on the first realized row.
-- **The Setup tab had none of the grid conveniences**, because it was added after the code
-  that hands them out. It now has the **ellipsis + tooltip** on truncated cells, the
-  **context menu**, **Ctrl+D** and **double-click to open the folder**, like every other tab.
-  Three of the four were per-grid lists that simply did not mention `$grid7`; the pattern is
-  the same one that bit the tab-order numbers, and the same lesson: a list of grids written
-  out by hand silently skips the next one added.
-  Column widths were **sluggish to drag** because all three columns were star-width - every
-  pixel taken from one gets redistributed over the others, so the grip feels like rubber. The
-  first two are fixed now (300 / 330) and only the path column is star, matching the other
-  tabs. Ctrl+D copies the row itself instead of querying the server (tab 7's rows already say
-  everything), and adds the Windows path where the row carries a Jellyfin one. Double-click
-  needs its own handler here: the path is a Jellyfin one or already a Windows one depending on
-  which scan produced the row, and the language-mismatch rows point at a file, not a folder.
-
-### Changed
-- **Tabs are addressed by NAME, not by position.** `$script:scans` is an ordered table keyed
-  `Missing`, `Unknown`, `Extras`, `Mismatch`, `NoId`, `Orphan`, `Setup`, `SetupFolders`; the
-  scan driver, `$bindScan`, the toolbar and the load lists all look up by key. Moving a tab
-  is now a change to the XAML alone. Before, the order was encoded in **20 places** as a
-  number, and `$btnRefreshTab` relied on tab position equalling scan position.
-  This was not cosmetic - adding tab 7 had already broken three things that the rename
-  exposed and fixed: "Aktualisieren" left the new tab out of its list, `$tabs.SelectedIndex
-  -ge 1` ("any tab but the first") pulled the Setup tab into the file-based branch so
-  *Ordner öffnen* acted on **tab 2's** selection, and the focus chain in `ContentRendered`
-  fell through to tab 2's filter box for the Orphan and Setup tabs. The toolbar now says
-  plainly when an action does not apply to the tab in front.
+## [1.1.0] - 2026-07-30
 
 ### Added
+- **The window title carries the version:** `Jellyfin Lint v1.2.0 - Missing episodes, …`.
+  It comes from `$script:Version`, which is the only place the number is written down -
+  the comment-based help used to carry a second copy that was already a release behind.
 - **New tab 7 "Setup"** - faults in how the library is laid out rather than in single files.
   Three checks out of **one** query over every Season (9,906 of them, 8.6 s): release folders
   Jellyfin took for a season (**348** across 20 series), the same season number used more than
@@ -1573,60 +1414,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   it read `.idx` headers inside `Subs` folders too - where a missing language tag is normal,
   so 6,141 of those rows said nothing. One traversal per root and skipping the `Subs` folders
   for the language check brought it to 100 s and 3,010 rows.
-
-### Changed
-- **Tab 4 ("Name ≠ folder") got noticeably faster: 5.3 s -> 3.1 s**, with byte-identical
-  output (72 rows compared row by row over every column, 0 differences).
-  Two changes, both measured before being made:
-  - **Diacritics are stripped with one regex over the whole string** instead of walking the
-    characters in PowerShell. `FormD` splits an accented letter into letter + combining
-    mark and `\p{Mn}+` removes exactly those marks. Over 4,000 titles: **582 ms character
-    by character against 56 ms this way - 10.3x** - and the same output. Worth recording
-    what did *not* help: a `StringBuilder` loop is only 1.2x (485 ms), so the cost is the
-    per-character PowerShell loop itself, not the pipeline around it; and an ASCII fast
-    path that skips normalisation entirely is no faster than just doing it (58 vs 56 ms).
-    The same fix applies to `$squish`. This is the scan's biggest single item: three
-    tokenize calls per item, ~11,600 strings per run.
-  - **`$jaccard` uses a `HashSet`** instead of two `Select-Object -Unique` pipelines. Only
-    1.35x on its own, but after the fix above it is the largest remaining item.
-  The user-scoped "Name (user)" column was briefly dropped along the way and is **kept**:
-  it costs 1.17 s of the 3.1 s, five times the unscoped query, and across the resting
-  library it never differs (2,911 identical, 0 different, 1,063 blank) - but that measures
-  the wrong moment. It earns its keep in the minutes after a fix, when the flat list is
-  still stale and this column is what says the item is already done, which is exactly when
-  this tab is open. And a blank is not nothing: it marks a merged non-survivor, true of 15
-  of the 72 rows.
-- **Tab 2 ("Episodes without a season") now asks the JFLint plugin, and got 200x faster:
-  47 s -> 0.2 s.** What the tab looks for - episodes with no `ParentIndexNumber` - is not
-  expressible through `/Items` (the parameter is `int?`, so `null` means "do not filter"),
-  which is why every episode in the library used to be fetched and filtered here. The
-  [plugin](https://github.com/MarcFauser/jellyfin-plugin-jflint) answers it on the server.
-  Three stages, fastest first: `/JFLint/EpisodesWithoutSeasonDB` (straight from the
-  database), `/JFLint/EpisodesWithoutSeason` (via `ILibraryManager`), and only then the old
-  client-side scan. Stage 2 is not redundant - the database route is no promised plugin
-  contract and a future schema change can take it away; stage 3 carries a server where the
-  plugin is absent or disabled. All three were measured against 30,077 episodes and
-  compared **row by row over all nine displayed columns, not merely counted**: 0.2 s / 2.9 s
-  / 18.6 s, 0 differences.
-  Two failure modes are handled explicitly, both of which would otherwise be silent: `200`
-  with `[]` means the library is clean and is the answer we want, not a reason to fall
-  through; and `401`/`403` **abort** instead of dropping to the slowest path, so a stale
-  API key looks broken rather than merely slow. Only `HttpResponseException` carries a
-  status code at all - a network-level failure is an `HttpRequestException` with no
-  `.Response`, and reading it blind is a StrictMode error (measured, both shapes).
-  Two things had to change beyond the fetch itself, both measured rather than assumed:
-  Jellyfin's serializer **omits null fields**, so five of the six hits carry no
-  `IndexNumber` at all and the property fill-up is now mandatory on the plugin path too;
-  and `@(Invoke-RestMethod ...)` returns the whole array as **one** `Object[]`, so the
-  count came out 1 instead of 6 - the call goes through `Invoke-WebRequest` and an explicit
-  `ConvertFrom-Json`.
-- **A fallback warns instead of staying quiet.** When the plugin does not answer, tab 2
-  shows an orange line above the grid naming the reason (`HTTP 404`, `HttpRequestException`,
-  …) and what it cost - falling back to `ILibraryManager`, or all the way to the old scan.
-  The rows are identical either way, so nothing looks wrong; only the clock would have
-  told, and nobody times a tab they are not waiting for.
-
-### Added
 - **Text that does not fit a cell now ends in an ellipsis and carries the full value as a
   tooltip.** Before, a long disk name or path was cut off mid-character with no hint that
   anything was missing. Applied from code to every `DataGridTextColumn` of every grid
@@ -1639,63 +1426,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   text is really trimmed would need `TextBlock.IsTextTrimmed`, which does not exist in this
   WPF (.NET 10 exposes only `TextTrimming` - a style using it fails to load). Hence:
   ellipsis everywhere, tooltip everywhere.
-
-### Fixed
-- **Tooltips ignored the zoom level.** Like a `ContextMenu`, a tooltip is hosted in its own
-  popup window and is therefore not a visual child of the `DockPanel` that carries the zoom
-  transform - so at 140 % it still rendered at 100 %. Measured on screen: **282x26 px at
-  both 100 % and 140 %**, against **394x36 px** once the transform reaches it. One implicit
-  `ToolTip` style now applies the window's own `ScaleTransform`, covering every tooltip
-  there is (cells and toolbar buttons alike). It reuses that same transform rather than a
-  separate one - a `Transform` may have several parents, the tooltip is not a child of the
-  zoomed panel so nothing scales twice, and `Set-Zoom` needs no extra bookkeeping.
-  The context menus already had their own fix for exactly this; the tooltips were simply
-  added later and missed it. Those menus now share the window's transform too, instead of
-  carrying a `ScaleTransform` each that `Set-Zoom` had to keep in step - measured: a menu
-  goes 235x33 px -> 329x46 px at 140 % and back to 235x33 when the zoom is reset, with no
-  bookkeeping at all. `Set-Zoom` is down to setting one object.
-
-### Changed
-- **The config settings are declared as C# types in `jf-lint-types.ps1`**, compiled on
-  demand by the loader in that same file. Every setting is declared, including the optional ones
-  nobody fills in. A hashtable with commented-out lines does not *have* those properties,
-  and under StrictMode reading an absent property is an **error**, not an empty value -
-  which is how a missing `MediaFolders` could take the whole tool down instead of just the
-  tab that uses it. A declared type also fails loudly on a **typo** in a setting name (a
-  misspelled hashtable key is silently ignored) and its types actually **bind**:
-  `string[] MediaFolders` stays a string array, whereas `[int]$x = 5` on a plain PSObject
-  happily becomes a string on the next assignment.
-  **C# rather than a PowerShell class**, because a type from `Add-Type` is a real .NET
-  type in the AppDomain and every runspace can resolve it by name - a PowerShell class
-  lives in the session state of the file that declares it, and a fresh runspace cannot
-  find it (*"Unable to find type"*). That is what lets `GetPathMappings` return a declared
-  `JFLintPathMapping` even though it builds them inside `ForEach-Object -Parallel`; with a
-  PowerShell class it had to fall back to `[PSCustomObject]`.
-  Where a setting has a fixed set of values, C# offers an **enum**, which is strictly
-  better than `[ValidateSet]`: PowerShell converts a string on assignment
-  (case-insensitively), rejects anything else, `[enum]::GetNames()` can list the choices,
-  and a nullable `enum?` still distinguishes "not set". No setting here needs one yet -
-  `Language` deliberately stays a plain string, since its valid values are whatever
-  `lang/*.json` exists.
-- **`jf-lint-types.dll` is a build cache, not a source file** - git-ignored, and rebuilt
-  automatically whenever the `.cs` is newer. Loading it costs ~16 ms; compiling costs
-  ~400 ms and only happens after an edit. `-OutputAssembly` refuses to overwrite an
-  existing file, so the stale one is removed first; if that fails because another jf-lint
-  instance still holds it, the types are compiled into memory instead. A fresh clone has
-  no DLL and simply compiles it once.
-- **The config is checked at startup, against the settings the script actually uses.**
-  A config file on disk can be older than the script, so the two cases are separated:
-  a missing or empty **required** setting (`ServerUrl`, `ApiKey`) aborts with the name of
-  the setting and the file; a missing **optional** one prints one line saying what will be
-  skipped and is then filled in as `$null`, so the rest of the script reads every setting
-  plainly instead of guarding each one. Verified with a pre-class config: five notes, then
-  a normal run, exit 0.
-  Deliberately **not** a version number in the config - that only works if it is
-  remembered on every change, and nothing enforces that. The list of settings sits next to
-  the code that uses them, so it cannot drift. A version would be the right tool only if
-  the *meaning* of a setting changed rather than its presence.
-
-### Added
 - **Scan timing on the console, always on.** Two lines per tab and refresh: when its scan
   started, and when it ended with `scan x.x s  bind x.x s  n row(s)`. Scan and binding are
   timed apart because they have different causes - the scan runs in its own runspace, the
@@ -1703,76 +1433,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   freezes every other tab's *display* even though their scans finished long ago. The tab
   name is printed in **English** regardless of the UI language, like every other console
   message, so a pasted log reads the same for everyone.
-
-### Fixed
-- **Tab 6 could work with a phantom folder when `MediaFolders` is not configured.** The
-  startup check fills an absent optional setting with `$null`, and `@($null)` is a
-  **one-element** array holding `$null` - so the `Count -eq 0` guard did not fire and the
-  scan went on to use `$null` as a folder name. Both `Mappings` and `BaseFolders` are now
-  filtered rather than merely wrapped. Verified with a config that has no `MediaFolders`:
-  the tab reports 0 rows and the other five are unaffected.
-- **The scan timing never actually printed.** Both lines were formatted *inside* the
-  `[Console]::WriteLine(...)` call, and inside a method call PowerShell splits the argument
-  list on commas **before** the operator runs: `WriteLine("… {0} {1} {2}" -f $a, $b, $c)`
-  parses as three arguments, so `-f` only ever saw `$a` while the format string still
-  referenced `{1}` and `{2}`. That threw a FormatException on every single line, and the
-  `catch { }` meant to tolerate a missing console swallowed all of them - the feature was
-  dead from the day it was added and looked fine in the source. The string is now built
-  outside the `try`, so a broken format is loud and only the one case worth ignoring (no
-  console attached) stays quiet.
-  Measured after the fix, and it settles the open question about tab 2: all six scans start
-  within **74 ms** of each other, and tab 1's binding costs **1.6 s** of UI thread, not 40.
-  Tab 2 shows no percentage for its first ~8 s simply because its first page of 5000 has
-  not returned yet - and tab 1 happens to finish just before that. Nothing is waiting for
-  anything.
-- **`Set-StrictMode -Version Latest` everywhere, and the six latent bugs it found.** Set once
-  per RUNSPACE, not once per file: the window and each of the six scans run in their own
-  runspace and a runspace starts without it, so the line stands at the top of those
-  scriptblocks too.
-  Jellyfin **omits** a property instead of sending it as null, so under StrictMode a plain
-  `$item.Foo` is an error for every item that happens not to carry `Foo` - and inside a
-  `Where-Object` that error **silently drops the row**. Measured before the fix: tab 2
-  returned **0 rows instead of 6**, tab 5 **103 instead of 154**, tab 4 **66 instead of 72**.
-  Nothing looked broken; the lists were just short. Each scan now fills the fields it reads,
-  once, right after paging, so the rest of the code can keep reading them plainly. An item
-  with no provider id at all needed its own fix: its `ProviderIds` object is *empty*, and
-  `.Properties.Name` on an empty collection is itself a violation - on exactly the items tab
-  5 exists to find.
-  The scan blocks also set `$ErrorActionPreference = 'Stop'`, so a future violation kills the
-  scan instead of quietly shortening its list. Verified after: all six scans 0 errors and
-  back to their old counts (4484 / 6 / 0 / 72 / 154 / 4), console mode 5036 lines and 0
-  errors.
-  Two config accesses were the same class of bug outside the scans: `$config.UserId` and
-  `$config.UserName` are absent unless someone writes them.
-
-### Changed
-- **Tab 2 ("Episodes without a season") pages in 5000s instead of 1000s** - 46.9 s down to
-  37.5 s against the live library, same result. What it looks for, episodes with NO
-  `ParentIndexNumber`, cannot be asked for server-side, so all 25,440 episodes have to come
-  across; that is why it is the slowest of the six by a wide margin. Measured: 26 requests
-  at 1000 took 46.9 s, 6 at 5000 took 38.0 s, 2 at 20000 took 35.0 s - so about 12 s of it
-  is round trips and about 35 s is the server building the items, and only the first part is
-  ours to save. 20000 would buy 3 s more and leave the tab at 0 % for half a minute; at 5000
-  the percentage still moves five times.
-- **`-SequentialScans`** (WPF only): load the tabs one after another instead of all at once,
-  so each scan has the server to itself and the printed times say what it costs on its own.
-  Slower in total; meant for measuring.
-  What it measured on the live server - and it corrects two things said in this file before:
-  | tab | alone | in parallel |
-  |---|---:|---:|
-  | 3 orphaned extras | 0.2 s | 0.6 s |
-  | 6 unassigned | 0.7 s | 1.5 s |
-  | 5 no provider id | 1.1 s | 2.1 s |
-  | 1 missing episodes | 3.1 s | 5.3 s |
-  | 4 name vs folder | 4.9 s | 9.3 s |
-  | **2 episodes without a season** | **47.0 s** | **49.7 s** |
-  | total | 57.0 s | **49.7 s** |
-  They really do run side by side and finish staggered; each is 1.7-3x slower under the
-  others' load, and the whole run is still faster in parallel. Tab 2 dominates with 47 of
-  the 57 seconds - it is not waiting for tab 1 (which is done after 5.3 s), it is simply the
-  expensive one.
-
-### Added
 - WPF view: **sixth tab "Nicht zugeordnet"** - media folders that exist on the disks but no
   library covers. The blind spot it closes is the opposite of every other tab: those look at
   what Jellyfin *has*, this one at what Jellyfin never sees. A folder outside all libraries
@@ -1844,8 +1504,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   library's active fetcher order and the NFOs found, which is exactly what an entry without
   any id needs). Queried without `userId`, like the mismatch scan, so merged and orphaned
   entries stay visible.
-
-### Added
 - **UI language files, `lang/en.json` and `lang/de.json`.** The window takes its texts from a
   table instead of hard-coded literals. English is the base *and* the fallback; on top of it
   goes the file for the system UI language, so a translation only has to carry the keys it
@@ -1865,187 +1523,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     language" would have produced an English window - hence the config setting. And three
     labels in tab 1 were English inside an otherwise German window (the hint, "Title",
     "Aired"); they are German now.
-
-### Changed
-- **The window title is `Jellyfin Lint` plus all five tab headers**, e.g. `Jellyfin Lint -
-  Missing episodes (5107), Episodes without a season (12), Orphaned extras (0), Name ≠ folder
-  (82), No provider id (164)`. It used to show the missing count alone, so the taskbar entry
-  said nothing about the other four lists. Built from the tab headers themselves, so it
-  follows them automatically - loading states included - and is refreshed when the content
-  changes (a scan starting or binding, a row moved to the "checked & OK" list), deliberately
-  **not** on every timer tick: the headers' percentage churns five times a second, and a
-  taskbar entry flickering along with it is worse than a slightly stale number.
-- **Everything meant for passing on is English now, whatever the window language is.**
-  The console output, the Ctrl+D diagnosis block and the `Console`/`GridView` output no
-  longer follow the UI language: a pasted log or diagnosis reads the same for everyone.
-  - `Set-Status` takes a **key** plus format arguments instead of a finished string, looks
-    the localised text up for the status line and the English one for the console mirror,
-    and prints the latter as `[jf-lint] …` (the prefix was still `[jelly-tool]` from before
-    the rename). For that, the plain English table is passed into the STA runspace next to
-    the translated one - `Get-UiLanguage <dir> 'en'` returns exactly `en.json`.
-  - 37 status messages moved into the language files; the 12 German ones among them
-    (`Aktualisiere Tab…`, `Diagnose kopiert: …`, `Erst eine Zeile auswählen.` …) had never
-    been translated. The diagnosis block's own labels stay hard-coded in English on purpose -
-    they are not UI text, they are a report format.
-  - The type column now carries two values: `Kind` is the translated label ("Film"/"Serie"),
-    `Type` the language-independent `Movie`/`Series` the diagnosis and the library-fetcher
-    lookup work with. Before, the diagnosis matched on `Kind -like 'Film*'`, so an English
-    window would have looked up the wrong item type.
-  - Verified against the live library: both diagnosis blocks (tab 4/5 item, tab 2 episode)
-    come out fully English while the window runs in German, with the fetcher line resolved
-    for both types (`Movies - Movie-Fetcher: TheMovieDb`, `Anime Series - Series-Fetcher:
-    AniList > AniSearch > AniDB > …`), and `Set-Status` shows German in the window while the
-    console says `[jf-lint] Refresh finished (12:34:56).`
-- **Renamed to `jf-lint` (Jellyfin Lint).** The tool checks a library against what the
-  metadata providers say and reports what does not line up - it never changes anything by
-  itself, which is exactly what a linter does. "Missing" only ever described the first of
-  five tabs. Renamed with `git mv` so the history follows:
-  `Get-JellyfinMissing.ps1` → `jf-lint.ps1`, `-Config.ps1` → `jf-lint-config.ps1`,
-  `-Config.template.ps1` → `jf-lint-config.template.ps1`,
-  `-WpfState.json` → `jf-lint-state.json`, `-MismatchOk.json` → `jf-lint-mismatch-ok.json`,
-  `list-missing.cmd` → `jf-lint.cmd`. All internal references, the launcher, the pre-commit
-  hook and the docs follow.
-  - `.gitignore` was updated **before** the rename and still lists the old names as well, so
-    an older working copy cannot leak its API key.
-- Console lines are prefixed **`[jelly-tool]`** instead of `[missing]`. The tag marks the
-  tool's own output; it dates from when the script did nothing but list missing episodes.
-  With five tabs it was simply wrong - "[missing] Verwaiste Extras" reads like a
-  contradiction. Not `[jellyfin]` either: that would read like output from the server
-  rather than from this tool. Three hard-coded spots.
-- WPF view: the item diagnosis (Ctrl+D) no longer prints **"Name (User)"** for rows that
-  cannot have one. The field only carries meaning where merging can happen: on a tab-4 row a
-  blank value means "merged non-survivor". An item without any provider id is never merged,
-  so the value could only ever be empty - those rows omit the property and the diagnosis
-  leaves the field out. Absence now means "not applicable", blank keeps meaning "no
-  user-scoped entry". Verified both ways: tab 5 prints `[Serie] Name: …`, tab 4 still prints
-  `[Film] Name (o. User): … | Name (User): …`.
-  - Dropped the "Inhalt" column from the new tab in the same pass. It was meant to show a
-    series' season count from `ChildCount`, but that field comes back empty on this query -
-    checked across all 43 unidentified series, **0 populated** - so the column was blank in
-    all 190 rows. Deriving the counts works but costs **62 s** for 10358 seasons and 30817
-    episodes, which would stall a tab that otherwise binds in seconds.
-
-### Fixed
-- WPF view: **the context menu ignored the zoom** and stayed at 100 % however far the window
-  was zoomed. Not a Windows quirk: the zoom is a `ScaleTransform` on the root `DockPanel`,
-  and a `ContextMenu` is hosted in its own popup window, so it is not a visual child of that
-  panel and the transform never reaches it. Each menu now carries its own `ScaleTransform`,
-  and one `Set-Zoom` function keeps window, menus and the percentage label in step (the three
-  call sites - Ctrl +/-/0, Ctrl+wheel, and the restore from the state file - go through it).
-  Measured offscreen: at 100 % the menu asks for 213.9 × 33.0, at 140 % for 299.4 × 46.2 -
-  a factor of 1.40 in both directions - and returns to 213.9 × 33.0 on reset.
-- WPF view: **tab 5's folder column could not be resized any more**, and the cause was a
-  regression from dropping the dead "Inhalt" column. Column widths were stored as a
-  positional list, so removing the third of four columns handed its 90 px to "Ordner" -
-  whose `MinWidth` is 200. The column therefore displayed at 200, wrote the 90 straight back
-  on every close and could never recover. Two changes, because one alone would only paper
-  over it:
-  - Widths are now keyed by the column's **binding path** (`Kind`, `JellyfinName`, `Folder`
-    …) instead of its position, so adding, removing or reordering a column can no longer
-    shift the values onto their neighbours. Files still in the old positional form are read
-    by index and rewritten by name on close - nothing has to be thrown away.
-  - A stored width **below the column's own `MinWidth` is discarded**. WPF cannot produce one
-    by dragging, so it can only be stale or bogus, and applying it is exactly what made the
-    column stick.
-  - Verified as a full round trip against the live library: the old file restores Grid2's
-    dragged 700 px unchanged while tab 5's stale 90 is dropped (the column stretches again,
-    444 px), the state is rewritten by name, a drag to 700 px is saved and comes back at 700.
-- WPF view: the diagnosis printed a **blank `IDs`/`SeriesIds` line instead of `(none)`** for
-  exactly the items that tab 5 is about. An item without a single provider id still carries a
-  `ProviderIds` object - an empty one - which is truthy but joins to an empty string, and the
-  fallback hung off the property rather than the joined text. Reported from the live library
-  (seven Deep Space Nine season folders).
-- WPF view: **restored column widths never reached the screen.** Saving was correct (the
-  state file held the dragged width), but a `DataGridColumn` only accepts a new `Width`
-  once the grid has laid out real cells - before that it keeps showing its `MinWidth` and
-  the assignment is silently lost. The grouped tabs start with every group collapsed, so
-  no cell exists at startup and the width was gone by the time one did. The stored widths
-  are now re-applied from `LoadingRow`, which fires exactly when the first row and its
-  cells are created; once per grid, so a column dragged since is never reset. Measured
-  offscreen with the real state file (`Grid2` = 90 / \* / 700): before the fix the column
-  sat at its `MinWidth` of 200 through binding, tab switch and expanding; after the fix it
-  is 700 as soon as the first group is expanded.
-  - Same root cause as the "horizontal scrollbar in tab 2" report: with the columns stuck
-    at their minimums nothing overflowed, so the scrollbar disappeared - which looked like
-    the scrollbar was fixed when in fact the widths were being lost.
-- WPF view: the status line kept saying "Aktualisiere Tab…" after the run had long
-  finished - the scan timer stopped without ever reporting the end. It now writes
-  "Aktualisierung fertig (HH:mm:ss)" when the last scan binds.
-- WPF view: column widths were saved from `ActualWidth`, which is only computed once a grid
-  has actually been laid out. A tab not opened during the session therefore reported its
-  `MinWidth`, and closing the window **overwrote the stored widths with the minimums** -
-  most visible on tabs 2 and 3, which are easy to never visit. The widths now come from
-  `Width.Value`, which is what dragging a column header sets and is correct whether or not
-  the tab was ever shown. Verified by round-trip against the real window: widths set to
-  111/222 (tab 2) and 133/244 (tab 3) are saved and restored exactly, while untouched star
-  columns stay star.
-- WPF view, "Missing Episodes" tab: grouping was applied from a
-  `Dispatcher.BeginInvoke(..., ContextIdle)` callback, i.e. at the *lowest* dispatcher
-  priority, so whether the tab ended up grouped at all depended on when the dispatcher
-  happened to go idle. It is now applied synchronously right after a forced
-  `$grid.UpdateLayout()`, which realizes the rows and measures the columns just as well
-  but at a deterministic point. (The reported "no longer grouped" case could not be
-  reproduced here - the offscreen render was correctly grouped both ways - but a
-  mechanism whose outcome depends on dispatcher scheduling is not worth keeping.)
-
-### Performance
-- WPF view: **`VirtualizingPanel.IsVirtualizingWhenGrouping="True"` on the three grouped
-  grids.** WPF disables UI virtualization for a grouped `ItemsControl` by default, so
-  grouping the ~4900 rows realized everything. Measured with a realistic window
-  (1795x1188 at 140 % zoom): grouping alone took **9.150 ms**, and the whole stretch from
-  "100 %" to visible data **11.227 ms**. With the attribute set: grouping **1.199 ms**,
-  total **2.729 ms**. This was the actual cause of the 8-10 s wait, not the scan.
-  - Note for future measurements: an earlier probe put grouping at ~530 ms because it ran
-    in a small window at 100 % zoom. The cost scales with how many rows fit on screen -
-    measure at the size the tool is actually used at.
-- WPF view: the pause between "100 %" and the count appearing on the "Missing Episodes"
-  tab is roughly halved - measured on the live library (4912 rows), from **5.669 ms down
-  to 2.872 ms**. Three changes:
-  - All four `applySort*` blocks now wrap their `SortDescriptions` rewrite in
-    `DeferRefresh()`. Each individual `.Add()` on a bound view re-sorts and re-renders
-    every row, so the four keys meant four full sorts; measured 1364 ms versus 416 ms
-    deferred (3 runs each). This also makes every use of the sort dropdown ~3x faster.
-    Sorting itself dropped from 3.318 ms to 1.341 ms in the first-load path.
-  - The series-totals query (`RecursiveItemCount` over all 530 series, ~740 ms) does not
-    depend on the episode query, so it now runs in its own runspace CONCURRENTLY with the
-    paging loop instead of after it. By the time it is collected it is usually already
-    done. Scan tail after 100 %: 2.045 ms down to 1.107 ms.
-  - The progress percentage only ever tracked the paging loop and then sat at 100 % while
-    filtering, totals and row building continued. Scans can now report a named phase via
-    `$State.Phase`, which the tab header shows instead: `(filtern…)`,
-    `(Serien-Gesamtzahlen…)`, `(Zeilen aufbauen…)`.
-  - Verified end-to-end afterwards: 4912 rows, 2 grouping levels, 4 sort keys, sort order
-    correct (`SeriesMissing` monotonic, season/episode ascending within each series), and
-    the sort dropdown still acts on the bound view after a refresh.
-
-### Changed
-- WPF view: **every** tab now loads in the background, including "Missing Episodes". The
-  window opens immediately and each tab header shows its own progress until its scan
-  returns. All four tabs are driven by one table (`$script:scans`) plus `$startScans` /
-  `$bindScan` / one polling `DispatcherTimer`, so the initial load, "Aktualisieren" (all
-  tabs) and "Tab aktualisieren" (the active one) are the SAME code path and the window
-  never closes to reload. Filter text, sort order, column widths, splitter position and
-  the selected tab therefore survive a refresh by simply staying put, which also removes
-  the machinery that used to shuttle them across the reload: the `-Rows`, `-InitialFilter`,
-  `-InitialTab`, `-InitialFilter2/3/4`, `-InitialSort4Path` and `-InitialSort4Dir`
-  parameters, the `Refresh`/`Filter`/`TabIndex`/… return object and the caller's
-  reopen loop are gone. Net effect is less code than before.
-  - Fixes a latent bug this deletes on the way: `Show-MissingWpf` is a *simple* function,
-    so the undeclared `-InitialFilter4`, `-InitialSort4Path` and `-InitialSort4Dir`
-    arguments the caller passed silently landed in `$args` instead of binding. Tab 4's
-    search text and sort order were never actually restored across "Aktualisieren".
-  - `-OutView Console` and `-OutView GridView` are unchanged and still use
-    `Get-MissingData`; only the WPF path skips it. The background scan reports progress
-    solely through its synchronized state hashtable - a background runspace has no console,
-    so no `Write-Progress`/`Write-Host`, and no `exit` (which would kill the runspace and
-    leave the tab stuck on "lädt…").
-  - Verified against the live server: the new background scan returns byte-identical rows
-    to the previous `Get-MissingData` (4912 rows, all labels and counters equal), and an
-    offscreen end-to-end run of the real window confirms all four tabs bind, then a tab-1
-    refresh keeps the grouping (2 levels), the sort (4 descriptions) and a working sort
-    dropdown.
-
-### Added
 - WPF view, "Name ≠ Ordner" tab: a second grid below the first for mismatches that were
   checked and are actually correct, so the upper list can be worked down to zero. Some
   rows are unavoidable false positives - e.g. the folder `Earthkiller.2011...` whose German
@@ -2106,77 +1583,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   preserved across a refresh (`-InitialFilter3`). This is why such files showed up under
   neither "Missing Episodes" nor "Episoden ohne Staffel": both only query `Episode`
   items, and extras are `Video` items.
-
-### Fixed
-- WPF view: "Tab aktualisieren" on the "Episoden ohne Staffel" and "Verwaiste Extras" tabs
-  showed wrong content, lost the sort order, and left the sort dropdown and the search box
-  dead until the window was reloaded. Two independent causes:
-  1. The tick handler was created with `GetNewClosure()`. A closure gets its own private
-     module scope, so *even* `$script:view2 = ...` inside it never reached the real script
-     scope - `applySort2` and the `Filter2` text handler, which live out there and read
-     `$view2`, kept acting on the previous view forever. (Verified: assigning `$script:x`
-     inside a `GetNewClosure()` block leaves the outer `$x` untouched, while the same
-     assignment from a plain scriptblock updates it.) The handler is now a plain
-     scriptblock and its per-refresh state (`tabIdx`/`tabRs`/`tabPs`/`tabHandle`/`tabTimer`)
-     is script-scoped instead of captured.
-  2. Sorting happened *before* `ItemsSource` was assigned. Replacing an already-bound
-     `ItemsSource` makes the DataGrid drop the incoming view's `SortDescriptions`; the very
-     first bind keeps them, which is why the order was right at startup and wrong after
-     every refresh. Both tabs now bind first and sort afterwards.
-  The same bind-then-sort mistake in the lower "Geprüft & OK" grid of tab 4 is fixed too -
-  it lost its folder sort on each refresh of that tab. Tab 4's upper grid was already
-  correct, which is why only tabs 2 and 3 were visibly affected.
-
-### Changed
-- WPF view: column widths are remembered per grid (all four tabs) in the existing WPF state
-  file and restored when the window opens. Only columns whose `Width` is absolute are
-  stored - dragging a column header makes that column absolute, so hand-adjusted columns
-  come back while untouched star columns keep stretching with the window. The state file is
-  written with `-Depth 4` for the nested `Columns` object; unknown or missing entries fall
-  back to the XAML defaults, so a changed column set in a newer version is harmless.
-
-### Fixed
-- WPF view: the "Episoden ohne Staffel" tab sorted episodes lexicographically by the
-  `EpisodeLabel` string, so e.g. "E146" came before "E40" within a series. Rows now also
-  carry a numeric `EpisodeNo` field, and both the initial sort and the sort dropdown's
-  secondary key use it, so episodes within a series are ordered numerically. Rows with no
-  episode number sort last.
-- WPF view: the "Verwaiste Extras" tab no longer lists extras that are actually attached
-  special features. When a series is spread across multiple folders, Jellyfin's broken
-  merge (10.11) de-attaches such extras so they surface in the flat `Video` query with an
-  empty `SeriesId` even though they are still owned by a folder item and listed in its
-  `/SpecialFeatures`. The scan now cross-references each candidate against its owning
-  series/movie (found by longest path prefix, queried WITHOUT a userId so non-survivor
-  folder items are included) and drops any that are that owner's special feature. The
-  cross-reference only runs when candidates exist, so healthy libraries pay nothing;
-  genuinely loose extras (no owning folder) stay listed.
-- WPF view: the "Episoden ohne Staffel" tab's filter text was lost on refresh. The
-  refresh return value only carried tab 1's search term; it now also carries tab 2's
-  (`Filter2`), which is restored into the tab's filter box on reopen (threaded through
-  `Show-MissingWpf` as `-InitialFilter2`, same as `-InitialFilter` for tab 1). The
-  caret is placed at the end of the restored text when the window opens on tab 2.
-- Unaired episodes are no longer listed. Despite `IsMissing=true`, Jellyfin still
-  returned episodes with a future air date and ones with no date at all (TBA);
-  these are now filtered out by `PremiereDate` (kept only if it is a real date,
-  today or earlier). The filter runs before the counts, so a series that only had
-  future/TBA gaps disappears and the `<missing> / <total>` totals cover aired
-  episodes only.
-- WPF view: column widths (Episode 100, Aired 100, Title fills) collapsing to the
-  ~20px minimum. With groups collapsed at load the DataGrid realizes no rows, so it
-  could not size the columns. The data is now bound FLAT first (rows realize, columns
-  size), then grouped once the grid has rendered (`ContentRendered`); the widths
-  persist and virtualization stays on, so it is fast on large libraries. `MinWidth`
-  per column is kept as a safety net.
-
-### Fixed
-- WPF view: the toolbar buttons now act on the currently active tab. On the "Episoden
-  ohne Staffel" tab they previously operated on the (hidden) missing-episodes selection
-  and appeared to do nothing. They now use the selected file's own data: open/copy its
-  folder (via the real path), open/copy its **series** page URL (these files have no
-  season), and Everything-search its release folder / series name. `SeriesId` was added
-  to the tab's rows so the URL buttons work.
-
-### Added
 - WPF view: the "Episoden ohne Staffel" tab now has its own series filter box (same
   whitespace-split AND search as the missing tab), plus type-to-filter and Tab-to-filter
   on its grid. The filter is attached to the tab's view once the background scan builds
@@ -2290,6 +1696,286 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   type-in filter on the series name.
 
 ### Changed
+- **One naming convention, `Area_Role`, for all 46 `x:Name`s and the variables behind them.**
+  `Grid_Unknown`, `Grid_Mismatch_Ok`, `Filter_Extras`, `Sort_Unknown`, `Warn_Unknown`,
+  `Row_Mismatch_Top`, `Tab_Setup`, `Btn_Scan_Folders`, `Zoom_Label`, `Ok_Reason` - all verified
+  unique - plus **217** variables: `$btn_mismatch_ok` instead of `$btnMmOk`, `$copy_diag_setup`,
+  `$start_one_scan`, `$apply_stored_widths`, `$tab_order`.
+  `Split4Top` and `Split4Bottom` named nothing but the tab's old number; they are
+  `Split_Mismatch_Top` and `Split_Mismatch_Bottom`, and the existing state file was rewritten
+  by hand - keys and values - so the script carries no compatibility code for either those or
+  the column keys.
+- **Code and comments are English throughout.** This session's own code had broken that rule:
+  **98** German identifiers renamed (`$wurzeln`, `$dateien`, `$kopfZwei`, `$befund`) and every
+  German comment translated. Checked three ways - identifier list, word boundaries over
+  umlaut-free German words, and a scan for umlauts. The only umlauts left are the two
+  transliteration tables, where they are the data.
+- **A folder that no longer exists opens its nearest existing parent.** "Folder does not exist
+  / not reachable" was all six open-folder paths had to say, which leaves you nowhere. Such a
+  path is usually wrong only in its last part or two - a release folder renamed, a season
+  folder never created, a quality subfolder removed - so the tool climbs to the nearest
+  ancestor that does exist and opens that, naming both in the status line. Measured:
+  `I$\Docus\720p` → opens `I$`; `I$\Series\720p\Gibt.Es.Nicht.S01\Season 3` → opens
+  `I$\Series\720p`; an existing folder opens directly; an unreachable host still reports. It
+  stops at the share root (`Split-Path` on `\\host\I$` returns nothing). All six call sites go
+  through one `Open-FolderOrParent`.
+- **The NFO line of the diagnosis is collapsed.** A season folder holds one scene `.nfo` per
+  episode, all identical in size, kind and embedded id; spelling out twelve of them produced a
+  **1,700-character** line that buried every other field. Grouped by (size, kind, IMDb id) it is
+  **122** characters: `12x (6.880 B, Text, contains tt11418344), e.g. Queen.Zaza…S01E01…nfo`.
+  A single file prints exactly as before, and genuinely different files still get their own
+  entry - only the repetition is gone.
+- **Nothing is named after its position any more.** The `x:Name`s were `Grid4` and `Grid4Ok`,
+  which said nothing about what they hold; they are now `GridMissing`, `GridUnknown`,
+  `GridExtras`, `GridMismatch`, `GridMismatchOk`, `GridNoId`, `GridOrphan`, `GridSetup`, and the
+  same for `Filter*`, `Sort*`, `WarnUnknown`, `RowMismatchTop`/`Bottom` and `TabOrphan`. Checked
+  first that no `ElementName` binding depends on them and that all 46 names stay unique.
+  **306 variable references** went from camelCase to snake_case: `$grid_setup`,
+  `$filter_unknown`, `$sort_extras`, `$view_mismatch`, `$tab_noid`, `$apply_sort_missing`.
+- **The tab order lives in one line.** `$script:tabOrder` is applied at startup by reordering
+  `TabControl.Items`; a tab missing from that list is a hard error rather than a silently
+  dropped tab. **Correction to what the previous entry claimed:** the order is *not* stuck in
+  the XAML. `TabIndex` does not reorder headers - that much was measured correctly - but
+  `TabControl.Items` can be reordered at runtime, verified: A, B, C become C, A, B with
+  `FindName` still resolving and content and selection intact.
+- **The state files are `Jellyfin-Lint-WpfState.json` and `Jellyfin-Lint-MismatchOk.json`.**
+  The existing files were renamed once and rewritten under the new column keys, so there is no
+  compatibility code in the script; the old positional-list fallback in the width restore is
+  gone as well. `Get-JellyfinMissing-WpfState.json` in the project folder is a leftover from an
+  even earlier name that was never read - safe to delete.
+  A **fifth** hand-written grid list turned up while doing this: the one that *saves* the column
+  widths. `Grid7` was missing from it, so the Setup tab's widths were never written at all. It
+  derives from the tab table now, like the other four.
+- **Every tab element has a speaking name, and one table drives the generic loops.** `$grid5`
+  said nothing about which tab it belonged to; `$gridNoId` does. **309 references** renamed -
+  grid, filter, sort, view, applySort and the sort-state variables now carry the tab's name
+  (`Missing`, `Unknown`, `Extras`, `Mismatch`, `NoId`, `Orphan`, `Setup`), the same names the
+  scan table uses. The `x:Name` values keep their historic form (`Grid2`, `Filter2`, …): they
+  are the XAML side **and** the keys under which column widths sit in the state file, so
+  renaming them would drop every saved width. Verified the new table still yields exactly
+  `Grid`, `Grid2`, `Grid3`, `Grid4`, `Grid4Ok`, `Grid5`, `Grid6`, `Grid7`.
+  The seventeen-line `FindName` block is now one table, `$script:tabUi`, with the names
+  resolved in a loop that **throws on a typo** instead of leaving a `$null` to surface later as
+  a dead button. The three generic loops - ellipsis style, context-menu zoom, `LoadingRow`
+  column widths - iterate that table instead of a hand-written list of grids, which is what
+  silently skipped the Setup tab three separate times.
+  Tab order is deliberately **not** in the table: WPF lays the headers out in the order the
+  `TabItem`s appear in the XAML, and **`TabIndex` does not change that** - measured, headers
+  with `TabIndex` 3, 2, 1 still come out in XAML order and setting it at runtime moves nothing,
+  it only steers the Tab key. Reordering means moving one `<TabItem>` block, and that is now
+  the whole job.
+- **Tabs are addressed by NAME, not by position.** `$script:scans` is an ordered table keyed
+  `Missing`, `Unknown`, `Extras`, `Mismatch`, `NoId`, `Orphan`, `Setup`, `SetupFolders`; the
+  scan driver, `$bindScan`, the toolbar and the load lists all look up by key. Moving a tab
+  is now a change to the XAML alone. Before, the order was encoded in **20 places** as a
+  number, and `$btnRefreshTab` relied on tab position equalling scan position.
+  This was not cosmetic - adding tab 7 had already broken three things that the rename
+  exposed and fixed: "Aktualisieren" left the new tab out of its list, `$tabs.SelectedIndex
+  -ge 1` ("any tab but the first") pulled the Setup tab into the file-based branch so
+  *Ordner öffnen* acted on **tab 2's** selection, and the focus chain in `ContentRendered`
+  fell through to tab 2's filter box for the Orphan and Setup tabs. The toolbar now says
+  plainly when an action does not apply to the tab in front.
+- **Tab 4 ("Name ≠ folder") got noticeably faster: 5.3 s -> 3.1 s**, with byte-identical
+  output (72 rows compared row by row over every column, 0 differences).
+  Two changes, both measured before being made:
+  - **Diacritics are stripped with one regex over the whole string** instead of walking the
+    characters in PowerShell. `FormD` splits an accented letter into letter + combining
+    mark and `\p{Mn}+` removes exactly those marks. Over 4,000 titles: **582 ms character
+    by character against 56 ms this way - 10.3x** - and the same output. Worth recording
+    what did *not* help: a `StringBuilder` loop is only 1.2x (485 ms), so the cost is the
+    per-character PowerShell loop itself, not the pipeline around it; and an ASCII fast
+    path that skips normalisation entirely is no faster than just doing it (58 vs 56 ms).
+    The same fix applies to `$squish`. This is the scan's biggest single item: three
+    tokenize calls per item, ~11,600 strings per run.
+  - **`$jaccard` uses a `HashSet`** instead of two `Select-Object -Unique` pipelines. Only
+    1.35x on its own, but after the fix above it is the largest remaining item.
+  The user-scoped "Name (user)" column was briefly dropped along the way and is **kept**:
+  it costs 1.17 s of the 3.1 s, five times the unscoped query, and across the resting
+  library it never differs (2,911 identical, 0 different, 1,063 blank) - but that measures
+  the wrong moment. It earns its keep in the minutes after a fix, when the flat list is
+  still stale and this column is what says the item is already done, which is exactly when
+  this tab is open. And a blank is not nothing: it marks a merged non-survivor, true of 15
+  of the 72 rows.
+- **Tab 2 ("Episodes without a season") now asks the JFLint plugin, and got 200x faster:
+  47 s -> 0.2 s.** What the tab looks for - episodes with no `ParentIndexNumber` - is not
+  expressible through `/Items` (the parameter is `int?`, so `null` means "do not filter"),
+  which is why every episode in the library used to be fetched and filtered here. The
+  [plugin](https://github.com/MarcFauser/jellyfin-plugin-jflint) answers it on the server.
+  Three stages, fastest first: `/JFLint/EpisodesWithoutSeasonDB` (straight from the
+  database), `/JFLint/EpisodesWithoutSeason` (via `ILibraryManager`), and only then the old
+  client-side scan. Stage 2 is not redundant - the database route is no promised plugin
+  contract and a future schema change can take it away; stage 3 carries a server where the
+  plugin is absent or disabled. All three were measured against 30,077 episodes and
+  compared **row by row over all nine displayed columns, not merely counted**: 0.2 s / 2.9 s
+  / 18.6 s, 0 differences.
+  Two failure modes are handled explicitly, both of which would otherwise be silent: `200`
+  with `[]` means the library is clean and is the answer we want, not a reason to fall
+  through; and `401`/`403` **abort** instead of dropping to the slowest path, so a stale
+  API key looks broken rather than merely slow. Only `HttpResponseException` carries a
+  status code at all - a network-level failure is an `HttpRequestException` with no
+  `.Response`, and reading it blind is a StrictMode error (measured, both shapes).
+  Two things had to change beyond the fetch itself, both measured rather than assumed:
+  Jellyfin's serializer **omits null fields**, so five of the six hits carry no
+  `IndexNumber` at all and the property fill-up is now mandatory on the plugin path too;
+  and `@(Invoke-RestMethod ...)` returns the whole array as **one** `Object[]`, so the
+  count came out 1 instead of 6 - the call goes through `Invoke-WebRequest` and an explicit
+  `ConvertFrom-Json`.
+- **A fallback warns instead of staying quiet.** When the plugin does not answer, tab 2
+  shows an orange line above the grid naming the reason (`HTTP 404`, `HttpRequestException`,
+  …) and what it cost - falling back to `ILibraryManager`, or all the way to the old scan.
+  The rows are identical either way, so nothing looks wrong; only the clock would have
+  told, and nobody times a tab they are not waiting for.
+- **The config settings are declared as C# types in `jf-lint-types.ps1`**, compiled on
+  demand by the loader in that same file. Every setting is declared, including the optional ones
+  nobody fills in. A hashtable with commented-out lines does not *have* those properties,
+  and under StrictMode reading an absent property is an **error**, not an empty value -
+  which is how a missing `MediaFolders` could take the whole tool down instead of just the
+  tab that uses it. A declared type also fails loudly on a **typo** in a setting name (a
+  misspelled hashtable key is silently ignored) and its types actually **bind**:
+  `string[] MediaFolders` stays a string array, whereas `[int]$x = 5` on a plain PSObject
+  happily becomes a string on the next assignment.
+  **C# rather than a PowerShell class**, because a type from `Add-Type` is a real .NET
+  type in the AppDomain and every runspace can resolve it by name - a PowerShell class
+  lives in the session state of the file that declares it, and a fresh runspace cannot
+  find it (*"Unable to find type"*). That is what lets `GetPathMappings` return a declared
+  `JFLintPathMapping` even though it builds them inside `ForEach-Object -Parallel`; with a
+  PowerShell class it had to fall back to `[PSCustomObject]`.
+  Where a setting has a fixed set of values, C# offers an **enum**, which is strictly
+  better than `[ValidateSet]`: PowerShell converts a string on assignment
+  (case-insensitively), rejects anything else, `[enum]::GetNames()` can list the choices,
+  and a nullable `enum?` still distinguishes "not set". No setting here needs one yet -
+  `Language` deliberately stays a plain string, since its valid values are whatever
+  `lang/*.json` exists.
+- **`jf-lint-types.dll` is a build cache, not a source file** - git-ignored, and rebuilt
+  automatically whenever the `.cs` is newer. Loading it costs ~16 ms; compiling costs
+  ~400 ms and only happens after an edit. `-OutputAssembly` refuses to overwrite an
+  existing file, so the stale one is removed first; if that fails because another jf-lint
+  instance still holds it, the types are compiled into memory instead. A fresh clone has
+  no DLL and simply compiles it once.
+- **The config is checked at startup, against the settings the script actually uses.**
+  A config file on disk can be older than the script, so the two cases are separated:
+  a missing or empty **required** setting (`ServerUrl`, `ApiKey`) aborts with the name of
+  the setting and the file; a missing **optional** one prints one line saying what will be
+  skipped and is then filled in as `$null`, so the rest of the script reads every setting
+  plainly instead of guarding each one. Verified with a pre-class config: five notes, then
+  a normal run, exit 0.
+  Deliberately **not** a version number in the config - that only works if it is
+  remembered on every change, and nothing enforces that. The list of settings sits next to
+  the code that uses them, so it cannot drift. A version would be the right tool only if
+  the *meaning* of a setting changed rather than its presence.
+- **Tab 2 ("Episodes without a season") pages in 5000s instead of 1000s** - 46.9 s down to
+  37.5 s against the live library, same result. What it looks for, episodes with NO
+  `ParentIndexNumber`, cannot be asked for server-side, so all 25,440 episodes have to come
+  across; that is why it is the slowest of the six by a wide margin. Measured: 26 requests
+  at 1000 took 46.9 s, 6 at 5000 took 38.0 s, 2 at 20000 took 35.0 s - so about 12 s of it
+  is round trips and about 35 s is the server building the items, and only the first part is
+  ours to save. 20000 would buy 3 s more and leave the tab at 0 % for half a minute; at 5000
+  the percentage still moves five times.
+- **`-SequentialScans`** (WPF only): load the tabs one after another instead of all at once,
+  so each scan has the server to itself and the printed times say what it costs on its own.
+  Slower in total; meant for measuring.
+  What it measured on the live server - and it corrects two things said in this file before:
+  | tab | alone | in parallel |
+  |---|---:|---:|
+  | 3 orphaned extras | 0.2 s | 0.6 s |
+  | 6 unassigned | 0.7 s | 1.5 s |
+  | 5 no provider id | 1.1 s | 2.1 s |
+  | 1 missing episodes | 3.1 s | 5.3 s |
+  | 4 name vs folder | 4.9 s | 9.3 s |
+  | **2 episodes without a season** | **47.0 s** | **49.7 s** |
+  | total | 57.0 s | **49.7 s** |
+  They really do run side by side and finish staggered; each is 1.7-3x slower under the
+  others' load, and the whole run is still faster in parallel. Tab 2 dominates with 47 of
+  the 57 seconds - it is not waiting for tab 1 (which is done after 5.3 s), it is simply the
+  expensive one.
+- **The window title is `Jellyfin Lint` plus all five tab headers**, e.g. `Jellyfin Lint -
+  Missing episodes (5107), Episodes without a season (12), Orphaned extras (0), Name ≠ folder
+  (82), No provider id (164)`. It used to show the missing count alone, so the taskbar entry
+  said nothing about the other four lists. Built from the tab headers themselves, so it
+  follows them automatically - loading states included - and is refreshed when the content
+  changes (a scan starting or binding, a row moved to the "checked & OK" list), deliberately
+  **not** on every timer tick: the headers' percentage churns five times a second, and a
+  taskbar entry flickering along with it is worse than a slightly stale number.
+- **Everything meant for passing on is English now, whatever the window language is.**
+  The console output, the Ctrl+D diagnosis block and the `Console`/`GridView` output no
+  longer follow the UI language: a pasted log or diagnosis reads the same for everyone.
+  - `Set-Status` takes a **key** plus format arguments instead of a finished string, looks
+    the localised text up for the status line and the English one for the console mirror,
+    and prints the latter as `[jf-lint] …` (the prefix was still `[jelly-tool]` from before
+    the rename). For that, the plain English table is passed into the STA runspace next to
+    the translated one - `Get-UiLanguage <dir> 'en'` returns exactly `en.json`.
+  - 37 status messages moved into the language files; the 12 German ones among them
+    (`Aktualisiere Tab…`, `Diagnose kopiert: …`, `Erst eine Zeile auswählen.` …) had never
+    been translated. The diagnosis block's own labels stay hard-coded in English on purpose -
+    they are not UI text, they are a report format.
+  - The type column now carries two values: `Kind` is the translated label ("Film"/"Serie"),
+    `Type` the language-independent `Movie`/`Series` the diagnosis and the library-fetcher
+    lookup work with. Before, the diagnosis matched on `Kind -like 'Film*'`, so an English
+    window would have looked up the wrong item type.
+  - Verified against the live library: both diagnosis blocks (tab 4/5 item, tab 2 episode)
+    come out fully English while the window runs in German, with the fetcher line resolved
+    for both types (`Movies - Movie-Fetcher: TheMovieDb`, `Anime Series - Series-Fetcher:
+    AniList > AniSearch > AniDB > …`), and `Set-Status` shows German in the window while the
+    console says `[jf-lint] Refresh finished (12:34:56).`
+- **Renamed to `jf-lint` (Jellyfin Lint).** The tool checks a library against what the
+  metadata providers say and reports what does not line up - it never changes anything by
+  itself, which is exactly what a linter does. "Missing" only ever described the first of
+  five tabs. Renamed with `git mv` so the history follows:
+  `Get-JellyfinMissing.ps1` → `jf-lint.ps1`, `-Config.ps1` → `jf-lint-config.ps1`,
+  `-Config.template.ps1` → `jf-lint-config.template.ps1`,
+  `-WpfState.json` → `jf-lint-state.json`, `-MismatchOk.json` → `jf-lint-mismatch-ok.json`,
+  `list-missing.cmd` → `jf-lint.cmd`. All internal references, the launcher, the pre-commit
+  hook and the docs follow.
+  - `.gitignore` was updated **before** the rename and still lists the old names as well, so
+    an older working copy cannot leak its API key.
+- Console lines are prefixed **`[jelly-tool]`** instead of `[missing]`. The tag marks the
+  tool's own output; it dates from when the script did nothing but list missing episodes.
+  With five tabs it was simply wrong - "[missing] Verwaiste Extras" reads like a
+  contradiction. Not `[jellyfin]` either: that would read like output from the server
+  rather than from this tool. Three hard-coded spots.
+- WPF view: the item diagnosis (Ctrl+D) no longer prints **"Name (User)"** for rows that
+  cannot have one. The field only carries meaning where merging can happen: on a tab-4 row a
+  blank value means "merged non-survivor". An item without any provider id is never merged,
+  so the value could only ever be empty - those rows omit the property and the diagnosis
+  leaves the field out. Absence now means "not applicable", blank keeps meaning "no
+  user-scoped entry". Verified both ways: tab 5 prints `[Serie] Name: …`, tab 4 still prints
+  `[Film] Name (o. User): … | Name (User): …`.
+  - Dropped the "Inhalt" column from the new tab in the same pass. It was meant to show a
+    series' season count from `ChildCount`, but that field comes back empty on this query -
+    checked across all 43 unidentified series, **0 populated** - so the column was blank in
+    all 190 rows. Deriving the counts works but costs **62 s** for 10358 seasons and 30817
+    episodes, which would stall a tab that otherwise binds in seconds.
+- WPF view: **every** tab now loads in the background, including "Missing Episodes". The
+  window opens immediately and each tab header shows its own progress until its scan
+  returns. All four tabs are driven by one table (`$script:scans`) plus `$startScans` /
+  `$bindScan` / one polling `DispatcherTimer`, so the initial load, "Aktualisieren" (all
+  tabs) and "Tab aktualisieren" (the active one) are the SAME code path and the window
+  never closes to reload. Filter text, sort order, column widths, splitter position and
+  the selected tab therefore survive a refresh by simply staying put, which also removes
+  the machinery that used to shuttle them across the reload: the `-Rows`, `-InitialFilter`,
+  `-InitialTab`, `-InitialFilter2/3/4`, `-InitialSort4Path` and `-InitialSort4Dir`
+  parameters, the `Refresh`/`Filter`/`TabIndex`/… return object and the caller's
+  reopen loop are gone. Net effect is less code than before.
+  - Fixes a latent bug this deletes on the way: `Show-MissingWpf` is a *simple* function,
+    so the undeclared `-InitialFilter4`, `-InitialSort4Path` and `-InitialSort4Dir`
+    arguments the caller passed silently landed in `$args` instead of binding. Tab 4's
+    search text and sort order were never actually restored across "Aktualisieren".
+  - `-OutView Console` and `-OutView GridView` are unchanged and still use
+    `Get-MissingData`; only the WPF path skips it. The background scan reports progress
+    solely through its synchronized state hashtable - a background runspace has no console,
+    so no `Write-Progress`/`Write-Host`, and no `exit` (which would kill the runspace and
+    leave the tab stuck on "lädt…").
+  - Verified against the live server: the new background scan returns byte-identical rows
+    to the previous `Get-MissingData` (4912 rows, all labels and counters equal), and an
+    offscreen end-to-end run of the real window confirms all four tabs bind, then a tab-1
+    refresh keeps the grouping (2 levels), the sort (4 descriptions) and a working sort
+    dropdown.
+- WPF view: column widths are remembered per grid (all four tabs) in the existing WPF state
+  file and restored when the window opens. Only columns whose `Width` is absolute are
+  stored - dragging a column header makes that column absolute, so hand-adjusted columns
+  come back while untouched star columns keep stretching with the window. The state file is
+  written with `-Depth 4` for the nested `Columns` object; unknown or missing entries fall
+  back to the XAML defaults, so a changed column set in a newer version is harmless.
 - WPF view: the "Everything" buttons now always search, even when the selected
   season has no local folder (a fully virtual/missing season). Series search derives
   the on-disk series name from any present season of the series (falling back to the
@@ -2305,6 +1991,296 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Replaced the `-GridView` switch with `-OutView Console|GridView|WPF`
   (`Console` is the default). `-OutView GridView` is the former `-GridView`.
 - `list-missing.cmd` now opens the WPF view (`-OutView WPF`).
+
+### Fixed
+- **Ctrl+D on tab 2 took the window down with it.** `$copy_diag` serves tabs 2, 4 and 5 and
+  ended with `Set-Status 'StDiagCopied' $sel[0].Folder`. Tab 4 and 5 rows carry `Folder`; tab 2
+  rows carry `File` and `Series` instead. Until `$ErrorActionPreference = 'Stop'` reached this
+  runspace that was a silent `$null` and the status line just showed nothing - with `Stop` it
+  throws, and an exception in a key handler ends the **process**: the diagnosis was copied and
+  printed, then the window was gone. The label now takes whichever of `Folder`, `File` or
+  `Series` the row actually has, checked against all five row shapes the shared paths can see
+  (tab 2, tab 4, the tab 4 OK list, tab 5, tab 7) - the old expression threw on two of them.
+  This needed a `Get-Prop` **inside** the STA scriptblock: the file-scope one is invisible
+  there, because functions do not travel into a runspace.
+- **"Refreshing all tabs" was reported after the scans it announces.** The seven "scan started"
+  lines are printed from their runspaces as they launch, so a `Set-Status` placed after
+  `$start_scans` appeared below them. Status first, then start, for all three refresh buttons.
+- **`$ErrorActionPreference = 'Stop'` in the WPF runspace - and the two bugs it found.** That
+  scope had `Set-StrictMode` but not the preference; only the six scan blocks had both. A
+  runspace inherits neither, so where most of the code lives a StrictMode violation was a
+  **non-terminating** error: statement skipped, execution carried on, result quietly wrong.
+  It surfaced one immediately - the tool died after two scans with *"The property 'Handle'
+  cannot be found on this object"*. Scan entries get `Handle`, `Ps` and `Rs` only when a scan
+  is **started**, and `SetupFolders` never starts by itself, so the timer's
+  `if (-not $s.Handle -or $s.Bound)` had been reading a property that does not exist and
+  leaning on the silent `$null`. Every entry now gets its full shape up front - same principle
+  as the config class: declare everything, including what is not set yet.
+  And a risk rather than a symptom: **`Start-Process` was unguarded in eight places** inside
+  click handlers. Under `Stop` a failure throws, and an exception in a WPF event handler ends
+  the **process** - a URL with no registered handler, or a folder that vanished between
+  `Test-Path` and the call, would have taken the window down. All eight go through one
+  `Start-Detached` helper that reports to the status line instead.
+  Tested: seven scans bind, the window survives with both timers running, closing writes the
+  state, and splitter plus column widths round-trip (400/200 and `Grid_Setup.Series` 271 both
+  came back). **Not** tested, because it needs a mouse: toolbar buttons, context menus, Ctrl+D.
+- **An unreadable companion file now stops the tool instead of being overwritten.** The state
+  file and tab 4's "checked & OK" list were each read inside a `try { … } catch { }` that
+  swallowed everything. Carrying on with the defaults is the dangerous half: closing the window
+  then writes those defaults **straight over the file**, so a damaged but repairable one is gone
+  - and the OK list is hand-curated, which makes it the worse loss. Both now stop with a message
+  naming the file, the reason and what to do; nothing is written and the file is left exactly as
+  it was. Verified: exit code 1, a clean message without a stack trace, the file byte-identical
+  afterwards, and a normal start unaffected.
+  Two things had to be fixed to get there. **Neither the file scope nor the STA runspace sets
+  `$ErrorActionPreference = 'Stop'`** - only the six scan blocks do - so `ConvertFrom-Json` on a
+  broken file left a *non-terminating* error behind, `$st` as `$null`, and every read below
+  quietly returning nothing: the `catch` never fired. Both reads pass `-ErrorAction Stop`
+  explicitly now; the missing preference in the STA runspace is a wider gap left for its own
+  change. And a terminating error inside the runspace reaches the caller wrapped in a
+  `MethodInvocationException`, which printed a stack trace and still **exited 0**; the caller
+  unwraps the inner message and exits 1.
+- **One missing key in the state file used to discard the entire restore.** Under `StrictMode`
+  reading an absent property throws, and the restore block's single `catch` then threw away
+  window size, zoom, splitter position **and** every column width - silently, over one key.
+  Found while chasing a splitter position that reset itself: it happened in the moment between
+  renaming a key in the code and rewriting the file. Every read now goes through a helper that
+  returns `$null` for a missing key. Verified both directions: known values round-trip
+  (splitter 333/111, `Grid_Setup.Series` 288), and with `Split_Mismatch_Top` deleted from the
+  file the column widths still survive.
+- **Dragging a column on the Setup tab was sluggish: 148 ms per drag step, now 12 ms.** WPF
+  turns UI virtualization **off** for a grouped `ItemsControl`, so every step re-measured every
+  realized row. `Grid`, `Grid2` and `Grid3` carry
+  `VirtualizingPanel.IsVirtualizingWhenGrouping` - with a comment saying "same on the other
+  grouped grids" - but `Grid6` and `Grid7` never got it. Measured at 348 rows, best of ten:
+
+  | virtualization | ellipsis | zoom | per step |
+  |---|---|---|---:|
+  | off (before) | on | on | **148.4 ms** |
+  | **on** | on | on | **9.2 ms** |
+  | off | off | on | 79.0 ms |
+  | off | on | off | 112.3 ms |
+
+  So it is the virtualization, a factor of 16. The ellipsis/tooltip style roughly doubles what
+  remains and the zoom transform adds about a third; both stay, they earn their cost.
+  Two wrong turns worth recording: a first test that built the `DataGrid` **in code** showed no
+  difference at all (7.8 vs 7.4 ms), because without the XAML's `Expander` `GroupStyle` WPF
+  virtualizes anyway and the bug cannot reproduce; and this was never a tab-7 problem - with
+  the same 348 rows `Grid6` was just as slow (273 ms). It only shows on tab 7 because tab 6
+  normally holds four rows.
+  `Grid6` and `Grid7` were also missing from `$applyStoredWidths`, so their stored column
+  widths were restored from the state file and then lost again on the first realized row.
+- **The Setup tab had none of the grid conveniences**, because it was added after the code
+  that hands them out. It now has the **ellipsis + tooltip** on truncated cells, the
+  **context menu**, **Ctrl+D** and **double-click to open the folder**, like every other tab.
+  Three of the four were per-grid lists that simply did not mention `$grid7`; the pattern is
+  the same one that bit the tab-order numbers, and the same lesson: a list of grids written
+  out by hand silently skips the next one added.
+  Column widths were **sluggish to drag** because all three columns were star-width - every
+  pixel taken from one gets redistributed over the others, so the grip feels like rubber. The
+  first two are fixed now (300 / 330) and only the path column is star, matching the other
+  tabs. Ctrl+D copies the row itself instead of querying the server (tab 7's rows already say
+  everything), and adds the Windows path where the row carries a Jellyfin one. Double-click
+  needs its own handler here: the path is a Jellyfin one or already a Windows one depending on
+  which scan produced the row, and the language-mismatch rows point at a file, not a folder.
+- **Tooltips ignored the zoom level.** Like a `ContextMenu`, a tooltip is hosted in its own
+  popup window and is therefore not a visual child of the `DockPanel` that carries the zoom
+  transform - so at 140 % it still rendered at 100 %. Measured on screen: **282x26 px at
+  both 100 % and 140 %**, against **394x36 px** once the transform reaches it. One implicit
+  `ToolTip` style now applies the window's own `ScaleTransform`, covering every tooltip
+  there is (cells and toolbar buttons alike). It reuses that same transform rather than a
+  separate one - a `Transform` may have several parents, the tooltip is not a child of the
+  zoomed panel so nothing scales twice, and `Set-Zoom` needs no extra bookkeeping.
+  The context menus already had their own fix for exactly this; the tooltips were simply
+  added later and missed it. Those menus now share the window's transform too, instead of
+  carrying a `ScaleTransform` each that `Set-Zoom` had to keep in step - measured: a menu
+  goes 235x33 px -> 329x46 px at 140 % and back to 235x33 when the zoom is reset, with no
+  bookkeeping at all. `Set-Zoom` is down to setting one object.
+- **Tab 6 could work with a phantom folder when `MediaFolders` is not configured.** The
+  startup check fills an absent optional setting with `$null`, and `@($null)` is a
+  **one-element** array holding `$null` - so the `Count -eq 0` guard did not fire and the
+  scan went on to use `$null` as a folder name. Both `Mappings` and `BaseFolders` are now
+  filtered rather than merely wrapped. Verified with a config that has no `MediaFolders`:
+  the tab reports 0 rows and the other five are unaffected.
+- **The scan timing never actually printed.** Both lines were formatted *inside* the
+  `[Console]::WriteLine(...)` call, and inside a method call PowerShell splits the argument
+  list on commas **before** the operator runs: `WriteLine("… {0} {1} {2}" -f $a, $b, $c)`
+  parses as three arguments, so `-f` only ever saw `$a` while the format string still
+  referenced `{1}` and `{2}`. That threw a FormatException on every single line, and the
+  `catch { }` meant to tolerate a missing console swallowed all of them - the feature was
+  dead from the day it was added and looked fine in the source. The string is now built
+  outside the `try`, so a broken format is loud and only the one case worth ignoring (no
+  console attached) stays quiet.
+  Measured after the fix, and it settles the open question about tab 2: all six scans start
+  within **74 ms** of each other, and tab 1's binding costs **1.6 s** of UI thread, not 40.
+  Tab 2 shows no percentage for its first ~8 s simply because its first page of 5000 has
+  not returned yet - and tab 1 happens to finish just before that. Nothing is waiting for
+  anything.
+- **`Set-StrictMode -Version Latest` everywhere, and the six latent bugs it found.** Set once
+  per RUNSPACE, not once per file: the window and each of the six scans run in their own
+  runspace and a runspace starts without it, so the line stands at the top of those
+  scriptblocks too.
+  Jellyfin **omits** a property instead of sending it as null, so under StrictMode a plain
+  `$item.Foo` is an error for every item that happens not to carry `Foo` - and inside a
+  `Where-Object` that error **silently drops the row**. Measured before the fix: tab 2
+  returned **0 rows instead of 6**, tab 5 **103 instead of 154**, tab 4 **66 instead of 72**.
+  Nothing looked broken; the lists were just short. Each scan now fills the fields it reads,
+  once, right after paging, so the rest of the code can keep reading them plainly. An item
+  with no provider id at all needed its own fix: its `ProviderIds` object is *empty*, and
+  `.Properties.Name` on an empty collection is itself a violation - on exactly the items tab
+  5 exists to find.
+  The scan blocks also set `$ErrorActionPreference = 'Stop'`, so a future violation kills the
+  scan instead of quietly shortening its list. Verified after: all six scans 0 errors and
+  back to their old counts (4484 / 6 / 0 / 72 / 154 / 4), console mode 5036 lines and 0
+  errors.
+  Two config accesses were the same class of bug outside the scans: `$config.UserId` and
+  `$config.UserName` are absent unless someone writes them.
+- WPF view: **the context menu ignored the zoom** and stayed at 100 % however far the window
+  was zoomed. Not a Windows quirk: the zoom is a `ScaleTransform` on the root `DockPanel`,
+  and a `ContextMenu` is hosted in its own popup window, so it is not a visual child of that
+  panel and the transform never reaches it. Each menu now carries its own `ScaleTransform`,
+  and one `Set-Zoom` function keeps window, menus and the percentage label in step (the three
+  call sites - Ctrl +/-/0, Ctrl+wheel, and the restore from the state file - go through it).
+  Measured offscreen: at 100 % the menu asks for 213.9 × 33.0, at 140 % for 299.4 × 46.2 -
+  a factor of 1.40 in both directions - and returns to 213.9 × 33.0 on reset.
+- WPF view: **tab 5's folder column could not be resized any more**, and the cause was a
+  regression from dropping the dead "Inhalt" column. Column widths were stored as a
+  positional list, so removing the third of four columns handed its 90 px to "Ordner" -
+  whose `MinWidth` is 200. The column therefore displayed at 200, wrote the 90 straight back
+  on every close and could never recover. Two changes, because one alone would only paper
+  over it:
+  - Widths are now keyed by the column's **binding path** (`Kind`, `JellyfinName`, `Folder`
+    …) instead of its position, so adding, removing or reordering a column can no longer
+    shift the values onto their neighbours. Files still in the old positional form are read
+    by index and rewritten by name on close - nothing has to be thrown away.
+  - A stored width **below the column's own `MinWidth` is discarded**. WPF cannot produce one
+    by dragging, so it can only be stale or bogus, and applying it is exactly what made the
+    column stick.
+  - Verified as a full round trip against the live library: the old file restores Grid2's
+    dragged 700 px unchanged while tab 5's stale 90 is dropped (the column stretches again,
+    444 px), the state is rewritten by name, a drag to 700 px is saved and comes back at 700.
+- WPF view: the diagnosis printed a **blank `IDs`/`SeriesIds` line instead of `(none)`** for
+  exactly the items that tab 5 is about. An item without a single provider id still carries a
+  `ProviderIds` object - an empty one - which is truthy but joins to an empty string, and the
+  fallback hung off the property rather than the joined text. Reported from the live library
+  (seven Deep Space Nine season folders).
+- WPF view: **restored column widths never reached the screen.** Saving was correct (the
+  state file held the dragged width), but a `DataGridColumn` only accepts a new `Width`
+  once the grid has laid out real cells - before that it keeps showing its `MinWidth` and
+  the assignment is silently lost. The grouped tabs start with every group collapsed, so
+  no cell exists at startup and the width was gone by the time one did. The stored widths
+  are now re-applied from `LoadingRow`, which fires exactly when the first row and its
+  cells are created; once per grid, so a column dragged since is never reset. Measured
+  offscreen with the real state file (`Grid2` = 90 / \* / 700): before the fix the column
+  sat at its `MinWidth` of 200 through binding, tab switch and expanding; after the fix it
+  is 700 as soon as the first group is expanded.
+  - Same root cause as the "horizontal scrollbar in tab 2" report: with the columns stuck
+    at their minimums nothing overflowed, so the scrollbar disappeared - which looked like
+    the scrollbar was fixed when in fact the widths were being lost.
+- WPF view: the status line kept saying "Aktualisiere Tab…" after the run had long
+  finished - the scan timer stopped without ever reporting the end. It now writes
+  "Aktualisierung fertig (HH:mm:ss)" when the last scan binds.
+- WPF view: column widths were saved from `ActualWidth`, which is only computed once a grid
+  has actually been laid out. A tab not opened during the session therefore reported its
+  `MinWidth`, and closing the window **overwrote the stored widths with the minimums** -
+  most visible on tabs 2 and 3, which are easy to never visit. The widths now come from
+  `Width.Value`, which is what dragging a column header sets and is correct whether or not
+  the tab was ever shown. Verified by round-trip against the real window: widths set to
+  111/222 (tab 2) and 133/244 (tab 3) are saved and restored exactly, while untouched star
+  columns stay star.
+- WPF view, "Missing Episodes" tab: grouping was applied from a
+  `Dispatcher.BeginInvoke(..., ContextIdle)` callback, i.e. at the *lowest* dispatcher
+  priority, so whether the tab ended up grouped at all depended on when the dispatcher
+  happened to go idle. It is now applied synchronously right after a forced
+  `$grid.UpdateLayout()`, which realizes the rows and measures the columns just as well
+  but at a deterministic point. (The reported "no longer grouped" case could not be
+  reproduced here - the offscreen render was correctly grouped both ways - but a
+  mechanism whose outcome depends on dispatcher scheduling is not worth keeping.)
+- WPF view: "Tab aktualisieren" on the "Episoden ohne Staffel" and "Verwaiste Extras" tabs
+  showed wrong content, lost the sort order, and left the sort dropdown and the search box
+  dead until the window was reloaded. Two independent causes:
+  1. The tick handler was created with `GetNewClosure()`. A closure gets its own private
+     module scope, so *even* `$script:view2 = ...` inside it never reached the real script
+     scope - `applySort2` and the `Filter2` text handler, which live out there and read
+     `$view2`, kept acting on the previous view forever. (Verified: assigning `$script:x`
+     inside a `GetNewClosure()` block leaves the outer `$x` untouched, while the same
+     assignment from a plain scriptblock updates it.) The handler is now a plain
+     scriptblock and its per-refresh state (`tabIdx`/`tabRs`/`tabPs`/`tabHandle`/`tabTimer`)
+     is script-scoped instead of captured.
+  2. Sorting happened *before* `ItemsSource` was assigned. Replacing an already-bound
+     `ItemsSource` makes the DataGrid drop the incoming view's `SortDescriptions`; the very
+     first bind keeps them, which is why the order was right at startup and wrong after
+     every refresh. Both tabs now bind first and sort afterwards.
+  The same bind-then-sort mistake in the lower "Geprüft & OK" grid of tab 4 is fixed too -
+  it lost its folder sort on each refresh of that tab. Tab 4's upper grid was already
+  correct, which is why only tabs 2 and 3 were visibly affected.
+- WPF view: the "Episoden ohne Staffel" tab sorted episodes lexicographically by the
+  `EpisodeLabel` string, so e.g. "E146" came before "E40" within a series. Rows now also
+  carry a numeric `EpisodeNo` field, and both the initial sort and the sort dropdown's
+  secondary key use it, so episodes within a series are ordered numerically. Rows with no
+  episode number sort last.
+- WPF view: the "Verwaiste Extras" tab no longer lists extras that are actually attached
+  special features. When a series is spread across multiple folders, Jellyfin's broken
+  merge (10.11) de-attaches such extras so they surface in the flat `Video` query with an
+  empty `SeriesId` even though they are still owned by a folder item and listed in its
+  `/SpecialFeatures`. The scan now cross-references each candidate against its owning
+  series/movie (found by longest path prefix, queried WITHOUT a userId so non-survivor
+  folder items are included) and drops any that are that owner's special feature. The
+  cross-reference only runs when candidates exist, so healthy libraries pay nothing;
+  genuinely loose extras (no owning folder) stay listed.
+- WPF view: the "Episoden ohne Staffel" tab's filter text was lost on refresh. The
+  refresh return value only carried tab 1's search term; it now also carries tab 2's
+  (`Filter2`), which is restored into the tab's filter box on reopen (threaded through
+  `Show-MissingWpf` as `-InitialFilter2`, same as `-InitialFilter` for tab 1). The
+  caret is placed at the end of the restored text when the window opens on tab 2.
+- Unaired episodes are no longer listed. Despite `IsMissing=true`, Jellyfin still
+  returned episodes with a future air date and ones with no date at all (TBA);
+  these are now filtered out by `PremiereDate` (kept only if it is a real date,
+  today or earlier). The filter runs before the counts, so a series that only had
+  future/TBA gaps disappears and the `<missing> / <total>` totals cover aired
+  episodes only.
+- WPF view: column widths (Episode 100, Aired 100, Title fills) collapsing to the
+  ~20px minimum. With groups collapsed at load the DataGrid realizes no rows, so it
+  could not size the columns. The data is now bound FLAT first (rows realize, columns
+  size), then grouped once the grid has rendered (`ContentRendered`); the widths
+  persist and virtualization stays on, so it is fast on large libraries. `MinWidth`
+  per column is kept as a safety net.
+- WPF view: the toolbar buttons now act on the currently active tab. On the "Episoden
+  ohne Staffel" tab they previously operated on the (hidden) missing-episodes selection
+  and appeared to do nothing. They now use the selected file's own data: open/copy its
+  folder (via the real path), open/copy its **series** page URL (these files have no
+  season), and Everything-search its release folder / series name. `SeriesId` was added
+  to the tab's rows so the URL buttons work.
+
+### Performance
+- WPF view: **`VirtualizingPanel.IsVirtualizingWhenGrouping="True"` on the three grouped
+  grids.** WPF disables UI virtualization for a grouped `ItemsControl` by default, so
+  grouping the ~4900 rows realized everything. Measured with a realistic window
+  (1795x1188 at 140 % zoom): grouping alone took **9.150 ms**, and the whole stretch from
+  "100 %" to visible data **11.227 ms**. With the attribute set: grouping **1.199 ms**,
+  total **2.729 ms**. This was the actual cause of the 8-10 s wait, not the scan.
+  - Note for future measurements: an earlier probe put grouping at ~530 ms because it ran
+    in a small window at 100 % zoom. The cost scales with how many rows fit on screen -
+    measure at the size the tool is actually used at.
+- WPF view: the pause between "100 %" and the count appearing on the "Missing Episodes"
+  tab is roughly halved - measured on the live library (4912 rows), from **5.669 ms down
+  to 2.872 ms**. Three changes:
+  - All four `applySort*` blocks now wrap their `SortDescriptions` rewrite in
+    `DeferRefresh()`. Each individual `.Add()` on a bound view re-sorts and re-renders
+    every row, so the four keys meant four full sorts; measured 1364 ms versus 416 ms
+    deferred (3 runs each). This also makes every use of the sort dropdown ~3x faster.
+    Sorting itself dropped from 3.318 ms to 1.341 ms in the first-load path.
+  - The series-totals query (`RecursiveItemCount` over all 530 series, ~740 ms) does not
+    depend on the episode query, so it now runs in its own runspace CONCURRENTLY with the
+    paging loop instead of after it. By the time it is collected it is usually already
+    done. Scan tail after 100 %: 2.045 ms down to 1.107 ms.
+  - The progress percentage only ever tracked the paging loop and then sat at 100 % while
+    filtering, totals and row building continued. Scans can now report a named phase via
+    `$State.Phase`, which the tab header shows instead: `(filtern…)`,
+    `(Serien-Gesamtzahlen…)`, `(Zeilen aufbauen…)`.
+  - Verified end-to-end afterwards: 4912 rows, 2 grouping levels, 4 sort keys, sort order
+    correct (`SeriesMissing` monotonic, season/episode ascending within each series), and
+    the sort dropdown still acts on the bound view after a refresh.
 
 ## [1.0.0] - 2026-07-14
 
