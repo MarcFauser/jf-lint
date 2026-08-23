@@ -98,6 +98,8 @@ public static class LayoutScan
             {
                 TabKey = "Layout",
                 Group = lang.T("TabLayoutGroup", f.SeriesName ?? string.Empty, phantomPer.GetValueOrDefault(f.SeriesName ?? string.Empty)),
+                GroupFormat = lang.T("TabLayoutGroup", f.SeriesName ?? string.Empty, GroupHeading.CountSlot),
+                GroupTotal = phantomPer.GetValueOrDefault(f.SeriesName ?? string.Empty),
                 Series = f.SeriesName ?? string.Empty,
                 Finding = f.Name ?? string.Empty,
                 SortKey = "0",
@@ -115,6 +117,8 @@ public static class LayoutScan
             {
                 TabKey = "DupSeason",
                 Group = lang.T("TabDupSeasonGroup", f.SeriesName ?? string.Empty, dupPer.GetValueOrDefault(f.SeriesName ?? string.Empty)),
+                GroupFormat = lang.T("TabDupSeasonGroup", f.SeriesName ?? string.Empty, GroupHeading.CountSlot),
+                GroupTotal = dupPer.GetValueOrDefault(f.SeriesName ?? string.Empty),
                 Series = f.SeriesName ?? string.Empty,
                 Finding = lang.T("TabDupSeasonFinding", f.SeasonNumber ?? 0, f.GroupSize ?? 0),
                 SortKey = (f.SeasonNumber ?? 0).ToString(CultureInfo.InvariantCulture),
@@ -193,9 +197,16 @@ public static class LayoutScan
     /// single "nothing found" line instead.
     /// </para>
     /// <para>
-    /// The count goes into the group NAME rather than an ItemCount binding, because an empty
-    /// group carries a placeholder row and ItemCount would read (1) where it is (0). Only
-    /// DeadEnd's labels have a placeholder in them - the other two carry their count already.
+    /// The count goes into the group NAME rather than a bare ItemCount binding, because an
+    /// empty group carries a placeholder row and ItemCount would read (1) where it is (0).
+    /// Only DeadEnd's labels have a placeholder in them - the other two carry their count
+    /// already.
+    /// </para>
+    /// <para>
+    /// The name is also handed over a second time with the count left open, in GroupFormat,
+    /// so the window can redraw the heading as "1/8" once a search has hidden the rest. That
+    /// is what an ItemCount binding was wanted for in the first place; it just has to skip
+    /// placeholders, which is the one thing ItemCount cannot do.
     /// </para>
     /// </remarks>
     private static List<Row> Finish(List<Row> rows, Lang lang)
@@ -236,6 +247,10 @@ public static class LayoutScan
         {
             if (perGroup.TryGetValue(row.Group, out var count))
             {
+                // The slot version first: row.Group is still the raw template on this line
+                // and is about to stop being one.
+                row.GroupFormat = string.Format(CultureInfo.InvariantCulture, row.Group, GroupHeading.CountSlot);
+                row.GroupTotal = count;
                 row.Group = string.Format(CultureInfo.InvariantCulture, row.Group, count);
             }
         }

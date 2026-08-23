@@ -363,13 +363,21 @@ public static class StalePathScan
         var fileCount = rows.Count(r => r.Rank == 1);
         var folderTitle = lang.T("TabStaleGroupFolder", folderCount);
         var fileTitle = lang.T("TabStaleGroupFile", fileCount);
-        foreach (var row in rows)
-        {
-            row.Group = row.Rank == 0 ? folderTitle : fileTitle;
-        }
 
         if (folderCount == 0) { rows.Add(Placeholder(folderTitle, 0, lang)); }
         if (fileCount == 0) { rows.Add(Placeholder(fileTitle, 1, lang)); }
+
+        // The same sentence with the count still open, for the heading to be redrawn against
+        // a filter - see GroupHeading.
+        var folderFormat = lang.T("TabStaleGroupFolder", GroupHeading.CountSlot);
+        var fileFormat = lang.T("TabStaleGroupFile", GroupHeading.CountSlot);
+        foreach (var row in rows)
+        {
+            var isFolder = row.Rank == 0;
+            row.Group = isFolder ? folderTitle : fileTitle;
+            row.GroupFormat = isFolder ? folderFormat : fileFormat;
+            row.GroupTotal = isFolder ? folderCount : fileCount;
+        }
 
         return rows
             .OrderBy(r => r.Rank)

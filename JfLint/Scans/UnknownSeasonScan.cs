@@ -38,6 +38,12 @@ public sealed record UnknownRow(
 
     /// <summary>Gets false: this tab has no placeholders.</summary>
     public bool IsPlaceholder => false;
+
+    /// <summary>Gets the heading with its count left open, for redrawing under a filter.</summary>
+    public string? GroupFormat { get; init; }
+
+    /// <summary>Gets how many rows the group holds before any filter.</summary>
+    public int GroupTotal => SeriesCount;
 }
 
 /// <summary>
@@ -99,7 +105,12 @@ public static class UnknownSeasonScan
                 Title: e.Name ?? string.Empty,
                 File: string.IsNullOrEmpty(e.Path) ? string.Empty : System.IO.Path.GetFileName(e.Path),
                 Path: e.Path ?? string.Empty,
-                SeriesCount: count);
+                SeriesCount: count)
+            {
+                // The same heading with the count still open, so a search can redraw it as
+                // "1/6 files" - see GroupHeading.
+                GroupFormat = context.Session.Lang.T("GroupFiles", name, GroupHeading.CountSlot)
+            };
         }).ToList();
     }
 

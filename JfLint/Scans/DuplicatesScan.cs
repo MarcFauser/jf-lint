@@ -303,6 +303,12 @@ public static class DuplicatesScan
                 Group = isAlt
                     ? lang.T("TabDupEpisodeGroupAlt", series, perSeriesAlt.GetValueOrDefault(series))
                     : lang.T("TabDupEpisodeGroup", series, perSeries.GetValueOrDefault(series)),
+                GroupFormat = isAlt
+                    ? lang.T("TabDupEpisodeGroupAlt", series, GroupHeading.CountSlot)
+                    : lang.T("TabDupEpisodeGroup", series, GroupHeading.CountSlot),
+                GroupTotal = isAlt
+                    ? perSeriesAlt.GetValueOrDefault(series)
+                    : perSeries.GetValueOrDefault(series),
                 Series = series,
                 Finding = lang.T(
                     isAlt ? "TabDupEpisodeFindingAlt" : "TabDupEpisodeFinding",
@@ -327,12 +333,14 @@ public static class DuplicatesScan
         // to one TMDB id - and a name-keyed header splits exactly the group that needed to
         // be seen whole.
         var labels = new Dictionary<string, string>(StringComparer.Ordinal);
+        var formats = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var m in movies.OrderBy(m => m.Name, StringComparer.CurrentCultureIgnoreCase))
         {
             var identity = m.IdentityKey ?? string.Empty;
             if (!labels.ContainsKey(identity))
             {
                 labels[identity] = lang.T("TabDupMovieGroup", m.Name ?? string.Empty, sizes[identity]);
+                formats[identity] = lang.T("TabDupMovieGroup", m.Name ?? string.Empty, GroupHeading.CountSlot);
             }
         }
 
@@ -355,6 +363,8 @@ public static class DuplicatesScan
             {
                 TabKey = "DupMovie",
                 Group = labels[identity],
+                GroupFormat = formats[identity],
+                GroupTotal = sizes[identity],
                 Series = m.Name ?? string.Empty,
                 Finding = lang.T("TabDupMovieFinding", Detail(m.Width, m.Height, m.Size, m.Path), identity) + mark,
                 SortKey = "0",

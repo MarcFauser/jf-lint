@@ -104,6 +104,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   Writing the rows out is what turned up the `--out` fault fixed below.
 
 ### Changed
+- **A group heading counts what the filter left it: `(1/14)`, not `(14)`.** The count was
+  formatted when the scan ran, so with a search running "To be flattened ⚠ … (14)" sat above
+  a single row, and the tab header saying `1/14` disagreed with the heading right under it.
+  The number is settled when the heading is drawn now, in ten scans — the two flatten groups,
+  the two in "title is the file name", the server log's errors and warnings, "gone from disk",
+  the unassigned folders, the three dead-end kinds, both subtitle kinds, and the per-series
+  groups of phantom seasons, duplicate season numbers, duplicate episodes, duplicate movies,
+  orphaned extras and episodes without a season.
+  Nothing goes looking for the digits in a finished sentence, because the number is not at
+  the end of one: half the headings read `Errors ({0})` and the other half `{0} — {1} folders`,
+  and a translation may put it anywhere. Rewriting a formatted string would have been guessing
+  at it, and would eventually have met a series called Numb3rs or one ending in a year in
+  brackets. Instead the scan asks for its heading twice — once finished, which stays the
+  grouping key, and once with `GroupHeading.CountSlot` where the number goes. That works for
+  both shapes and every language, because the slot IS the argument the language file declares.
+  A placeholder row keeps an empty group visible without counting towards it, which is the one
+  thing a plain `ItemCount` binding cannot do and the reason the count was baked in to begin
+  with.
+  **Not** applied to the missing-episode tab: `3 / 24 missing` there already means missing out
+  of total episodes, and a second ratio over the top of it would say something else in the same
+  shape. Left alone deliberately rather than overlooked.
+  `acceptance/probe-group-heading.ps1` drives a real grouped view with a real filter through
+  the real converter, and its controls are the cases that must NOT change — a scan that hands
+  over no format, and a heading carrying digits and brackets of its own.
 - **A tab with two kinds of finding counts them separately: `(14 + 90)`, not `(104)`.** The
   sum was the one number the tab is not about — fourteen series Jellyfin turned into seasons
   added to ninety merely untidy ones, and nothing in the header said which was which. The

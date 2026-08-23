@@ -63,6 +63,35 @@ public interface IScanRow
     /// Gets a value indicating whether this row only holds an empty group open.
     /// </summary>
     bool IsPlaceholder { get; }
+
+    /// <summary>
+    /// Gets this row's group heading with the count left out, or null when the scan does not
+    /// count that group.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <see cref="Group"/> is the finished sentence and stays the grouping key: stable, and
+    /// what everything else already matches and searches on. This is the same sentence with
+    /// <see cref="GroupHeading.CountSlot"/> where the number goes, so the number can be
+    /// settled when the heading is drawn rather than when the scan ran - which is the only
+    /// way "Errors (14)" can read "Errors (1/14)" once a search has hidden thirteen of them.
+    /// </para>
+    /// <para>
+    /// Defaulted here rather than declared on every row type. Six types implement this
+    /// interface and two of them count their groups; the other four would each carry four
+    /// members returning nothing, which is four more places for the next one to be forgotten.
+    /// </para>
+    /// </remarks>
+    string? GroupFormat => null;
+
+    /// <summary>Gets how many rows the group holds before any filter.</summary>
+    int GroupTotal => 0;
+
+    /// <summary>Gets the same for the second grouping level, where a tab has one.</summary>
+    string? Group2Format => null;
+
+    /// <summary>Gets how many rows that second-level group holds before any filter.</summary>
+    int Group2Total => 0;
 }
 
 /// <summary>
@@ -94,6 +123,19 @@ public sealed class Row : IScanRow
 
     /// <summary>Gets or sets the group header this row sits under.</summary>
     public string Group { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the same header with the count left out, or null.
+    /// </summary>
+    /// <remarks>
+    /// Set by the scans that count their groups, alongside <see cref="GroupTotal"/>. Left
+    /// null by the ones that do not, and then the heading is <see cref="Group"/> unchanged -
+    /// so a scan that never learns about this keeps working exactly as it did.
+    /// </remarks>
+    public string? GroupFormat { get; set; }
+
+    /// <summary>Gets or sets how many rows the group holds before any filter.</summary>
+    public int GroupTotal { get; set; }
 
     /// <summary>Gets or sets the left column - the series, or whatever names the row.</summary>
     public string Series { get; set; } = string.Empty;

@@ -164,15 +164,23 @@ public static class ServerLogScan
         var warnCount = rows.Count(r => r.Rank == 1);
         var errTitle = lang.T("TabLogGroupErr", errCount);
         var warnTitle = lang.T("TabLogGroupWarn", warnCount);
-        foreach (var row in rows)
-        {
-            row.Group = row.Rank == 0 ? errTitle : warnTitle;
-        }
 
         // An empty group still has to appear. "Errors (0)" is an answer; a missing header
         // leaves the reader wondering whether the check ran at all.
         if (errCount == 0) { rows.Add(Placeholder(errTitle, 0, lang)); }
         if (warnCount == 0) { rows.Add(Placeholder(warnTitle, 1, lang)); }
+
+        // The same sentence with the count still open, so this tab's own filter box can turn
+        // "Errors (14)" into "Errors (1/14)" - see GroupHeading.
+        var errFormat = lang.T("TabLogGroupErr", GroupHeading.CountSlot);
+        var warnFormat = lang.T("TabLogGroupWarn", GroupHeading.CountSlot);
+        foreach (var row in rows)
+        {
+            var isError = row.Rank == 0;
+            row.Group = isError ? errTitle : warnTitle;
+            row.GroupFormat = isError ? errFormat : warnFormat;
+            row.GroupTotal = isError ? errCount : warnCount;
+        }
 
         // The message as the third key. Two DIFFERENT messages can share a repeat count and a
         // timestamp to the millisecond - two database errors logged in the same instant did -

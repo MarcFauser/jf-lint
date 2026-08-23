@@ -221,15 +221,24 @@ public static class PerEpisodeFolderScan
         var okCount = rows.Count(r => r.Rank == 1);
         var brokenTitle = lang.T("TabFlattenGroupBroken", brokenCount);
         var okTitle = lang.T("TabFlattenGroupOk", okCount);
-        foreach (var row in rows)
-        {
-            row.Group = row.Rank == 0 ? brokenTitle : okTitle;
-        }
 
         // An empty group has to stay visible: a missing header reads exactly like a check that
         // was never made, and WPF drops empty groups.
         if (brokenCount == 0) { rows.Add(Placeholder(brokenTitle, 0, lang)); }
         if (okCount == 0) { rows.Add(Placeholder(okTitle, 1, lang)); }
+
+        // Group is the finished sentence and stays the grouping key. GroupFormat is the same
+        // sentence with the count still open, so the window can redraw it as "(1/14)" once a
+        // search has hidden the rest - see GroupHeading.
+        var brokenFormat = lang.T("TabFlattenGroupBroken", GroupHeading.CountSlot);
+        var okFormat = lang.T("TabFlattenGroupOk", GroupHeading.CountSlot);
+        foreach (var row in rows)
+        {
+            var madeSeasons = row.Rank == 0;
+            row.Group = madeSeasons ? brokenTitle : okTitle;
+            row.GroupFormat = madeSeasons ? brokenFormat : okFormat;
+            row.GroupTotal = madeSeasons ? brokenCount : okCount;
+        }
 
         return rows
             .OrderBy(r => r.Rank)

@@ -33,6 +33,17 @@ public sealed record UnassignedRow(
 {
     /// <summary>Gets null: this tab groups once.</summary>
     public string? Group2 => null;
+
+    /// <summary>Gets the heading with its count left open, for redrawing under a filter.</summary>
+    /// <remarks>
+    /// An init-only property rather than another positional parameter: it is set once in
+    /// <c>Finish</c> through a <c>with</c> expression, and adding it to the constructor would
+    /// mean touching every place a row is built to pass a value none of them know yet.
+    /// </remarks>
+    public string? GroupFormat { get; init; }
+
+    /// <summary>Gets how many rows the group holds before any filter.</summary>
+    public int GroupTotal { get; init; }
 }
 
 /// <summary>
@@ -293,16 +304,27 @@ public static class UnassignedScan
         var onDiskTitle = string.Create(CultureInfo.InvariantCulture, $"{lang.T("TabOrphanGroupDisk")} ({onDisk})");
         var goneTitle = string.Create(CultureInfo.InvariantCulture, $"{lang.T("TabOrphanGroupLib")} ({gone})");
 
-        var labelled = rows.Select(r => r with { Group = r.Rank < 2 ? onDiskTitle : goneTitle }).ToList();
+        // The same two headings with the count still open, so a search can redraw them as
+        // "(1/12)" - see GroupHeading. Built the same way as the titles above and not by
+        // picking the digits back out of them.
+        var onDiskFormat = lang.T("TabOrphanGroupDisk") + " (" + GroupHeading.CountSlot + ")";
+        var goneFormat = lang.T("TabOrphanGroupLib") + " (" + GroupHeading.CountSlot + ")";
+
+        var labelled = rows.Select(r => r with
+        {
+            Group = r.Rank < 2 ? onDiskTitle : goneTitle,
+            GroupFormat = r.Rank < 2 ? onDiskFormat : goneFormat,
+            GroupTotal = r.Rank < 2 ? onDisk : gone
+        }).ToList();
 
         if (onDisk == 0)
         {
-            labelled.Add(Placeholder(onDiskTitle, 0, lang));
+            labelled.Add(Placeholder(onDiskTitle, 0, lang) with { GroupFormat = onDiskFormat });
         }
 
         if (gone == 0)
         {
-            labelled.Add(Placeholder(goneTitle, 2, lang));
+            labelled.Add(Placeholder(goneTitle, 2, lang) with { GroupFormat = goneFormat });
         }
 
         return labelled

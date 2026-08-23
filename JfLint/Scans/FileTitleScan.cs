@@ -319,13 +319,21 @@ public static class FileTitleScan
         var named = rows.Count(r => r.Rank == 1);
         var lostTitle = lang.T("TabFileTitleGroupNoId", lost);
         var namedTitle = lang.T("TabFileTitleGroupHasId", named);
-        foreach (var row in rows)
-        {
-            row.Group = row.Rank == 0 ? lostTitle : namedTitle;
-        }
 
         if (lost == 0) { rows.Add(Placeholder(lostTitle, 0, lang)); }
         if (named == 0) { rows.Add(Placeholder(namedTitle, 1, lang)); }
+
+        // The same sentence with the count still open, so a search can redraw the heading as
+        // "(2/753)" - see GroupHeading.
+        var lostFormat = lang.T("TabFileTitleGroupNoId", GroupHeading.CountSlot);
+        var namedFormat = lang.T("TabFileTitleGroupHasId", GroupHeading.CountSlot);
+        foreach (var row in rows)
+        {
+            var isLost = row.Rank == 0;
+            row.Group = isLost ? lostTitle : namedTitle;
+            row.GroupFormat = isLost ? lostFormat : namedFormat;
+            row.GroupTotal = isLost ? lost : named;
+        }
 
         return rows
             .OrderBy(r => r.Rank)

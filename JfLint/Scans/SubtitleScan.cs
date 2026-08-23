@@ -383,6 +383,10 @@ public static class SubtitleScan
         {
             if (perGroup.TryGetValue(row.Group, out var count))
             {
+                // The slot version first: row.Group is still the raw template on this line
+                // and is about to stop being one.
+                row.GroupFormat = string.Format(CultureInfo.InvariantCulture, row.Group, GroupHeading.CountSlot);
+                row.GroupTotal = count;
                 row.Group = string.Format(CultureInfo.InvariantCulture, row.Group, count);
             }
         }

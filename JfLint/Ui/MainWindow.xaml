@@ -20,6 +20,13 @@
     <Window.Resources>
 
         <!--
+            Puts the count into a group heading when it is drawn rather than when the scan
+            ran, so a search can turn "Errors (14)" into "Errors (1/14)". See GroupHeading
+            for why the number is not simply found and rewritten in the finished sentence.
+        -->
+        <ui:GroupHeadingConverter x:Key="GroupHeadingText"/>
+
+        <!--
             Jellyfin's own two colours, and they are not from memory: they were read out of
             logo\jellyfin.ico, whose artwork is a gradient between them. The bluest and the
             most purple pixel in that file are exactly these.
@@ -694,8 +701,16 @@
                                         <Expander.Header>
                                             <Border BorderBrush="{StaticResource Jf_Purple_Solid}"
                                                     BorderThickness="3,0,0,0" Padding="6,1,0,1">
-                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold"
-                                                           VerticalAlignment="Center"/>
+                                                <!--
+                                                    Bound to the group, not to its Name: the
+                                                    heading has to say how many rows the
+                                                    filter left, and only the group knows
+                                                    that. Falls back to Name for a scan that
+                                                    does not count its groups.
+                                                -->
+                                                <TextBlock FontWeight="SemiBold"
+                                                           VerticalAlignment="Center"
+                                                           Text="{Binding Converter={StaticResource GroupHeadingText}, ConverterParameter=1}"/>
                                             </Border>
                                         </Expander.Header>
                                         <ItemsPresenter/>
@@ -730,8 +745,9 @@
                                              step down. -->
                                         <Border BorderBrush="{StaticResource Jf_Blue_Solid}"
                                                 BorderThickness="2,0,0,0" Padding="6,0,0,0">
-                                            <TextBlock Text="{Binding Name}" Foreground="#FF404040"
-                                                       VerticalAlignment="Center"/>
+                                            <TextBlock Foreground="#FF404040"
+                                                       VerticalAlignment="Center"
+                                                       Text="{Binding Converter={StaticResource GroupHeadingText}, ConverterParameter=2}"/>
                                         </Border>
                                     </Expander.Header>
                                     <ItemsPresenter/>
