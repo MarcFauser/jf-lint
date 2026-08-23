@@ -2435,6 +2435,10 @@ public partial class MainWindow : Window
         private SearchQuery _query = SearchQuery.Empty;
         private int _matches;
         private bool _viewStale;
+        private IReadOnlyList<string> _splitGroups = [];
+        private int[] _splitTotals = [];
+        private int[] _splitMatches = [];
+        private TextBlock? _splitHeader;
 
         /// <summary>Gets this tab's own filter box.</summary>
         /// <remarks>
@@ -2533,6 +2537,7 @@ public partial class MainWindow : Window
         public void Bind(IReadOnlyList<IScanRow> rows)
         {
             _lastRows = rows;
+            FindSplitGroups();
             message.Visibility = Visibility.Collapsed;
             grid.Visibility = Visibility.Visible;
 
@@ -2614,15 +2619,128 @@ public partial class MainWindow : Window
             }
 
             var total = _lastRows.Count(r => !r.IsPlaceholder);
-            item.Header = Needle.Length == 0
-                ? string.Create(CultureInfo.InvariantCulture, $"{header} ({total})")
-                : string.Create(CultureInfo.InvariantCulture, $"{header} ({_matches}/{total})");
+            if (_splitGroups.Count > 1)
+            {
+                _splitHeader ??= new TextBlock();
+                FillSplitHeader(_splitHeader);
+                if (!ReferenceEquals(item.Header, _splitHeader))
+                {
+                    item.Header = _splitHeader;
+                }
+            }
+            else
+            {
+                item.Header = Needle.Length == 0
+                    ? string.Create(CultureInfo.InvariantCulture, $"{header} ({total})")
+                    : string.Create(CultureInfo.InvariantCulture, $"{header} ({_matches}/{total})");
+            }
 
             // Tint the tab when it holds something, from the number the header SHOWS - so a
             // search lights up the tabs with hits and leaves the rest plain. The two log tabs
             // are out: TakesGlobalSearch is the same distinction, made once.
             var shown = Needle.Length == 0 ? total : _matches;
             item.Tag = TakesGlobalSearch && shown > 0 ? "hits" : null;
+        }
+
+        /// <summary>
+        /// Works out whether this tab's header shows one number or one per group.
+        /// </summary>
+        /// <remarks>
+        /// The decision itself is in <see cref="TabHeader.Split"/>, where it can be checked
+        /// without a window. What is left here is the counting, which has to happen against
+        /// this tab's own rows.
+        /// </remarks>
+        private void FindSplitGroups()
+        {
+            _splitGroups = TabHeader.Split(_lastRows);
+            _splitTotals = new int[_splitGroups.Count];
+            _splitMatches = new int[_splitGroups.Count];
+
+            foreach (var row in _lastRows)
+            {
+                if (row.IsPlaceholder)
+                {
+                    continue;
+                }
+
+                var i = GroupIndex(row.Group);
+                if (i >= 0)
+                {
+                    _splitTotals[i]++;
+                }
+            }
+        }
+
+        /// <summary>Finds a group's position in the header, or -1.</summary>
+        /// <param name="group">The row's heading.</param>
+        /// <returns>Its index, or -1 when this tab does not split.</returns>
+        /// <remarks>
+        /// A linear walk on purpose: there are two or three of them, and a dictionary would
+        /// cost more to build than it ever saves.
+        /// </remarks>
+        private int GroupIndex(string group)
+        {
+            for (var i = 0; i < _splitGroups.Count; i++)
+            {
+                if (string.Equals(_splitGroups[i], group, StringComparison.Ordinal))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        /// <summary>
+        /// Writes "One folder per episode (14 + 90)", with the first number red where it is
+        /// the group that needs doing.
+        /// </summary>
+        /// <param name="block">The header element, reused rather than replaced.</param>
+        /// <remarks>
+        /// <para>
+        /// A TabItem.Header takes any element, so this is a run of Runs rather than one string
+        /// that could only have one colour - the same shape the app-log header has used for
+        /// its warning and error counts all along.
+        /// </para>
+        /// <para>
+        /// While something is being searched each group shows matches over total, so a needle
+        /// that hits nothing in the group that matters reads "(0/14 + 3/90)" rather than a
+        /// promising "(3/104)".
+        /// </para>
+        /// </remarks>
+        private void FillSplitHeader(TextBlock block)
+        {
+            var inv = CultureInfo.InvariantCulture;
+            var searching = Needle.Length > 0;
+
+            block.Inlines.Clear();
+            block.Inlines.Add(new Run(header + " ("));
+
+            for (var i = 0; i < _splitGroups.Count; i++)
+            {
+                if (i > 0)
+                {
+                    block.Inlines.Add(new Run(" + "));
+                }
+
+                var run = new Run(searching
+                    ? string.Create(inv, $"{_splitMatches[i]}/{_splitTotals[i]}")
+                    : _splitTotals[i].ToString(inv));
+
+                // Bold only while there is something in it, like the app log: a red zero that
+                // shouts every time the group is EMPTY teaches the reader to stop looking.
+                if (i == 0 && Definition.FirstGroupIsSevere)
+                {
+                    run.Foreground = Brushes.Firebrick;
+                    run.FontWeight = (searching ? _splitMatches[i] : _splitTotals[i]) > 0
+                        ? FontWeights.Bold
+                        : FontWeights.Normal;
+                }
+
+                block.Inlines.Add(run);
+            }
+
+            block.Inlines.Add(new Run(")"));
         }
 
         /// <summary>
@@ -2660,11 +2778,35 @@ public partial class MainWindow : Window
         }
 
         /// <summary>Counts what the current query matches, without touching the view.</summary>
+        /// <remarks>
+        /// One pass for the total and for the per-group counts together. Two passes would be
+        /// easier to read and would run <see cref="RowText.Matches"/> twice per row on every
+        /// keystroke - and that method is the expensive half of a search across every tab.
+        /// </remarks>
         private void Recount()
         {
-            _matches = _query.IsEmpty
-                ? _lastRows.Count(r => !r.IsPlaceholder)
-                : _lastRows.Count(r => !r.IsPlaceholder && Text.Matches(r, _query));
+            _matches = 0;
+            Array.Clear(_splitMatches);
+
+            foreach (var row in _lastRows)
+            {
+                if (row.IsPlaceholder || (!_query.IsEmpty && !Text.Matches(row, _query)))
+                {
+                    continue;
+                }
+
+                _matches++;
+
+                if (_splitGroups.Count > 0)
+                {
+                    var i = GroupIndex(row.Group);
+                    if (i >= 0)
+                    {
+                        _splitMatches[i]++;
+                    }
+                }
+            }
+
             UpdateHeader();
         }
 

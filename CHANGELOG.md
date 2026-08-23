@@ -104,6 +104,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   Writing the rows out is what turned up the `--out` fault fixed below.
 
 ### Changed
+- **A tab with two kinds of finding counts them separately: `(14 + 90)`, not `(104)`.** The
+  sum was the one number the tab is not about — fourteen series Jellyfin turned into seasons
+  added to ninety merely untidy ones, and nothing in the header said which was which. The
+  first number is red where the first group is the one that needs doing, and while something
+  is being searched each group shows its own share: `(1/14 + 0/90)` rather than a promising
+  `(1/104)`.
+  Which tabs split is not a list of keys but a property of the rows: a scan that ranks its
+  rows has said its groups are few and ordered, one that leaves every row at 0 has said the
+  opposite. So "one folder per episode", "title is the file name", the server log, "gone from
+  disk" and the unassigned folders all split, and the tabs grouped by series or episode keep
+  their single total — a header of three hundred numbers being the failure mode to avoid.
+  Red is a **separate** question from the order and is stated per tab. Rank is an ordering,
+  and an ordering does not claim its front is bad: errors before warnings deserves red,
+  folders before files in "gone from disk" does not, and colouring it would assert a severity
+  the tab never measured.
+  Two details the counting gets wrong if written quickly. The groups come from the ROWS and
+  not from the ranks — the unassigned scan puts ranks 0 and 1 under one heading and rank 2
+  under the other, so per-rank counting prints three numbers over two visible groups. And a
+  placeholder row keeps an empty group in the header but out of its count, so a position
+  never silently disappears.
+  `TabHeader.Split` is its own type for the same reason `GridSort` is: the decision is small,
+  entirely wrong-able, and now checked by `acceptance/probe-tab-header.ps1` against synthetic
+  rows with no server behind it. Its control is the tab that must NOT split.
 - **Files of one episode that are not the same cut get their own group.** The duplicates tab
   called every collision a copy, so Buck Rogers read "S01E01 — copy 2 of 2" for a file that is
   an *alternate cut spanning two episodes*: `s01e01e02.alternate.cut` next to `s01e01`.

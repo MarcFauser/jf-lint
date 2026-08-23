@@ -82,6 +82,25 @@ public sealed record TabDefinition(
     /// <summary>Gets what the status line says while that button's check runs.</summary>
     public string? ScanNoticeKey { get; init; }
 
+    /// <summary>
+    /// Gets a value indicating whether this tab's FIRST group is the worse of them.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Only affects the colour of the first number in the header. A tab whose rows carry more
+    /// than one rank counts its groups separately either way - "(14 + 90)" rather than
+    /// "(104)" - because the sum hides the only distinction the tab is drawing.
+    /// </para>
+    /// <para>
+    /// Whether that first group is also the ALARMING one is a second question, and not one
+    /// the rank can answer: rank is an order, and an order does not say that the front of it
+    /// is bad. Errors before warnings, yes; folders before files in "gone from disk", no -
+    /// neither of those two is worse than the other, and red there would be a claim the tab
+    /// is not making.
+    /// </para>
+    /// </remarks>
+    public bool FirstGroupIsSevere { get; init; }
+
     /// <summary>Gets a value indicating whether this tab only fills when asked.</summary>
     public bool OnDemand => ScanButtonKey is not null;
 }
@@ -204,8 +223,10 @@ public static class TabRegistry
         // No button on either of these any more: the plugin answers both in seconds - 490 KB
         // and 2.5 s where the walk cost 38.7 MB and 15 s. The fallback is still the walk, and
         // a run that has to take it says so in the tab rather than merely feeling slow.
-        new("FileTitle", "filetitle", "TabFileTitleHeader", "TabFileTitleHint", FindingColumns),
-        new("Flatten", "flatten", "TabFlattenHeader", "TabFlattenHint", FindingColumns),
+        new("FileTitle", "filetitle", "TabFileTitleHeader", "TabFileTitleHint", FindingColumns)
+        { FirstGroupIsSevere = true },
+        new("Flatten", "flatten", "TabFlattenHeader", "TabFlattenHint", FindingColumns)
+        { FirstGroupIsSevere = true },
         new("Subs", "subtitles", "TabSubsHeader", "TabSubsHint", FindingColumns)
         { ScanButtonKey = "TabSubsScan", ScanNoticeKey = "StScanFolders" },
         new("Stale", "stale", "TabStaleHeader", "TabStaleHint", FindingColumns),
@@ -222,7 +243,7 @@ public static class TabRegistry
             new("ColMessage", nameof(Row.Finding), 620),
             new("ColPath", nameof(Row.JellyfinFolder), 420)
         ])
-        { Monospace = true, ScanButtonKey = "TabLogScan", ScanNoticeKey = "StScanLog" }
+        { Monospace = true, ScanButtonKey = "TabLogScan", ScanNoticeKey = "StScanLog", FirstGroupIsSevere = true }
     ];
 
     /// <summary>
