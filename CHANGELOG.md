@@ -84,6 +84,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   through, which is less than this normally gets.
 
 ### Fixed
+- **"One folder per episode" measured the symptom and missed 90 of 104 series.** It asked for
+  seasons whose *name* looks like a file name — which only happens when Jellyfin failed to
+  place the episodes. Where the per-episode folder is called `…S01E01.…`, Jellyfin reads the
+  numbers off it and resolves everything correctly, so the folders are there and nothing looks
+  wrong. Measured against the library: the symptom shows on **14** series, the structure on
+  **104**. Chicago Fire with 252 folders, The X-Files with 217 and Star Trek TNG with 176 were
+  all invisible, and so was the series that prompted the question.
+  Both are reported now, in two groups: the ones Jellyfin got wrong first (⚠, 14 series / 261
+  folders), the merely untidy ones below (90 / 4,002). Same tab, because it is the same job on
+  disk, and ranked apart because only the first kind makes the library look broken.
+  The structural half needs no plugin and no second question: a folder holding exactly one
+  episode is a candidate, a folder holding several of those is a release, and both fall out of
+  the episode paths that one query already returns. The second half of that rule is what keeps
+  an ordinary season that happens to have one episode out of the list — it has no siblings of
+  its own kind. The threshold of three folders per release is a knob and says so in the code.
+  Releases of the first kind have the structure too, so they are excluded from the second
+  group by hand; `acceptance\check-flatten.ps1` now asserts that no series appears in both,
+  because that is the half that would break without anything noticing. Both new assertions
+  were made to fail once before being believed.
 - **"Everything: season" searched a file name instead of the season folder.** It handed over
   the last part of the path, and on every tab whose rows point at a *file* - duplicates, gone
   from disk, title is the file name, subtitles - that is the file. So the button searched one

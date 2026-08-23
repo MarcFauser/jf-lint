@@ -7,7 +7,17 @@
     that is the entire argument for trusting the fast one. So this runs BOTH and compares
     them, rather than running one and believing it.
 
-    Read-only. Costs about ten seconds, nearly all of it stage 3.
+    The tab reports two kinds since 2026-08-22, and they are checked apart:
+
+      rank 0   Jellyfin turned the per-episode folders into seasons - the loud kind, and the
+               only one the check used to find
+      rank 1   the same structure, but the file names carry SxxExx so Jellyfin copes - found
+               from the episode paths, not from the symptom
+
+    Rank 1 is the half that is easy to break silently: a bug in the de-duplication would put
+    the rank 0 series into both groups, and a floor on the total would not notice.
+
+    Read-only. Costs about fifteen seconds, most of it the episode query.
 #>
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -35,7 +45,7 @@ $sb = {
     $w.Stop()
     [pscustomobject]@{
         Sekunden = [math]::Round($w.Elapsed.TotalSeconds, 1)
-        Zeilen = @($rows | ForEach-Object { '{0}|{1}' -f $_.Series, $_.Finding }) | Sort-Object
+        Zeilen = @($rows | ForEach-Object { '{0}|{1}|{2}' -f $_.Rank, $_.Series, $_.Finding }) | Sort-Object
         Fallbacks = @($st.Fallbacks).Count
     }
 }
@@ -69,16 +79,41 @@ $onlyOwn = @(@($own.Zeilen) | Where-Object { $_ -notin @($route.Zeilen) })
 '  Route meldet keinen Rueckfall : {0}' -f $(if ($route.Fallbacks -eq 0) { 'OK' } else { '!! das Plugin hat nicht geantwortet' })
 '  Stufe 3 meldet einen          : {0}' -f $(if ($own.Fallbacks -gt 0) { 'OK' } else { '!! dann hat die Messung nicht Stufe 3 gemessen' })
 
-# The finding is only worth something if it still finds something. 14 series and 261
-# folders were measured when the rule was agreed; a floor rather than the exact number,
-# because flattening one of them is supposed to make it drop.
-$total = 0
-foreach ($z in @($route.Zeilen)) {
-    # Only the FINDING half. Matching the whole line took the first number anywhere in it,
-    # and "Persona 5 The Animation" contributed a 5 instead of its 26 - the sum came out
-    # 235 against 261 and still passed the floor, which is how a wrong number survives.
-    $finding = @($z -split '\|')[-1]
-    if ($finding -match '(\d+)') { $total += [int]$Matches[1] }
+# The finding is only worth something if it still finds something. Floors rather than exact
+# numbers, because flattening one series is supposed to make them drop.
+function Summe($zeilen, $rang) {
+    $serien = 0
+    $ordner = 0
+    foreach ($z in @($zeilen)) {
+        $teile = @($z -split '\|')
+        if ([int]$teile[0] -ne $rang) { continue }
+        $serien++
+
+        # Only the FINDING half. Matching the whole line took the first number anywhere in it,
+        # and "Persona 5 The Animation" contributed a 5 instead of its 26 - the sum came out
+        # 235 against 261 and still passed the floor, which is how a wrong number survives.
+        if ($teile[-1] -match '(\d+)') { $ordner += [int]$Matches[1] }
+    }
+    return [pscustomobject]@{ Serien = $serien; Ordner = $ordner }
 }
-'  Serien gefunden               : {0,3}   {1}' -f @($route.Zeilen).Count, $(if (@($route.Zeilen).Count -ge 10) { 'OK' } else { '!! erwartet mindestens 10' })
-'  Episodenordner insgesamt      : {0,3}   {1}' -f $total, $(if ($total -ge 200) { 'OK' } else { '!! erwartet mindestens 200' })
+
+$laut = Summe $route.Zeilen 0
+$leise = Summe $route.Zeilen 1
+''
+'  Rang 0, von Jellyfin verhauen : {0,3} Serien, {1,4} Ordner   {2}' -f $laut.Serien, $laut.Ordner,
+    $(if ($laut.Serien -ge 10 -and $laut.Ordner -ge 200) { 'OK' } else { '!! erwartet mindestens 10 Serien und 200 Ordner' })
+'  Rang 1, nur unaufgeraeumt     : {0,3} Serien, {1,4} Ordner   {2}' -f $leise.Serien, $leise.Ordner,
+    $(if ($leise.Serien -ge 50 -and $leise.Ordner -ge 2000) { 'OK' } else { '!! erwartet mindestens 50 Serien und 2000 Ordner' })
+
+# The one that breaks quietly: a series must be in exactly ONE group. The rank 0 releases
+# have the structure as well, so they are excluded from rank 1 by hand - and nothing else
+# would notice if that stopped working.
+$serienJeRang = @{}
+foreach ($z in @($route.Zeilen)) {
+    $teile = @($z -split '\|')
+    $name = $teile[1]
+    if (-not $serienJeRang.ContainsKey($name)) { $serienJeRang[$name] = @() }
+    $serienJeRang[$name] += [int]$teile[0]
+}
+$beides = @($serienJeRang.Keys | Where-Object { @($serienJeRang[$_] | Sort-Object -Unique).Count -gt 1 })
+'  keine Serie in beiden Gruppen : {0}' -f $(if ($beides.Count -eq 0) { 'OK' } else { '!! ' + ($beides -join ', ') })
