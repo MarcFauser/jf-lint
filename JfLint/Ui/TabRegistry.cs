@@ -244,6 +244,11 @@ public static class TabRegistry
         new("LocalImage", "localimage", "TabLocalImageHeader", "TabLocalImageHint", FindingColumns)
         { FirstGroupIsSevere = true },
 
+        // And next to those two because it finds the third way a scene folder misleads the
+        // server: the name matched, the YEAR did not, and only the year says so.
+        new("YearMatch", "yearmatch", "TabYearHeader", "TabYearHint", FindingColumns)
+        { FirstGroupIsSevere = true },
+
         new("Subs", "subtitles", "TabSubsHeader", "TabSubsHint", FindingColumns)
         { ScanButtonKey = "TabSubsScan", ScanNoticeKey = "StScanFolders" },
         new("Stale", "stale", "TabStaleHeader", "TabStaleHint", FindingColumns),

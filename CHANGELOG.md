@@ -50,6 +50,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   would otherwise run.
 
 ### Added
+- **A tab for entries whose folder year does not fit.** A wrong match usually keeps a plausible
+  NAME — that is why it matched — so the name-vs-folder tab never sees it. The year does:
+  `His.and.Hers.2026.S01…` matched to a series that ran 1970–1972 is 53 years out, and no amount
+  of title similarity explains that. It found, besides that one, *Cowboy Bebop* (the 2021
+  live-action folder on the 1998 anime), *Ghost in the Shell*, *Die Mumie*, *He-Man*, *Futurama*
+  and *Wunder* sitting on *Hachiko*.
+  Compared against the whole RUN of a series rather than its first year, and that is what makes
+  it usable: a season folder normally carries the season's year, so `Babylon.S05.1998` against a
+  run of 1993–1998 is not an error. Measured, the range check drops 71 raw hits to 55 and
+  removes almost only false ones. The threshold is four years, also measured — at two the list
+  fills with production-versus-release differences, which are not findings.
+  One query and some arithmetic, 0.1 s, no per-item calls.
+  The limit is stated in the tab rather than hidden: a German release later than the original
+  run looks exactly like a wrong match, because both are "the folder is later than the show".
+
 - **`Rename-LocalPosters.ps1`** — puts an underscore in FRONT of every local poster the new tab
   lists, so Jellyfin stops preferring it. The underscore goes in front rather than at the end
   because the library already uses `_c`, `_l` and `_r` for centre, left and right views of a

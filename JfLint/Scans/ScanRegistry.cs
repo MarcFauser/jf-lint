@@ -73,6 +73,10 @@ public static class ScanRegistry
             // parallel. It is the only way to ask WHICH FILE an image came from; no /Items
             // field carries an image path, only the hash.
             ["localimage"] = new("localimage", LocalImageScan.Run),
+
+            // One query and some arithmetic - no per-item calls, because the year is a field
+            // on the item. Cheap enough to run with everything else.
+            ["yearmatch"] = new("yearmatch", YearMismatchScan.Run),
             ["mismatch"] = new("mismatch", MismatchScan.Run),
             ["unassigned"] = new("unassigned", UnassignedScan.Run),
 
