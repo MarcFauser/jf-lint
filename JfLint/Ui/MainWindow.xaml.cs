@@ -938,18 +938,24 @@ public partial class MainWindow : Window
         return split;
     }
 
-    private DataGridTextColumn BuildColumn(ColumnSpec spec, bool monospace) => new()
+    private DataGridTextColumn BuildColumn(ColumnSpec spec, bool monospace)
     {
-        Header = Lang.T(spec.HeaderKey),
-        Binding = new Binding(spec.Binding),
-        Width = spec.Width,
-        MinWidth = 40,
-        ElementStyle = (Style)FindResource(monospace ? "Text_Mono" : "Text_Ellipsis"),
+        // A path column keeps its END when it does not fit; everything else keeps its start.
+        DataGridTextColumn column = spec.HeadTrim ? new HeadTrimColumn() : new DataGridTextColumn();
+
+        column.Header = Lang.T(spec.HeaderKey);
+        column.Binding = new Binding(spec.Binding);
+        column.Width = spec.Width;
+        column.MinWidth = 40;
+        column.ElementStyle = (Style)FindResource(monospace ? "Text_Mono" : "Text_Ellipsis");
 
         // The finding column is sorted by SortKey rather than by its own text: the text is
         // written for a reader, the key carries the order the scan meant.
-        SortMemberPath = spec.Binding == nameof(Row.Finding) ? nameof(Row.SortKey) : spec.Binding
-    };
+        column.SortMemberPath =
+            spec.Binding == nameof(Row.Finding) ? nameof(Row.SortKey) : spec.Binding;
+
+        return column;
+    }
 
     /// <summary>
     /// Hands the global needle to every findings tab.

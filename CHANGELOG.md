@@ -50,6 +50,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   would otherwise run.
 
 ### Changed
+- **A path column too narrow for its value now loses its START, not its end.** Every row of one
+  library begins with the same hundred characters — mount point, share, disk — and what tells the
+  rows apart sits behind all of it, so trimming the end cut away the only part worth reading.
+  WPF offers no other direction, so the cells are a `HeadTrimText` that shortens the text itself
+  against the width it was given, and follows a dragged column edge.
+  `FlowDirection="RightToLeft"` is the usual answer and was rendered and rejected first: it moves
+  the ellipsis to the left but still shows the BEGINNING, and it drags the leading slash to the
+  far end, so the cell read `_jellyfin.example/library-mnt/nas-e…/`. A path is mostly
+  punctuation, which is exactly what bidirectional reordering rearranges.
+  Two details are load-bearing rather than decorative. `TextTrimming` stays switched ON: a
+  TextBlock without it asks for the width of its whole text and is arranged at the size it wants
+  rather than the size it got, so the width fed back in would have been the width of the TEXT —
+  the fitting would have measured against its own output. And it is a subclass of
+  `DataGridTextColumn` rather than a template column, because the saved column widths are
+  restored by walking `OfType<DataGridTextColumn>()` and reading each column's `Binding`; a
+  template column has neither, and the path columns, and only those, would have quietly stopped
+  remembering their width.
+  The controls in `acceptance/probe-head-trim.ps1` are the point: a value that FITS has to come
+  through untouched (a cell that trims unconditionally passes every "is there an ellipsis in
+  front" check there is), the result has to be a genuine suffix of the whole, and it is measured
+  a second time, independently, to show it really fits. Then the same element is made wider,
+  narrower again, and given a new value at an unchanged width — that last one is what a recycled
+  row container does, and it is the case a one-shot implementation gets wrong.
 - **"Remove from Jellyfin (files are kept)" works on every tab that has entries behind it,
   not on two.** Only two scans fill the list of entries a row stands for, and the button asked
   for nothing else — so on "one folder per episode", "name ≠ folder", "no provider id" and the

@@ -13,12 +13,24 @@ namespace JfLint.Ui;
 /// <param name="HeaderKey">Its heading, as a language key.</param>
 /// <param name="Binding">Which property of <see cref="Row"/> it shows.</param>
 /// <param name="Width">Its width in pixels.</param>
+/// <param name="HeadTrim">
+/// Whether a value too long for the column loses its START instead of its end.
+/// </param>
 /// <remarks>
+/// <para>
 /// Fixed widths, and none of them star-sized. With several star columns every pixel taken
 /// from one is handed to the others and the drag handle springs back, which feels like
 /// rubber; the widths are restored per machine anyway.
+/// </para>
+/// <para>
+/// <paramref name="HeadTrim"/> is for the path columns. Every row of one library shares the
+/// same first hundred characters - mount point, share, disk - and what tells the rows apart
+/// is behind that. Trimming the end, which is all WPF offers, cuts away the only part worth
+/// reading. It is opt-in per column rather than guessed from the binding name, so a column
+/// added later says which end it wants instead of inheriting one by accident.
+/// </para>
 /// </remarks>
-public sealed record ColumnSpec(string HeaderKey, string Binding, double Width);
+public sealed record ColumnSpec(string HeaderKey, string Binding, double Width, bool HeadTrim = false);
 
 /// <summary>
 /// One tab: what fills it, what it is called, and what it shows.
@@ -126,7 +138,7 @@ public static class TabRegistry
     [
         new("ColSeries", nameof(Row.Series), 300),
         new("ColFinding", nameof(Row.Finding), 330),
-        new("ColPath", nameof(Row.JellyfinFolder), 500)
+        new("ColPath", nameof(Row.JellyfinFolder), 500, HeadTrim: true)
     ];
 
     /// <summary>Gets every tab, in display order.</summary>
@@ -215,7 +227,7 @@ public static class TabRegistry
             new("ColLevel", nameof(UnassignedRow.Level), 130),
             new("ColDrive", nameof(UnassignedRow.Drive), 150),
             new("ColFolder", nameof(UnassignedRow.Folder), 360),
-            new("ColJellyfinPath", nameof(UnassignedRow.JellyfinFolder), 420),
+            new("ColJellyfinPath", nameof(UnassignedRow.JellyfinFolder), 420, HeadTrim: true),
             new("ColSubFolders", nameof(UnassignedRow.SubFolders), 80),
             new("ColVideos", nameof(UnassignedRow.Videos), 80)
         ]),
@@ -241,7 +253,7 @@ public static class TabRegistry
         [
             new("ColWhen", nameof(Row.Series), 190),
             new("ColMessage", nameof(Row.Finding), 620),
-            new("ColPath", nameof(Row.JellyfinFolder), 420)
+            new("ColPath", nameof(Row.JellyfinFolder), 420, HeadTrim: true)
         ])
         { Monospace = true, ScanButtonKey = "TabLogScan", ScanNoticeKey = "StScanLog", FirstGroupIsSevere = true }
     ];
