@@ -32,7 +32,17 @@ public static class Program
             CrashLog.Install();
             Log.Info(AppInfo.Title + " starting on an " + Thread.CurrentThread.GetApartmentState() + " thread");
             Log.Info("arguments: " + (args.Length == 0 ? "(none)" : string.Join(" ", args)));
-            WarnIfSourcesAreNewer();
+
+            // Stop rather than carry on. What the check is about IS the assembly everything
+            // after this line runs on, so continuing means running the wrong build - and the
+            // first thing that notices is the config cache, which was compiled against the
+            // version that is not here. That came out as a ReflectionTypeLoadException with
+            // the useful sentence scrolled off above it, and read as "the tool won't start".
+            if (SourcesAreNewer() is { } stale)
+            {
+                Log.Err("this build is out of date - " + stale + " is newer. Run build.cmd, then start again.");
+                return 2;
+            }
 
             // An untested crash handler is not a crash handler. This throws on the UI thread,
             // which is where a mouse-wheel handler runs and where the one crash this was
@@ -293,8 +303,9 @@ public static class Program
     }
 
     /// <summary>
-    /// Says so when a source file is newer than this assembly.
+    /// The first source file that is newer than this assembly, or null.
     /// </summary>
+    /// <returns>Its file name, or null when the build is current or cannot be judged.</returns>
     /// <remarks>
     /// <para>
     /// The launcher runs the exe directly rather than building first, and the reason is
@@ -303,21 +314,27 @@ public static class Program
     /// against a case that only arises while editing is the wrong trade.
     /// </para>
     /// <para>
-    /// So the check moves here, where it is three file times and free, and it only
-    /// <b>reports</b>: rebuilding from inside a running process would mean restarting
-    /// it, and a tool that relaunches itself is worse than one that says "you forgot to
-    /// build". A missing source directory is the normal case for a deployed copy and is
-    /// not worth a word.
+    /// So the check lives here, where it is a few file times and free. It does not rebuild:
+    /// rebuilding from inside a running process would mean restarting it, and a tool that
+    /// relaunches itself is worse than one that says "you forgot to build". A missing source
+    /// directory is the normal case for a deployed copy and is not worth a word.
+    /// </para>
+    /// <para>
+    /// It used to WARN and carry on, which was the wrong half of the choice. The rule is
+    /// which OBJECT is being judged: where the answer is the assembly the checker itself is
+    /// about to run on, it has to stop, because everything after it is a verdict about the
+    /// wrong build. Warning is right where only one section of a run is affected and the
+    /// rest still measures something true.
     /// </para>
     /// </remarks>
-    private static void WarnIfSourcesAreNewer()
+    private static string? SourcesAreNewer()
     {
         try
         {
             var exe = Environment.ProcessPath;
             if (string.IsNullOrEmpty(exe))
             {
-                return;
+                return null;
             }
 
             var sources = AppContext.BaseDirectory;
@@ -334,7 +351,7 @@ public static class Program
 
             if (sources is null || !System.IO.File.Exists(System.IO.Path.Combine(sources, "JfLint.csproj")))
             {
-                return;
+                return null;
             }
 
             var built = System.IO.File.GetLastWriteTimeUtc(exe);
@@ -354,17 +371,19 @@ public static class Program
 
                 if (System.IO.File.GetLastWriteTimeUtc(file) > built)
                 {
-                    Log.Warn("source is newer than this build: " + System.IO.Path.GetFileName(file) + " - run build.cmd");
-                    return;
+                    return System.IO.Path.GetFileName(file);
                 }
             }
         }
         catch (System.IO.IOException)
         {
-            // Reporting staleness must never be the thing that stops the tool.
+            // Not being ABLE to judge is not the same as being stale: an unreadable source
+            // directory must not stop a tool that would otherwise run.
         }
         catch (UnauthorizedAccessException)
         {
         }
+
+        return null;
     }
 }

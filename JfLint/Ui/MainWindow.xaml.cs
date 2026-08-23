@@ -1284,6 +1284,31 @@ public partial class MainWindow : Window
             return;
         }
 
+        // Home and End mean the top and the bottom of the LIST. A DataGrid reads them as the
+        // first and last cell of the current row, which in a read-only grid moves sideways
+        // and stays on the row it started from - the same mismatch as Tab below, and the same
+        // reason: there is nothing inside a row to walk along.
+        if (sender is DataGrid keyed
+            && GridKeys.JumpTarget(e.Key, Keyboard.Modifiers, keyed.Items.Count) is { } index)
+        {
+            var target = keyed.Items[index];
+            keyed.SelectedItem = target;
+            keyed.ScrollIntoView(target);
+            keyed.UpdateLayout();
+
+            // The row container exists only once the row is realized, which the scroll sees
+            // to. Without moving the focus as well, the next arrow key carries on from the
+            // row the caret was on before the jump.
+            if (keyed.ItemContainerGenerator.ContainerFromItem(target) is DependencyObject row
+                && FirstCell(row) is { } cell)
+            {
+                cell.Focus();
+            }
+
+            e.Handled = true;
+            return;
+        }
+
         // A DataGrid takes Tab for itself and walks from cell to cell with it, so tabbing
         // through the window stopped dead in the first grid and went down the rows instead.
         // These grids are read-only lists - there is nothing inside a cell to reach - so Tab

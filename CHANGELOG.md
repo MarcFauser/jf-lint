@@ -24,6 +24,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **Home and End go to the top and bottom of the list, in every tab.** They were not handled
+  at all, so WPF's default applied: first and last CELL of the current row, with the jump to
+  the top and bottom of the table on Ctrl+Home and Ctrl+End. That split is right for a grid one
+  edits and wrong for one that is a list — these are read-only, so there is nothing inside a
+  row to move along and the keys landed back on the row they started from. The same argument
+  the Tab handling next to it already makes.
+  The controls in `acceptance/probe-grid-keys.ps1` matter more than the two cases that changed:
+  Ctrl+Home, Ctrl+End, Shift+Home and Shift+End have to stay with WPF. A handler that simply
+  matched on the key would have swallowed Shift+Home and broken extending a selection, and an
+  empty grid would have made End an index of −1.
+- **A build that is out of date now stops instead of warning and carrying on.** It said "source
+  is newer than this build - run build.cmd" and then continued, and the next thing to happen was
+  a `ReflectionTypeLoadException`: the config cache had been compiled against the version that
+  was not running. To anyone starting the tool by double-click that read as "it does not start
+  any more", with the one useful sentence scrolled off above the crash.
+  Which half of the choice is right depends on the OBJECT being judged: where the answer is the
+  assembly the checker itself is about to run on, it has to stop, because everything after it is
+  a verdict about the wrong build. Warning stays right where only one section of a run is
+  affected and the rest still measures something true.
+  Forced to fire before it was believed: a source file made newer by hand gives exit code 2 and
+  the sentence, and with the timestamp put back the window comes up. Not being ABLE to judge is
+  still not the same as being stale — an unreadable source directory does not stop a tool that
+  would otherwise run.
+
 ### Changed
 - **"Remove from Jellyfin (files are kept)" works on every tab that has entries behind it,
   not on two.** Only two scans fill the list of entries a row stands for, and the button asked
