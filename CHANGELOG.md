@@ -50,6 +50,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   would otherwise run.
 
 ### Added
+- **Every start writes down how many findings each tab held, into `jf-lint-history.db`.** One
+  row per tab, plus one per group where a tab has several, so the numbers can be drawn over
+  time. SQLite rather than a file of lines because the point is a graph, and a graph wants
+  "this tab, this group, this server, ordered by time" without the reader parsing anything —
+  any tool opens it and this one never has to grow a viewer.
+  The run carries the server's URL **and** its own id, so one file can hold several servers.
+  The id is the better key: a URL changes when a port or a hostname does, the id does not.
+  Two decisions are load-bearing rather than incidental. **Only tabs that actually ran are
+  written** — a tab behind a button nobody pressed has no number, and a 0 for it would be
+  indistinguishable from a real zero; the difference between "measured, nothing found" and
+  "not measured" survives as a missing row. And **an empty group is written as a zero**: the
+  group list comes from all rows including the placeholders that exist to keep an empty
+  group's header, so a series falling from 143 to 0 stays visible instead of vanishing.
+  Grouped by RANK, not by heading — the rank is stable, the heading follows the interface
+  language. That is also why the missing-episode tab gets a total and no sub-categories: it
+  groups by series, and hundreds of series would be a different feature.
+  Written once per start, not once per "no scan running": pressing a tab's own button would
+  otherwise add a run of its own and fill the graph with spikes that record which button was
+  pressed. Failure is logged and swallowed — the history is a by-product, and a locked file
+  must not stop the window from showing what it found.
+
 - **A tab for entries whose folder year does not fit.** A wrong match usually keeps a plausible
   NAME — that is why it matched — so the name-vs-folder tab never sees it. The year does:
   `His.and.Hers.2026.S01…` matched to a series that ran 1970–1972 is 53 years out, and no amount

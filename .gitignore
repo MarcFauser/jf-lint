@@ -14,6 +14,13 @@ logo/
 # Per-machine WPF window state (size, zoom, column widths), written on close.
 Jellyfin-Lint-WpfState.json
 
+# The findings history: one row per run per tab, written at every start so the counts can be
+# drawn over time. It names the server it is about, so it is as personal as the config - and
+# it is a measurement of ONE library, which is of no use to anyone else's clone.
+jf-lint-history.db
+jf-lint-history.db-wal
+jf-lint-history.db-shm
+
 # Personal "checked, this mismatch is fine" list of tab 4 (written by the tool).
 Jellyfin-Lint-MismatchOk.json
 

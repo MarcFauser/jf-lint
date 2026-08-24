@@ -121,7 +121,19 @@ public partial class MainWindow : Window
     private TextBlock? _appLogHeader;
     private TabItem? _appLogTab;
     private string _serverId = string.Empty;
+    private string? _serverName;
     private bool _canRemove;
+
+    /// <summary>
+    /// When this run started, and whether its numbers have been written down yet.
+    /// </summary>
+    /// <remarks>
+    /// Once per START, not once per "all scans idle": pressing a tab's own button makes the
+    /// count go to zero and back, and every one of those would otherwise land in the history
+    /// as a separate run - a graph full of spikes that only record which button was pressed.
+    /// </remarks>
+    private readonly DateTime _startedUtc = DateTime.UtcNow;
+    private bool _historyWritten;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MainWindow"/> class.
@@ -434,8 +446,14 @@ public partial class MainWindow : Window
             .ContinueWith(
                 t => _paths = t.IsCompletedSuccessfully ? new PathMap(t.Result) : PathMap.Empty,
                 TaskScheduler.Default);
-        Task.Run(() => _session.Client.GetJson<SystemInfo>("/System/Info").Id ?? string.Empty)
-            .ContinueWith(t => _serverId = t.IsCompletedSuccessfully ? t.Result : string.Empty, TaskScheduler.Default);
+        Task.Run(() => _session.Client.GetJson<SystemInfo>("/System/Info"))
+            .ContinueWith(
+                t =>
+                {
+                    _serverId = t.IsCompletedSuccessfully ? t.Result.Id ?? string.Empty : string.Empty;
+                    _serverName = t.IsCompletedSuccessfully ? t.Result.ServerName : null;
+                },
+                TaskScheduler.Default);
 
         // Asked once. Without the plugin the removal button stays off for good - see
         // Removal for why there is no fallback to Jellyfin's own delete route.
@@ -541,7 +559,57 @@ public partial class MainWindow : Window
         UpdateButtons();
         if (_running.Count == 0)
         {
+            WriteHistory();
             AllScansFinished?.Invoke();
+        }
+    }
+
+    /// <summary>
+    /// Writes down how many findings each tab held, once per start.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Only tabs that actually RAN are written. A tab behind a button nobody pressed has no
+    /// number, and a 0 for it would be indistinguishable from a real zero in the graph - the
+    /// difference between "measured, nothing found" and "not measured" has to survive, and a
+    /// missing row is how it does.
+    /// </para>
+    /// <para>
+    /// Failure is swallowed on purpose, and this is the one place in the tool where that is
+    /// right: the history is a by-product. A locked file or a full disk must not stop the
+    /// window from showing what it found. It is logged as a warning rather than silently, so
+    /// "the graph stopped growing" is answerable.
+    /// </para>
+    /// </remarks>
+    private void WriteHistory()
+    {
+        if (_historyWritten) { return; }
+
+        _historyWritten = true;
+
+        var ran = _pages
+            .Where(p => p.Value.HasRun)
+            .Select(p => new KeyValuePair<string, IReadOnlyList<IScanRow>>(p.Key, p.Value.Rows))
+            .OrderBy(p => p.Key, StringComparer.Ordinal)
+            .ToList();
+
+        if (ran.Count == 0) { return; }
+
+        try
+        {
+            var counts = RunSummary.Build(ran);
+            var store = new HistoryStore(System.IO.Path.Combine(Paths.Root, HistoryStore.FileName));
+            store.Record(
+                _session.Config.ServerUrl,
+                string.IsNullOrEmpty(_serverId) ? null : _serverId,
+                _serverName,
+                _startedUtc,
+                counts);
+            Log.Info("history: wrote " + counts.Count + " count(s) for " + ran.Count + " tab(s)");
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("history not written: " + ex.Message);
         }
     }
 
@@ -2450,6 +2518,8 @@ public partial class MainWindow : Window
     private sealed class SystemInfo
     {
         public string? Id { get; set; }
+
+        public string? ServerName { get; set; }
     }
 
     /// <summary>
@@ -2574,9 +2644,22 @@ public partial class MainWindow : Window
         /// findings and must not inflate the count in the tab header.
         /// </para>
         /// </remarks>
+        /// <summary>Gets the rows this tab last received.</summary>
+        public IReadOnlyList<IScanRow> Rows => _lastRows;
+
+        /// <summary>
+        /// Gets a value indicating whether a scan has filled this tab at least once.
+        /// </summary>
+        /// <remarks>
+        /// Not the same as "has no rows". A tab behind a button that was never pressed is
+        /// empty too, and the history must not write a zero for it - see WriteHistory.
+        /// </remarks>
+        public bool HasRun { get; private set; }
+
         public void Bind(IReadOnlyList<IScanRow> rows)
         {
             _lastRows = rows;
+            HasRun = true;
             FindSplitGroups();
             message.Visibility = Visibility.Collapsed;
             grid.Visibility = Visibility.Visible;
