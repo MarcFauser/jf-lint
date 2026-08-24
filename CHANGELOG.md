@@ -25,6 +25,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- **Reading the window-state file now catches `UnauthorizedAccessException` as well.** `Save()`
+  ten lines below already caught both; `Load()` caught only `IOException`, although
+  `File.ReadAllText` documents both — a catch written from the exception one happened to SEE
+  rather than from the API's contract.
+  Prompted by the neighbouring session hitting the same shape from the other end: `File.Move`
+  reports a held file as `UnauthorizedAccessException` and **not** as an `IOException`, and the
+  two are not related by inheritance, so their narrow catch let a crash through that only a
+  test found.
+  The rest of the tool was checked rather than assumed. `File.Move`, `File.Replace`,
+  `File.Delete` and `Directory.Move` do not appear at all — 0 hits, against 61 for `File.` as
+  the control that the search works — and the four other unpaired catches are Console
+  operations (`WriteLine`, `ForegroundColor`, `OutputEncoding`) which throw `IOException` when
+  no console is attached and do not document the other one. A second catch there would be
+  handling for a case that cannot happen.
 - **The log comparison exempted the message but not the path read off it, and went red again
   the next day.** A row there is a GROUP of similar log lines shown through one occurrence, so
   when the two implementations pick a different one, everything read off that line differs with

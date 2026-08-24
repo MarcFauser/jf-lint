@@ -60,6 +60,15 @@ public sealed class WindowSettings
         {
             Log.Warn("could not read " + FileName + ": " + ex.Message);
         }
+        catch (UnauthorizedAccessException ex)
+        {
+            // Both, the way Save() below does. File.ReadAllText documents this one as well,
+            // and a catch written from the exception one happened to SEE rather than from the
+            // API's contract is how a lock gets through: the neighbouring session had exactly
+            // that, where File.Move reports a held file as UnauthorizedAccessException and not
+            // as an IOException - the two are not related by inheritance.
+            Log.Warn("could not read " + FileName + ": " + ex.Message);
+        }
 
         return new WindowSettings([]);
     }
