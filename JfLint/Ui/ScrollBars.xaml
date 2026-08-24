@@ -44,21 +44,52 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Thumb">
                     <!--
-                        4 px of thumb in a 10 px lane, growing to 8 under the pointer. The
-                        first attempt was 6 in 14 and read as a stubby blob rather than a
-                        bar - at 4,217 rows the thing is short, so its WIDTH is all there
-                        is to make it look like a scroll bar.
+                        3 px of thumb in a 10 px lane, growing to 6 under the pointer. The
+                        first attempt claimed 4 in 10 and was actually 8 in 14, because the
+                        lane's Width setter never got changed - the thumb margin had been
+                        edited and the number written down from intent rather than from the
+                        file. At 4,217 rows the thumb is short, so its WIDTH is all there is
+                        to make it read as a bar rather than a blob.
                     -->
-                    <Border x:Name="Bar" CornerRadius="2" Margin="3"
-                            Background="#A0A0A0"/>
+                    <!--
+                        A Rectangle and not a Border. Same shape, different rendering path -
+                        and the Border drew its rounded top and then stopped short of its own
+                        bottom edge, which is what "rounded at the top, square at the bottom"
+                        was. Measured against the real window, not the test harness: that
+                        harness gave three different heights for the same thumb depending on
+                        whether the window, the grid or the ScrollBar was handed to Render(),
+                        so it was the wrong instrument for this question.
+                    -->
+                    <!--
+                        The two bars are the SAME thickness - 3.00 both ways, measured on a tab
+                        that shows both at once. What differs is length: on the duplicate-episode
+                        tab the vertical rectangle is 3.00 x 21.00 and the horizontal one
+                        3.00 x 1213.18, and a 1:7 stub next to a 1:404 stripe reads as thinner
+                        even though a ruler says otherwise.
+
+                        Two earlier claims here were wrong and are written down as wrong so the
+                        numbers are not trusted again:
+
+                        - "the thumb paints 11 px". That came from an ink threshold carried over
+                          from the toolbar work, which counts DARK pixels. This fill is #A0A0A0,
+                          lighter than any of those thresholds, so the count could only ever have
+                          caught the antialiased fringe.
+                        - "MinHeight on the Thumb does nothing". It does: with 965 rows the thumb
+                          sits exactly on its 28 px floor and this rectangle comes out 21 - which
+                          is 28 less the 3.5 margin at each end. The measurement that said
+                          otherwise had walked the visual tree for "the first Thumb", and that
+                          tab carries 117 of them because every column header has resize grippers.
+                    -->
+                    <Rectangle x:Name="Bar" RadiusX="1.5" RadiusY="1.5" Margin="3.5"
+                               Fill="#A0A0A0"/>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bar" Property="Background" Value="#666666"/>
-                            <Setter TargetName="Bar" Property="Margin" Value="1"/>
+                            <Setter TargetName="Bar" Property="Fill" Value="#666666"/>
+                            <Setter TargetName="Bar" Property="Margin" Value="2"/>
                         </Trigger>
                         <Trigger Property="IsDragging" Value="True">
-                            <Setter TargetName="Bar" Property="Background" Value="#4D4D4D"/>
-                            <Setter TargetName="Bar" Property="Margin" Value="1"/>
+                            <Setter TargetName="Bar" Property="Fill" Value="#4D4D4D"/>
+                            <Setter TargetName="Bar" Property="Margin" Value="2"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -69,8 +100,8 @@
     <Style TargetType="ScrollBar">
         <Setter Property="OverridesDefaultStyle" Value="True"/>
         <Setter Property="Background" Value="Transparent"/>
-        <Setter Property="Width" Value="14"/>
-        <Setter Property="MinWidth" Value="14"/>
+        <Setter Property="Width" Value="10"/>
+        <Setter Property="MinWidth" Value="10"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ScrollBar">
@@ -82,11 +113,13 @@
                             </Track.DecreaseRepeatButton>
                             <Track.Thumb>
                                 <!--
-                                    MinHeight, because OverridesDefaultStyle drops the one
-                                    the stock template has. Rendered without it on the
-                                    missing-episodes tab: 4,217 rows made the thumb a few
-                                    pixels tall and impossible to grab. The proportion is
-                                    honest at that point and the control is not.
+                                    This floor is what keeps a long list usable, and it is
+                                    load-bearing rather than decoration: with 965 rows the
+                                    thumb measures exactly 28, so it is sitting ON the floor,
+                                    and without it the proportional height would be a couple
+                                    of pixels. Raise it if the stub still reads as too short -
+                                    the only cost is that the thumb stops being an honest
+                                    picture of how much list is on screen.
                                 -->
                                 <Thumb Style="{StaticResource ScrollThumbStyle}" MinHeight="28"/>
                             </Track.Thumb>
@@ -108,8 +141,8 @@
             <Trigger Property="Orientation" Value="Horizontal">
                 <Setter Property="Width" Value="Auto"/>
                 <Setter Property="MinWidth" Value="0"/>
-                <Setter Property="Height" Value="14"/>
-                <Setter Property="MinHeight" Value="14"/>
+                <Setter Property="Height" Value="10"/>
+                <Setter Property="MinHeight" Value="10"/>
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="ScrollBar">

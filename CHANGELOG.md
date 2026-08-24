@@ -332,8 +332,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   would report thirty thousand of them as findings.
 
 ### Changed
-- **The scroll bars moved into `JfLint/Ui/ScrollBars.xaml`, and the thumb went from 6 px to
-  4 in a 10 px lane.** The move is what makes the look checkable: while they sat in
+- **The scroll bars moved into `JfLint/Ui/ScrollBars.xaml`, and the thumb is 3 px in a 10 px
+  lane against the stock 13.** The numbers in the first version of this entry — "6 px to 4 in
+  a 10 px lane" — were wrong twice over: the lane's `Width` setter had never been changed, so
+  it was 8 px in a 14 px lane, and the figure had been written down from intent rather than
+  read out of the file. Measured since, in the real window: `ScrollBar 10.00`, `Rect 3.00`.
+  A `Rectangle` rather than a `Border`, which is what fixed "rounded on top, square at the
+  bottom" — same shape, different rendering path.
+  The two bars are the same thickness — 3.00 both ways, measured on the one tab that shows both
+  at once. What differs is length: 3.00 × 21.00 vertical against 3.00 × 1213.18 horizontal, and
+  a 1:7 stub next to a 1:404 stripe reads as thinner than a ruler says it is. Two numbers that
+  had been written into the file before this were wrong, and both for reasons worth keeping:
+  the "thumb paints 11 px" came from an ink threshold that counts DARK pixels while the fill is
+  a lighter `#A0A0A0`, so it could only ever have caught the fringe; and "MinHeight does
+  nothing" came from a tree walk for "the first Thumb" on a tab that carries 117 of them,
+  because every column header has resize grippers. It does something — with 965 rows the thumb
+  sits exactly on its 28 px floor.
+  The move is what makes the look checkable: while they sat in
   `MainWindow.xaml` the only way to see a change was to start the whole tool against Jellyfin,
   and on a day the server is unreachable that gives an empty grid, no scroll bar and a picture
   that says nothing — which is exactly what the first comparison produced, three renders of
