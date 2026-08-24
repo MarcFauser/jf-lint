@@ -47,6 +47,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   opening at all. The contract is repaired in one place instead of by widening fifteen catch
   clauses, and the message now names the server and the budget rather than saying "the
   operation was canceled".
+  The counter-measurement came once the server was back, and a budget is only safe with one:
+  three TCP connects to it took **9, 7 and 3 ms**, so five seconds is some five hundred times
+  the healthy cost. Until then that number rested on "a connect is milliseconds" — a belief,
+  not a figure. `HttpClient` appears in exactly one file and there is no `WebClient`,
+  `HttpWebRequest`, `WebRequest`, `TcpClient` or raw socket anywhere (all 0, against 129 hits
+  for `class` across 55 files as the control), so the budget and the memory cover every
+  outbound call rather than most of them.
 - **Reading the window-state file now catches `UnauthorizedAccessException` as well.** `Save()`
   ten lines below already caught both; `Load()` caught only `IOException`, although
   `File.ReadAllText` documents both — a catch written from the exception one happened to SEE

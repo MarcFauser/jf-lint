@@ -56,6 +56,12 @@ public sealed class JellyfinClient : IDisposable
     /// at 8.2 s and the next three at 6.2, 6.3, 6.2. A single cold measurement would have put
     /// two seconds of jitting and disk into this number.
     /// </para>
+    /// <para>
+    /// And the counter-measurement, because a budget is only safe if the healthy case is far
+    /// inside it: with the server back, three TCP connects to it took 9, 7 and 3 ms. Five
+    /// seconds is some five hundred times that. Until this was measured the number rested on
+    /// "a connect is milliseconds", which is a belief and not a figure.
+    /// </para>
     /// </remarks>
     private static readonly TimeSpan ConnectBudget = TimeSpan.FromSeconds(5);
 
