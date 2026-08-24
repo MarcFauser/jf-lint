@@ -46,13 +46,24 @@ public sealed class HistoryStore
     /// <param name="serverId">Its own id, if known - the stabler key.</param>
     /// <param name="serverName">Its name, for reading.</param>
     /// <param name="startedUtc">When the run started.</param>
+    /// <param name="isFull">
+    /// Whether every tab was measured, or only the one whose button was pressed.
+    /// </param>
     /// <param name="counts">What <see cref="RunSummary"/> made of it.</param>
     /// <returns>The new run's id.</returns>
+    /// <remarks>
+    /// A single-tab refresh is recorded too, but marked - it is a real measurement of that
+    /// tab and throwing it away would lose the very point at which something was fixed. It
+    /// is NOT a full sweep though, and a chart drawing several tabs together wants
+    /// <c>WHERE is_full = 1</c> so a one-tab run does not read as "everything else went
+    /// quiet". Keeping both and letting the reader choose beats deciding for them.
+    /// </remarks>
     public long Record(
         string serverUrl,
         string? serverId,
         string? serverName,
         DateTime startedUtc,
+        bool isFull,
         IReadOnlyList<TabCount> counts)
     {
         using var db = new SqliteConnection("Data Source=" + _path);
@@ -69,11 +80,12 @@ public sealed class HistoryStore
         {
             cmd.Transaction = tx;
             cmd.CommandText =
-                "INSERT INTO runs (server_url, server_id, server_name, started_utc) " +
-                "VALUES ($url, $id, $name, $started); SELECT last_insert_rowid();";
+                "INSERT INTO runs (server_url, server_id, server_name, started_utc, is_full) " +
+                "VALUES ($url, $id, $name, $started, $full); SELECT last_insert_rowid();";
             cmd.Parameters.AddWithValue("$url", serverUrl);
             cmd.Parameters.AddWithValue("$id", (object?)serverId ?? DBNull.Value);
             cmd.Parameters.AddWithValue("$name", (object?)serverName ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$full", isFull ? 1 : 0);
 
             // ISO 8601 in UTC with the separators escaped: a bare ':' in a .NET format string
             // is the CULTURE's time separator, which is a full stop in 21 installed cultures.
@@ -106,13 +118,20 @@ public sealed class HistoryStore
     {
         using var cmd = db.CreateCommand();
         cmd.Transaction = tx;
+
+        // started_utc is TEXT because SQLite HAS no date type - measured: a column declared
+        // DATETIME reports typeof() = text for an ISO string and integer for a number, since
+        // the declared type is an affinity hint and converts nothing. ISO 8601 in UTC is the
+        // conventional storage: it sorts chronologically as plain text, and date(),
+        // strftime(), julianday() and datetime(x, '-7 days') all read it directly.
         cmd.CommandText = """
             CREATE TABLE IF NOT EXISTS runs (
                 id          INTEGER PRIMARY KEY AUTOINCREMENT,
                 server_url  TEXT NOT NULL,
                 server_id   TEXT,
                 server_name TEXT,
-                started_utc TEXT NOT NULL
+                started_utc TEXT NOT NULL,
+                is_full     INTEGER NOT NULL DEFAULT 1
             );
 
             CREATE TABLE IF NOT EXISTS findings (
@@ -130,5 +149,42 @@ public sealed class HistoryStore
             CREATE INDEX IF NOT EXISTS ix_runs_server ON runs (server_id, server_url, started_utc);
             """;
         cmd.ExecuteNonQuery();
+        AddMissingColumn(db, tx, "runs", "is_full", "INTEGER NOT NULL DEFAULT 1");
+    }
+
+    /// <summary>
+    /// Adds a column to an existing table, if it is not there yet.
+    /// </summary>
+    /// <param name="db">The open database.</param>
+    /// <param name="tx">The surrounding transaction.</param>
+    /// <param name="table">Which table.</param>
+    /// <param name="column">Which column.</param>
+    /// <param name="declaration">Its type and default.</param>
+    /// <remarks>
+    /// <c>CREATE TABLE IF NOT EXISTS</c> does nothing to a table that already exists, so a
+    /// new column never reaches a database written by an earlier version - it would fail at
+    /// the INSERT instead, on the one machine that has data worth keeping. The default has
+    /// to be non-null for SQLite to accept ALTER TABLE ADD COLUMN on a NOT NULL column, and
+    /// 1 is right here: everything recorded before this column existed was a full sweep.
+    /// </remarks>
+    private static void AddMissingColumn(
+        SqliteConnection db, SqliteTransaction tx, string table, string column, string declaration)
+    {
+        using (var check = db.CreateCommand())
+        {
+            check.Transaction = tx;
+            check.CommandText = "SELECT COUNT(*) FROM pragma_table_info($t) WHERE name = $c";
+            check.Parameters.AddWithValue("$t", table);
+            check.Parameters.AddWithValue("$c", column);
+            if (Convert.ToInt64(check.ExecuteScalar(), CultureInfo.InvariantCulture) > 0) { return; }
+        }
+
+        using var add = db.CreateCommand();
+        add.Transaction = tx;
+
+        // No parameters here: SQLite does not take them for identifiers, and both values are
+        // literals in this file rather than anything a user or a server could supply.
+        add.CommandText = "ALTER TABLE " + table + " ADD COLUMN " + column + " " + declaration;
+        add.ExecuteNonQuery();
     }
 }

@@ -125,15 +125,19 @@ public partial class MainWindow : Window
     private bool _canRemove;
 
     /// <summary>
-    /// When this run started, and whether its numbers have been written down yet.
+    /// When the sweep now running began, or null when nothing is waiting to be written.
     /// </summary>
     /// <remarks>
-    /// Once per START, not once per "all scans idle": pressing a tab's own button makes the
-    /// count go to zero and back, and every one of those would otherwise land in the history
-    /// as a separate run - a graph full of spikes that only record which button was pressed.
+    /// A "run" in the history is one SWEEP, not one window: the start and the Refresh button
+    /// go through the same RefreshAll and both deserve a data point, because a refresh after
+    /// fixing something is exactly the moment worth plotting. Armed when scanning begins,
+    /// consumed when the last scan finishes, so a sweep that starts more scans while others
+    /// are still running still writes exactly one row.
     /// </remarks>
-    private readonly DateTime _startedUtc = DateTime.UtcNow;
-    private bool _historyWritten;
+    private DateTime? _sweepStartedUtc;
+
+    /// <summary>Whether the sweep now running covers every tab or only one.</summary>
+    private bool _sweepIsFull;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MainWindow"/> class.
@@ -472,6 +476,11 @@ public partial class MainWindow : Window
 
     private void RefreshAll()
     {
+        // Armed before the scans start, so StartScan below finds a sweep already open and
+        // does not mistake the first of them for a single-tab refresh.
+        _sweepStartedUtc = DateTime.UtcNow;
+        _sweepIsFull = true;
+
         // Everything except the two that cost minutes - those have a button of their own.
         // Refreshing "all" used to mean walking every disk and downloading the server log,
         // which is not what somebody pressing Refresh after fixing one folder is asking for.
@@ -499,6 +508,16 @@ public partial class MainWindow : Window
         if (_running.ContainsKey(scanKey))
         {
             return;   // already on its way; starting it twice would just double the traffic
+        }
+
+        // A scan started with no sweep open came from a tab's own button. It still gets a
+        // row - that is a real measurement of that tab, and often the very moment something
+        // was fixed - but marked as partial, so a chart drawing several tabs together can
+        // leave it out instead of reading it as "everything else went quiet".
+        if (_sweepStartedUtc is null)
+        {
+            _sweepStartedUtc = DateTime.UtcNow;
+            _sweepIsFull = false;
         }
 
         var state = new ScanState();
@@ -583,9 +602,10 @@ public partial class MainWindow : Window
     /// </remarks>
     private void WriteHistory()
     {
-        if (_historyWritten) { return; }
+        if (_sweepStartedUtc is not { } started) { return; }
 
-        _historyWritten = true;
+        var isFull = _sweepIsFull;
+        _sweepStartedUtc = null;
 
         var ran = _pages
             .Where(p => p.Value.HasRun)
@@ -603,9 +623,12 @@ public partial class MainWindow : Window
                 _session.Config.ServerUrl,
                 string.IsNullOrEmpty(_serverId) ? null : _serverId,
                 _serverName,
-                _startedUtc,
+                started,
+                isFull,
                 counts);
-            Log.Info("history: wrote " + counts.Count + " count(s) for " + ran.Count + " tab(s)");
+            Log.Info(
+                "history: wrote " + counts.Count + " count(s) for " + ran.Count + " tab(s)"
+                + (isFull ? string.Empty : " (one tab only)"));
         }
         catch (Exception ex)
         {

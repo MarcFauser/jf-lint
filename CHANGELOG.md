@@ -66,10 +66,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   Grouped by RANK, not by heading — the rank is stable, the heading follows the interface
   language. That is also why the missing-episode tab gets a total and no sub-categories: it
   groups by series, and hundreds of series would be a different feature.
-  Written once per start, not once per "no scan running": pressing a tab's own button would
-  otherwise add a run of its own and fill the graph with spikes that record which button was
-  pressed. Failure is logged and swallowed — the history is a by-product, and a locked file
-  must not stop the window from showing what it found.
+  A run is one SWEEP, not one window. The start and the Refresh button go through the same
+  code, so both write a row — a refresh after fixing something is exactly the moment worth
+  plotting. A single tab's own button writes one too, marked `is_full = 0`: it is a real
+  measurement of that tab, but a chart drawing several tabs together wants `WHERE is_full = 1`
+  so a one-tab run does not read as "everything else went quiet". Keeping both and letting the
+  reader choose beats deciding for them.
+  `started_utc` is TEXT because **SQLite has no date type** — measured: a column declared
+  `DATETIME` reports `typeof() = text` for an ISO string and `integer` for a number, since the
+  declared type is an affinity hint and converts nothing. ISO 8601 in UTC sorts chronologically
+  as plain text, and `date()`, `strftime()`, `julianday()` and `datetime(x, '-7 days')` all read
+  it directly.
+  Failure is logged and swallowed — the history is a by-product, and a locked file must not
+  stop the window from showing what it found.
 
 - **A tab for entries whose folder year does not fit.** A wrong match usually keeps a plausible
   NAME — that is why it matched — so the name-vs-folder tab never sees it. The year does:
