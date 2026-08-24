@@ -115,6 +115,29 @@ public sealed record TabDefinition(
 
     /// <summary>Gets a value indicating whether this tab only fills when asked.</summary>
     public bool OnDemand => ScanButtonKey is not null;
+
+    /// <summary>
+    /// Gets a value indicating whether this tab's check is one of the expensive ones.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Measured across a full acceptance sweep on 2026-08-24: flatten 336 s, localimage 245,
+    /// stale 171 and childless 159, against 347 for all the other checks together. Four of
+    /// them are 72 % of the scan time, and <c>--skip-slow-tabs</c> leaves those four unstarted
+    /// for a run that only needs a window to look at.
+    /// </para>
+    /// <para>
+    /// Marked here rather than in a list beside the switch, for the reason the whole registry
+    /// exists: the PowerShell tool keeps four hand-written lists of tabs, and that is how its
+    /// seventh ended up without an ellipsis, without a scaled menu and without saved widths.
+    /// </para>
+    /// <para>
+    /// The TAB is still built either way. Skipping the SCAN and dropping the tab are different
+    /// things - the acceptance probes address tabs by index and count them, so one that
+    /// vanished would move every index behind it.
+    /// </para>
+    /// </remarks>
+    public bool Slow { get; init; }
 }
 
 /// <summary>
@@ -238,11 +261,11 @@ public static class TabRegistry
         new("FileTitle", "filetitle", "TabFileTitleHeader", "TabFileTitleHint", FindingColumns)
         { FirstGroupIsSevere = true },
         new("Flatten", "flatten", "TabFlattenHeader", "TabFlattenHint", FindingColumns)
-        { FirstGroupIsSevere = true },
+        { FirstGroupIsSevere = true, Slow = true },
         // Next to the title tab because it is the same kind of damage from the other side:
         // there a scene file supplied the NAME, here it supplies the PICTURE.
         new("LocalImage", "localimage", "TabLocalImageHeader", "TabLocalImageHint", FindingColumns)
-        { FirstGroupIsSevere = true },
+        { FirstGroupIsSevere = true, Slow = true },
 
         // And next to those two because it finds the third way a scene folder misleads the
         // server: the name matched, the YEAR did not, and only the year says so.
@@ -251,12 +274,13 @@ public static class TabRegistry
 
         new("Subs", "subtitles", "TabSubsHeader", "TabSubsHint", FindingColumns)
         { ScanButtonKey = "TabSubsScan", ScanNoticeKey = "StScanFolders" },
-        new("Stale", "stale", "TabStaleHeader", "TabStaleHint", FindingColumns),
+        new("Stale", "stale", "TabStaleHeader", "TabStaleHint", FindingColumns) { Slow = true },
 
         // Next to "gone from disk" because it is the same question from the other side: there
         // the path is missing, here it is present and holds nothing. Grouped by library, which
         // is the only grouping that means anything - almost all of them sit in one.
-        new("Childless", "childless", "TabChildlessHeader", "TabChildlessHint", FindingColumns),
+        new("Childless", "childless", "TabChildlessHeader", "TabChildlessHint", FindingColumns)
+        { Slow = true },
         new("DupEpisode", "duplicates", "TabDupEpisodeHeader", "TabDupEpisodeHint", FindingColumns),
         new("DupMovie", "duplicates", "TabDupMovieHeader", "TabDupMovieHint", FindingColumns),
         new("Log", "log", "TabLogHeader", "TabLogHint",

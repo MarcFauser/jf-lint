@@ -65,6 +65,10 @@ $sb = {
     {
         $session = [JfLint.Session]::Open('en')
         $w = [JfLint.Ui.MainWindow]::new($session)
+    # The four expensive checks are not what this probe is about - measured, they are
+    # 72 % of a sweep's scan time. Their tabs are still built and still empty; a tab
+    # that never ran is left out of the history rather than written as a zero.
+    $w.SkipSlowScans = $true
         $w.MaySaveState = $save
         $w.Left = -10000; $w.Top = -10000
         $w.Show()

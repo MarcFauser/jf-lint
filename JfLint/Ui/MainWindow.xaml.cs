@@ -484,8 +484,16 @@ public partial class MainWindow : Window
         // Everything except the two that cost minutes - those have a button of their own.
         // Refreshing "all" used to mean walking every disk and downloading the server log,
         // which is not what somebody pressing Refresh after fixing one folder is asking for.
+        //
+        // And except the four expensive ones when SkipSlowScans is set. Their TABS are still
+        // built and still there; only the checks behind them never start, so the tab stays
+        // empty and - this is the part that matters - never RAN. WriteHistory only records
+        // tabs that ran, so a skipped one is absent from the history rather than a zero, and a
+        // zero is the one thing it must not become: "measured, nothing found" and "not
+        // measured" have to stay apart in a graph.
         foreach (var scanKey in TabRegistry.All
                      .Where(t => t.ScanKey is not null && !t.OnDemand)
+                     .Where(t => !SkipSlowScans || !t.Slow)
                      .Select(t => t.ScanKey!)
                      .Distinct(StringComparer.OrdinalIgnoreCase))
         {
@@ -2316,6 +2324,23 @@ public partial class MainWindow : Window
     /// -10000,-10000.
     /// </remarks>
     public bool MaySaveState { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the four expensive checks are left unstarted.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// For the acceptance probes and for <c>--skip-slow-tabs</c>. Measured over a full sweep
+    /// on 2026-08-24: flatten, localimage, stale and childless are 911 of 1,258 scan-seconds,
+    /// and most probes want a window with tabs and rows in it rather than those four answers.
+    /// </para>
+    /// <para>
+    /// A probe that DOES need one of them must leave this off - probe-rowmenu picks a row on
+    /// the childless tab, and an empty tab there would send it back to the failure it was
+    /// repaired from. Skipping a check is not the same as having nothing to check.
+    /// </para>
+    /// </remarks>
+    public bool SkipSlowScans { get; set; }
 
     /// <summary>
     /// Gets or sets how a yes/no question is put to the user.

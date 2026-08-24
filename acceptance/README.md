@@ -30,6 +30,25 @@ A script that refuses because **this machine** cannot run it is reported as `SKI
 Only `probe-keyboard` and `probe-tab-cycle` do that: they inject real keystrokes and need a
 real foreground window, which an automation session does not have.
 
+### Why most probes set `SkipSlowScans`
+
+Four checks are 72 % of a sweep's scan time — measured 2026-08-24: flatten 336 s, localimage
+245, stale 171, childless 159, against 347 for all the others together. A probe that wants a
+window with tabs and rows in it does not need those four answers, so it sets
+`$window.SkipSlowScans = $true` and their checks never start. `jf-lint.exe --skip-slow-tabs`
+is the same thing from the command line.
+
+Two things it deliberately does **not** do:
+
+* The tabs are still built, only empty. Probes address tabs by index and count them, so a tab
+  that disappeared would move every index behind it.
+* A tab that never ran is left **out** of `jf-lint-history.db` rather than written as a zero.
+  "Measured, nothing found" and "not measured" are different statements and a graph has to be
+  able to tell them apart.
+
+`probe-rowmenu` is the exception and must not set it: it picks a row on the childless tab, and
+an empty tab there is exactly the failure it was repaired from.
+
 ### Run the tool once after a rebuild, before the probes
 
 The `probe-*.ps1` scripts load `jf-lint.dll` **into the PowerShell process** rather

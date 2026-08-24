@@ -80,6 +80,19 @@ public static class Program
         var app = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnMainWindowClose };
         CrashLog.Install(app);
         var window = new Ui.MainWindow(session);
+
+        // --skip-slow-tabs: open the window without the four checks that dominate a run.
+        // The tabs are still there and still empty rather than missing, and an empty tab that
+        // never ran is left OUT of the history rather than written as a zero.
+        if (args.Contains("--skip-slow-tabs", StringComparer.OrdinalIgnoreCase))
+        {
+            window.SkipSlowScans = true;
+            Log.Info("--skip-slow-tabs: " + string.Join(
+                ", ",
+                Ui.TabRegistry.All.Where(t => t.Slow).Select(t => t.ScanKey!).Distinct(StringComparer.OrdinalIgnoreCase))
+                + " will not run");
+        }
+
         app.MainWindow = window;
 
         var shots = Argument(args, "--screenshot");

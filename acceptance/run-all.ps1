@@ -48,25 +48,36 @@ if ($probes.Count -eq 0) { throw "no probes matched '$Like' in $PSScriptRoot" }
 # first Add-Type, so a resolve handler could not help; only compiling in another process can.
 # assert-fresh-build.ps1 says the same thing and tells the reader to do this by hand - which
 # is right for one probe and wrong for a harness that exists to be run right after a build.
-$exe = @(Get-ChildItem -LiteralPath $root -Recurse -Filter 'jf-lint.exe' -File |
+# The cache has to be newer than the DLL the probes load, and that is not the same thing as
+# the newest exe. Ten of them search for the newest jf-lint.dll, which after building Debug
+# last is the Debug one - while the newest EXE is still Release. Measured 2026-08-24: cache
+# 20:16:02, Release dll 20:15:59, Debug dll 20:17:18. Warming with the Release exe found its
+# own cache fresh, wrote nothing, and every probe loading the Debug dll then died on Roslyn.
+# So the newest DLL decides, and the exe beside it does the warming.
+$dlls = @(Get-ChildItem -LiteralPath $root -Recurse -Filter 'jf-lint.dll' -File |
     Where-Object { $_.FullName -notmatch '\\obj\\' } |
     Sort-Object LastWriteTime -Descending)
 
-if ($exe.Count -eq 0) { throw 'no jf-lint.exe - build first' }
+if ($dlls.Count -eq 0) { throw 'no jf-lint.dll - build first' }
+
+$newestDll = $dlls[0]
+$exePath = Join-Path ([System.IO.Path]::GetDirectoryName($newestDll.FullName)) 'jf-lint.exe'
+if (-not (Test-Path -LiteralPath $exePath)) { throw "no jf-lint.exe beside $($newestDll.FullName)" }
 
 $cache = Join-Path $root 'jf-lint-config.cache.dll'
 $cacheTime = if (Test-Path -LiteralPath $cache) { (Get-Item -LiteralPath $cache).LastWriteTimeUtc } else { [datetime]::MinValue }
 
-if ($cacheTime -lt $exe[0].LastWriteTimeUtc)
+if ($cacheTime -lt $newestDll.LastWriteTimeUtc)
 {
-    '  config cache is older than the build - running "{0} --scan paths" to rebuild it' -f $exe[0].Name
+    '  config cache is older than the newest build - running "{0} --scan paths" to rebuild it' -f (
+        $newestDll.Directory.Parent.Name)
 
     # Start-Process -Wait, not "& exe": jf-lint is a WinExe, and PowerShell does not wait for
     # a GUI-subsystem process. The call returns at once - its console output still arrives,
     # which is what makes it look finished - and the freshness check below then reads the
     # cache before it has been written. Measured: with "&" this threw every time while the
     # file appeared a moment later.
-    $run = Start-Process -FilePath $exe[0].FullName -ArgumentList '--scan', 'paths' `
+    $run = Start-Process -FilePath $exePath -ArgumentList '--scan', 'paths' `
         -PassThru -Wait -WindowStyle Hidden
     if ($run.ExitCode -ne 0) { throw "jf-lint.exe --scan paths exited $($run.ExitCode)" }
 
@@ -74,7 +85,7 @@ if ($cacheTime -lt $exe[0].LastWriteTimeUtc)
 
     # Say so rather than carry on: every session-opening probe would fail, and it would look
     # like the tool is broken instead of the cache being stale.
-    if ($cacheTime -lt $exe[0].LastWriteTimeUtc)
+    if ($cacheTime -lt $newestDll.LastWriteTimeUtc)
     {
         throw 'the config cache did not rebuild - run jf-lint.exe by hand and read what it says'
     }

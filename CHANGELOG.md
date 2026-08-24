@@ -160,6 +160,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   into agreement along with the deliberate one.
 
 ### Added
+- **`--skip-slow-tabs` opens the window without the four checks that dominate a run.** Measured
+  over a full sweep on 2026-08-24: flatten 336 s, localimage 245, stale 171 and childless 159,
+  against 347 for every other check together — 911 of 1,258 scan-seconds in four of them. The
+  acceptance probes mostly want a window with tabs and rows in it, not those four answers.
+  The tabs are still BUILT, and that distinction is the whole design: the probes address tabs
+  by index and count them, so a tab that vanished would move every index behind it — which is
+  the failure `probe-rowmenu` was repaired from earlier today. Only the checks do not start.
+  **A skipped tab is left OUT of the history, not written as a zero.** That falls out of the
+  rule already in `WriteHistory` — only tabs that RAN are recorded — but it was measured rather
+  than assumed: a `--skip-slow-tabs` run wrote 13 tabs and none of the four, with `Missing` at
+  4,217 in the same run as the control that the history was written at all. "Measured, nothing
+  found" and "not measured" have to stay apart, or the graph lies.
+  Which checks are slow is marked in `TabRegistry`, not in a list beside the switch. The
+  PowerShell tool keeps four hand-written lists of tabs, and that is how its seventh ended up
+  without an ellipsis, without a scaled context menu and without saved column widths.
 - **`acceptance/run-all.ps1` runs every check and probe and says which ones are red.** The
   verdict is the exit code, not a word in the output, and that distinction is why the script
   exists: an ad-hoc collector looking for `PASSED` called twelve healthy probes broken, because
@@ -274,6 +289,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   would report thirty thousand of them as findings.
 
 ### Changed
+- **The scroll bars are the thin modern kind: no stepper arrows, a rounded thumb, a track that
+  only shows under the pointer.** Templated in `Window.Resources` rather than switching the
+  window to `ThemeMode="System"`, and that was not a preference — both were built and rendered
+  and the pictures decided it. The Fluent theme gives the same bars for one attribute and
+  restyles everything else with them: the toolbar came out white on white and the grid rows
+  were unreadable, because Fluent's foreground colours meet the backgrounds this file sets.
+  That is a repair job on 859 lines of styling, not a scroll bar.
+  The thumb carries a `MinHeight` of 28. Without it the missing-episodes tab, at 4,217 rows,
+  drew a thumb a few pixels tall — honest about the proportion and impossible to grab. The
+  stock template has such a minimum and `OverridesDefaultStyle` drops it; the first render is
+  what showed it.
+  The page buttons are still in the template, invisible. They are what makes a click on the
+  empty track page up and down, and leaving them out breaks that with nothing looking wrong.
 - **The whole acceptance suite speaks English now — output, comments and identifiers.**
   Fourteen more scripts after the first two, and the identifiers went with the prose:
   `$laut`/`$leise`, `Summe`, `GruppenVorher`/`ZeilenNachher`, `$mitOpfern`, `$nurCache`,
