@@ -481,6 +481,11 @@ public partial class MainWindow : Window
         _sweepStartedUtc = DateTime.UtcNow;
         _sweepIsFull = true;
 
+        // A refresh is somebody asking, so a server that was unreachable last time is asked
+        // once more. Once. If it refuses again, the first check to find that out saves the
+        // other fourteen from finding it out one at a time.
+        _session.Client.AllowRetry();
+
         // Everything except the two that cost minutes - those have a button of their own.
         // Refreshing "all" used to mean walking every disk and downloading the server log,
         // which is not what somebody pressing Refresh after fixing one folder is asking for.
@@ -526,6 +531,12 @@ public partial class MainWindow : Window
         {
             _sweepStartedUtc = DateTime.UtcNow;
             _sweepIsFull = false;
+
+            // The button is somebody asking, so the server gets another chance even if it did
+            // not answer a minute ago. Inside a sweep it does not: there the first refused
+            // connection stands for the rest, or fifteen checks each pay the connect budget
+            // over again.
+            _session.Client.AllowRetry();
         }
 
         var state = new ScanState();

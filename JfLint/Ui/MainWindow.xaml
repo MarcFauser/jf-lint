@@ -20,138 +20,27 @@
     <Window.Resources>
 
         <!--
+            Spelled out as a ResourceDictionary rather than left implicit, because a merged
+            dictionary needs one: Window.Resources IS a dictionary, so an explicit one inside
+            it would be an unkeyed ITEM of that dictionary and the build says so. It has to be
+            the only child, with everything else inside it.
+
+            The thin scroll bars live in their own file so the look can be rendered without a
+            server - merged into a throwaway window with made-up rows, it is the SAME
+            dictionary rather than a copy that drifts. See ScrollBars.xaml for why the window
+            is not simply switched to ThemeMode="System".
+        -->
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ScrollBars.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+
+        <!--
             Puts the count into a group heading when it is drawn rather than when the scan
             ran, so a search can turn "Errors (14)" into "Errors (1/14)". See GroupHeading
             for why the number is not simply found and rewritten in the finished sentence.
         -->
         <ui:GroupHeadingConverter x:Key="GroupHeadingText"/>
-
-        <!--
-            A thin scroll bar, the way current Windows applications draw one: no stepper
-            arrows, a rounded thumb, and a track that only appears under the pointer.
-
-            Templated here rather than switching the window to ThemeMode="System". That
-            attribute would give the same bars for one line - and restyle everything else
-            with them. Rendered and looked at on 2026-08-24: the toolbar came out white on
-            white and the grid rows were unreadable, because Fluent's foreground colours meet
-            the backgrounds this file sets. Which is a real repair job, not a scroll bar.
-
-            The page buttons stay - invisible, but present. They are what makes clicking the
-            empty track page up and down, and a template that simply leaves them out breaks
-            that without anything looking wrong.
-        -->
-        <Style x:Key="ScrollTrackPage" TargetType="RepeatButton">
-            <Setter Property="OverridesDefaultStyle" Value="True"/>
-            <Setter Property="Focusable" Value="False"/>
-            <Setter Property="IsTabStop" Value="False"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="RepeatButton">
-                        <!-- Transparent, not empty: a null background is not hit-testable. -->
-                        <Border Background="Transparent"/>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <Style x:Key="ScrollThumbStyle" TargetType="Thumb">
-            <Setter Property="OverridesDefaultStyle" Value="True"/>
-            <Setter Property="IsTabStop" Value="False"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Thumb">
-                        <Border x:Name="Bar" CornerRadius="4" Margin="4"
-                                Background="#A0A0A0"/>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bar" Property="Background" Value="#666666"/>
-                                <Setter TargetName="Bar" Property="Margin" Value="2"/>
-                            </Trigger>
-                            <Trigger Property="IsDragging" Value="True">
-                                <Setter TargetName="Bar" Property="Background" Value="#4D4D4D"/>
-                                <Setter TargetName="Bar" Property="Margin" Value="2"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <Style TargetType="ScrollBar">
-            <Setter Property="OverridesDefaultStyle" Value="True"/>
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Width" Value="14"/>
-            <Setter Property="MinWidth" Value="14"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ScrollBar">
-                        <Border x:Name="Lane" Background="{TemplateBinding Background}">
-                            <Track x:Name="PART_Track" IsDirectionReversed="True">
-                                <Track.DecreaseRepeatButton>
-                                    <RepeatButton Command="ScrollBar.PageUpCommand"
-                                                  Style="{StaticResource ScrollTrackPage}"/>
-                                </Track.DecreaseRepeatButton>
-                                <Track.Thumb>
-                                    <!--
-                                        MinHeight, because OverridesDefaultStyle drops the one
-                                        the stock template has. Rendered without it on the
-                                        missing-episodes tab: 4,217 rows made the thumb a few
-                                        pixels tall and impossible to grab. The proportion is
-                                        honest at that point and the control is not.
-                                    -->
-                                    <Thumb Style="{StaticResource ScrollThumbStyle}" MinHeight="28"/>
-                                </Track.Thumb>
-                                <Track.IncreaseRepeatButton>
-                                    <RepeatButton Command="ScrollBar.PageDownCommand"
-                                                  Style="{StaticResource ScrollTrackPage}"/>
-                                </Track.IncreaseRepeatButton>
-                            </Track>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Lane" Property="Background" Value="#14000000"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-            <Style.Triggers>
-                <Trigger Property="Orientation" Value="Horizontal">
-                    <Setter Property="Width" Value="Auto"/>
-                    <Setter Property="MinWidth" Value="0"/>
-                    <Setter Property="Height" Value="14"/>
-                    <Setter Property="MinHeight" Value="14"/>
-                    <Setter Property="Template">
-                        <Setter.Value>
-                            <ControlTemplate TargetType="ScrollBar">
-                                <Border x:Name="Lane" Background="{TemplateBinding Background}">
-                                    <!-- Not reversed here: left to right is already the
-                                         direction the value grows in. -->
-                                    <Track x:Name="PART_Track">
-                                        <Track.DecreaseRepeatButton>
-                                            <RepeatButton Command="ScrollBar.PageLeftCommand"
-                                                          Style="{StaticResource ScrollTrackPage}"/>
-                                        </Track.DecreaseRepeatButton>
-                                        <Track.Thumb>
-                                            <Thumb Style="{StaticResource ScrollThumbStyle}" MinWidth="28"/>
-                                        </Track.Thumb>
-                                        <Track.IncreaseRepeatButton>
-                                            <RepeatButton Command="ScrollBar.PageRightCommand"
-                                                          Style="{StaticResource ScrollTrackPage}"/>
-                                        </Track.IncreaseRepeatButton>
-                                    </Track>
-                                </Border>
-                                <ControlTemplate.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter TargetName="Lane" Property="Background" Value="#14000000"/>
-                                    </Trigger>
-                                </ControlTemplate.Triggers>
-                            </ControlTemplate>
-                        </Setter.Value>
-                    </Setter>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
 
         <!--
             Jellyfin's own two colours, and they are not from memory: they were read out of
@@ -885,6 +774,8 @@
                 </Style>
             </GroupStyle.ContainerStyle>
         </GroupStyle>
+
+        </ResourceDictionary>
 
     </Window.Resources>
 

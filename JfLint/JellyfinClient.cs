@@ -1,9 +1,13 @@
 #nullable enable
 
 using System;
+using System.Diagnostics;
+using System.Globalization;
 using System.Net;
 using System.Net.Http;
+using System.Net.Sockets;
 using System.Text.Json;
+using System.Threading.Tasks;
 
 namespace JfLint;
 
@@ -25,8 +29,40 @@ namespace JfLint;
 /// </remarks>
 public sealed class JellyfinClient : IDisposable
 {
+    /// <summary>
+    /// How long a TCP connection may take to come up before the attempt is abandoned.
+    /// </summary>
+    /// <remarks>
+    /// Separate from <see cref="HttpClient.Timeout"/> on purpose, because the two bound
+    /// different things: connecting either works quickly or not at all, while transferring
+    /// thirty megabytes of server log may legitimately take minutes.
+    /// <para>
+    /// Without this the overall timeout is the only bound there is, and a request to a host
+    /// that is simply not answering sits in connect for the whole ten minutes. Measured
+    /// 2026-08-24 with the server unreachable: an instance twelve minutes old still had FIVE
+    /// sockets in SynSent, and the tool looked hung. With ConnectTimeout the abort tracks the
+    /// setting to the tenth of a second - 1 s gave 1.1, 4 s gave 4.0.
+    /// </para>
+    /// </remarks>
+    /// <remarks>
+    /// Five seconds and not more, because this number IS the startup delay when the server is
+    /// away: the user lookup happens before the window is shown, so the window waits out one
+    /// budget. Measured 2026-08-24 with the server down, best of three runs each: 8 s put the
+    /// window on screen after 9.2, 5 s after 6.2. Before any of this it was over twenty,
+    /// because the only bound was the operating system's own retransmission. A healthy connect
+    /// is milliseconds; five seconds is already far past the point where something is wrong.
+    /// <para>
+    /// Three runs and not one, and that is not ceremony: the first start after a build came in
+    /// at 8.2 s and the next three at 6.2, 6.3, 6.2. A single cold measurement would have put
+    /// two seconds of jitting and disk into this number.
+    /// </para>
+    /// </remarks>
+    private static readonly TimeSpan ConnectBudget = TimeSpan.FromSeconds(5);
+
     private readonly HttpClient _http;
     private readonly string _baseUrl;
+
+    private volatile bool _unreachable;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="JellyfinClient"/> class.
@@ -36,7 +72,7 @@ public sealed class JellyfinClient : IDisposable
     public JellyfinClient(string serverUrl, string apiKey)
     {
         _baseUrl = serverUrl.TrimEnd('/');
-        _http = new HttpClient
+        _http = new HttpClient(new SocketsHttpHandler { ConnectTimeout = ConnectBudget })
         {
             // The server log is about 30 MB over HTTP. The default 100 s is enough today
             // and would not be on a slow link, and a timeout here reads as "the server is
@@ -48,6 +84,87 @@ public sealed class JellyfinClient : IDisposable
         // strict parser behind the typed AuthenticationHeaderValue rejects.
         _http.DefaultRequestHeaders.TryAddWithoutValidation(
             "Authorization", "MediaBrowser Token=\"" + apiKey + "\"");
+    }
+
+    /// <summary>
+    /// Lets the next request try again after the server was found unreachable.
+    /// </summary>
+    /// <remarks>
+    /// Called when the user asks for something - a full refresh or a tab's own button - and
+    /// nowhere else. One press is one attempt: within a sweep the first failed connection
+    /// stands for the rest, and pressing Refresh is how one says "try again".
+    /// </remarks>
+    public void AllowRetry() => _unreachable = false;
+
+    /// <summary>
+    /// Sends a request, and stops asking once the server has proved it is not there.
+    /// </summary>
+    /// <param name="request">The request.</param>
+    /// <returns>The response.</returns>
+    /// <remarks>
+    /// A refused or unanswered connection is not bad luck on one call, it is a statement about
+    /// the server - and without remembering it, every check pays the connect budget again.
+    /// Measured 2026-08-24 with the server down: fifteen checks, several of them retrying
+    /// through three stages, kept the window busy for over twelve minutes and left sockets in
+    /// SynSent the whole time. The tool has nothing useful to do in those minutes.
+    /// </remarks>
+    private HttpResponseMessage Send(HttpRequestMessage request)
+    {
+        if (_unreachable)
+        {
+            throw new HttpRequestException(
+                "not asking again: " + _baseUrl + " did not answer earlier in this run");
+        }
+
+        var watch = Stopwatch.StartNew();
+        try
+        {
+            return _http.Send(request);
+        }
+        catch (Exception ex) when (IsConnectFailure(ex, watch.Elapsed))
+        {
+            _unreachable = true;
+
+            // Rethrown AS an HttpRequestException, and that is not decoration. Every caller
+            // here already handles that type - Session.Open catches it to carry on without a
+            // user context - and a ConnectTimeout arrives as a TaskCanceledException instead,
+            // which none of them catch. Measured on the way in: with the budget set and this
+            // translation missing, Session.Open stopped surviving an unreachable server and
+            // the window never opened at all. The contract the callers were written against
+            // is repaired in one place rather than by widening fifteen catch clauses.
+            //
+            // The message says what happened, too. "The operation was canceled" is what a bare
+            // ConnectTimeout says, and it names neither the server nor the reason.
+            throw new HttpRequestException(
+                "could not reach " + _baseUrl + " within "
+                + ConnectBudget.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture) + " s",
+                ex);
+        }
+    }
+
+    /// <summary>
+    /// Whether a failure was the connection itself rather than the answer.
+    /// </summary>
+    /// <param name="ex">What was thrown.</param>
+    /// <param name="elapsed">How long the attempt took.</param>
+    /// <returns>True when the server could not be reached at all.</returns>
+    /// <remarks>
+    /// Measured 2026-08-24: an elapsed ConnectTimeout arrives as a
+    /// <see cref="TaskCanceledException"/> wrapping a <see cref="TimeoutException"/> - and so
+    /// does the OVERALL timeout, which is why the two are told apart by the CLOCK and not by
+    /// the message. Ten minutes of downloading and eight seconds of never connecting are not
+    /// near each other, so twice the budget is a wide enough line and needs no string match
+    /// against a framework message that may be reworded.
+    /// </remarks>
+    private static bool IsConnectFailure(Exception ex, TimeSpan elapsed)
+    {
+        if (ex is HttpRequestException { InnerException: SocketException })
+        {
+            return true;
+        }
+
+        return ex is TaskCanceledException { InnerException: TimeoutException }
+               && elapsed < ConnectBudget + ConnectBudget;
     }
 
     /// <summary>Fetches a path and deserialises the JSON body.</summary>
@@ -72,7 +189,7 @@ public sealed class JellyfinClient : IDisposable
     public string GetString(string path)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, _baseUrl + path);
-        using var response = _http.Send(request);
+        using var response = Send(request);
         if (!response.IsSuccessStatusCode)
         {
             throw new HttpRequestException(
@@ -98,7 +215,7 @@ public sealed class JellyfinClient : IDisposable
     public HttpStatusCode Delete(string path)
     {
         using var request = new HttpRequestMessage(HttpMethod.Delete, _baseUrl + path);
-        using var response = _http.Send(request);
+        using var response = Send(request);
         return response.StatusCode;
     }
 
@@ -115,7 +232,7 @@ public sealed class JellyfinClient : IDisposable
     public HttpStatusCode Post(string path)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, _baseUrl + path);
-        using var response = _http.Send(request);
+        using var response = Send(request);
         return response.StatusCode;
     }
 
@@ -133,7 +250,7 @@ public sealed class JellyfinClient : IDisposable
     public T? PostJson<T>(string path)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, _baseUrl + path);
-        using var response = _http.Send(request);
+        using var response = Send(request);
         if (!response.IsSuccessStatusCode)
         {
             throw new HttpRequestException(

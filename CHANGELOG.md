@@ -25,6 +25,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- **An unreachable server no longer keeps the tool busy for a quarter of an hour.** There was
+  no connect timeout, so the only bound on reaching a host that never answers was
+  `HttpClient.Timeout` — ten minutes, set deliberately for the 30 MB server log. Measured
+  2026-08-24 with the server genuinely down: an instance **twelve minutes old still had five
+  sockets in `SynSent`**, and the window looked hung with three checks still spinning.
+  Two changes, and they fix different halves. `SocketsHttpHandler.ConnectTimeout` bounds the
+  attempt — measured, the abort tracks the setting to a tenth of a second, 1 s giving 1.1 and
+  4 s giving 4.0. And the client now remembers that the server did not answer, so the first
+  check to find out spares the other fourteen from finding out one at a time. A refresh or a
+  tab's own button clears that memory: one press is one attempt.
+  Five seconds, because that number **is** the startup delay — the user lookup happens before
+  the window is shown. Best of three runs each, server down: 8 s put the window up after 9.2,
+  5 s after 6.2, and before any of this it was over twenty. Everything quiet after 19 s
+  instead of never. The first run after a build came in at 8.2, which is why it is the best of
+  three and not one.
+  One trap on the way in, and it is the one this changelog described twelve entries ago from
+  the other side: `ConnectTimeout` reports as a `TaskCanceledException`, while every caller
+  here was written against `HttpRequestException` — `Session.Open` catches that to carry on
+  without a user context. With the budget set and the translation missing, the window stopped
+  opening at all. The contract is repaired in one place instead of by widening fifteen catch
+  clauses, and the message now names the server and the budget rather than saying "the
+  operation was canceled".
 - **Reading the window-state file now catches `UnauthorizedAccessException` as well.** `Save()`
   ten lines below already caught both; `Load()` caught only `IOException`, although
   `File.ReadAllText` documents both — a catch written from the exception one happened to SEE
@@ -303,6 +325,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   would report thirty thousand of them as findings.
 
 ### Changed
+- **The scroll bars moved into `JfLint/Ui/ScrollBars.xaml`, and the thumb went from 6 px to
+  4 in a 10 px lane.** The move is what makes the look checkable: while they sat in
+  `MainWindow.xaml` the only way to see a change was to start the whole tool against Jellyfin,
+  and on a day the server is unreachable that gives an empty grid, no scroll bar and a picture
+  that says nothing — which is exactly what the first comparison produced, three renders of
+  which the third showed nothing at all and looked like a result. A dictionary can be merged
+  into a throwaway window with made-up rows, and it is the SAME dictionary rather than a copy
+  that drifts. `tmp/render-scrollbar.ps1` does that in about a second.
+  Spelled out as an explicit `ResourceDictionary` inside `Window.Resources`, which a merged
+  dictionary requires: `Window.Resources` already IS a dictionary, so an explicit one beside
+  other entries is an unkeyed item and the build says so.
 - **The scroll bars are the thin modern kind: no stepper arrows, a rounded thumb, a track that
   only shows under the pointer.** Templated in `Window.Resources` rather than switching the
   window to `ThemeMode="System"`, and that was not a preference — both were built and rendered
