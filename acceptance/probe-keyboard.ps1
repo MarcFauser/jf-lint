@@ -32,6 +32,9 @@ $sb = {
     Add-Type -Namespace Probe -Name Keys -MemberDefinition @'
 [System.Runtime.InteropServices.DllImport("user32.dll")]
 public static extern void keybd_event(byte vk, byte scan, uint flags, System.IntPtr extra);
+
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern System.IntPtr GetForegroundWindow();
 '@
 
     $VK_TAB = 0x09; $VK_CTRL = 0x11; $VK_SHIFT = 0x10; $KEYUP = 2
@@ -80,7 +83,28 @@ public static extern void keybd_event(byte vk, byte scan, uint flags, System.Int
     $window.UpdateLayout(); Pump $window 400
 
     if (-not $window.IsActive) { $null = $window.Activate(); Pump $window 400 }
-    if (-not $window.IsActive) { $window.Close(); throw 'the window did not come to the front - not sending keys anywhere' }
+
+    # IsActive is not the question, and trusting it made this probe lie for as long as it has
+    # existed. keybd_event puts a key into the queue of the FOREGROUND window; WPF's IsActive
+    # only says the window thinks it is active. Measured 2026-08-24 from an automation session:
+    # IsActive True while GetForegroundWindow() returned 0 - no foreground window at all, so
+    # every key went nowhere. The probe then read "focus unchanged" and printed "plain Tab keeps
+    # the tab OK" and "Ctrl+Tab !! stuck", neither of which it had measured.
+    #
+    # So the handle has to match. It cannot go on without it: a probe that cannot deliver a key
+    # has nothing to say about what a key does.
+    $ours = ([System.Windows.Interop.WindowInteropHelper]::new($window)).Handle
+    $fore = [Probe.Keys]::GetForegroundWindow()
+    if ($ours -ne $fore)
+    {
+        $window.Close()
+
+        # Built in a variable first: -f binds TIGHTER than +, so "'a{0}' + 'b' -f $x" formats
+        # only the second string and the first keeps its placeholders. Measured - the first
+        # version of this throw printed "the foreground window is {0}".
+        $msg = 'keys cannot be delivered here: the foreground window is {0}, this window is {1}. Run this probe on an unlocked, interactive desktop - nothing below would be measured.' -f $fore, $ours
+        throw $msg
+    }
 
     $tabs = $window.FindName('Tabs_Main')
     $tabs.SelectedIndex = 3

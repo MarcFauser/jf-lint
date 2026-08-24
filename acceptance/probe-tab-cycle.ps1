@@ -34,6 +34,9 @@ $sb = {
     Add-Type -Namespace P5 -Name K -MemberDefinition @'
 [System.Runtime.InteropServices.DllImport("user32.dll")]
 public static extern void keybd_event(byte vk, byte scan, uint flags, System.IntPtr extra);
+
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern System.IntPtr GetForegroundWindow();
 '@
     $VK_TAB = 0x09; $VK_RIGHT = 0x27; $KEYUP = 2
 
@@ -84,6 +87,20 @@ public static extern void keybd_event(byte vk, byte scan, uint flags, System.Int
     while (-not $script:done -and [datetime]::UtcNow -lt $deadline) { Pump $window 50 }
     for ($try = 0; $try -lt 5 -and -not $window.IsActive; $try++) { $null = $window.Activate(); Pump $window 400 }
     if (-not $window.IsActive) { $window.Close(); throw 'not in front - no keys sent' }
+
+    # IsActive is not enough, and believing it made this probe report results it never measured.
+    # keybd_event goes to the FOREGROUND window; IsActive is only WPF's own opinion. Measured
+    # 2026-08-24 from an automation session: IsActive True, GetForegroundWindow() 0. Every key
+    # went nowhere, and "nothing moved" then read as "back in the search box OK after 1 tabs"
+    # and "the arrow does not move" - one of them a false pass, the other a false failure.
+    $ours = ([System.Windows.Interop.WindowInteropHelper]::new($window)).Handle
+    $fore = [P5.K]::GetForegroundWindow()
+    if ($ours -ne $fore)
+    {
+        $window.Close()
+        $msg = 'keys cannot be delivered here: the foreground window is {0}, this window is {1}. Run this probe on an unlocked, interactive desktop - nothing below would be measured.' -f $fore, $ours
+        throw $msg
+    }
 
     # A tab with one grid, so the trip is short enough to read.
     $tabs = $window.FindName('Tabs_Main')

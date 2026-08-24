@@ -70,10 +70,16 @@ $sb = {
     $warn = Field $page 'warning'
     if (-not $warn) {
         # A primary-constructor parameter that is captured lands in a compiler-named field.
-        $warn = @($page.GetType().GetFields([System.Reflection.BindingFlags]'NonPublic,Instance') |
+        # "$_ -and" before the property, and Select-Object instead of [0]. This walks EVERY
+        # non-public TextBlock field and reads .Text off whatever comes back - a field that
+        # has not been assigned yet hands back $null, and under StrictMode that is an error
+        # rather than a miss, so one unset field killed the whole probe. The index had the
+        # same shape: nothing matching is a legitimate answer here, line 78 already says so.
+        $warn = $page.GetType().GetFields([System.Reflection.BindingFlags]'NonPublic,Instance') |
             Where-Object { $_.FieldType -eq [System.Windows.Controls.TextBlock] } |
             ForEach-Object { $_.GetValue($page) } |
-            Where-Object { $_.Text -like '*plugin*' })[0]
+            Where-Object { $_ -and $_.Text -like '*plugin*' } |
+            Select-Object -First 1
     }
     $out.TabWarningVisible = if ($warn) { "$($warn.Visibility)" } else { 'nicht gefunden' }
     $out.TabWarningText = if ($warn) { $warn.Text } else { '' }

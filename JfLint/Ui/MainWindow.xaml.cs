@@ -599,6 +599,21 @@ public partial class MainWindow : Window
     /// window from showing what it found. It is logged as a warning rather than silently, so
     /// "the graph stopped growing" is answerable.
     /// </para>
+    /// <para>
+    /// Two gates before anything is written, and they rule out different runs. A window that
+    /// may not save its own state is the screenshot run - see <see cref="MaySaveState"/> -
+    /// which sweeps the library for pictures, not to be counted. And a run hosted by another
+    /// process is an acceptance probe: those load jf-lint.dll into pwsh, open a window, scan
+    /// and close it, several in a minute. Their numbers are true and they are still not the
+    /// library changing; in a graph they would outnumber the real starts.
+    /// </para>
+    /// <para>
+    /// The host is checked structurally rather than with a flag each probe has to set: five
+    /// of the eleven window probes do not set <see cref="MaySaveState"/> - probe-tabstrip
+    /// deliberately does not, because the state file is what it tests - and every probe
+    /// written later would have to remember. Measured 2026-08-24: the entry assembly is
+    /// 'pwsh' under a probe and 'jf-lint' under the executable.
+    /// </para>
     /// </remarks>
     private void WriteHistory()
     {
@@ -606,6 +621,14 @@ public partial class MainWindow : Window
 
         var isFull = _sweepIsFull;
         _sweepStartedUtc = null;
+
+        if (!MaySaveState) { return; }
+
+        if (!ReferenceEquals(
+            System.Reflection.Assembly.GetEntryAssembly(), typeof(MainWindow).Assembly))
+        {
+            return;
+        }
 
         var ran = _pages
             .Where(p => p.Value.HasRun)

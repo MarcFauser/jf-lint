@@ -25,6 +25,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- **The two probes that send real keystrokes were reporting results they had never measured.**
+  `keybd_event` puts a key into the queue of the FOREGROUND window; both probes guarded with
+  WPF's `IsActive`, which is only the window's own opinion. Measured 2026-08-24 from an
+  automation session: `IsActive` True while `GetForegroundWindow()` returned **0** — no
+  foreground window at all, so every key went nowhere. "Nothing moved" then came out as
+  `plain Tab keeps the tab OK` and `back in the search box OK after 1 tabs` on one side and
+  `Ctrl+Tab !! stuck` and `the arrow does not move` on the other: false passes and false
+  failures from the same silence. Both now compare the window handle against the foreground
+  one and refuse, because a probe that cannot deliver a key has nothing to say about what a
+  key does.
+  `run-all.ps1` reports that refusal as **skipped** rather than red. It is lost coverage and
+  is named as such, but it is a property of the machine and not a defect, and a red that
+  cannot be fixed teaches the reader to ignore red.
+- **The app log's row for a repeated message no longer depends on which log file was read
+  first.** A row is a group of similar lines and shows one of them, the newest — and when two
+  occurrences carry the same timestamp, `First()` returned whichever the reader happened to
+  reach first. Measured 2026-08-24: two `No series found for remote id` lines both stamped
+  23:29:13.399, and the two implementations showed different ones. `ThenBy` on the message,
+  ordinal, so the row shown is a function of the data and not of the enumeration order.
+- **Three acceptance probes died instead of reporting, and all three for the same reason: a
+  tab that used to have findings now has none.** StrictMode turns `@(…)[0]` on an empty result
+  and `$null.Property` into terminating errors, so the probes crashed where they meant to
+  measure — `probe-stale-cacheonly` on `.Count` after a `Where-Object` that matched nothing,
+  `probe-rowmenu` on a guard that counted ALL rows and then indexed the FILTERED ones, and
+  `probe-lost-messages` on reading `.Text` off every non-public TextBlock field including the
+  unassigned ones. The stale tab reaching zero real rows is the goal, not a fault, and the
+  suite should survive it.
+  `probe-rowmenu` also stopped testing what it claims: with no row on the stale tab its
+  "Remove is enabled here" case picked nothing, printed a line that read like a result, and
+  passed. It now checks a second tab of the same kind (childless), judges the table it prints
+  instead of only printing it, and says out loud when a case had no row to try.
+  And the probe's own error reporting was the reason none of this was legible: `@($ps.Invoke())[0]`
+  threw before the line that prints the runspace's error stream, so the real cause never
+  reached the console.
+- **The findings history no longer records runs that nobody is looking at.** Every acceptance
+  probe that opens a window ran a full sweep and then wrote a row, and several of them run in
+  a minute — in a graph over time those would have outnumbered the real starts, which is the
+  one thing that file exists to show. Two gates now: a window that may not save its own state
+  (the `--screenshot` run) and a run whose entry assembly is not this one. The second is
+  structural on purpose. Five of the eleven window probes do not set `MaySaveState`, and
+  `probe-tabstrip` deliberately does not because the state file is what it tests, so a flag
+  would have had to be remembered by every probe written later. Measured 2026-08-24: the entry
+  assembly is `pwsh` under a probe and `jf-lint` under the executable.
+  The control that matters is the other direction — the executable still records: 2 runs before
+  the change, 3 after. A gate that blocks everything looks exactly like one that works.
 - **Home and End go to the top and bottom of the list, in every tab.** They were not handled
   at all, so WPF's default applied: first and last CELL of the current row, with the jump to
   the top and bottom of the table on Ctrl+Home and Ctrl+End. That split is right for a grid one
@@ -49,7 +94,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   still not the same as being stale — an unreadable source directory does not stop a tool that
   would otherwise run.
 
+- **Two acceptance checks stopped failing because the library got better.** `check-filetitle`
+  demanded at least 200 seasons with release names, 50 findings for one series and 10 for
+  another; `check-flatten` demanded 10 series and 200 folders in the "Jellyfin read this
+  wrong" group. Those were floors under what was measured when they were written, and the
+  metadata sweeps of 2026-08-24 healed most of it — a check that goes red for that is a check
+  that punishes the goal.
+  Verified at the server before a single number was touched, rather than lowering them until
+  the red went away: "Trio mit vier Faeusten" now reads Season 1..3 where it read release
+  names, and Remington Steele has real episode titles where it had `S01E001`. Both families
+  are gone from the must-be-present list instead of getting a threshold they cannot meet; four
+  others still carry the control. Rank 0 of the flatten tab went from 14 series / 261 folders
+  to 2 / 45 while rank 1 went from 90 / 4,002 to 100 / 4,172 — twelve series moved from the
+  first group to the second, which is exactly what fixing the metadata does. Its floor is now
+  1, with a note that reaching 0 means the control has to be replaced by a made-up case rather
+  than lowered again, because a floor of 0 cannot fail.
+- **The two implementation comparisons account for their deliberate differences instead of
+  reporting them as defects.** `check-csharp-duplicates` had been red since 2026-08-21, when
+  the "not the same cut" distinction went into the C# tool and not into the PowerShell one it
+  is compared against — 44 fields of `copy` against `version`. Nobody noticed, because nothing
+  read the exit code until there was a harness. Both are counted apart now, by matching the
+  known pair rather than by rewriting the strings: a check that normalises its input can no
+  longer find what it is looking for, and an accidental wording change would be normalised
+  into agreement along with the deliberate one.
+
 ### Added
+- **`acceptance/run-all.ps1` runs every check and probe and says which ones are red.** The
+  verdict is the exit code, not a word in the output, and that distinction is why the script
+  exists: an ad-hoc collector looking for `PASSED` called twelve healthy probes broken, because
+  several of them finish by listing their own `OK` lines and never print the word. A probe that
+  prints `FAILED` and still exits 0 is reported separately — that is a fault in its own
+  reporting and worth seeing rather than folded into one verdict.
+  It also rebuilds the config cache first. A build makes the cache stale (`CacheIsFresh`
+  compares against the tool as well as the `.csx`), and a stale cache sends `Session.Open`
+  into Roslyn inside a pwsh that has already loaded `Microsoft.CodeAnalysis` 5.0.0.0 against
+  the 5.6.0.0 the tool wants — measured, both are loaded before the first `Add-Type`, so no
+  resolve handler could help and only another process can compile it. `assert-fresh-build.ps1`
+  says the same and tells the reader to do it by hand, which is right for one probe and wrong
+  for a harness meant to be run straight after a build.
+  `Start-Process -Wait` rather than `& exe` for that step: jf-lint is a WinExe and PowerShell
+  does not wait for a GUI-subsystem process. The call returns at once — its console output
+  still arrives, which is what makes it look finished — and the freshness check then read the
+  cache before it was written, and threw every time while the file appeared a moment later.
 - **Every start writes down how many findings each tab held, into `jf-lint-history.db`.** One
   row per tab, plus one per group where a tab has several, so the numbers can be drawn over
   time. SQLite rather than a file of lines because the point is a graph, and a graph wants

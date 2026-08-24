@@ -59,29 +59,55 @@ foreach ($tab in 'DupEpisode', 'DupMovie')
     '  {0,-12} PowerShell {1,5}, C# {2,5}{3}' -f $tab, $a, $b, $(if ($a -eq $b) { '  OK' } else { '  !!' })
 }
 
+# One divergence is deliberate and has to be counted apart, not treated as a defect: the
+# "not the same cut" distinction went into the C# tool on 2026-08-21 (commit 9757353, lang
+# keys TabDupEpisodeFindingAlt / TabDupEpisodeGroupAlt) and the PowerShell tool never got
+# it - checked, neither key appears in powershell\jf-lint.ps1. So the C# says "version 2 of
+# 2" and "whose files are not all the same cut" where the old one says "copy" and "with
+# copies", on the rows where the files really do differ.
+#
+# Counted apart rather than normalised away, because a check that rewrites its input can no
+# longer find what it is looking for: an accidental wording change would be normalised into
+# agreement together with this one. The pairs are listed, the rest still has to be identical.
+#
+# .Replace, not -replace: the right-hand side of -replace is a substitution PATTERN, and a
+# '$' in one of these strings would be read as a group reference.
+$expected = @(
+    @{ From = ' — copy '; To = ' — version ' },
+    @{ From = ' episode(s) with copies'; To = ' episode(s) whose files are not all the same cut' })
+
+function IsKnownDivergence([string]$old, [string]$new)
+{
+    foreach ($p in $expected) { if ($old.Replace($p.From, $p.To) -ceq $new) { return $true } }
+    return $false
+}
+
 # -cne, not -ne: string comparison in PowerShell is case-INSENSITIVE by default and would
 # hide exactly the kind of difference this is looking for.
 $fields = 'TabKey', 'Group', 'Series', 'Finding', 'SortKey', 'JellyfinFolder', 'IsPlaceholder', 'Shade'
 $diffs = 0
+$known = 0
 for ($i = 0; $i -lt [Math]::Min($ps.Count, $cs.Count); $i++)
 {
     foreach ($f in $fields)
     {
         $x = [string]$ps[$i].$f
         $y = [string]$cs[$i].$f
-        if ($x -cne $y)
+        if ($x -ceq $y) { continue }
+
+        if (IsKnownDivergence $x $y) { $known++; continue }
+
+        $diffs++
+        if ($diffs -le 12)
         {
-            $diffs++
-            if ($diffs -le 12)
-            {
-                '  row {0} field {1}:' -f $i, $f
-                '    ps: {0}' -f $x
-                '    cs: {0}' -f $y
-            }
+            '  row {0} field {1}:' -f $i, $f
+            '    ps: {0}' -f $x
+            '    cs: {0}' -f $y
         }
     }
 }
-if ($diffs -eq 0) { '  every field of every row identical  OK' }
+'  the "not the same cut" wording, C# only : {0} field(s)' -f $known
+if ($diffs -eq 0) { '  every other field of every row identical  OK' }
 else { '  !! {0} differing field(s)' -f $diffs }
 
 '  groups: PowerShell {0}, C# {1}' -f

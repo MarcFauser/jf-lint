@@ -24,7 +24,10 @@ $sb = {
 
     $session = [JfLint.Session]::Open('en')
     $state = [JfLint.ScanState]::new()
-    $rows = @($session.Run('stale', $state)) | Where-Object { -not $_.IsPlaceholder }
+    # @() around the WHOLE pipeline, not just the call: a Where-Object that keeps one row
+    # hands back that row, and none hands back $null - and .Count on either is a StrictMode
+    # error rather than 1 or 0. The tab is down to two rows, so this became reachable.
+    $rows = @($session.Run('stale', $state) | Where-Object { -not $_.IsPlaceholder })
 
     $marked = @($rows | Where-Object { $_.Finding -like '*ALREADY REMOVED*' })
 

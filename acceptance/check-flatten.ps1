@@ -109,8 +109,22 @@ function Summe($zeilen, $rang) {
 $laut = Summe $route.Zeilen 0
 $leise = Summe $route.Zeilen 1
 ''
+# A floor of 1, not of 10/200 as when this was written. The two groups age in opposite
+# directions and only one of them is a promise worth keeping.
+#
+# Rank 0 is "Jellyfin read the episodes wrong", and that is a METADATA state: it goes away when
+# the entries are identified properly, without a single folder moving. Measured 2026-08-23 it
+# was 14 series / 261 folders and rank 1 was 90 / 4,002; on 2026-08-24, after the metadata
+# sweeps, it is 2 / 45 against 100 / 4,172. Twelve series moved from the first group to the
+# second - the library got better, and the old floor would have called that a failure.
+#
+# Rank 1 is the structure on disk and does not move unless somebody flattens folders, so its
+# floor stays where it was and keeps its meaning.
+#
+# When rank 0 reaches 0 this control has nothing left to prove and should be replaced by a
+# made-up case rather than lowered again: a floor of 0 cannot fail.
 '  Rang 0, von Jellyfin verhauen : {0,3} Serien, {1,4} Ordner   {2}' -f $laut.Serien, $laut.Ordner,
-    $(if ($laut.Serien -ge 10 -and $laut.Ordner -ge 200) { 'OK' } else { '!! erwartet mindestens 10 Serien und 200 Ordner' })
+    $(if ($laut.Serien -ge 1 -and $laut.Ordner -ge 1) { 'OK' } else { '!! erwartet mindestens 1 Serie und 1 Ordner' })
 '  Rang 1, nur unaufgeraeumt     : {0,3} Serien, {1,4} Ordner   {2}' -f $leise.Serien, $leise.Ordner,
     $(if ($leise.Serien -ge 50 -and $leise.Ordner -ge 2000) { 'OK' } else { '!! erwartet mindestens 50 Serien und 2000 Ordner' })
 

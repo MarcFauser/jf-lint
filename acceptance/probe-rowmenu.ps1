@@ -114,13 +114,24 @@ $sb = {
     # on one whose rows cannot, because "always enabled" and "correct" look the same on one
     # sample.
     $enabled = [System.Collections.Generic.List[object]]::new()
-    foreach ($case in @(@{ Tab = 'Stale'; Expect = 'enabled' }, @{ Tab = 'Missing'; Expect = 'disabled' }))
+    # Childless as well as Stale for the "enabled" side. Stale was the only one, and once its
+    # two findings were fixed the tab held nothing but placeholders - the case then picked no
+    # row, tested nothing, and still printed a line that read like a result. A second tab of
+    # the same kind keeps the coverage when one of them is clean, which is the normal state
+    # to be working towards.
+    foreach ($case in @(@{ Tab = 'Stale'; Expect = 'enabled' },
+                        @{ Tab = 'Childless'; Expect = 'enabled' },
+                        @{ Tab = 'Missing'; Expect = 'disabled' }))
     {
         $t = [array]::IndexOf([JfLint.Ui.MainWindow]::TabKeys, $case.Tab)
         $tabs.SelectedIndex = $t
         $window.UpdateLayout()
         $grid = Find-Grid $tabs
-        $row = if ($grid.Items.Count -gt 0) { @($grid.Items | Where-Object { -not $_.IsPlaceholder })[0] } else { $null }
+        # Select-Object -First 1, not [0]: the guard counts ALL items and the index is taken
+        # from the FILTERED ones, so a tab holding nothing but placeholders passes the guard
+        # and then indexes an empty array - which under StrictMode is an error, not $null.
+        # The stale tab reached that state once its two findings were fixed.
+        $row = $grid.Items | Where-Object { -not $_.IsPlaceholder } | Select-Object -First 1
         if ($row) { $grid.SelectedItem = $row }
         $window.UpdateLayout()
 
@@ -222,8 +233,13 @@ try
     $ps = [powershell]::Create()
     $ps.Runspace = $rs
     $null = $ps.AddScript($sb.ToString()).AddArgument($dll)
-    $result = @($ps.Invoke())[0]
+    # Index AFTER the error stream is printed, not before. "@(...)[0]" on an empty result
+    # throws "Index was outside the bounds of the array" and takes the next line with it -
+    # so the one thing that says WHY the runspace produced nothing never got printed, and
+    # the probe reported an index error for a session that had failed to open.
+    $out = @($ps.Invoke())
     foreach ($e in $ps.Streams.Error) { "  ERROR: $e" }
+    $result = if ($out.Count -gt 0) { $out[0] } else { $null }
     $ps.Dispose()
     $rs.Close()
 }
@@ -239,6 +255,31 @@ $rows = @($result.Menus)
 $rows | Format-Table Tab, HasGrid, HasMenu, Items, SameZoom, Labels -AutoSize
 '  --- do the entries grey out? ---'
 @($result.Enabled) | Format-Table Tab, Rows, Picked, CopyDiag, Remove, Expect -AutoSize
+
+# The table above was printed and never judged, so "Expect enabled" could sit next to a False
+# and the probe still exited 0. Judged now, and a case that picked no row is called out rather
+# than counted as a pass - it tested nothing.
+$tested = 0
+foreach ($case in @($result.Enabled))
+{
+    if (-not $case.Picked)
+    {
+        '  {0,-10} no real row - this case tested nothing' -f $case.Tab
+        continue
+    }
+
+    $tested++
+    $want = $case.Expect -eq 'enabled'
+    '  {0,-10} Remove is {1,-8} expected {2,-8} {3}' -f $case.Tab, $case.Remove, $want,
+        $(if ([bool]$case.Remove -eq $want) { 'OK' } else { '!! the entry does not follow the tab' })
+}
+
+# At least one of each side has to have been testable, or the comparison proves nothing.
+$enabledTested = @($result.Enabled | Where-Object { $_.Picked -and $_.Expect -eq 'enabled' }).Count
+$disabledTested = @($result.Enabled | Where-Object { $_.Picked -and $_.Expect -eq 'disabled' }).Count
+'  both sides tested  : {0}' -f $(
+    if ($enabledTested -gt 0 -and $disabledTested -gt 0) { 'OK' }
+    else { '!! enabled {0}, disabled {1} - one side had no row to try' -f $enabledTested, $disabledTested })
 
 # The positive control: if no grid was found at all, nothing below means anything. The first
 # version of this script reported "0 tabs without a menu" while finding zero grids.

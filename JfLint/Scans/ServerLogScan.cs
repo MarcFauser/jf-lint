@@ -133,7 +133,17 @@ public static class ServerLogScan
 
         foreach (var group in groups)
         {
-            var newest = group.OrderByDescending(h => h.Ts, StringComparer.Ordinal).First();
+            // ThenBy on the message, because the timestamp alone does not decide it: two
+            // occurrences of one group can carry the SAME stamp - measured 2026-08-24, two
+            // "No series found for remote id" lines both at 23:29:13.399 - and then First()
+            // returns whichever the log files were read in first. That is stable within one
+            // machine and not a property of the data, so the row shown could differ between
+            // two installations reading the same logs. Ordinal so it does not depend on the
+            // culture either.
+            var newest = group
+                .OrderByDescending(h => h.Ts, StringComparer.Ordinal)
+                .ThenBy(h => h.Msg, StringComparer.Ordinal)
+                .First();
             var count = group.Count();
 
             // Timestamp shortened to the minute: the seconds of one sample out of 400

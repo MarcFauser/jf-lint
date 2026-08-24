@@ -64,7 +64,24 @@ $cs = @(Get-Content -LiteralPath $out -Raw | ConvertFrom-Json)
 # the user runs daily for a name nobody outside the scans ever sees is a bad trade.
 $fields = [ordered]@{ Group = 'Group'; Series = 'Series'; Finding = 'Finding'; SortKey = 'SortKey'
                      JellyfinFolder = 'JellyfinFolder'; Sort1 = 'Rank'; IsPlaceholder = 'IsPlaceholder' }
+
+# A row is not one log line, it is a GROUP of them, and what is shown is one occurrence out
+# of the group - the newest. When two occurrences carry the same timestamp, which one that is
+# comes down to the order the log files were read in, and the two implementations do not read
+# them in the same order. Measured 2026-08-24: two "No series found for remote id" lines both
+# stamped 23:29:13.399, one side showing "326359" and the other "tt39140468", with all 45
+# other rows identical.
+#
+# So two findings that collapse to the SAME pattern are the same group and not a defect. The
+# collapsing is the scan's own, copied from ServerLogScan: quoted runs to "*", digits to #.
+# Counted apart rather than ignored - if the patterns differ, the rows really are different.
+function Pattern([string]$msg)
+{
+    return ($msg -replace '"[^"]*"', '"*"') -replace '\d+', '#'
+}
+
 $diffs = 0
+$sameGroup = 0
 for ($i = 0; $i -lt [Math]::Min($ps.Count, $cs.Count); $i++)
 {
     foreach ($f in $fields.Keys)
@@ -73,19 +90,21 @@ for ($i = 0; $i -lt [Math]::Min($ps.Count, $cs.Count); $i++)
         # kind of difference this is looking for. -cne compares the characters.
         $a = [string]$ps[$i].$f
         $b = [string]$cs[$i].($fields[$f])
-        if ($a -cne $b)
+        if ($a -ceq $b) { continue }
+
+        if ($f -eq 'Finding' -and (Pattern $a) -ceq (Pattern $b)) { $sameGroup++; continue }
+
+        $diffs++
+        if ($diffs -le 12)
         {
-            $diffs++
-            if ($diffs -le 12)
-            {
-                '  row {0} field {1}:' -f $i, $f
-                '    ps: {0}' -f $a
-                '    cs: {0}' -f $b
-            }
+            '  row {0} field {1}:' -f $i, $f
+            '    ps: {0}' -f $a
+            '    cs: {0}' -f $b
         }
     }
 }
-if ($diffs -eq 0) { '  every field of every row identical  OK' }
+'  same group, other occurrence shown : {0} row(s)' -f $sameGroup
+if ($diffs -eq 0) { '  every other field of every row identical  OK' }
 else { '  !! {0} differing field(s)' -f $diffs }
 
 # The findings, separately from the placeholders that only hold an empty group open.

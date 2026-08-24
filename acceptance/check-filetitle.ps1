@@ -88,12 +88,25 @@ foreach ($c in $checks) {
 
 ''
 '--- muessen DA sein (sonst prueft die Regel nichts) ---'
+# These are a positive control - the rule has to still fire on something - and NOT a promise
+# about how much is broken. That distinction was learned the hard way on 2026-08-24: a metadata
+# sweep over 580 entries healed two whole families, and the check went red for the one reason a
+# check must never go red, which is the library getting better.
+#
+# Verified at the server before the numbers here were touched, rather than lowering them until
+# the red went away:
+#   Trio mit vier Faeusten  -> its seasons now read "Season 1..3", they were release names
+#   Remington Steele        -> its episodes now read "Der Chef wird lebendig", they were S01E001
+# Both dropped to 0 for real, so they are gone from this list instead of being given a threshold
+# they can no longer meet. Four families still carry the control.
+#
+# The season count keeps a floor of 1 on purpose. Anything higher is a bet on how much of the
+# library is still untidy, and that number is meant to fall - it was over 200 before the sweep
+# and 45 after.
 $must = @(
-    @{ t = 'Staffeln mit Release-Namen         '; n = @($rows | Where-Object { $_.Finding -like '*Staffel*' -or $_.Finding -like '*Season*' }).Count; min = 200 },
-    @{ t = 'Trio mit vier Faeusten             '; n = (Count 'Trio.mit.vier*'); min = 50 },
+    @{ t = 'Staffeln mit Release-Namen         '; n = @($rows | Where-Object { $_.Finding -like '*Staffel*' -or $_.Finding -like '*Season*' }).Count; min = 1 },
     @{ t = 'DuckTales / He-Man (ohne Release)  '; n = ((Count 'DuckTales*') + (Count 'He-Man*')); min = 10 },
     @{ t = 'Filme, deren ORDNER das Release ist'; n = ((Count 'Tenjo.Tenge*') + (Count 'Starfire*')); min = 3 },
-    @{ t = 'Titel = Dateiname (Steele-Familie) '; n = (Count 'S0*E00*'); min = 10 },
     @{ t = 'erkannt und trotzdem haesslich     '; n = ((Count 'Lost.S*') + (Count 'die.planeten*')); min = 5 })
 foreach ($c in $must) {
     '  {0} {1,4}   {2}' -f $c.t, $c.n, $(if ($c.n -ge $c.min) { 'OK' } else { '!! erwartet mindestens ' + $c.min })
