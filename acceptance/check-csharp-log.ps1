@@ -80,10 +80,32 @@ function Pattern([string]$msg)
     return ($msg -replace '"[^"]*"', '"*"') -replace '\d+', '#'
 }
 
+# Everything read OFF that one occurrence differs with it. The first version exempted the
+# message alone and went red again the next day on JellyfinFolder: the path is extracted from
+# the very line that was picked, so of course it travels with it. Measured 2026-08-24, one row
+# where the message was classified and the path was not - ps /JFLint/FileNameTitleDB against
+# cs /JFLint/DuplicateEpisodeDB, all 45 other rows identical.
+#
+# SortKey and Group are deliberately NOT in here. The key carries the representative's
+# timestamp and the group's count, and two occurrences only tie BECAUSE their stamps are
+# equal - if those drift apart, something real is wrong and has to be seen. Series is left out
+# too: nothing shows it is derived from the occurrence, and guessing it exempt would hide a
+# defect the check exists to find.
+$occurrenceFields = 'Finding', 'JellyfinFolder'
+
 $diffs = 0
 $sameGroup = 0
 for ($i = 0; $i -lt [Math]::Min($ps.Count, $cs.Count); $i++)
 {
+    # Decided ONCE per row, before any field is judged: did the two sides pick a different
+    # line out of the same group? Deciding it per field cannot work - by the time
+    # JellyfinFolder is reached there is nothing left to tell "other occurrence" from "wrong
+    # path".
+    $psFinding = [string]$ps[$i].Finding
+    $csFinding = [string]$cs[$i].Finding
+    $otherOccurrence = ($psFinding -cne $csFinding) -and ((Pattern $psFinding) -ceq (Pattern $csFinding))
+    if ($otherOccurrence) { $sameGroup++ }
+
     foreach ($f in $fields.Keys)
     {
         # -ne on strings is case-insensitive in PowerShell, which would hide exactly the
@@ -92,7 +114,7 @@ for ($i = 0; $i -lt [Math]::Min($ps.Count, $cs.Count); $i++)
         $b = [string]$cs[$i].($fields[$f])
         if ($a -ceq $b) { continue }
 
-        if ($f -eq 'Finding' -and (Pattern $a) -ceq (Pattern $b)) { $sameGroup++; continue }
+        if ($otherOccurrence -and $f -in $occurrenceFields) { continue }
 
         $diffs++
         if ($diffs -le 12)

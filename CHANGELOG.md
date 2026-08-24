@@ -25,6 +25,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- **The log comparison exempted the message but not the path read off it, and went red again
+  the next day.** A row there is a GROUP of similar log lines shown through one occurrence, so
+  when the two implementations pick a different one, everything read off that line differs with
+  it. The first attempt classified only `Finding`; measured 2026-08-24, the very next run
+  differed on `JellyfinFolder` instead — ps `/JFLint/FileNameTitleDB` against cs
+  `/JFLint/DuplicateEpisodeDB`, all 45 other rows identical. The decision is made once per row
+  now, before any field is judged, and covers both. `SortKey` and `Group` stay guarded on
+  purpose: two occurrences only tie BECAUSE their stamps are equal, so a key that drifts is
+  real news.
+  Also a correction to what was claimed here yesterday: the `ThenBy` tie-break made the C#
+  side deterministic, it did **not** make the two implementations agree. They agreed once, and
+  that was luck.
+  `acceptance/probe-log-exemption.ps1` is new and exists because the live run cannot prove any
+  of this: on a day when both sides happen to pick the same representative, the exemption never
+  fires and the check is green for an unrelated reason — measured, `same group, other
+  occurrence shown : 0`. It lifts the comparison loop out of the shipping file by text and
+  feeds it made-up rows, so there is no second copy to drift. Five cases, and three of them
+  must FAIL: same message with a different path, a different pattern, and an exempt row whose
+  SortKey moved.
+- **`probe-tab-cycle` checked the foreground once and then kept measuring after losing it.**
+  Same shape as the one below, different repair: it has no per-step table, so the check moved
+  into `Tap`, the single place that sends a key. Measured 2026-08-24 during a full sweep — one
+  tab stop instead of five, `right arrow does not move` as a false failure and `back in the
+  search box OK after 1 tab(s)` as a false pass, both out of the same silence. It now refuses
+  with the same wording as the start-up guard, so the harness reports it as skipped rather than
+  red: losing focus to another window is a property of the moment, not a defect.
+- **The global search's timing assertion measured the machine rather than the search.** One
+  sample per needle, against a 700 ms budget, on a box running the rest of the suite: `*` came
+  out at 1020 ms and the empty needle at 868, while the same probe on its own was inside the
+  budget — 274 to 390 ms across all seven. Each needle now runs twice and the better time is
+  kept, which is the rule for any micro-measurement and costs a few seconds.
+- **`probe-keyboard` drew a verdict from steps where the window was no longer active.** The
+  foreground check at the top runs ONCE, and activation can be lost while the probe is
+  stepping — something else takes focus and from there the keys go elsewhere again. Measured
+  2026-08-24: the last two `Ctrl+Shift+Tab` steps recorded `Active=False` and a focus of
+  `(none)`, and the probe reported `!! stuck` off exactly those. The column was in its own
+  table the whole time and nothing read it.
+  A step without activation is now neither a pass nor a failure — it is not a measurement, and
+  the number of them is printed so `OK` can never quietly mean "one step out of three". An
+  active step that does not move still says `!! stuck`, which was checked in both directions
+  against five made-up cases before it was believed.
 - **The two probes that send real keystrokes were reporting results they had never measured.**
   `keybd_event` puts a key into the queue of the FOREGROUND window; both probes guarded with
   WPF's `IsActive`, which is only the window's own opinion. Measured 2026-08-24 from an
@@ -233,8 +274,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   would report thirty thousand of them as findings.
 
 ### Changed
+- **The whole acceptance suite speaks English now — output, comments and identifiers.**
+  Fourteen more scripts after the first two, and the identifiers went with the prose:
+  `$laut`/`$leise`, `Summe`, `GruppenVorher`/`ZeilenNachher`, `$mitOpfern`, `$nurCache`,
+  `$platzhalter`, `$vorher`/`$nachher`, `$zelle`/`$rahmen`/`$stapel`, `Breite`, `Zaehler`.
+  What stays German is what IS German: the media paths and titles the probes assert against
+  (`Die.Koenigin.der.tausend.Jahre`, `Parker.Lewis.Der.coole.von.der.Schule`), the quoted
+  episode title in a comment, and the stop-word list in `MismatchScan.cs` — that one is the
+  scan's working material, not prose.
+  The claim in the previous entry that those two were "the last" was wrong and had not been
+  measured: 172 German lines across 21 versioned files. Three separate scans were needed to
+  see it, and each of the first two missed something the next one caught — a word list misses
+  `Rueckfaelle` and `Konsolenzeile` if they are not in it, and **no** word-boundary list can
+  see `GruppenVorher`, because `\bGruppen\b` does not match inside CamelCase. The identifiers
+  had to be extracted and matched as substrings, which is exactly what the rule says to do and
+  what got skipped the first time.
+  Every replacement was applied by pair with a hit count, so a pattern that matched nothing was
+  loud rather than silent — which is how two multi-line patterns were caught using CRLF against
+  files that are pure LF, and how a single-pair array turned out to have been unrolled into two
+  strings (`$pair[0]` was then the first *character*, and the replacement was a no-op).
 - **`check-ghosts.ps1` and `check-flatten.ps1` speak English, like everything else here.** They
-  were the last two files with German output, and the identifiers went with it — `Sekunden`,
+  were the first two to be done, and the identifiers went with it — `Sekunden`,
   `Zeilen`, `Summe`, `$laut`/`$leise`, `Serien`/`Ordner`, `$serienJeRang`. A translation is
   worth nothing if the numbers move, so both were run before and after and compared: flatten
   102/102 rows, 0 and 0 exclusive, 2 series / 45 folders against 100 / 4,172; ghosts 47,820

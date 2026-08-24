@@ -168,7 +168,8 @@ public static extern System.IntPtr GetForegroundWindow();
         Press $false $false
         Pump $window 200
         $after = [System.Windows.Input.Keyboard]::FocusedElement
-        $rows.Add([pscustomobject]@{ Key = 'Tab'; From = $before; To = $tabs.SelectedIndex })
+        $rows.Add([pscustomobject]@{ Key = 'Tab'; From = $before; To = $tabs.SelectedIndex
+                                 FocusBefore = ''; FocusAfter = ''; Active = $window.IsActive })
         $movedTo = if ($after) { $after.GetType().Name } else { '(none)' }
     }
     finally
@@ -336,9 +337,34 @@ if (-not $r) { throw 'the probe returned nothing' }
 $fwd = @($r.Runs | Where-Object { $_.Key -eq 'Ctrl+Tab' })
 $back = @($r.Runs | Where-Object { $_.Key -eq 'Ctrl+Shift+Tab' })
 $plain = @($r.Runs | Where-Object { $_.Key -eq 'Tab' })[0]
-'  Ctrl+Tab moves on           : {0}' -f $(if (@($fwd | Where-Object { $_.To -ne $_.From }).Count -eq $fwd.Count) { 'OK' } else { '!! stuck' })
-'  Ctrl+Shift+Tab moves back   : {0}' -f $(if (@($back | Where-Object { $_.To -ne $_.From }).Count -eq $back.Count) { 'OK' } else { '!! stuck' })
-'  plain Tab keeps the tab     : {0}' -f $(if ($plain.To -eq $plain.From) { 'OK' } else { '!! it switched tabs' })
+
+# The Active column is not decoration. The foreground check at the top is done ONCE, and
+# activation can be lost while the probe steps - something else takes focus, and from then on
+# the keys go elsewhere again. Measured 2026-08-24: the last two Ctrl+Shift+Tab steps recorded
+# Active=False and a focus of "(none)", and the verdict read "!! stuck" off a step where no key
+# had arrived. The value was in the table the whole time and nothing looked at it.
+#
+# A step without activation is not a failure and not a pass - it is not a measurement, and the
+# count of them is printed so "OK" never quietly means "one step out of three".
+function Verdict($steps)
+{
+    $live = @($steps | Where-Object { $_.Active })
+    if ($live.Count -eq 0) { return '!! the window was not active for a single step - nothing measured' }
+
+    $note = if ($live.Count -lt $steps.Count) {
+        ' ({0} of {1} steps skipped, the window was not active)' -f ($steps.Count - $live.Count), $steps.Count
+    } else { '' }
+
+    if (@($live | Where-Object { $_.To -ne $_.From }).Count -eq $live.Count) { return 'OK' + $note }
+    return '!! stuck' + $note
+}
+
+'  Ctrl+Tab moves on           : {0}' -f (Verdict $fwd)
+'  Ctrl+Shift+Tab moves back   : {0}' -f (Verdict $back)
+'  plain Tab keeps the tab     : {0}' -f $(
+    if (-not $plain.Active) { '!! the window was not active - nothing measured' }
+    elseif ($plain.To -eq $plain.From) { 'OK' }
+    else { '!! it switched tabs' })
 
 ''
 '  --- where the focus lands in a grid ---'

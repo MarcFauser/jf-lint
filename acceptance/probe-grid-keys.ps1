@@ -26,7 +26,7 @@ Add-Type -Path $dll[0].FullName
 $none = [System.Windows.Input.ModifierKeys]::None
 $ctrl = [System.Windows.Input.ModifierKeys]::Control
 $shift = [System.Windows.Input.ModifierKeys]::Shift
-$kHome = [System.Windows.Input.Key]::Home  # NICHT $home - das ist in PowerShell schreibgeschuetzt
+$kHome = [System.Windows.Input.Key]::Home  # NOT $home - that one is read-only in PowerShell
 $kEnd = [System.Windows.Input.Key]::End
 $kDown = [System.Windows.Input.Key]::Down
 

@@ -69,7 +69,9 @@ $sb = {
     Pump $window
     $warn = Field $page 'warning'
     if (-not $warn) {
-        # A primary-constructor parameter that is captured lands in a compiler-named field.
+        # A primary-constructor parameter that is captured lands in a compiler-named field,
+        # so it has to be found by type instead.
+        #
         # "$_ -and" before the property, and Select-Object instead of [0]. This walks EVERY
         # non-public TextBlock field and reads .Text off whatever comes back - a field that
         # has not been assigned yet hands back $null, and under StrictMode that is an error
@@ -81,7 +83,7 @@ $sb = {
             Where-Object { $_ -and $_.Text -like '*plugin*' } |
             Select-Object -First 1
     }
-    $out.TabWarningVisible = if ($warn) { "$($warn.Visibility)" } else { 'nicht gefunden' }
+    $out.TabWarningVisible = if ($warn) { "$($warn.Visibility)" } else { 'not found' }
     $out.TabWarningText = if ($warn) { $warn.Text } else { '' }
 
     # control: no fallbacks -> no warning
@@ -114,9 +116,9 @@ $r = @($ps.Invoke())[-1]
 foreach ($e in $ps.Streams.Error) { "  ERROR: $e" }
 $ps.Dispose(); $rs.Close()
 
-'  Rueckfaelle erzwungen       : {0}  ({1})' -f $r.Fallbacks, $r.FallbackKinds
-'  Konsolenzeile (englisch)    : {0}' -f $r.ConsoleLine
-'  Banner im Tab               : {0}' -f $(if ($r.TabWarningVisible -eq 'Visible') { 'OK  ' + $r.TabWarningText } else { '!! ' + $r.TabWarningVisible })
-'  ohne Rueckfall kein Banner  : {0}' -f $(if ($null -eq $r.WarningWhenFine) { 'OK' } else { '!! ' + $r.WarningWhenFine })
-'  Ordner weg, kein Vorfahre   : {0}' -f $(if ($r.GoneMessage) { 'OK  ' + $r.GoneMessage } else { '!! keine Meldung' })
-'  Start fehlgeschlagen        : {0}' -f $(if ($r.StartFailedMessage -and $r.StartFailedMessage -ne $r.GoneMessage) { 'OK  ' + $r.StartFailedMessage } else { '!! keine eigene Meldung' })
+'  fallbacks forced            : {0}  ({1})' -f $r.Fallbacks, $r.FallbackKinds
+'  console line (English)      : {0}' -f $r.ConsoleLine
+'  banner in the tab           : {0}' -f $(if ($r.TabWarningVisible -eq 'Visible') { 'OK  ' + $r.TabWarningText } else { '!! ' + $r.TabWarningVisible })
+'  no fallback, no banner      : {0}' -f $(if ($null -eq $r.WarningWhenFine) { 'OK' } else { '!! ' + $r.WarningWhenFine })
+'  folder gone, no ancestor    : {0}' -f $(if ($r.GoneMessage) { 'OK  ' + $r.GoneMessage } else { '!! no message' })
+'  start failed                : {0}' -f $(if ($r.StartFailedMessage -and $r.StartFailedMessage -ne $r.GoneMessage) { 'OK  ' + $r.StartFailedMessage } else { '!! no message of its own' })

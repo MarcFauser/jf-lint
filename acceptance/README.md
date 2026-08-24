@@ -12,10 +12,23 @@ filled-in `jf-lint-config.ps1`, and a built `csharp\jf-lint.exe`.
 ## Running them
 
 ```powershell
+pwsh -File acceptance\run-all.ps1                         # everything, with a verdict
+pwsh -File acceptance\run-all.ps1 -Like csharp            # or a subset
 pwsh -File acceptance\check-csharp-log.ps1
 pwsh -File acceptance\check-csharp-batch.ps1              # all six of its checks
 pwsh -File acceptance\check-csharp-batch.ps1 mismatch     # or just one
 ```
+
+`run-all.ps1` warms the config cache first (see the next section, it does the rebuild for
+you) and then judges on **the exit code and on `!!`**. Both are needed: measured, only 6 of
+the scripts here can exit non-zero for a finding — the rest report a real difference as text,
+which is why they were green for days while saying `!!` out loud. What it does NOT judge on
+is the word `PASSED`; several scripts finish by listing their own `ok` lines and never print
+it, and a collector that looked for it called twelve healthy ones broken.
+
+A script that refuses because **this machine** cannot run it is reported as `SKIP`, not red.
+Only `probe-keyboard` and `probe-tab-cycle` do that: they inject real keystrokes and need a
+real foreground window, which an automation session does not have.
 
 ### Run the tool once after a rebuild, before the probes
 
@@ -218,7 +231,7 @@ It prints three numbers, and the middle one is the point:
 walked : 48831
 live   : 48831
 ghosts : 0
-Kontrolle: von 48831 befragten Ids kamen 48831 zurueck (100,0 %)
+control: 48831 id(s) asked, 48831 came back (100,0 %)
 ```
 
 **A route that cleared too much would also report 0 ghosts.** Only an unchanged `live` says

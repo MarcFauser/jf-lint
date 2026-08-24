@@ -50,17 +50,17 @@ function Collect($rows)
     return , @([JfLint.Ui.Removal]::Collect($list))
 }
 
-$pfad = '/mnt/lib/Anime Series/1080p/Die.Koenigin.der.tausend.Jahre.S01.German'
+$path = '/mnt/lib/Anime Series/1080p/Die.Koenigin.der.tausend.Jahre.S01.German'
 
 # ------------------------------------------------------- a row that carries its own victims
-$mitOpfern = [JfLint.Row]::new()
-$mitOpfern.Series = 'Gone'
-$mitOpfern.JellyfinFolder = $pfad
-$mitOpfern.ItemId = 'aaa'
-$mitOpfern.Victims = [JfLint.Victim[]]@(
-    [JfLint.Victim]::new('id-1', 'Series', 'Gone', $pfad, '\\server\share\Gone'))
+$withVictims = [JfLint.Row]::new()
+$withVictims.Series = 'Gone'
+$withVictims.JellyfinFolder = $path
+$withVictims.ItemId = 'aaa'
+$withVictims.Victims = [JfLint.Victim[]]@(
+    [JfLint.Victim]::new('id-1', 'Series', 'Gone', $path, '\\server\share\Gone'))
 
-$got = Collect @($mitOpfern)
+$got = Collect @($withVictims)
 Check 'a row with victims still hands over exactly those' (
     $got.Count -eq 1 -and $got[0].Id -eq 'id-1' -and $got[0].WinPath -eq '\\server\share\Gone'
 ) ('{0}: {1}' -f $got.Count, ($got | ForEach-Object { $_.Id }))
@@ -69,11 +69,11 @@ Check 'a row with victims still hands over exactly those' (
 $flatten = [JfLint.Row]::new()
 $flatten.Series = 'Queen Millennia'
 $flatten.Finding = '42 episode folders instead of files'
-$flatten.JellyfinFolder = $pfad
+$flatten.JellyfinFolder = $path
 $flatten.ItemId = 'season-id'
 
 $got = Collect @($flatten)
-Check 'a row without victims gets a path seed' ($got.Count -eq 1 -and $got[0].Path -eq $pfad) (
+Check 'a row without victims gets a path seed' ($got.Count -eq 1 -and $got[0].Path -eq $path) (
     '{0}: {1}' -f $got.Count, ($got | ForEach-Object { $_.Path }))
 Check 'the seed carries no id - Expand fills that in' ($got.Count -eq 1 -and $got[0].Id -eq '') (
     ($got | ForEach-Object { '"' + $_.Id + '"' }) -join ',')
@@ -83,18 +83,18 @@ Check 'and no Windows path, so BackOnDisk cannot block it' (
 ) (($got | ForEach-Object { '"' + $_.WinPath + '"' }) -join ',')
 
 # ------------------------------------------------------------------- the rows that must not
-$platzhalter = [JfLint.Row]::new()
-$platzhalter.IsPlaceholder = $true
-$platzhalter.JellyfinFolder = $pfad
-$platzhalter.ItemId = 'x'
-$got = Collect @($platzhalter)
+$placeholder = [JfLint.Row]::new()
+$placeholder.IsPlaceholder = $true
+$placeholder.JellyfinFolder = $path
+$placeholder.ItemId = 'x'
+$got = Collect @($placeholder)
 Check 'a placeholder gets nothing' ($got.Count -eq 0) ('{0}' -f $got.Count)
 
-$nurCache = [JfLint.Row]::new()
-$nurCache.CacheOnly = $true
-$nurCache.JellyfinFolder = $pfad
-$nurCache.ItemId = 'x'
-$got = Collect @($nurCache)
+$cacheOnly = [JfLint.Row]::new()
+$cacheOnly.CacheOnly = $true
+$cacheOnly.JellyfinFolder = $path
+$cacheOnly.ItemId = 'x'
+$got = Collect @($cacheOnly)
 Check 'a cache-only row gets nothing' ($got.Count -eq 0) ('{0}' -f $got.Count)
 
 # No path: there is no file behind a missing episode.
@@ -105,7 +105,7 @@ Check 'a missing episode gets nothing - it has no path' ($got.Count -eq 0) ('{0}
 
 # Named explicitly: its path is a library ROOT, not an entry's.
 $unzugeordnet = [JfLint.Scans.UnassignedRow]::new(
-    'On disk, in no library', 'base', 'M:', '\\server\share\Foo', $pfad, '3', '0', 0, $false)
+    'On disk, in no library', 'base', 'M:', '\\server\share\Foo', $path, '3', '0', 0, $false)
 $got = Collect @($unzugeordnet)
 Check 'an unassigned folder gets nothing - its path is a library root' ($got.Count -eq 0) ('{0}' -f $got.Count)
 
@@ -122,11 +122,11 @@ Check 'a row with a path but no item id is still removable' (
 ) ('{0}' -f $got.Count)
 
 # ------------------------------------------------------------------------ two rows, one path
-$zweite = [JfLint.Row]::new()
-$zweite.Series = 'Queen Millennia'
-$zweite.JellyfinFolder = $pfad
-$zweite.ItemId = 'other-id'
-$got = Collect @($flatten, $zweite)
+$second = [JfLint.Row]::new()
+$second.Series = 'Queen Millennia'
+$second.JellyfinFolder = $path
+$second.ItemId = 'other-id'
+$got = Collect @($flatten, $second)
 Check 'two rows on one path seed it once' ($got.Count -eq 1) ('{0}' -f $got.Count)
 
 ''

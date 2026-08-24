@@ -165,9 +165,9 @@ function Differs($a, $b)
 # Counting one colour was the wrong measure - the crop includes the page behind the button,
 # which is white, so "white pixels" counted the background. Comparing the PICTURES says what
 # was asked: does focus change anything, and does it keep changing.
-foreach ($pair in @(@('ring-off','ring-on-1','Aktionsknopf: Fokus zeichnet etwas'),
-                    @('ring-on-1','ring-on-2','Aktionsknopf: und es bewegt sich'),
-                    @('tool-off','tool-on','Werkzeugleiste: Fokus zeichnet etwas')))
+foreach ($pair in @(@('ring-off','ring-on-1','action button: focus draws something'),
+                    @('ring-on-1','ring-on-2','action button: and it moves'),
+                    @('tool-off','tool-on','toolbar: focus draws something')))
 {
     $d = Differs (Pixels ($pair[0] + '.png')) (Pixels ($pair[1] + '.png'))
     '  {0,-38}: {1} Pixel anders  {2}' -f $pair[2], $d, $(if ($d -gt 50) { 'OK' } else { '!! zu wenig' })

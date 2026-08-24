@@ -219,18 +219,18 @@ $ps.Dispose(); $rs.Close()
 
 $r.Lines | ForEach-Object { '  | ' + $_ }
 ''
-'  Fortschritt in der Zeile        : {0}' -f $(if ($r.Progress -eq '00:23:23 / 00:42:58') { 'OK  ' + $r.Progress } else { '!! ' + $r.Progress })
-'  ohne Zeiten bleibt es leer      : {0}' -f $(if ($r.ProgressWhenUnknown -eq '[]') { 'OK' } else { '!! ' + $r.ProgressWhenUnknown })
-'  Knopf ohne Wiedergabe           : {0}' -f $r.LabelZero
-'  Knopf mit zweien                : {0}' -f $(if ($r.LabelTwo -like '*(2)') { 'OK  ' + $r.LabelTwo } else { '!! ' + $r.LabelTwo })
+'  progress in the row             : {0}' -f $(if ($r.Progress -eq '00:23:23 / 00:42:58') { 'OK  ' + $r.Progress } else { '!! ' + $r.Progress })
+'  with no times it stays empty    : {0}' -f $(if ($r.ProgressWhenUnknown -eq '[]') { 'OK' } else { '!! ' + $r.ProgressWhenUnknown })
+'  button with nothing playing     : {0}' -f $r.LabelZero
+'  button with two                 : {0}' -f $(if ($r.LabelTwo -like '*(2)') { 'OK  ' + $r.LabelTwo } else { '!! ' + $r.LabelTwo })
 $moved = @($r.RingOffsets -split ' -> ')
-'  Ring sofort da, ohne Tab        : {0}' -f $(if ($r.RingOpacity -eq 1 -and $r.RingOn -like '*Cancel*') { 'OK  auf ' + $r.RingOn } else { '!! Opacity ' + $r.RingOpacity + ' auf ' + $r.RingOn })
-'  ... und er dreht sich           : {0}' -f $(if ($moved.Count -eq 2 -and $moved[0] -ne $moved[1]) { 'OK  ' + $r.RingOffsets } else { '!! steht still: ' + $r.RingOffsets })
-'  Dialog bei 100 %                : {0}' -f $r.DialogAt100
-'  Dialog bei 140 %                : {0}' -f $r.DialogAt140
-'  skaliert mit dem Fenster        : {0}' -f $(if ([math]::Abs($r.ScaleMeasured - 1.4) -lt 0.05) { 'OK  Faktor ' + $r.ScaleMeasured } else { '!! Faktor ' + $r.ScaleMeasured })
-'  Entfernen-Dialog 100 / 140 %    : {0}  /  {1}' -f $r.RemovalAt100, $r.RemovalAt140
-'  ... skaliert ebenfalls          : {0}' -f $(if ([math]::Abs($r.RemovalScale - 1.4) -lt 0.05) { 'OK  Faktor ' + $r.RemovalScale } else { '!! Faktor ' + $r.RemovalScale })
-'  ... Fokus liegt auf             : {0}' -f $(if ($r.RemovalFocus -like '*Cancel*') { 'OK  ' + $r.RemovalFocus } else { '!! ' + $r.RemovalFocus })
-'  ... und die Eingabetaste drueckt: {0}' -f $(if ($r.RemovalDefaultIsCancel -like '*Cancel*') { 'OK  ' + $r.RemovalDefaultIsCancel } else { '!! ' + $r.RemovalDefaultIsCancel })
-'  Bild                            : {0}' -f $png
+'  ring is there at once, no Tab   : {0}' -f $(if ($r.RingOpacity -eq 1 -and $r.RingOn -like '*Cancel*') { 'OK  on ' + $r.RingOn } else { '!! opacity ' + $r.RingOpacity + ' on ' + $r.RingOn })
+'  ... and it spins                : {0}' -f $(if ($moved.Count -eq 2 -and $moved[0] -ne $moved[1]) { 'OK  ' + $r.RingOffsets } else { '!! standing still: ' + $r.RingOffsets })
+'  dialog at 100 %                 : {0}' -f $r.DialogAt100
+'  dialog at 140 %                 : {0}' -f $r.DialogAt140
+'  it scales with the window       : {0}' -f $(if ([math]::Abs($r.ScaleMeasured - 1.4) -lt 0.05) { 'OK  factor ' + $r.ScaleMeasured } else { '!! factor ' + $r.ScaleMeasured })
+'  removal dialog 100 / 140 %      : {0}  /  {1}' -f $r.RemovalAt100, $r.RemovalAt140
+'  ... it scales too               : {0}' -f $(if ([math]::Abs($r.RemovalScale - 1.4) -lt 0.05) { 'OK  factor ' + $r.RemovalScale } else { '!! factor ' + $r.RemovalScale })
+'  ... focus sits on               : {0}' -f $(if ($r.RemovalFocus -like '*Cancel*') { 'OK  ' + $r.RemovalFocus } else { '!! ' + $r.RemovalFocus })
+'  ... and Enter presses           : {0}' -f $(if ($r.RemovalDefaultIsCancel -like '*Cancel*') { 'OK  ' + $r.RemovalDefaultIsCancel } else { '!! ' + $r.RemovalDefaultIsCancel })
+'  image                           : {0}' -f $png

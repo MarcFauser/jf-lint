@@ -68,12 +68,12 @@ foreach ($e in $ps.Streams.Error) { "  ERROR: $e" }
 $ps.Dispose(); $rs.Close()
 
 $bad = 0
-'{0,-42} {1,-6} {2,-6} {3}' -f 'Name', 'soll', 'ist', 'prueft'
+'{0,-42} {1,-6} {2,-6} {3}' -f 'Name', 'want', 'got', 'checks'
 foreach ($i in 0..($vectors.Count - 1)) {
     $ok = $got[$i] -eq $vectors[$i].e
     if (-not $ok) { $bad++ }
     '{0,-42} {1,-6} {2,-6} {3} {4}' -f $vectors[$i].n, $vectors[$i].e, $got[$i], $vectors[$i].w, $(if ($ok) { '' } else { '   <<< WEICHT AB' })
 }
 ''
-'  {0} von {1} wie erwartet {2}' -f ($vectors.Count - $bad), $vectors.Count, $(if ($bad -eq 0) { '- OK' } else { '- !! ' + $bad + ' abweichend' })
-'  Die Gegenseite laeuft dieselben Vektoren. Weicht eine Zeile ab, ist der Token benannt.'
+'  {0} of {1} as expected {2}' -f ($vectors.Count - $bad), $vectors.Count, $(if ($bad -eq 0) { '- OK' } else { '- !! ' + $bad + ' differing' })
+'  The other side runs the same vectors. If a row differs, the token is named.'

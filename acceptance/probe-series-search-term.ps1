@@ -34,34 +34,34 @@ if ($dll.Count -eq 0) { '  FAILED  no jf-lint.dll - build first'; exit 1 }
 Add-Type -Path $dll[0].FullName
 
 $cases = @(
-    @{ Was = 'translated title, file in a release folder'
-       Pfad = '/_jellyfin.example/library-mnt/nas-example/Disk 1 - 18 TB/Series/1080p/Dark.Matter.2015.S01.German.AC3D.DL.1080p.BDRip.x265.Repack-FuN/Dark.Matter.S01E01.German.AC3D.DL.1080p.BDRip.x265-FuN.mkv'
+    @{ What = 'translated title, file in a release folder'
+       Path = '/_jellyfin.example/library-mnt/nas-example/Disk 1 - 18 TB/Series/1080p/Dark.Matter.2015.S01.German.AC3D.DL.1080p.BDRip.x265.Repack-FuN/Dark.Matter.S01E01.German.AC3D.DL.1080p.BDRip.x265-FuN.mkv'
        Name = 'Dark Matter - Der Zeitenlaeufer'
-       Soll = 'Dark.Matter' }
-    @{ Was = 'anime series, year in the folder'
-       Pfad = '/_jellyfin.example/library-mnt/nas-example/Disk 4 - 6 TB/Anime Series/1080p/Devil.May.Cry.2007.S01.German.DTS.5.1.DL.1080p.BluRay.x264-AST4u/Devil.May.Cry.S01E01.German.DTS.5.1.DL.1080p.BluRay.x264-AST4u.mkv'
+       Want = 'Dark.Matter' }
+    @{ What = 'anime series, year in the folder'
+       Path = '/_jellyfin.example/library-mnt/nas-example/Disk 4 - 6 TB/Anime Series/1080p/Devil.May.Cry.2007.S01.German.DTS.5.1.DL.1080p.BluRay.x264-AST4u/Devil.May.Cry.S01E01.German.DTS.5.1.DL.1080p.BluRay.x264-AST4u.mkv'
        Name = 'Devil May Cry'
-       Soll = 'Devil.May.Cry' }
-    @{ Was = 'bare S01 folder - has to climb one'
-       Pfad = '/_jellyfin.example/library-mnt/nas-example/Disk 2 - 18 TB/Series/430p/Parker.Lewis.Der.coole.von.der.Schule.1990.S01-S03.German.AC3.DVDRip.x264-iND/S01/S01E00 - Bonus (english).mkv'
+       Want = 'Devil.May.Cry' }
+    @{ What = 'bare S01 folder - has to climb one'
+       Path = '/_jellyfin.example/library-mnt/nas-example/Disk 2 - 18 TB/Series/430p/Parker.Lewis.Der.coole.von.der.Schule.1990.S01-S03.German.AC3.DVDRip.x264-iND/S01/S01E00 - Bonus (english).mkv'
        Name = 'Parker Lewis - Der Coole von der Schule'
-       Soll = 'Parker.Lewis.Der.coole.von.der.Schule' }
-    @{ Was = 'one folder per episode - has to climb out of it'
-       Pfad = '/_jellyfin.example/library-mnt/nas-example/Disk 1 - 18 TB/Series/1080p/Star.Trek.The.Next.Generation.TNG.Remastered.S01.German.DD20.DL.FS.1080p.BluRay.x264-TVS/Star.Trek.TNG.S01E01E02.Der.Maechtige.Mission.Farpoint.REPACK.READNFO.German.DD20.DL.1080p.FS.BD.x264-TVS/tvs-sttng-dd20-dl-18p-bd-x264-10102-rp.mkv'
+       Want = 'Parker.Lewis.Der.coole.von.der.Schule' }
+    @{ What = 'one folder per episode - has to climb out of it'
+       Path = '/_jellyfin.example/library-mnt/nas-example/Disk 1 - 18 TB/Series/1080p/Star.Trek.The.Next.Generation.TNG.Remastered.S01.German.DD20.DL.FS.1080p.BluRay.x264-TVS/Star.Trek.TNG.S01E01E02.Der.Maechtige.Mission.Farpoint.REPACK.READNFO.German.DD20.DL.1080p.FS.BD.x264-TVS/tvs-sttng-dd20-dl-18p-bd-x264-10102-rp.mkv'
        Name = 'Raumschiff Enterprise - Das naechste Jahrhundert'
-       Soll = 'Star.Trek.The.Next.Generation.TNG.Remastered' }
-    @{ Was = 'Exx without a season number'
-       Pfad = '/_jellyfin.example/library-mnt/nas-example/Disk 3 - 10 TB/Anime Series/1080p/Es.war.einmal.der.Mensch.1980.German.1080p.BluRay.x264-TV4A/Es.war.einmal.der.Mensch.E01.Eine.neue.Welt.entsteht.German.1080p.BluRay.x264-TV4A/tv4a-eswareinmale01-1080p.mkv'
+       Want = 'Star.Trek.The.Next.Generation.TNG.Remastered' }
+    @{ What = 'Exx without a season number'
+       Path = '/_jellyfin.example/library-mnt/nas-example/Disk 3 - 10 TB/Anime Series/1080p/Es.war.einmal.der.Mensch.1980.German.1080p.BluRay.x264-TV4A/Es.war.einmal.der.Mensch.E01.Eine.neue.Welt.entsteht.German.1080p.BluRay.x264-TV4A/tv4a-eswareinmale01-1080p.mkv'
        Name = 'Es war einmal... der Mensch'
-       Soll = 'Es.war.einmal.der.Mensch' }
-    @{ Was = 'folder naming no episode at all - left whole'
-       Pfad = '/_jellyfin.example/library-mnt/nas-example/Disk 3 - 10 TB/Anime Series/1080p/Wolfs.Rain.German.DTS.DL.1080p.BluRay.x264-AST4u/Wolfs Rain - S00E01.mkv'
+       Want = 'Es.war.einmal.der.Mensch' }
+    @{ What = 'folder naming no episode at all - left whole'
+       Path = '/_jellyfin.example/library-mnt/nas-example/Disk 3 - 10 TB/Anime Series/1080p/Wolfs.Rain.German.DTS.DL.1080p.BluRay.x264-AST4u/Wolfs Rain - S00E01.mkv'
        Name = "Wolf's Rain"
-       Soll = 'Wolfs.Rain.German.DTS.DL.1080p.BluRay.x264-AST4u' }
-    @{ Was = 'row pointing at a folder, not a file'
-       Pfad = '/_jellyfin.example/library-mnt/nas-example/Disk 2 - 18 TB/Series/1080p/JAG.Im.Auftrag.der.Ehre.1995.S06.German.DL.720p.HDTV.x264-ATAX'
+       Want = 'Wolfs.Rain.German.DTS.DL.1080p.BluRay.x264-AST4u' }
+    @{ What = 'row pointing at a folder, not a file'
+       Path = '/_jellyfin.example/library-mnt/nas-example/Disk 2 - 18 TB/Series/1080p/JAG.Im.Auftrag.der.Ehre.1995.S06.German.DL.720p.HDTV.x264-ATAX'
        Name = 'JAG - Im Auftrag der Ehre'
-       Soll = 'JAG.Im.Auftrag.der.Ehre' }
+       Want = 'JAG.Im.Auftrag.der.Ehre' }
 )
 
 $fail = 0
@@ -77,11 +77,11 @@ if ($cases.Count -lt 7) {
 foreach ($c in $cases) {
     $row = [JfLint.Row]::new()
     $row.Series = $c.Name
-    $row.JellyfinFolder = $c.Pfad
-    $ist = [JfLint.Ui.RowFacts]::SeriesSearchTerm($row)
-    $ok = $ist -ceq $c.Soll
-    '  {0}  {1}' -f $(if ($ok) { 'ok     ' } else { 'FAILED ' }), $c.Was
-    if (-not $ok) { '            soll: {0}' -f $c.Soll; '            ist : {0}' -f $ist; $fail++ }
+    $row.JellyfinFolder = $c.Path
+    $got = [JfLint.Ui.RowFacts]::SeriesSearchTerm($row)
+    $ok = $got -ceq $c.Want
+    '  {0}  {1}' -f $(if ($ok) { 'ok     ' } else { 'FAILED ' }), $c.What
+    if (-not $ok) { '            want: {0}' -f $c.Want; '            got : {0}' -f $got; $fail++ }
 }
 
 # The control. The first case has a display name that appears nowhere on disk; a rule reading
@@ -89,9 +89,9 @@ foreach ($c in $cases) {
 # be meaningless.
 $row = [JfLint.Row]::new()
 $row.Series = 'Dark Matter - Der Zeitenlaeufer'
-$row.JellyfinFolder = $cases[0].Pfad
-$ist = [JfLint.Ui.RowFacts]::SeriesSearchTerm($row)
-if ($ist -eq $row.Series) { '  FAILED  the term is still the displayed name'; $fail++ }
+$row.JellyfinFolder = $cases[0].Path
+$got = [JfLint.Ui.RowFacts]::SeriesSearchTerm($row)
+if ($got -eq $row.Series) { '  FAILED  the term is still the displayed name'; $fail++ }
 else { '  ok      the term does not come from the displayed name' }
 
 # And the other way round: with no path there is nothing but the name, and the button must
@@ -99,9 +99,9 @@ else { '  ok      the term does not come from the displayed name' }
 $row2 = [JfLint.Row]::new()
 $row2.Series = 'Dark Matter'
 $row2.JellyfinFolder = ''
-$ist2 = [JfLint.Ui.RowFacts]::SeriesSearchTerm($row2)
-if ($ist2 -ceq 'Dark Matter') { '  ok      without a path it falls back to the name' }
-else { '  FAILED  fallback gave: {0}' -f $ist2; $fail++ }
+$got2 = [JfLint.Ui.RowFacts]::SeriesSearchTerm($row2)
+if ($got2 -ceq 'Dark Matter') { '  ok      without a path it falls back to the name' }
+else { '  FAILED  fallback gave: {0}' -f $got2; $fail++ }
 
 
 # --- and the "Everything: season" button, which picks the SAME folder untrimmed -------------
@@ -110,18 +110,18 @@ else { '  FAILED  fallback gave: {0}' -f $ist2; $fail++ }
 # is the file, so the button searched one exact file name and found the file already on screen.
 
 $seasonCases = @(
-    @{ Was = 'file in a release folder -> the folder, not the file'
-       Pfad = $cases[0].Pfad
-       Soll = 'Dark.Matter.2015.S01.German.AC3D.DL.1080p.BDRip.x265.Repack-FuN' }
-    @{ Was = 'one folder per episode -> the season above it'
-       Pfad = $cases[3].Pfad
-       Soll = 'Star.Trek.The.Next.Generation.TNG.Remastered.S01.German.DD20.DL.FS.1080p.BluRay.x264-TVS' }
-    @{ Was = 'bare S01 folder -> the folder that has a name'
-       Pfad = $cases[2].Pfad
-       Soll = 'Parker.Lewis.Der.coole.von.der.Schule.1990.S01-S03.German.AC3.DVDRip.x264-iND' }
-    @{ Was = 'row already pointing at a folder -> unchanged'
-       Pfad = $cases[6].Pfad
-       Soll = 'JAG.Im.Auftrag.der.Ehre.1995.S06.German.DL.720p.HDTV.x264-ATAX' }
+    @{ What = 'file in a release folder -> the folder, not the file'
+       Path = $cases[0].Path
+       Want = 'Dark.Matter.2015.S01.German.AC3D.DL.1080p.BDRip.x265.Repack-FuN' }
+    @{ What = 'one folder per episode -> the season above it'
+       Path = $cases[3].Path
+       Want = 'Star.Trek.The.Next.Generation.TNG.Remastered.S01.German.DD20.DL.FS.1080p.BluRay.x264-TVS' }
+    @{ What = 'bare S01 folder -> the folder that has a name'
+       Path = $cases[2].Path
+       Want = 'Parker.Lewis.Der.coole.von.der.Schule.1990.S01-S03.German.AC3.DVDRip.x264-iND' }
+    @{ What = 'row already pointing at a folder -> unchanged'
+       Path = $cases[6].Path
+       Want = 'JAG.Im.Auftrag.der.Ehre.1995.S06.German.DL.720p.HDTV.x264-ATAX' }
 )
 
 if ($seasonCases.Count -lt 4) {
@@ -131,20 +131,20 @@ if ($seasonCases.Count -lt 4) {
 
 foreach ($c in $seasonCases) {
     $row = [JfLint.Row]::new()
-    $row.JellyfinFolder = $c.Pfad
-    $ist = [JfLint.Ui.RowFacts]::ReleaseFolderName($row)
-    $ok = $ist -ceq $c.Soll
-    '  {0}  season: {1}' -f $(if ($ok) { 'ok     ' } else { 'FAILED ' }), $c.Was
-    if (-not $ok) { '            soll: {0}' -f $c.Soll; '            ist : {0}' -f $ist; $fail++ }
+    $row.JellyfinFolder = $c.Path
+    $got = [JfLint.Ui.RowFacts]::ReleaseFolderName($row)
+    $ok = $got -ceq $c.Want
+    '  {0}  season: {1}' -f $(if ($ok) { 'ok     ' } else { 'FAILED ' }), $c.What
+    if (-not $ok) { '            want: {0}' -f $c.Want; '            got : {0}' -f $got; $fail++ }
 }
 
 # The control for this half: the old behaviour was the leaf of the path, so on a row pointing
 # at a file the term must not be a file name. Without this a rule that returned the leaf could
 # still pass the folder case above.
 $row3 = [JfLint.Row]::new()
-$row3.JellyfinFolder = $cases[0].Pfad
-$ist3 = [JfLint.Ui.RowFacts]::ReleaseFolderName($row3)
-if ($ist3 -like '*.mkv') { '  FAILED  the season term is still a file name'; $fail++ }
+$row3.JellyfinFolder = $cases[0].Path
+$got3 = [JfLint.Ui.RowFacts]::ReleaseFolderName($row3)
+if ($got3 -like '*.mkv') { '  FAILED  the season term is still a file name'; $fail++ }
 else { '  ok      the season term is not a file name' }
 
 ''

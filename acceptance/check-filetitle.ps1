@@ -52,7 +52,7 @@ function Run($stage) {
 
 $rows = Run 1
 
-'  Funde insgesamt : {0}' -f $rows.Count
+'  findings in total : {0}' -f $rows.Count
 ''
 
 # The plugin runs the same predicate, ported by hand. That is the arrangement's strength and
@@ -62,10 +62,10 @@ $rows = Run 1
 $own = Run 3
 $onlyRoute = @(@($rows.Id) | Where-Object { $_ -notin @($own.Id) })
 $onlyOwn = @(@($own.Id) | Where-Object { $_ -notin @($rows.Id) })
-'--- die beiden Stufen gegeneinander ---'
-'  Route {0}, hier gerechnet {1}' -f $rows.Count, $own.Count
-'  nur von der Route {0}, nur hier {1}' -f $onlyRoute.Count, $onlyOwn.Count
-'  Zeile fuer Zeile gleich : {0}' -f $(if ($onlyRoute.Count -eq 0 -and $onlyOwn.Count -eq 0) { 'OK' } else { '!! sie widersprechen sich' })
+'--- the two stages against each other ---'
+'  route {0}, computed here {1}' -f $rows.Count, $own.Count
+'  only from the route {0}, only here {1}' -f $onlyRoute.Count, $onlyOwn.Count
+'  identical row by row    : {0}' -f $(if ($onlyRoute.Count -eq 0 -and $onlyOwn.Count -eq 0) { 'OK' } else { '!! they contradict each other' })
 $all = @($rows) + @($own)
 foreach ($id in @($onlyRoute + $onlyOwn) | Select-Object -First 6) {
     $hit = @($all | Where-Object { $_.Id -eq $id })[0]
@@ -75,19 +75,19 @@ foreach ($id in @($onlyRoute + $onlyOwn) | Select-Object -First 6) {
 
 function Count($pattern) { @($rows | Where-Object { $_.Name -like $pattern }).Count }
 
-'--- muessen FEHLEN (Fehlalarm-Familien) ---'
+'--- must be ABSENT (false-alarm families) ---'
 $checks = @(
-    @{ t = 'Mr. Robots echte Titel (eps*)      '; n = (Count 'eps*'); want = 0 },
-    @{ t = 'Serie im gleichnamigen Ordner      '; n = @($rows | Where-Object { $_.Name -in 'The Sarah Jane Adventures', 'KontaktLos' }).Count; want = 0 },
-    @{ t = 'Akronym-Titel ohne Release-Woerter '; n = @($rows | Where-Object {
+    @{ t = 'Mr. Robot real titles (eps*)       '; n = (Count 'eps*'); want = 0 },
+    @{ t = 'series in a folder of that name    '; n = @($rows | Where-Object { $_.Name -in 'The Sarah Jane Adventures', 'KontaktLos' }).Count; want = 0 },
+    @{ t = 'acronym titles, no release words   '; n = @($rows | Where-Object {
             $_.Name -match '^([A-Za-z]\.){2,}' -and
             $_.Name -notmatch '\d{3,4}p|BluRay|WEB|German|x26[45]|HDTV' }).Count; want = 0 })
 foreach ($c in $checks) {
-    '  {0} {1,4}   {2}' -f $c.t, $c.n, $(if ($c.n -eq $c.want) { 'OK' } else { '!! erwartet ' + $c.want })
+    '  {0} {1,4}   {2}' -f $c.t, $c.n, $(if ($c.n -eq $c.want) { 'OK' } else { '!! expected ' + $c.want })
 }
 
 ''
-'--- muessen DA sein (sonst prueft die Regel nichts) ---'
+'--- must be PRESENT (or the rule checks nothing) ---'
 # These are a positive control - the rule has to still fire on something - and NOT a promise
 # about how much is broken. That distinction was learned the hard way on 2026-08-24: a metadata
 # sweep over 580 entries healed two whole families, and the check went red for the one reason a
@@ -104,10 +104,10 @@ foreach ($c in $checks) {
 # library is still untidy, and that number is meant to fall - it was over 200 before the sweep
 # and 45 after.
 $must = @(
-    @{ t = 'Staffeln mit Release-Namen         '; n = @($rows | Where-Object { $_.Finding -like '*Staffel*' -or $_.Finding -like '*Season*' }).Count; min = 1 },
-    @{ t = 'DuckTales / He-Man (ohne Release)  '; n = ((Count 'DuckTales*') + (Count 'He-Man*')); min = 10 },
-    @{ t = 'Filme, deren ORDNER das Release ist'; n = ((Count 'Tenjo.Tenge*') + (Count 'Starfire*')); min = 3 },
-    @{ t = 'erkannt und trotzdem haesslich     '; n = ((Count 'Lost.S*') + (Count 'die.planeten*')); min = 5 })
+    @{ t = 'seasons with release names         '; n = @($rows | Where-Object { $_.Finding -like '*Staffel*' -or $_.Finding -like '*Season*' }).Count; min = 1 },
+    @{ t = 'DuckTales / He-Man (no release)    '; n = ((Count 'DuckTales*') + (Count 'He-Man*')); min = 10 },
+    @{ t = 'movies whose FOLDER is the release '; n = ((Count 'Tenjo.Tenge*') + (Count 'Starfire*')); min = 3 },
+    @{ t = 'recognised and still ugly          '; n = ((Count 'Lost.S*') + (Count 'die.planeten*')); min = 5 })
 foreach ($c in $must) {
-    '  {0} {1,4}   {2}' -f $c.t, $c.n, $(if ($c.n -ge $c.min) { 'OK' } else { '!! erwartet mindestens ' + $c.min })
+    '  {0} {1,4}   {2}' -f $c.t, $c.n, $(if ($c.n -ge $c.min) { 'OK' } else { '!! expected at least ' + $c.min })
 }

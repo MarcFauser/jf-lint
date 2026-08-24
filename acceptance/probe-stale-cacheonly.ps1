@@ -88,8 +88,8 @@ $alive = @((Invoke-RestMethod (
 $ghostPath = '/does/not/exist/' + [guid]::NewGuid().ToString('N')
 $check = Run $sb2 @($dll, $alive.Path, $ghostPath)
 
-'  Zeilen im Tab               : {0}' -f $live.Rows
-'  davon markiert              : {0}' -f $live.Marked
+'  rows in the tab             : {0}' -f $live.Rows
+'  of those marked             : {0}' -f $live.Marked
 ''
-'  unbekannter Pfad markiert   : {0}' -f $(if ($check.Ghost -like '*ALREADY REMOVED*') { 'OK' } else { '!! ' + $check.Ghost })
-'  lebende Serie NICHT markiert: {0}' -f $(if ($check.Alive -notlike '*ALREADY REMOVED*') { 'OK  (' + $alive.Name + ')' } else { '!! sie wird auch markiert - die Pruefung unterscheidet nicht' })
+'  unknown path is marked      : {0}' -f $(if ($check.Ghost -like '*ALREADY REMOVED*') { 'OK' } else { '!! ' + $check.Ghost })
+'  live series NOT marked      : {0}' -f $(if ($check.Alive -notlike '*ALREADY REMOVED*') { 'OK  (' + $alive.Name + ')' } else { '!! it is marked too - the check does not tell them apart' })

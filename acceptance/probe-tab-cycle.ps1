@@ -53,6 +53,18 @@ public static extern System.IntPtr GetForegroundWindow();
 
     function Tap($vk)
     {
+        # Checked before EVERY key, not once at the start. Activation can be lost mid-run -
+        # anything else taking focus does it - and from that moment the keys land in someone
+        # else's window while this probe goes on recording "the focus did not move". Measured
+        # 2026-08-24 during a full sweep: ONE tab stop instead of five, "right arrow does not
+        # move" as a false failure, and "back in the search box OK after 1 tab(s)" as a false
+        # pass out of the same silence.
+        if ([P5.K]::GetForegroundWindow() -ne $ours)
+        {
+            throw ('keys cannot be delivered here: the window lost the foreground part-way ' +
+                   'through - nothing below would be measured.')
+        }
+
         [P5.K]::keybd_event($vk, 0, 0, [IntPtr]::Zero)
         Start-Sleep -Milliseconds 35
         [P5.K]::keybd_event($vk, 0, $KEYUP, [IntPtr]::Zero)
@@ -153,6 +165,6 @@ finally
 
 $i = 1
 foreach ($s in @($r.Stops)) { '  {0,2}. {1}' -f $i, $s; $i++ }
-'  zurueck in der Suchbox : {0}' -f $(if ($r.BackHome) { 'OK nach ' + @($r.Stops).Count + ' Tabs' } else { '!! nie' })
-'  Pfeil rechts im Toolbar: {0}  ->  {1}  {2}' -f $r.ArrowFrom, $r.ArrowTo,
-    $(if ($r.ArrowFrom -ne $r.ArrowTo) { 'OK' } else { '!! bewegt sich nicht' })
+'  back in the search box : {0}' -f $(if ($r.BackHome) { 'OK after ' + @($r.Stops).Count + ' tab(s)' } else { '!! never' })
+'  right arrow in toolbar : {0}  ->  {1}  {2}' -f $r.ArrowFrom, $r.ArrowTo,
+    $(if ($r.ArrowFrom -ne $r.ArrowTo) { 'OK' } else { '!! it does not move' })

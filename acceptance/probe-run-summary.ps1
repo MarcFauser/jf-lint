@@ -29,26 +29,26 @@ Add-Type -Path $dll[0].FullName
 
 $slot = [JfLint.GroupHeading]::CountSlot
 
-function Zeile([int]$rank, [string]$gruppe, [bool]$platzhalter)
+function MakeRow([int]$rank, [string]$group, [bool]$placeholder)
 {
     $r = [JfLint.Row]::new()
     $r.Rank = $rank
-    $r.Group = $gruppe
-    $r.GroupFormat = $gruppe -replace '\(\d+\)', "($slot)"
-    $r.IsPlaceholder = $platzhalter
+    $r.Group = $group
+    $r.GroupFormat = $group -replace '\(\d+\)', "($slot)"
+    $r.IsPlaceholder = $placeholder
     return $r
 }
 
-function Baue($paare)
+function Summarise($pairs)
 {
-    $liste = [System.Collections.Generic.List[System.Collections.Generic.KeyValuePair[string, System.Collections.Generic.IReadOnlyList[JfLint.IScanRow]]]]::new()
-    foreach ($p in $paare)
+    $list = [System.Collections.Generic.List[System.Collections.Generic.KeyValuePair[string, System.Collections.Generic.IReadOnlyList[JfLint.IScanRow]]]]::new()
+    foreach ($p in $pairs)
     {
         $rows = [System.Collections.Generic.List[JfLint.IScanRow]]::new()
-        foreach ($z in $p.Rows) { $rows.Add($z) }
-        $liste.Add([System.Collections.Generic.KeyValuePair[string, System.Collections.Generic.IReadOnlyList[JfLint.IScanRow]]]::new($p.Tab, $rows))
+        foreach ($item in $p.Rows) { $rows.Add($item) }
+        $list.Add([System.Collections.Generic.KeyValuePair[string, System.Collections.Generic.IReadOnlyList[JfLint.IScanRow]]]::new($p.Tab, $rows))
     }
-    return [JfLint.RunSummary]::Build($liste)
+    return [JfLint.RunSummary]::Build($list)
 }
 
 $fail = 0
@@ -58,53 +58,53 @@ function Check([string]$what, [bool]$ok, [string]$saw)
     else { '  FAILED  {0} - saw: {1}' -f $what, $saw; $script:fail++ }
 }
 
-# --- Fall 1: vier Gruppen, zwei davon leer (der echte Poster-Tab von heute Nacht) ---
+# --- case 1: four groups, two of them empty (the real poster tab from that night) ---
 $poster = @(
-    (Zeile 0 'Zu klein (0)'   $true),
-    (Zeile 1 'Lokal (0)'      $true),
-    (Zeile 2 'Kein Poster (2)' $false), (Zeile 2 'Kein Poster (2)' $false),
-    (Zeile 3 'Quer (3)' $false), (Zeile 3 'Quer (3)' $false), (Zeile 3 'Quer (3)' $false)
+    (MakeRow 0 'Too small (0)'  $true),
+    (MakeRow 1 'Local (0)'      $true),
+    (MakeRow 2 'No poster (2)' $false), (MakeRow 2 'No poster (2)' $false),
+    (MakeRow 3 'Landscape (3)' $false), (MakeRow 3 'Landscape (3)' $false), (MakeRow 3 'Landscape (3)' $false)
 )
-$r = @(Baue @(@{ Tab = 'LocalImage'; Rows = $poster }))
+$r = @(Summarise @(@{ Tab = 'LocalImage'; Rows = $poster }))
 
 $total = @($r | Where-Object { $null -eq $_.Rank })
 Check 'the tab total ignores placeholders' ($total.Count -eq 1 -and $total[0].Count -eq 5) (
-    '{0} Zeile(n), Count={1}' -f $total.Count, $(if ($total.Count) { $total[0].Count } else { '-' }))
+    '{0} row(s), Count={1}' -f $total.Count, $(if ($total.Count) { $total[0].Count } else { '-' }))
 
-$gruppen = @($r | Where-Object { $null -ne $_.Rank } | Sort-Object Rank)
-Check 'all four groups are written, empty ones too' ($gruppen.Count -eq 4) ('{0}' -f $gruppen.Count)
+$groups = @($r | Where-Object { $null -ne $_.Rank } | Sort-Object Rank)
+Check 'all four groups are written, empty ones too' ($groups.Count -eq 4) ('{0}' -f $groups.Count)
 Check 'an empty group is a ZERO, not a gap' (
-    $gruppen[0].Count -eq 0 -and $gruppen[1].Count -eq 0) (
-    '{0}/{1}' -f $gruppen[0].Count, $gruppen[1].Count)
+    $groups[0].Count -eq 0 -and $groups[1].Count -eq 0) (
+    '{0}/{1}' -f $groups[0].Count, $groups[1].Count)
 Check 'the filled groups keep their counts' (
-    $gruppen[2].Count -eq 2 -and $gruppen[3].Count -eq 3) (
-    '{0}/{1}' -f $gruppen[2].Count, $gruppen[3].Count)
+    $groups[2].Count -eq 2 -and $groups[3].Count -eq 3) (
+    '{0}/{1}' -f $groups[2].Count, $groups[3].Count)
 Check 'the label has no number in it' (
-    $gruppen[3].Label -notmatch '\d' -and $gruppen[3].Label -eq 'Quer') $gruppen[3].Label
+    $groups[3].Label -notmatch '\d' -and $groups[3].Label -eq 'Landscape') $groups[3].Label
 
-# --- Fall 2: ein einziger Rang -> nur die Gesamtzahl, keine Untergruppe ---
-# Das ist der Missing-Tab: er gruppiert nach SERIE, alle Zeilen liegen auf Rang 0.
-$missing = @((Zeile 0 'Serie A' $false), (Zeile 0 'Serie B' $false), (Zeile 0 'Serie C' $false))
-$r2 = @(Baue @(@{ Tab = 'Missing'; Rows = $missing }))
+# --- case 2: a single rank -> the total alone, no sub-group ---
+# That is the missing tab: it groups by SERIES, so every row sits on rank 0.
+$missing = @((MakeRow 0 'Series A' $false), (MakeRow 0 'Series B' $false), (MakeRow 0 'Series C' $false))
+$r2 = @(Summarise @(@{ Tab = 'Missing'; Rows = $missing }))
 Check 'one rank yields the total alone' (
     $r2.Count -eq 1 -and $null -eq $r2[0].Rank -and $r2[0].Count -eq 3) (
-    '{0} Zeile(n)' -f $r2.Count)
+    '{0} row(s)' -f $r2.Count)
 
-# --- Fall 3: mehrere Tabs bleiben getrennt ---
-$r3 = @(Baue @(
+# --- case 3: several tabs stay apart ---
+$r3 = @(Summarise @(
     @{ Tab = 'LocalImage'; Rows = $poster },
     @{ Tab = 'Missing'; Rows = $missing }))
 Check 'two tabs stay apart' (
     @($r3 | Where-Object { $_.Tab -eq 'LocalImage' }).Count -eq 5 -and
     @($r3 | Where-Object { $_.Tab -eq 'Missing' }).Count -eq 1) (
-    '{0} gesamt' -f $r3.Count)
+    '{0} in total' -f $r3.Count)
 
-# --- DIE KONTROLLE: ein leerer Tab, der GELAUFEN ist, ergibt eine Null und kein Nichts ---
-# Ohne sie wuerde ein Tab ohne Funde in der Grafik einfach fehlen, was aussieht wie
-# "nicht gemessen" und genau die Aussage ist, die nicht verlorengehen darf.
-$r4 = @(Baue @(@{ Tab = 'Stale'; Rows = @() }))
+# --- THE CONTROL: a tab that RAN and found nothing is a zero, not an absence ---
+# Without it a tab with no findings would simply be missing from the graph, which reads as
+# "not measured" - and that is exactly the statement that must not be lost.
+$r4 = @(Summarise @(@{ Tab = 'Stale'; Rows = @() }))
 Check 'a tab that ran and found nothing is a zero' (
-    $r4.Count -eq 1 -and $r4[0].Count -eq 0) ('{0} Zeile(n)' -f $r4.Count)
+    $r4.Count -eq 1 -and $r4[0].Count -eq 0) ('{0} row(s)' -f $r4.Count)
 
 ''
 if ($fail -eq 0) { '  PASSED' } else { '  {0} CHECK(S) FAILED' -f $fail; exit 1 }

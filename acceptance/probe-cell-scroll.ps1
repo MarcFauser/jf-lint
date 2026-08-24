@@ -32,7 +32,7 @@ $sb = {
     $rows = [System.Collections.ObjectModel.ObservableCollection[object]]::new()
     1..40 | ForEach-Object {
         $rows.Add([pscustomobject]@{
-            Series = "Serie $_"
+            Series = "Series $_"
             Finding = "S01E{0:00} - Fassung 1 von 2" -f $_
             Path = "/a/very/long/path/that/does/not/fit/on/screen/at/all/episode-$_.mkv"
         })
@@ -101,7 +101,7 @@ $sb = {
     $sv = Viewer $grid
     $sv.ScrollToHorizontalOffset(0)
     $grid.UpdateLayout()
-    $vorher = $sv.HorizontalOffset
+    $before = $sv.HorizontalOffset
 
     $row = $grid.ItemContainerGenerator.ContainerFromIndex(0)
     $cell = CellOf $row 2      # die Path-Spalte
@@ -110,9 +110,9 @@ $sb = {
 
     [pscustomobject]@{
         Suppress = [bool]$suppress
-        Vorher = [math]::Round($vorher, 1)
-        Nachher = [math]::Round($sv.HorizontalOffset, 1)
-        Breite = [math]::Round($sv.ExtentWidth - $sv.ViewportWidth, 1)
+        Before = [math]::Round($before, 1)
+        After = [math]::Round($sv.HorizontalOffset, 1)
+        Width = [math]::Round($sv.ExtentWidth - $sv.ViewportWidth, 1)
     }
 }
 
@@ -127,23 +127,23 @@ function Run($suppress) {
     $out[-1]
 }
 
-$ohne = Run $false
-$mit  = Run $true
+$without = Run $false
+$with  = Run $true
 
-'  {0,-22} {1,8} {2,8} {3,10}' -f 'Lauf', 'vorher', 'nachher', 'scrollbar'
-'  {0,-22} {1,8} {2,8} {3,10}' -f 'ohne Handler', $ohne.Vorher, $ohne.Nachher, $ohne.Breite
-'  {0,-22} {1,8} {2,8} {3,10}' -f 'mit Handler', $mit.Vorher, $mit.Nachher, $mit.Breite
+'  {0,-22} {1,8} {2,8} {3,10}' -f 'run', 'before', 'after', 'scrollbar'
+'  {0,-22} {1,8} {2,8} {3,10}' -f 'without handler', $without.Before, $without.After, $without.Width
+'  {0,-22} {1,8} {2,8} {3,10}' -f 'with handler', $with.Before, $with.After, $with.Width
 ''
 
 $fail = 0
-if ($ohne.Breite -gt 1) { '  ok      the table can scroll at all ({0} px)' -f $ohne.Breite }
+if ($without.Width -gt 1) { '  ok      the table can scroll at all ({0} px)' -f $without.Width }
 else { '  FAILED  nothing to scroll - the probe proves nothing'; $fail++ }
 
-if ($ohne.Nachher -gt $ohne.Vorher) { '  ok      without the handler it jumps right ({0} px)' -f ($ohne.Nachher - $ohne.Vorher) }
+if ($without.After -gt $without.Before) { '  ok      without the handler it jumps right ({0} px)' -f ($without.After - $without.Before) }
 else { '  FAILED  the complaint did not reproduce'; $fail++ }
 
-if ($mit.Nachher -eq $mit.Vorher) { '  ok      with the handler it stays put' }
-else { '  FAILED  it still moved by {0} px' -f ($mit.Nachher - $mit.Vorher); $fail++ }
+if ($with.After -eq $with.Before) { '  ok      with the handler it stays put' }
+else { '  FAILED  it still moved by {0} px' -f ($with.After - $with.Before); $fail++ }
 
 ''
 if ($fail -eq 0) { '  PASSED' } else { '  {0} CHECK(S) FAILED' -f $fail; exit 1 }

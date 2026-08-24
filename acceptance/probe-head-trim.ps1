@@ -35,28 +35,28 @@ $sb = {
     Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
     Add-Type -Path $dllPath
 
-    # Platzhalter statt echter Namen - dieses Repo soll veroeffentlicht werden koennen.
-    $lang = '/_jellyfin.example/library-mnt/nas-example/Disk 1 - 18 TB/Movies/1080p/3.Engel.fuer.Charlie.2019.German.DTS.DL.1080p.BluRay.x265-HDSource'
-    $kurz = '/Movies/Up.2009'
+    # Placeholders rather than the real names - this repo has to be publishable.
+    $long = '/_jellyfin.example/library-mnt/nas-example/Disk 1 - 18 TB/Movies/1080p/3.Engel.fuer.Charlie.2019.German.DTS.DL.1080p.BluRay.x265-HDSource'
+    $short = '/Movies/Up.2009'
 
-    $zelle = [JfLint.Ui.HeadTrimText]::new()
-    $zelle.FontSize = 12
-    $zelle.FullText = $lang
+    $cell = [JfLint.Ui.HeadTrimText]::new()
+    $cell.FontSize = 12
+    $cell.FullText = $long
 
-    $rahmen = [System.Windows.Controls.Border]::new()
-    $rahmen.HorizontalAlignment = 'Left'
-    $rahmen.Background = [System.Windows.Media.Brushes]::White
-    $rahmen.BorderBrush = [System.Windows.Media.Brushes]::LightGray
-    $rahmen.BorderThickness = [System.Windows.Thickness]::new(1)
-    $rahmen.Child = $zelle
+    $frame = [System.Windows.Controls.Border]::new()
+    $frame.HorizontalAlignment = 'Left'
+    $frame.Background = [System.Windows.Media.Brushes]::White
+    $frame.BorderBrush = [System.Windows.Media.Brushes]::LightGray
+    $frame.BorderThickness = [System.Windows.Thickness]::new(1)
+    $frame.Child = $cell
 
-    $stapel = [System.Windows.Controls.StackPanel]::new()
-    $stapel.Background = [System.Windows.Media.Brushes]::White
-    $stapel.Margin = [System.Windows.Thickness]::new(8)
-    $null = $stapel.Children.Add($rahmen)   # gibt den Index zurueck und wuerde sonst mit ausgegeben
+    $stack = [System.Windows.Controls.StackPanel]::new()
+    $stack.Background = [System.Windows.Media.Brushes]::White
+    $stack.Margin = [System.Windows.Thickness]::new(8)
+    $null = $stack.Children.Add($frame)   # returns the index, which would otherwise be printed
 
     $w = [System.Windows.Window]::new()
-    $w.Content = $stapel
+    $w.Content = $stack
     $w.Width = 1100
     $w.SizeToContent = 'Height'
     $w.Left = -10000
@@ -74,80 +74,80 @@ $sb = {
 
     # An independent measurement: this must NOT reuse the control's own arithmetic, or it
     # would only prove that the control agrees with itself.
-    function Breite([string]$s)
+    function Width([string]$s)
     {
         $ft = [System.Windows.Media.FormattedText]::new(
             $s, [System.Globalization.CultureInfo]::CurrentUICulture,
             [System.Windows.FlowDirection]::LeftToRight,
             [System.Windows.Media.Typeface]::new(
-                $zelle.FontFamily, $zelle.FontStyle, $zelle.FontWeight, $zelle.FontStretch),
-            $zelle.FontSize, [System.Windows.Media.Brushes]::Black,
-            [System.Windows.Media.VisualTreeHelper]::GetDpi($zelle).PixelsPerDip)
+                $cell.FontFamily, $cell.FontStyle, $cell.FontWeight, $cell.FontStretch),
+            $cell.FontSize, [System.Windows.Media.Brushes]::Black,
+            [System.Windows.Media.VisualTreeHelper]::GetDpi($cell).PixelsPerDip)
         return $ft.WidthIncludingTrailingWhitespace
     }
 
-    function Bei([double]$breite)
+    function At([double]$width)
     {
-        $rahmen.Width = $breite
+        $frame.Width = $width
         Layout
-        return $zelle.Text
+        return $cell.Text
     }
 
-    # Die weite Breite wird GEMESSEN, nicht geraten. Eine feste Zahl waere eine stille
-    # Abhaengigkeit vom Beispieltext: wird der einmal laenger, kuerzt die Kontrolle doch, und
-    # "ein Text der passt bleibt unberuehrt" liefe gegen einen Text, der gar nicht passt.
-    $weit = [math]::Ceiling((Breite $lang) + 20)
+    # The wide width is MEASURED, not guessed. A fixed number would be a silent dependency
+    # on the sample text: make that longer one day and the control trims after all, so
+    # "a text that fits is left alone" would run against a text that does not fit.
+    $wide = [math]::Ceiling((Width $long) + 20)
 
-    $ergebnis = [ordered]@{}
-    $ergebnis['lang'] = $lang
-    $ergebnis['kurz'] = $kurz
-    $ergebnis['weit'] = $weit
-    $ergebnis['b400'] = Bei 400
-    $ergebnis['b700'] = Bei 700
-    $ergebnis['b400b'] = Bei 400          # zurueck: dieselbe Breite muss dasselbe ergeben
-    $ergebnis['bWeit'] = Bei $weit        # breiter als der Text -> darf NICHT kuerzen
-    $ergebnis['w400'] = Breite $ergebnis['b400']
-    $ergebnis['w700'] = Breite $ergebnis['b700']
+    $result = [ordered]@{}
+    $result['long'] = $long
+    $result['short'] = $short
+    $result['wide'] = $wide
+    $result['b400'] = At 400
+    $result['b700'] = At 700
+    $result['b400b'] = At 400          # back again: the same width must give the same
+    $result['bWide'] = At $wide        # wider than the text -> must NOT trim
+    $result['w400'] = Width $result['b400']
+    $result['w700'] = Width $result['b700']
 
-    # Ein Zeilencontainer wird wiederverwendet: neuer Wert, unveraenderte Breite.
-    $null = Bei 400
-    $zelle.FullText = $kurz
+    # A row container gets recycled: new value, unchanged width.
+    $null = At 400
+    $cell.FullText = $short
     Layout
-    $ergebnis['recycelt'] = $zelle.Text
+    $result['recycled'] = $cell.Text
 
-    # Das Bild zeigt alle drei Breiten untereinander - eine allein saehe bei jeder
-    # Kuerzungsart gleich aus, und die Frage ist ja gerade, ob es der Spalte folgt.
-    $stapel.Children.Clear()
-    foreach ($breite in 400, 700, $weit)
+    # The image shows all three widths below one another - a single one would look the same
+    # whichever way it trimmed, and the question is precisely whether it follows the column.
+    $stack.Children.Clear()
+    foreach ($width in 400, 700, $wide)
     {
-        $kopf = [System.Windows.Controls.TextBlock]::new()
-        $kopf.Text = "$breite px"
-        $kopf.FontSize = 10
-        $kopf.Foreground = [System.Windows.Media.Brushes]::Gray
-        $kopf.Margin = [System.Windows.Thickness]::new(0, 6, 0, 2)
-        $null = $stapel.Children.Add($kopf)
+        $header = [System.Windows.Controls.TextBlock]::new()
+        $header.Text = "$width px"
+        $header.FontSize = 10
+        $header.Foreground = [System.Windows.Media.Brushes]::Gray
+        $header.Margin = [System.Windows.Thickness]::new(0, 6, 0, 2)
+        $null = $stack.Children.Add($header)
 
         $z = [JfLint.Ui.HeadTrimText]::new()
         $z.FontSize = 12
-        $z.FullText = $lang
+        $z.FullText = $long
 
         $b = [System.Windows.Controls.Border]::new()
         $b.HorizontalAlignment = 'Left'
-        $b.Width = $breite
+        $b.Width = $width
         $b.Background = [System.Windows.Media.Brushes]::White
         $b.BorderBrush = [System.Windows.Media.Brushes]::LightGray
         $b.BorderThickness = [System.Windows.Thickness]::new(1)
         $b.Child = $z
-        $null = $stapel.Children.Add($b)
+        $null = $stack.Children.Add($b)
     }
 
     Layout
 
     $scale = 2
     $rtb = [System.Windows.Media.Imaging.RenderTargetBitmap]::new(
-        [int](($stapel.ActualWidth + 8) * $scale), [int](($stapel.ActualHeight + 8) * $scale),
+        [int](($stack.ActualWidth + 8) * $scale), [int](($stack.ActualHeight + 8) * $scale),
         96 * $scale, 96 * $scale, [System.Windows.Media.PixelFormats]::Pbgra32)
-    $rtb.Render($stapel)
+    $rtb.Render($stack)
     $enc = [System.Windows.Media.Imaging.PngBitmapEncoder]::new()
     $enc.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($rtb))
     $fs = [System.IO.File]::Create($png)
@@ -155,7 +155,7 @@ $sb = {
     $fs.Close()
 
     $w.Close()
-    return [pscustomobject]$ergebnis
+    return [pscustomobject]$result
 }
 
 $tmp = Join-Path $root 'tmp'
@@ -187,34 +187,34 @@ function Check([string]$what, [bool]$ok, [string]$saw)
     else { '  FAILED  {0} - saw: {1}' -f $what, $saw; $script:fail++ }
 }
 
-# DIE KONTROLLE ZUERST. Ohne sie besteht auch eine Zelle, die immer kuerzt.
-Check 'a text that fits is left alone' ($r.bWeit -eq $r.lang) $r.bWeit
-Check 'a short value is left alone'    ($r.recycelt -eq $r.kurz) $r.recycelt
+# THE CONTROL FIRST. Without it a cell that always trims would pass as well.
+Check 'a text that fits is left alone' ($r.bWide -eq $r.long) $r.bWide
+Check 'a short value is left alone'    ($r.recycled -eq $r.short) $r.recycled
 
 Check 'too long: the ellipsis is in FRONT' ($r.b400.StartsWith($dots)) $r.b400
 Check 'too long: the END survives' (
-    $r.lang.EndsWith($r.b400.Substring(1), [StringComparison]::Ordinal)) $r.b400
+    $r.long.EndsWith($r.b400.Substring(1), [StringComparison]::Ordinal)) $r.b400
 Check 'and the last folder is readable' ($r.b400.EndsWith('x265-HDSource')) $r.b400
 
-# Es muss wirklich passen - unabhaengig nachgemessen, nicht die Rechnung der Zelle geglaubt.
+# It has to really fit - measured independently, not taking the cell's own arithmetic on trust.
 Check 'the fitted text really fits 400' ($r.w400 -le 400) ('{0:F1} px' -f $r.w400)
 Check 'the fitted text really fits 700' ($r.w700 -le 700) ('{0:F1} px' -f $r.w700)
 
-# Und es haengt an der Breite, nicht an einer festen Zahl von Zeichen.
+# And it hangs on the width, not on a fixed number of characters.
 Check 'wider shows MORE of the front' ($r.b700.Length -gt $r.b400.Length) (
-    '{0} vs {1} Zeichen' -f $r.b700.Length, $r.b400.Length)
+    '{0} vs {1} characters' -f $r.b700.Length, $r.b400.Length)
 Check 'wider is still a suffix' (
-    $r.lang.EndsWith($r.b700.Substring(1), [StringComparison]::Ordinal)) $r.b700
+    $r.long.EndsWith($r.b700.Substring(1), [StringComparison]::Ordinal)) $r.b700
 Check 'narrowing back gives the same again' ($r.b400b -eq $r.b400) $r.b400b
 
-# Und die Probe selbst: waere der Text kurz genug, saehe alles oben gleich aus.
-Check 'the sample really is too long' ($r.b400.Length -lt $r.lang.Length) (
-    '{0} von {1} Zeichen' -f $r.b400.Length, $r.lang.Length)
+# And the sample itself: were the text short enough, everything above would look the same.
+Check 'the sample really is too long' ($r.b400.Length -lt $r.long.Length) (
+    '{0} of {1} characters' -f $r.b400.Length, $r.long.Length)
 
 ''
 '  400 px : {0}' -f $r.b400
 '  700 px : {0}' -f $r.b700
-'  {0} px : {1}' -f $r.weit, $r.bWeit
-'  Bild   : {0}' -f $png
+'  {0} px : {1}' -f $r.wide, $r.bWide
+'  image  : {0}' -f $png
 ''
 if ($fail -eq 0) { '  PASSED' } else { '  {0} CHECK(S) FAILED' -f $fail; exit 1 }

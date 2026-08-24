@@ -100,8 +100,8 @@ $sb = {
         return @(@($v) | Where-Object { $_ -is [JfLint.Row] } | ForEach-Object { $_.Series })
     }
 
-    $vorGruppen = GroupOrder $view
-    $vorZeilen = RowOrder $view
+    $groupsBefore = GroupOrder $view
+    $rowsBefore = RowOrder $view
 
     if ($useGridSort) {
         $null = [JfLint.Ui.GridSort]::Apply($grid, $col)
@@ -114,10 +114,10 @@ $sb = {
     }
 
     [pscustomobject]@{
-        GruppenVorher = $vorGruppen
-        GruppenNachher = GroupOrder $view
-        ZeilenVorher = $vorZeilen
-        ZeilenNachher = RowOrder $view
+        GroupsBefore = $groupsBefore
+        GroupsAfter = GroupOrder $view
+        RowsBefore = $rowsBefore
+        RowsAfter = RowOrder $view
     }
 }
 
@@ -142,19 +142,19 @@ $fail = 0
 
 # The line before the verdict: were there rows to sort in the first place?
 foreach ($r in @(@{ N = 'WPF'; R = $wpf }, @{ N = 'GridSort'; R = $ours })) {
-    if (@($r.R.ZeilenVorher).Count -ne 4 -or @($r.R.GruppenVorher).Count -ne 2) {
+    if (@($r.R.RowsBefore).Count -ne 4 -or @($r.R.GroupsBefore).Count -ne 2) {
         '  FAILED  {0}: the table did not hold 4 rows in 2 groups to begin with' -f $r.N
         $fail++
     }
 }
 
-'  {0,-10} Gruppen vorher : {1}' -f 'WPF', ($wpf.GruppenVorher -join '  |  ')
-'  {0,-10} Gruppen nachher: {1}' -f 'WPF', ($wpf.GruppenNachher -join '  |  ')
-'  {0,-10} Gruppen nachher: {1}' -f 'GridSort', ($ours.GruppenNachher -join '  |  ')
+'  {0,-10} groups before : {1}' -f 'WPF', ($wpf.GroupsBefore -join '  |  ')
+'  {0,-10} groups after  : {1}' -f 'WPF', ($wpf.GroupsAfter -join '  |  ')
+'  {0,-10} groups after  : {1}' -f 'GridSort', ($ours.GroupsAfter -join '  |  ')
 ''
 
 # 1. The control: WPF on its own MUST move the groups, or this probe tests nothing.
-if (($wpf.GruppenVorher -join '|') -ne ($wpf.GruppenNachher -join '|')) {
+if (($wpf.GroupsBefore -join '|') -ne ($wpf.GroupsAfter -join '|')) {
     '  ok      the complaint reproduces: WPF re-orders the groups'
 }
 else {
@@ -163,17 +163,17 @@ else {
 }
 
 # 2. The fix: the groups stay exactly where the rows put them.
-if (($ours.GruppenVorher -join '|') -eq ($ours.GruppenNachher -join '|')) {
+if (($ours.GroupsBefore -join '|') -eq ($ours.GroupsAfter -join '|')) {
     '  ok      GridSort keeps the group order'
 }
 else {
-    '  FAILED  GridSort moved the groups too: {0}' -f ($ours.GruppenNachher -join ' | ')
+    '  FAILED  GridSort moved the groups too: {0}' -f ($ours.GroupsAfter -join ' | ')
     $fail++
 }
 
 # 3. And it still sorts. A fix that quietly stopped sorting would pass check 2.
-if (($ours.ZeilenVorher -join '|') -ne ($ours.ZeilenNachher -join '|')) {
-    '  ok      the rows below did re-order: {0}' -f ($ours.ZeilenNachher -join ', ')
+if (($ours.RowsBefore -join '|') -ne ($ours.RowsAfter -join '|')) {
+    '  ok      the rows below did re-order: {0}' -f ($ours.RowsAfter -join ', ')
 }
 else {
     '  FAILED  nothing sorted at all - the rows are in their original order'
@@ -181,13 +181,13 @@ else {
 }
 
 # 4. Within each group, ascending. Rank first must not disturb the column sort.
-$erste = @($ours.ZeilenNachher)[0..1]
-$zweite = @($ours.ZeilenNachher)[2..3]
-if (($erste -join '|') -eq 'Xray|Yankee' -and ($zweite -join '|') -eq 'Alpha|Bravo') {
+$first = @($ours.RowsAfter)[0..1]
+$second = @($ours.RowsAfter)[2..3]
+if (($first -join '|') -eq 'Xray|Yankee' -and ($second -join '|') -eq 'Alpha|Bravo') {
     '  ok      sorted within each group, not across them'
 }
 else {
-    '  FAILED  rows within the groups are wrong: {0}' -f ($ours.ZeilenNachher -join ', ')
+    '  FAILED  rows within the groups are wrong: {0}' -f ($ours.RowsAfter -join ', ')
     $fail++
 }
 
