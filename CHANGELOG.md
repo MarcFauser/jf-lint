@@ -233,6 +233,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   would report thirty thousand of them as findings.
 
 ### Changed
+- **`check-ghosts.ps1` and `check-flatten.ps1` speak English, like everything else here.** They
+  were the last two files with German output, and the identifiers went with it — `Sekunden`,
+  `Zeilen`, `Summe`, `$laut`/`$leise`, `Serien`/`Ordner`, `$serienJeRang`. A translation is
+  worth nothing if the numbers move, so both were run before and after and compared: flatten
+  102/102 rows, 0 and 0 exclusive, 2 series / 45 folders against 100 / 4,172; ghosts 47,820
+  walked, 47,820 live, 0 ghosts, control at 100 %. Only the labels changed.
+  Checked the way that rule says to, because the obvious ways do not work: a substring search
+  finds `der` inside *folder*, and an umlaut search misses `Zeilen` and `Ordner` entirely. So a
+  word-boundary list of umlaut-free German words, a separate scan for `[äöüßÄÖÜ]`, and the
+  identifiers listed on their own — with a German test string as the positive control, since a
+  scan that matches nothing looks exactly like a clean file.
+  `git diff --ignore-all-space` reports the same 44 lines as `git diff`, so no line ending was
+  rewritten on the way. And nothing imports either file (0 references, against 5 for
+  `assert-fresh-build` as the control), so running the two of them is the whole verification.
+  Number formatting is untouched: `24,3 s` still follows the machine's locale. That is display
+  rather than data, and the rule about invariant formats is about what gets stored or passed on.
 - **A path column too narrow for its value now loses its START, not its end.** Every row of one
   library begins with the same hundred characters — mount point, share, disk — and what tells the
   rows apart sits behind all of it, so trimming the end cut away the only part worth reading.

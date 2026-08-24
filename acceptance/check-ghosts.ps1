@@ -27,7 +27,7 @@ $walk = (Invoke-WebRequest -Uri ($u +
     '/Items?Recursive=true&IncludeItemTypes=Series,Season,Episode,Movie,Folder&Fields=Path&Limit=200000') `
     -Headers $h -UseBasicParsing).Content | ConvertFrom-Json
 $items = @($walk.Items)
-'  durchlaufen : {0} Eintraege in {1:N1} s' -f $items.Count, $watch.Elapsed.TotalSeconds
+'  walked : {0} entries in {1:N1} s' -f $items.Count, $watch.Elapsed.TotalSeconds
 
 # 150 per request: 33 characters an id, and a URL has a length limit. Asked by id, which
 # is answered from the database - the same question the ghosts fail.
@@ -41,7 +41,7 @@ for ($i = 0; $i -lt $items.Count; $i += $size) {
         -Headers $h -UseBasicParsing).Content | ConvertFrom-Json
     foreach ($a in @($answer.Items)) { $null = $live.Add($a.Id) }
     if ((($i / $size) % 40) -eq 0) {
-        Write-Host ('    ... {0} von {1} Blöcken' -f [int]($i / $size), $batches)
+        Write-Host ('    ... {0} of {1} batches' -f [int]($i / $size), $batches)
     }
 }
 
@@ -52,18 +52,18 @@ $watch.Stop()
 '  walked : {0}' -f $items.Count
 '  live   : {0}' -f $live.Count
 '  ghosts : {0}' -f $ghosts.Count
-'  gemessen in {0:N1} s' -f $watch.Elapsed.TotalSeconds
+'  measured in {0:N1} s' -f $watch.Elapsed.TotalSeconds
 ''
 if ($ghosts.Count -gt 0) {
-    '  Die Geister, nach Typ:'
+    '  The ghosts, by type:'
     $ghosts | Group-Object Type | ForEach-Object { '    {0,-8} {1,5}' -f $_.Name, $_.Count }
-    '  Beispiele:'
+    '  Examples:'
     $ghosts | Select-Object -First 8 | ForEach-Object {
-        '    {0,-8} {1}' -f $_.Type, $(if ($_.PSObject.Properties['Path'] -and $_.Path) { $_.Path } else { '(ohne Pfad) ' + $_.Name })
+        '    {0,-8} {1}' -f $_.Type, $(if ($_.PSObject.Properties['Path'] -and $_.Path) { $_.Path } else { '(no path) ' + $_.Name })
     }
 }
 
 # The positive control: this measurement has to be able to find a live entry. If the id
 # route answered nothing at all, every row would look like a ghost.
-'  Kontrolle: von {0} befragten Ids kamen {1} zurueck ({2:P1})' -f $items.Count, $live.Count,
+'  control: {0} id(s) asked, {1} came back ({2:P1})' -f $items.Count, $live.Count,
     $(if ($items.Count) { $live.Count / $items.Count } else { 0 })

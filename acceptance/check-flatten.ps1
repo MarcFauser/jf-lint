@@ -44,8 +44,8 @@ $sb = {
     $rows = @($s.Run('flatten', $st, $o)) | Where-Object { -not $_.IsPlaceholder }
     $w.Stop()
     [pscustomobject]@{
-        Sekunden = [math]::Round($w.Elapsed.TotalSeconds, 1)
-        Zeilen = @($rows | ForEach-Object { '{0}|{1}|{2}' -f $_.Rank, $_.Series, $_.Finding }) | Sort-Object
+        Seconds = [math]::Round($w.Elapsed.TotalSeconds, 1)
+        Rows = @($rows | ForEach-Object { '{0}|{1}|{2}' -f $_.Rank, $_.Series, $_.Finding }) | Sort-Object
         Fallbacks = @($st.Fallbacks).Count
     }
 }
@@ -67,47 +67,47 @@ $own = Run 3
 # The comparison below is trivially true when both sides are empty, and so is every check
 # that follows. A control on the VERDICT proves the judgement works; it says nothing about
 # whether data was put in front of it. So the line is checked before anything is judged.
-if (@($route.Zeilen).Count -eq 0 -or @($own.Zeilen).Count -eq 0) {
-    '  FEHLER  eine der beiden Stufen lieferte gar keine Zeilen ({0} / {1}) -' -f @($route.Zeilen).Count, @($own.Zeilen).Count
-    '          der Vergleich waere leer und trotzdem gruen.'
+if (@($route.Rows).Count -eq 0 -or @($own.Rows).Count -eq 0) {
+    '  FAILED  one of the two stages returned no rows at all ({0} / {1}) -' -f @($route.Rows).Count, @($own.Rows).Count
+    '          the comparison would be empty and green all the same.'
     exit 1
 }
 
-'  ueber die Plugin-Route : {0,3} Zeilen in {1,5:N1} s   (Rueckfaelle {2})' -f @($route.Zeilen).Count, $route.Sekunden, $route.Fallbacks
-'  hier gerechnet         : {0,3} Zeilen in {1,5:N1} s   (Rueckfaelle {2})' -f @($own.Zeilen).Count, $own.Sekunden, $own.Fallbacks
+'  via the plugin route : {0,3} row(s) in {1,5:N1} s   (fallbacks {2})' -f @($route.Rows).Count, $route.Seconds, $route.Fallbacks
+'  computed here        : {0,3} row(s) in {1,5:N1} s   (fallbacks {2})' -f @($own.Rows).Count, $own.Seconds, $own.Fallbacks
 ''
 
-$onlyRoute = @(@($route.Zeilen) | Where-Object { $_ -notin @($own.Zeilen) })
-$onlyOwn = @(@($own.Zeilen) | Where-Object { $_ -notin @($route.Zeilen) })
+$onlyRoute = @(@($route.Rows) | Where-Object { $_ -notin @($own.Rows) })
+$onlyOwn = @(@($own.Rows) | Where-Object { $_ -notin @($route.Rows) })
 
-'  nur von der Route   : {0}' -f $onlyRoute.Count
-'  nur hier gerechnet  : {0}' -f $onlyOwn.Count
+'  only from the route  : {0}' -f $onlyRoute.Count
+'  only computed here   : {0}' -f $onlyOwn.Count
 @($onlyRoute + $onlyOwn) | Select-Object -First 6 | ForEach-Object { '    ' + $_ }
 ''
-'  beide Wege gleich   : {0}' -f $(if ($onlyRoute.Count -eq 0 -and $onlyOwn.Count -eq 0) { 'OK' } else { '!! sie widersprechen sich' })
-'  Route meldet keinen Rueckfall : {0}' -f $(if ($route.Fallbacks -eq 0) { 'OK' } else { '!! das Plugin hat nicht geantwortet' })
-'  Stufe 3 meldet einen          : {0}' -f $(if ($own.Fallbacks -gt 0) { 'OK' } else { '!! dann hat die Messung nicht Stufe 3 gemessen' })
+'  both ways agree      : {0}' -f $(if ($onlyRoute.Count -eq 0 -and $onlyOwn.Count -eq 0) { 'OK' } else { '!! they contradict each other' })
+'  the route reports no fallback : {0}' -f $(if ($route.Fallbacks -eq 0) { 'OK' } else { '!! the plugin did not answer' })
+'  stage 3 reports one           : {0}' -f $(if ($own.Fallbacks -gt 0) { 'OK' } else { '!! then the measurement did not measure stage 3' })
 
 # The finding is only worth something if it still finds something. Floors rather than exact
 # numbers, because flattening one series is supposed to make them drop.
-function Summe($zeilen, $rang) {
-    $serien = 0
-    $ordner = 0
-    foreach ($z in @($zeilen)) {
-        $teile = @($z -split '\|')
-        if ([int]$teile[0] -ne $rang) { continue }
-        $serien++
+function Tally($rows, $rank) {
+    $series = 0
+    $folders = 0
+    foreach ($line in @($rows)) {
+        $parts = @($line -split '\|')
+        if ([int]$parts[0] -ne $rank) { continue }
+        $series++
 
         # Only the FINDING half. Matching the whole line took the first number anywhere in it,
         # and "Persona 5 The Animation" contributed a 5 instead of its 26 - the sum came out
         # 235 against 261 and still passed the floor, which is how a wrong number survives.
-        if ($teile[-1] -match '(\d+)') { $ordner += [int]$Matches[1] }
+        if ($parts[-1] -match '(\d+)') { $folders += [int]$Matches[1] }
     }
-    return [pscustomobject]@{ Serien = $serien; Ordner = $ordner }
+    return [pscustomobject]@{ Series = $series; Folders = $folders }
 }
 
-$laut = Summe $route.Zeilen 0
-$leise = Summe $route.Zeilen 1
+$loud = Tally $route.Rows 0
+$quiet = Tally $route.Rows 1
 ''
 # A floor of 1, not of 10/200 as when this was written. The two groups age in opposite
 # directions and only one of them is a promise worth keeping.
@@ -123,20 +123,20 @@ $leise = Summe $route.Zeilen 1
 #
 # When rank 0 reaches 0 this control has nothing left to prove and should be replaced by a
 # made-up case rather than lowered again: a floor of 0 cannot fail.
-'  Rang 0, von Jellyfin verhauen : {0,3} Serien, {1,4} Ordner   {2}' -f $laut.Serien, $laut.Ordner,
-    $(if ($laut.Serien -ge 1 -and $laut.Ordner -ge 1) { 'OK' } else { '!! erwartet mindestens 1 Serie und 1 Ordner' })
-'  Rang 1, nur unaufgeraeumt     : {0,3} Serien, {1,4} Ordner   {2}' -f $leise.Serien, $leise.Ordner,
-    $(if ($leise.Serien -ge 50 -and $leise.Ordner -ge 2000) { 'OK' } else { '!! erwartet mindestens 50 Serien und 2000 Ordner' })
+'  rank 0, Jellyfin got it wrong : {0,3} series, {1,4} folders   {2}' -f $loud.Series, $loud.Folders,
+    $(if ($loud.Series -ge 1 -and $loud.Folders -ge 1) { 'OK' } else { '!! at least 1 series and 1 folder expected' })
+'  rank 1, merely untidy         : {0,3} series, {1,4} folders   {2}' -f $quiet.Series, $quiet.Folders,
+    $(if ($quiet.Series -ge 50 -and $quiet.Folders -ge 2000) { 'OK' } else { '!! at least 50 series and 2000 folders expected' })
 
 # The one that breaks quietly: a series must be in exactly ONE group. The rank 0 releases
 # have the structure as well, so they are excluded from rank 1 by hand - and nothing else
 # would notice if that stopped working.
-$serienJeRang = @{}
-foreach ($z in @($route.Zeilen)) {
-    $teile = @($z -split '\|')
-    $name = $teile[1]
-    if (-not $serienJeRang.ContainsKey($name)) { $serienJeRang[$name] = @() }
-    $serienJeRang[$name] += [int]$teile[0]
+$ranksBySeries = @{}
+foreach ($line in @($route.Rows)) {
+    $parts = @($line -split '\|')
+    $name = $parts[1]
+    if (-not $ranksBySeries.ContainsKey($name)) { $ranksBySeries[$name] = @() }
+    $ranksBySeries[$name] += [int]$parts[0]
 }
-$beides = @($serienJeRang.Keys | Where-Object { @($serienJeRang[$_] | Sort-Object -Unique).Count -gt 1 })
-'  keine Serie in beiden Gruppen : {0}' -f $(if ($beides.Count -eq 0) { 'OK' } else { '!! ' + ($beides -join ', ') })
+$inBoth = @($ranksBySeries.Keys | Where-Object { @($ranksBySeries[$_] | Sort-Object -Unique).Count -gt 1 })
+'  no series in both groups      : {0}' -f $(if ($inBoth.Count -eq 0) { 'OK' } else { '!! ' + ($inBoth -join ', ') })
