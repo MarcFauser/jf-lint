@@ -354,31 +354,82 @@ $plain = @($r.Runs | Where-Object { $_.Key -eq 'Tab' })[0]
 #
 # A step without activation is not a failure and not a pass - it is not a measurement, and the
 # count of them is printed so "OK" never quietly means "one step out of three".
+#
+# THREE outcomes per line, not two, and the marker matters as much as the words. '!!' is what
+# the harness reads as a finding, so it belongs on a measured failure and nowhere else.
+# Measured 2026-08-24 over three consecutive standalone runs: this probe came out "stuck",
+# "not active - nothing measured" and clean, in that order, because whether its window holds
+# the foreground depends on what else the desktop is doing. Two of those three printed '!!'
+# and were reported as defects in the tool. They were reports about the desktop.
+$states = [System.Collections.Generic.List[string]]::new()
+
+function Say([string] $label, [hashtable] $verdict)
+{
+    $states.Add($verdict.State)
+    '  {0,-29} : {1}' -f $label, $verdict.Text
+}
+
 function Verdict($steps)
 {
     $live = @($steps | Where-Object { $_.Active })
-    if ($live.Count -eq 0) { return '!! the window was not active for a single step - nothing measured' }
+    if ($live.Count -eq 0) {
+        return @{ State = 'unmeasured'; Text = '-- the window was not active for a single step, nothing measured' } }
 
     $note = if ($live.Count -lt $steps.Count) {
         ' ({0} of {1} steps skipped, the window was not active)' -f ($steps.Count - $live.Count), $steps.Count
     } else { '' }
 
-    if (@($live | Where-Object { $_.To -ne $_.From }).Count -eq $live.Count) { return 'OK' + $note }
-    return '!! stuck' + $note
+    if (@($live | Where-Object { $_.To -ne $_.From }).Count -eq $live.Count) {
+        return @{ State = 'ok'; Text = 'OK' + $note } }
+    return @{ State = 'fail'; Text = '!! stuck' + $note }
 }
 
-'  Ctrl+Tab moves on           : {0}' -f (Verdict $fwd)
-'  Ctrl+Shift+Tab moves back   : {0}' -f (Verdict $back)
-'  plain Tab keeps the tab     : {0}' -f $(
-    if (-not $plain.Active) { '!! the window was not active - nothing measured' }
-    elseif ($plain.To -eq $plain.From) { 'OK' }
-    else { '!! it switched tabs' })
+Say 'Ctrl+Tab moves on' (Verdict $fwd)
+Say 'Ctrl+Shift+Tab moves back' (Verdict $back)
+Say 'plain Tab keeps the tab' $(
+    if (-not $plain.Active) { @{ State = 'unmeasured'; Text = '-- the window was not active, nothing measured' } }
+    elseif ($plain.To -eq $plain.From) { @{ State = 'ok'; Text = 'OK' } }
+    else { @{ State = 'fail'; Text = '!! it switched tabs' } })
 
 ''
 '  --- where the focus lands in a grid ---'
 if (-not $r2) { throw 'the second half returned nothing' }
 $r2 | Format-List
-'  tabbing in reached the grid   : {0}' -f $(if ($r2.ReachedGrid) { 'OK' } else { '!! never got there - everything below is meaningless' })
-'  ... and picks a row           : {0}' -f $(if ($r2.SelectedOnEntry -ge 1 -and $r2.CurrentIsSelected) { 'OK' } else { '!! focused with nothing selected' })
-'  leaving works                 : {0}' -f $(if ($r2.LeftTheGrid) { 'OK' } else { '!! stuck in the grid' })
-'  coming back lands on the row  : {0}' -f $(if ($r2.BackInGrid -and $r2.BackOnPicked -and $r2.StillSelected) { 'OK' } else { '!! back on row {0} instead of {1}' -f $r2.BackIndex, $r2.PickedIndex })
+Say 'tabbing in reached the grid' $(if ($r2.ReachedGrid) { @{ State = 'ok'; Text = 'OK' } }
+    else { @{ State = 'fail'; Text = '!! never got there - everything below is meaningless' } })
+Say '... and picks a row' $(if ($r2.SelectedOnEntry -ge 1 -and $r2.CurrentIsSelected) { @{ State = 'ok'; Text = 'OK' } }
+    else { @{ State = 'fail'; Text = '!! focused with nothing selected' } })
+Say 'leaving works' $(if ($r2.LeftTheGrid) { @{ State = 'ok'; Text = 'OK' } }
+    else { @{ State = 'fail'; Text = '!! stuck in the grid' } })
+
+# Naming which of the three parts gave way, because the old message could not. It printed the
+# two indices, and when the row object had been rebuilt those were EQUAL - "back on row 4
+# instead of 4", measured 2026-08-24. A failure message that contradicts itself sends the
+# reader looking for a bug in the comparison rather than at the thing that failed.
+Say 'coming back lands on the row' $(
+    if ($r2.BackInGrid -and $r2.BackOnPicked -and $r2.StillSelected) { @{ State = 'ok'; Text = 'OK' } }
+    else {
+        $missing = @()
+        if (-not $r2.BackInGrid) { $missing += 'focus is not in the grid' }
+        if (-not $r2.BackOnPicked) { $missing += ('the current row is index {0}, not the {1} that was picked' -f $r2.BackIndex, $r2.PickedIndex) }
+        if (-not $r2.StillSelected) { $missing += 'the row lost its selection' }
+        @{ State = 'fail'; Text = '!! ' + ($missing -join '; ') } })
+
+''
+# The closing verdict, and the order of these two tests is the whole point. A measured failure
+# wins: only when there is none may the "cannot be delivered" phrase appear, because the
+# harness treats that phrase as "skip this probe" and would file a real finding under it.
+if ($states -contains 'fail')
+{
+    '{0} of {1} check(s) failed' -f @($states | Where-Object { $_ -eq 'fail' }).Count, $states.Count
+}
+elseif ($states -contains 'unmeasured')
+{
+    '{0} of {1} check(s) could not be measured: keys cannot be delivered here while another window holds the foreground.' -f
+        @($states | Where-Object { $_ -eq 'unmeasured' }).Count, $states.Count
+    'Nothing above is a statement about the tool. Run this probe on an idle, unlocked desktop.'
+}
+else
+{
+    'all {0} check(s) OK' -f $states.Count
+}

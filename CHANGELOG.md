@@ -25,6 +25,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- **`probe-keyboard` stopped reporting the state of the desktop as a defect in the tool.** It
+  needs a real foreground window, and when it loses one mid-run it said so — with `!!`, the
+  marker the harness reads as a finding. Measured 2026-08-24 over three consecutive standalone
+  runs: "stuck", "the window was not active - nothing measured", and clean, in that order,
+  because whether it holds the foreground depends on what else the desktop is doing. Two of the
+  three were reports about the desktop printed in the words used for findings, and one of those
+  was the single red in an otherwise green suite.
+  It now separates three outcomes rather than two, and the marker follows the meaning: `!!` on a
+  measured failure and nowhere else, a plain `--` on a step that was never measured. The closing
+  line then decides, and the order of its two tests is the whole point — a measured failure
+  wins, and only when there is none may the "keys cannot be delivered here" phrase appear, since
+  the harness treats that phrase as "skip this probe" and would otherwise file a real finding
+  under an outage. That is the same mistake as the one two entries below, one level down.
+  One message was also lying outright: `back on row 4 instead of 4`, printed when the row object
+  had been rebuilt so the indices matched while the reference did not. It names which of the
+  three conditions gave way now. A failure message that contradicts itself sends the reader
+  hunting for a bug in the comparison instead of at the thing that failed.
 - **Two checks stopped reporting a symptom and throwing the cause away.** Both were found the
   same way — by asking why, on a run with the server down, their logs never mentioned the
   network — and both were hiding the answer rather than lacking one.
@@ -248,6 +265,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   into agreement along with the deliberate one.
 
 ### Added
+- **`acceptance/probe-keyboard-verdict.ps1`** — the closing verdict of `probe-keyboard`, fed the
+  state sets it cannot produce on this machine. `GetForegroundWindow` returns 0 here, so that
+  probe aborts at its first check and everything after it is dead code as far as any local run
+  is concerned — which is exactly how a rule ships untested and is believed for weeks.
+  Five cases, and the second is why the file exists: a failure and an unmeasured check in the
+  same run must come out as a **failure**. The fifth is the control that keeps the other four
+  honest — a judge hard-wired to print the skip phrase passes cases three and four, one that
+  never prints it passes one, two and five, and neither survives the set. Swapping the two
+  branches in the shipping file turns 4 of the 5 red, checked before the file was believed.
 - **`acceptance/probe-verdict-rules.ps1`** — the three-way verdict below, fed cases that must
   come out red. It is the one change in this suite that can make a real finding disappear:
   widen the condition by one character and every red becomes a skip, on a machine where the
