@@ -25,6 +25,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- **Two checks stopped reporting a symptom and throwing the cause away.** Both were found the
+  same way — by asking why, on a run with the server down, their logs never mentioned the
+  network — and both were hiding the answer rather than lacking one.
+  `check-childless` sent the scan's output straight to `Out-Null` and then said
+  `the scan wrote no output at all`. The tool had in fact said exactly what was wrong, in six
+  lines naming the server and the connect budget; the check discarded them and reported the
+  consequence. It keeps the text now and prints it under the failure.
+  `check-csharp-layout` was worse, because nothing was discarded: the legacy
+  `$scanLayoutScript` has no idea what to do with an empty answer and dies under StrictMode on
+  a property access deep inside its own pipeline. What came out was
+  `The property 'Properties' cannot be found on this object` — after 274 s of waiting — which
+  reads like a defect in the scan. It is caught here rather than in the shared scriptblock,
+  which the shipped PowerShell tool also uses and which is not what that file is for, and one
+  TCP connect answers the only question a reader actually has.
+- **The acceptance harness stopped calling a probe broken for printing the word "failed".** Its
+  failure marker was `-match '(?m)^\s*FAILED|CHECK\(S\) FAILED'`, and PowerShell's `-match`
+  ignores case — so an ordinary lower-case `failed` at the start of a line was read as the
+  shouted marker the probes use deliberately. Any probe that printed such a line was judged
+  broken on that alone, at any time, for as long as the harness has existed; it surfaced when a
+  new probe printed `  failed    (($code -ne 0) ...` while showing what it had lifted.
+  `-cmatch` now, because `FAILED` is a shout and `failed` is a word. `\s*` also became `[ \t]*`:
+  `\s` matches newlines, so under `(?m)` the old pattern could start at one line's beginning,
+  eat the break, and find the word further down where nothing was at the start of anything.
+  Sixteen files print the shouted form on purpose and all of them still match — checked against
+  text with `FAILED` at a line start, with `CHECK(S) FAILED`, with the lower-case word, and with
+  neither. The probe that exposed it still prints that line, on purpose: revert the marker and
+  it goes red again.
+- **A failed scan now finishes the sweep like any other.** `FinishScan` returned early when the
+  task had faulted, which skipped the buttons, the status line and the "was that the last one?"
+  test at the bottom — so the end of a sweep depended on *which* scan happened to finish last.
+  If that one had failed, `_running` emptied with nobody noticing: no `AllScansFinished`, so
+  anything waiting on it waits forever; no `WriteHistory`, so `_sweepStartedUtc` stayed set, so
+  the next single-tab refresh saw a sweep still open and skipped `AllowRetry` — and that tab
+  would go on refusing to ask even after the server came back.
+  Not reproduced, and that is worth saying plainly rather than dressing up: with the server
+  dead the two disk-backed scans (`layout`, `unassigned`) take 5.0 and 5.5 s while every
+  failing one gives up on the 5 s connect budget or sooner, so a *successful* scan finishes
+  last and the sweep ends correctly. Measured 2026-08-24 with every server scan failing:
+  `AllScansFinished` fired after 11.9 s. The defect is in the control flow, not in today's
+  timing — the reading of the source that found it also predicted a hang that did not happen,
+  and the measurement is what separated the two.
+  Checked before the return came out, because it would otherwise have broken a promise made
+  three entries below: `WriteHistory` writes only pages whose `HasRun` is set, and that flag is
+  set in `Bind` alone, which is on the success path. A tab whose scan failed is therefore still
+  not recorded as a zero.
 - **An unreachable server no longer keeps the tool busy for a quarter of an hour.** There was
   no connect timeout, so the only bound on reaching a host that never answers was
   `HttpClient.Timeout` — ten minutes, set deliberately for the 30 MB server log. Measured
@@ -203,6 +248,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   into agreement along with the deliberate one.
 
 ### Added
+- **`acceptance/probe-verdict-rules.ps1`** — the three-way verdict below, fed cases that must
+  come out red. It is the one change in this suite that can make a real finding disappear:
+  widen the condition by one character and every red becomes a skip, on a machine where the
+  server is usually reachable and nobody would notice for weeks. The direction that matters,
+  "failed *while the server was up*", cannot be exercised by running the suite on the day the
+  server is down — which is the day the rule was written — so the condition is made up instead.
+  The rules are lifted out of `run-all.ps1` by text rather than copied, because a copy drifts
+  and from then on the probe tests itself. Every guard was made to fire before being believed,
+  and `run-all.ps1` was restored by checksum after each: dropping the server condition flips
+  three cases and trips the "did all four verdicts actually occur?" control; dropping the
+  network condition flips the two cases that exist because of the incident above; renaming an
+  anchor makes the lift throw rather than quietly test nothing; and putting the failure marker
+  back to `-match` turns the probe red through the harness.
+  Two of its ten cases are there because the first version of this file was itself the bug it
+  now guards. It spelled the two-bang marker out in two case names, was judged as failing on
+  that alone, and was then filed as "not measured" by the very rule it tests — a probe must not
+  print the word the judge is listening for.
 - **`--skip-slow-tabs` opens the window without the four checks that dominate a run.** Measured
   over a full sweep on 2026-08-24: flatten 336 s, localimage 245, stale 171 and childless 159,
   against 347 for every other check together — 911 of 1,258 scan-seconds in four of them. The
@@ -332,6 +394,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   would report thirty thousand of them as findings.
 
 ### Changed
+- **The acceptance suite has three verdicts instead of two, because "red" was being used for
+  two different things.** Measured 2026-08-24 with the machine hosting Jellyfin down: **16 of
+  37 red, 0 skipped** — and every one of the 16 was a consequence of the dead server, reported
+  in exactly the words the suite uses for sixteen real defects. A red that means "could not
+  measure" is worse than no run at all, because it reads as coverage; it cost a full round of
+  guessing before the cause was found.
+  The suite now asks once, before anything runs, whether the server answers, and reports a
+  failure as **not measured** when three things hold together: the probe failed, the server was
+  down, and the probe's own output shows it *tried to reach the network*.
+  The third condition is not belt-and-braces, it is the whole safety of the rule, and it was
+  learned by watching the first version hide something on its very first full run. Without it
+  the rule read "any failure is forgiven while the server is down" — and it duly swallowed
+  `probe-verdict-rules`, which touches no network at all and had failed for a reason entirely
+  of its own. A false red is visible and gets investigated; a false skip is neither. The
+  argument that this could not happen, because only failures are reclassified and the condition
+  is false for every probe with the server up, was true and beside the point.
+  So the evidence list is allowed to be incomplete, and that is the argument for having it as
+  the *second* condition rather than the only one: a missing wording produces a red that should
+  have been a skip — wrong in the safe direction. It is also what turned the question from
+  "which wording do I add?" into "why does this log never mention the network?", which is the
+  sharper one and which found the two checks fixed above. Neither needed a symptom phrase in
+  the list; both were throwing their own explanation away.
+  Final run with the machine still down: **22 green, 0 red, 16 not measured, of 38**, in 12.6
+  minutes — against 16 red and 0 skipped for the same suite on the same dead server before any
+  of this. Nothing was forgiven that had not proved it went looking.
+  The evidence-only version, with no up-front check at all, was tried first and does not carry:
+  only **8 of those 16** logs held
+  jf-lint's own marker, because the `check-csharp-*` scripts reach Jellyfin through
+  `Invoke-RestMethod` and fail in the socket layer's wording instead. Matching that would be a
+  list of foreign strings to maintain; one connect attempt is not. The address comes out of the
+  config the tool itself compiles, and it was checked against the tool rather than trusted — the
+  URL parsed there is the same one jf-lint printed in its own "could not reach" line.
+  Exit codes follow the three: `0` all good, `1` something is red, `2` nothing is red but part
+  of the suite did not run. Without the third, the change above would have turned a dead-server
+  run into a clean `0`, which is the opposite of what happened.
+- **Every probe is timed, and the three slowest are always printed.** The suite takes about six
+  minutes with the server up and about thirteen with it down — the connect budget is paid again
+  in each of the 37 processes, and `Session.Open` alone was 5.06 s of that. Without a number per
+  probe the only way to find the slow one is to sit and watch it.
+  The harness pins itself to the invariant culture while it is at it. Its numbers leave the
+  process — they get read, pasted and compared against last week — and on this machine `{0:N1}`
+  was writing `0,9`, which comes back in as nine hundred.
 - **The scroll bars moved into `JfLint/Ui/ScrollBars.xaml`, and the thumb is 3 px in a 10 px
   lane against the stock 13.** The numbers in the first version of this entry — "6 px to 4 in
   a 10 px lane" — were wrong twice over: the lane's `Width` setter had never been changed, so

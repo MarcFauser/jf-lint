@@ -11,6 +11,12 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+# The seconds and row counts below leave this process - they get read, pasted and compared
+# against an earlier run - and on a de-DE machine "{0:N1}" writes 273,7. The comma is a
+# thousands separator on the way back in. Pinned here rather than per format string, which also
+# takes the several timings that were already printing it.
+[System.Threading.Thread]::CurrentThread.CurrentCulture = [System.Globalization.CultureInfo]::InvariantCulture
+
 $root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $root 'powershell\jf-lint-config.ps1')
 $cfg = GetConfig
@@ -27,7 +33,33 @@ $sb = [scriptblock]::Create($m.Groups[1].Value)
 '=== PowerShell $scanLayoutScript ==='
 $state = [hashtable]::Synchronized(@{ Done = 0; Total = -1; Phase = $null })
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
-$ps = @(& $sb $cfg.ServerUrl.TrimEnd('/') $cfg.ApiKey $null $state $null $lang)
+# The legacy scriptblock has no idea what to do with an empty answer: under StrictMode it dies
+# on a property access somewhere down its own pipeline, and the message that comes out - "the
+# property 'Properties' cannot be found on this object" - says nothing about why. Measured
+# 2026-08-24 with the server down: 274 s of waiting and six lines of log, none of which
+# mentioned the network. That is a check reporting a symptom, and the reader is left to guess.
+#
+# Catching it here rather than teaching the legacy block to cope: the block is shared with the
+# shipped PowerShell tool and is not what this file is for. One TCP connect answers the only
+# question the reader actually has.
+try
+{
+    $ps = @(& $sb $cfg.ServerUrl.TrimEnd('/') $cfg.ApiKey $null $state $null $lang)
+}
+catch
+{
+    $sw.Stop()
+    $uri = [Uri]$cfg.ServerUrl
+    $probe = [System.Net.Sockets.TcpClient]::new()
+    $answered = $false
+    try { $answered = $probe.ConnectAsync($uri.Host, $uri.Port).Wait(5000) } catch { }
+    finally { $probe.Dispose() }
+
+    '  FAILED  the PowerShell scan threw after {0:N1} s: {1}' -f $sw.Elapsed.TotalSeconds, $_.Exception.Message
+    if ($answered) { '          {0}:{1} did answer, so this is not the server' -f $uri.Host, $uri.Port }
+    else { '          could not reach {0}:{1} - nothing was measured here' -f $uri.Host, $uri.Port }
+    exit 1
+}
 $sw.Stop()
 '  {0:N1} s, {1} row(s)' -f $sw.Elapsed.TotalSeconds, $ps.Count
 '  fallbacks: {0}' -f $(if ($state.Fallbacks.Count) { ($state.Fallbacks | ForEach-Object { "$($_.Kind)->stage $($_.Stage)" }) -join '; ' } else { 'none' })

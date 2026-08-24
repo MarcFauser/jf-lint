@@ -38,11 +38,19 @@ $out = Join-Path $root 'tmp\check-childless.json'
 if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Force }
 
 $w = [System.Diagnostics.Stopwatch]::StartNew()
-& (Join-Path $root 'jf-lint.cmd') --scan childless --out $out | Out-Null
+# Kept rather than sent to Out-Null. When the scan fails, this text IS the diagnosis - the tool
+# names the server and says it could not be reached - and discarding it left the check
+# reporting a symptom with the cause gone. Measured 2026-08-24 with the server down: six lines
+# of log, of which the only content was "the scan wrote no output at all". Nothing in there
+# said why, so the failure was indistinguishable from a broken scan.
+$scanSaid = & (Join-Path $root 'jf-lint.cmd') --scan childless --out $out 2>&1 | Out-String
 $w.Stop()
 
 if (-not (Test-Path -LiteralPath $out)) {
     '  FAILED  the scan wrote no output at all'
+    foreach ($line in @($scanSaid -split "`r?`n" | Where-Object { $_.Trim().Length -gt 0 })) {
+        '          {0}' -f $line.Trim()
+    }
     exit 1
 }
 

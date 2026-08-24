@@ -558,7 +558,55 @@ public partial class MainWindow : Window
     {
         _running.Remove(scanKey, out var state);
 
-        if (!task.IsCompletedSuccessfully)
+        // A failed scan is still a FINISHED scan, and the bookkeeping below has to run either
+        // way. It used to sit behind an early return: the tab got its message and the method
+        // left, skipping the buttons, the status line, and the "was that the last one?" test.
+        //
+        // Which made the end of a sweep depend on WHICH scan happened to finish last. If that
+        // was a failed one, _running emptied without anyone noticing: no AllScansFinished, so
+        // anything waiting on it waits forever; no WriteHistory, so _sweepStartedUtc stayed
+        // set, so the next single-tab refresh saw a sweep still open and did not call
+        // AllowRetry - and the tab would go on refusing to ask even after the server came back.
+        //
+        // Not reproduced, and said plainly rather than dressed up: with the server dead the
+        // two disk-backed scans (layout, unassigned) take 5.0 and 5.5 s while every failing
+        // one gives up on the 5 s connect budget or sooner, so a successful scan finishes last
+        // and the sweep ends correctly. Measured 2026-08-24: AllScansFinished fired after
+        // 11.9 s with every server scan failing. The defect is in the control flow, not in
+        // today's timing, and a fix that waits for the timing to change is not a fix.
+        //
+        // WriteHistory on this path is safe, and that had to be checked before the return was
+        // removed: it writes only pages with HasRun, and HasRun is set in Bind alone, which is
+        // on the success path. A tab whose scan failed is therefore not recorded as zero - the
+        // difference between "measured, nothing found" and "not measured" survives, which is
+        // the whole point of that flag.
+        if (task.IsCompletedSuccessfully)
+        {
+            var rows = task.Result;
+            var tabs = TabRegistry.For(scanKey).ToList();
+            foreach (var tab in tabs)
+            {
+                // A scan that fills one tab does not tag its rows; one that fills several does.
+                // Filtering on the key when there is only one tab would drop everything - and
+                // only findings rows carry a key at all, which is why the cast is here.
+                var mine = tabs.Count == 1
+                    ? rows
+                    : rows.Where(r => r is Row row && string.Equals(row.TabKey, tab.Key, StringComparison.Ordinal)).ToList();
+                _pages[tab.Key].Bind(mine);
+                _pages[tab.Key].ShowWarning(FallbackWarning(state));
+            }
+
+            // The cure is offered when the FINDING calls for it, not when a scan happens to
+            // have finished. Ghost rows are made by deleting things - through this tool,
+            // through a context menu, through Explorer - and none of those runs a library
+            // scan, so the banner that used to carry the button never appeared for the people
+            // who needed it.
+            if (rows.Any(r => r is Row { CacheOnly: true }))
+            {
+                OfferForget();
+            }
+        }
+        else
         {
             var reason = task.Exception?.GetBaseException().Message ?? "unknown";
             Log.Err("scan '" + scanKey + "' failed: " + reason);
@@ -566,31 +614,6 @@ public partial class MainWindow : Window
             {
                 _pages[tab.Key].ShowMessage(reason);
             }
-
-            return;
-        }
-
-        var rows = task.Result;
-        var tabs = TabRegistry.For(scanKey).ToList();
-        foreach (var tab in tabs)
-        {
-            // A scan that fills one tab does not tag its rows; one that fills several does.
-            // Filtering on the key when there is only one tab would drop everything - and
-            // only findings rows carry a key at all, which is why the cast is here.
-            var mine = tabs.Count == 1
-                ? rows
-                : rows.Where(r => r is Row row && string.Equals(row.TabKey, tab.Key, StringComparison.Ordinal)).ToList();
-            _pages[tab.Key].Bind(mine);
-            _pages[tab.Key].ShowWarning(FallbackWarning(state));
-        }
-
-        // The cure is offered when the FINDING calls for it, not when a scan happens to have
-        // finished. Ghost rows are made by deleting things - through this tool, through a
-        // context menu, through Explorer - and none of those runs a library scan, so the
-        // banner that used to carry the button never appeared for the people who needed it.
-        if (rows.Any(r => r is Row { CacheOnly: true }))
-        {
-            OfferForget();
         }
 
         UpdateStatus();
