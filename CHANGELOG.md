@@ -58,6 +58,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   matching a word that is really there.
 
 ### Fixed
+- **`jf-lint.cmd` now waits when it has to and detaches when it should, and the exit code
+  survives.** Starting the exe with `start` keeps the console from sitting there for the life of
+  the window, which is what it is for — but applied to every call it also detached the batch
+  ones. Measured 2026-08-25:
+
+  | call | before |
+  |---|---|
+  | `--scan … --out …` **with** a pipe | 2.52 s, output file written |
+  | the same **without** a pipe | **0.05 s, output file missing** |
+  | a failing scan | **exit code 0**, where the exe gives 1 |
+
+  The first row is the trap: it waited by ACCIDENT. The detached child inherits the pipe, which
+  stays open until it exits, so the shell was blocking on the pipe rather than on the process.
+  All eight acceptance checks that call the launcher happen to pipe, so the suite went on
+  passing — and would have begun reading half-written files the moment one of them stopped.
+  The launcher now decides by the arguments: `--scan`, `--out` and `--screenshot` run in the
+  foreground and return the program's code, everything else is started detached.
+- **The launcher's exit code was already meaningless before that**, on both of its branches, and
+  for a different reason: `exit /b %ERRORLEVEL%` sat inside a parenthesised `if` block, and cmd
+  expands `%ERRORLEVEL%` when it PARSES the block rather than when it runs the line. Measured
+  against a child that always exits 7: **inside a block 0, after a `goto` 7.** Both branches are
+  now written the second way.
 - **`probe-keyboard` stopped reporting the state of the desktop as a defect in the tool.** It
   needs a real foreground window, and when it loses one mid-run it said so — with `!!`, the
   marker the harness reads as a finding. Measured 2026-08-24 over three consecutive standalone

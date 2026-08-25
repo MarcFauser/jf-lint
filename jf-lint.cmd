@@ -31,26 +31,62 @@ rem  stack traces in the crash log.
 set "HERE=%~dp0"
 set "EXE=%HERE%JfLint\bin\Debug\net10.0-windows\jf-lint.exe"
 
-if exist "%EXE%" (
-    "%EXE%" %*
-    exit /b %ERRORLEVEL%
-)
+rem ---------------------------------------------------------------------------
+rem  Two ways OUT, and the argument list decides which.
+rem
+rem    interactive  ->  start it detached, so this console does not sit there for
+rem                     the whole life of the window
+rem    batch        ->  run it here, so the caller gets the exit code
+rem
+rem  "start" alone cannot do both. Measured 2026-08-25 with start on every path:
+rem
+rem    with a pipe    2.52 s, output file written   <- looks fine
+rem    without one    0.05 s, output file MISSING
+rem    a failing scan exit code 0, where the exe itself gives 1
+rem
+rem  The first line is the trap. It waits by ACCIDENT: the detached child inherits
+rem  the pipe, which stays open until it exits, so the shell blocks on the pipe and
+rem  not on the process. Every caller in acceptance\ happens to pipe, so the suite
+rem  went on passing - and would have started reading half-written files the moment
+rem  one of them stopped piping. A green tick resting on a coincidence.
+rem ---------------------------------------------------------------------------
+set "ARGS=%*"
+set "SYNC="
+if defined ARGS echo(%ARGS%| findstr /i /c:"--scan" /c:"--out" /c:"--screenshot" >nul && set "SYNC=1"
+
+if exist "%EXE%" goto :run
 
 where dotnet >nul 2>&1
-if %ERRORLEVEL%==0 (
-    echo [jf-lint info] no build yet - building once with the SDK
-    pushd "%HERE%JfLint"
-    rem -c Debug for the same reason as above: the very next line runs %EXE%, which is the
-    rem Debug path. Building one configuration and starting another is the whole bug.
-    dotnet build -c Debug -v q --nologo
-    popd
-    if exist "%EXE%" (
-        "%EXE%" %*
-        exit /b %ERRORLEVEL%
-    )
-    echo [jf-lint err ] the build produced no exe
-    exit /b 1
-)
+if errorlevel 1 goto :nosdk
 
+echo [jf-lint info] no build yet - building once with the SDK
+pushd "%HERE%JfLint"
+rem -c Debug for the same reason as above: the very next line runs %EXE%, which is the
+rem Debug path. Building one configuration and starting another is the whole bug.
+dotnet build -c Debug -v q --nologo
+popd
+if not exist "%EXE%" goto :nobuild
+
+:run
+if defined SYNC goto :foreground
+start "" "%EXE%" %*
+rem  Nothing to report: start returns as soon as it has launched, so any number here
+rem  would be a statement about the launch and not about the run.
+exit /b 0
+
+:foreground
+"%EXE%" %*
+rem  NOT inside a parenthesised block, and that is the whole point. cmd expands %ERRORLEVEL%
+rem  when it PARSES a block, so the same line one indent further in returns the code from
+rem  before the block instead of from the program. Measured 2026-08-25 against a child that
+rem  always exits 7: inside a block 0, after a goto 7. Both branches of this file used to be
+rem  written the first way, so the exit code was already meaningless before start was added.
+exit /b %ERRORLEVEL%
+
+:nobuild
+echo [jf-lint err ] the build produced no exe
+exit /b 1
+
+:nosdk
 echo [jf-lint err ] no built exe and no .NET SDK to build one with.
 exit /b 1
