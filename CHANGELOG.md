@@ -420,6 +420,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   would report thirty thousand of them as findings.
 
 ### Changed
+- **The path columns are right-aligned, because the cut is on the left.** `Fit` keeps the
+  longest *suffix* that fits, which is a whole number of characters and therefore almost never
+  exactly the width of the cell. Left-aligned, that leftover lands on the **right** — against
+  the end of the path, the one part the column exists to show — so dragging a column edge made
+  the text crawl right and snap back each time another character earned its place.
+  Measured on rendered pixels across 21 widths from 380 to 420, as the distance from the last
+  inked column to the cell's right edge: left-aligned **0 to 6 px, a different value at almost
+  every step**; right-aligned **0.0 px at every one of the 21**. The leftover does not go away,
+  it moves to the far side of the ellipsis where there is nothing to read.
+  A value short enough to fit whole now also sits against the right edge. That is the consistent
+  choice rather than a side effect: every row then ends in the same place, which is the only
+  place worth comparing them at, and at about 160 characters a path that fits entirely is the
+  rare case rather than the one to design for.
+  Reported by the user, who read the cause off the symptom and proposed exactly this: if the
+  trimming happens on the left, the content belongs on the right.
 - **The acceptance suite has three verdicts instead of two, because "red" was being used for
   two different things.** Measured 2026-08-24 with the machine hosting Jellyfin down: **16 of
   37 red, 0 skipped** — and every one of the 16 was a consequence of the dead server, reported

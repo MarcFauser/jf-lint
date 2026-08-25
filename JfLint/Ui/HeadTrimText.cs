@@ -32,6 +32,14 @@ namespace JfLint.Ui;
 /// a path is around 160 characters, which is eight measurements instead of a hundred and
 /// sixty, for every visible cell every time a column edge moves.
 /// </para>
+/// <para>
+/// The cell is right-aligned, which follows from the cut being on the left rather than being a
+/// separate decision - see the constructor for the measurement. It does mean a value short
+/// enough to fit whole also sits against the right edge, with the slack on its left. That is
+/// the consistent choice: every row in the column then ends in the same place, which is the
+/// only place worth comparing them at. Paths here run to about 160 characters, so a cell wide
+/// enough to hold one entire is the rare case rather than the one to design for.
+/// </para>
 /// </remarks>
 public sealed class HeadTrimText : TextBlock
 {
@@ -64,6 +72,22 @@ public sealed class HeadTrimText : TextBlock
         // fit against a number that is its own output. With trimming the desired width is
         // capped at the slot, so the render size is the column, whatever the text does.
         TextTrimming = TextTrimming.CharacterEllipsis;
+
+        // Right, because the cut is on the left. Fit below keeps the longest SUFFIX that fits,
+        // which is a whole number of characters and therefore almost never exactly the width of
+        // the cell - and left-aligned, that leftover lands on the RIGHT, against the end of the
+        // path this column exists to show. Drag the edge and the end of the text crawls right
+        // and snaps back each time another character earns its place.
+        //
+        // Measured on rendered pixels across 21 widths from 380 to 420, the distance from the
+        // last inked column to the cell's right edge:
+        //
+        //   left-aligned  : 0 to 6 px, a different value at almost every step
+        //   right-aligned : 0.0 px at every one of the 21
+        //
+        // The leftover does not go away - it moves to the far side of the ellipsis, where there
+        // is nothing to read. Reported by the user, who guessed the cause from the symptom.
+        TextAlignment = TextAlignment.Right;
 
         SizeChanged += (_, e) => Fit(e.NewSize.Width);
     }

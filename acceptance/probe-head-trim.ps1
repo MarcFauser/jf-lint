@@ -21,6 +21,10 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+# The pixel figures below get read and compared against an earlier run, and on this machine
+# "{0:F1}" writes 6,0 - where the comma reads as a thousands separator on the way back in.
+[System.Threading.Thread]::CurrentThread.CurrentCulture = [System.Globalization.CultureInfo]::InvariantCulture
+
 $root = [System.IO.Path]::GetDirectoryName($PSScriptRoot)
 $dll = @(Get-ChildItem -LiteralPath $root -Recurse -Filter 'jf-lint.dll' -File |
     Where-Object { $_.FullName -notmatch '\\obj\\' } |
@@ -98,6 +102,71 @@ $sb = {
     # "a text that fits is left alone" would run against a text that does not fit.
     $wide = [math]::Ceiling((Width $long) + 20)
 
+    # --- does the END of the path stand still while the edge is dragged? ---
+    #
+    # Everything above is about WHICH characters survive; this is about where they are put.
+    # Fit keeps a whole number of characters, so the visible text is up to one character
+    # narrower than the cell, and left-aligned that leftover lands on the right - against the
+    # end of the path, which crawls and snaps back as the edge moves. No string test can see
+    # that, so it is measured off rendered pixels.
+    function RightmostInk($win)
+    {
+        $rtb = [System.Windows.Media.Imaging.RenderTargetBitmap]::new(
+            [int][Math]::Ceiling($win.ActualWidth), [int][Math]::Ceiling($win.ActualHeight),
+            96, 96, [System.Windows.Media.PixelFormats]::Pbgra32)
+        $rtb.Render($win)
+        $stride = $rtb.PixelWidth * 4
+        $px = [byte[]]::new($stride * $rtb.PixelHeight)
+        $rtb.CopyPixels($px, $stride, 0)
+        for ($x = $rtb.PixelWidth - 1; $x -ge 0; $x--)
+        {
+            for ($y = 0; $y -lt $rtb.PixelHeight; $y++)
+            {
+                $o = $y * $stride + $x * 4
+                # Alpha first. A pixel that was never painted is transparent BLACK and passes
+                # any darkness test on its own - an earlier version of this measurement had no
+                # such guard, counted the unpainted area as ink, and reported that both
+                # alignments reached the right edge. It measured nothing and looked decisive.
+                if ($px[$o + 3] -lt 200) { continue }
+                if ($px[$o] -lt 200 -and $px[$o + 1] -lt 200 -and $px[$o + 2] -lt 200) { return $x }
+            }
+        }
+        return -1
+    }
+
+    # The WINDOW is what gets rendered, not the cell: Render() on a child can carry the child's
+    # offset into the bitmap and leave the rest of it transparent.
+    function EdgeTravel([string]$alignment)
+    {
+        $c = [JfLint.Ui.HeadTrimText]::new()
+        $c.FontSize = 12
+        $c.Foreground = [System.Windows.Media.Brushes]::Black
+        if ($alignment -ne '') { $c.TextAlignment = $alignment }
+        $c.FullText = $long
+
+        $win = [System.Windows.Window]::new()
+        $win.WindowStyle = 'None'
+        $win.ResizeMode = 'NoResize'
+        $win.Left = -10000
+        $win.Top = -10000
+        $win.Height = 40
+        $win.Background = [System.Windows.Media.Brushes]::White
+        $win.Content = $c
+        $win.Show()
+
+        $gaps = @()
+        for ($b = 380.0; $b -le 420.0; $b += 2.0)
+        {
+            $win.Width = $b
+            $win.UpdateLayout()
+            $ink = RightmostInk $win
+            if ($ink -lt 0) { $win.Close(); throw "no ink at all at width $b - the sample never rendered" }
+            $gaps += ($win.ActualWidth - 1 - $ink)
+        }
+        $win.Close()
+        return ($gaps | Measure-Object -Maximum).Maximum - ($gaps | Measure-Object -Minimum).Minimum
+    }
+
     $result = [ordered]@{}
     $result['long'] = $long
     $result['short'] = $short
@@ -108,6 +177,8 @@ $sb = {
     $result['bWide'] = At $wide        # wider than the text -> must NOT trim
     $result['w400'] = Width $result['b400']
     $result['w700'] = Width $result['b700']
+    $result['travelDefault'] = EdgeTravel ''
+    $result['travelLeft'] = EdgeTravel 'Left'
 
     # A row container gets recycled: new value, unchanged width.
     $null = At 400
@@ -210,6 +281,14 @@ Check 'narrowing back gives the same again' ($r.b400b -eq $r.b400) $r.b400b
 # And the sample itself: were the text short enough, everything above would look the same.
 Check 'the sample really is too long' ($r.b400.Length -lt $r.long.Length) (
     '{0} of {1} characters' -f $r.b400.Length, $r.long.Length)
+
+# Where the surviving characters are PUT, which no string comparison above can see. The second
+# line is the control and it is not optional: the first would pass just as happily against a
+# measurement that always returns zero, and then this whole section would be decoration.
+Check 'the end of the path stands still while the edge moves' ($r.travelDefault -le 1) (
+    '{0:F1} px of travel over 21 widths' -f $r.travelDefault)
+Check 'and left-aligned it demonstrably would not' ($r.travelLeft -gt 1) (
+    'only {0:F1} px of travel - the measurement cannot tell the two apart' -f $r.travelLeft)
 
 ''
 '  400 px : {0}' -f $r.b400
