@@ -77,6 +77,13 @@ public static class ScanRegistry
             // One query and some arithmetic - no per-item calls, because the year is a field
             // on the item. Cheap enough to run with everything else.
             ["yearmatch"] = new("yearmatch", YearMismatchScan.Run),
+
+            // One query and a regex over the name. It asks for movies AND episodes in the same
+            // pass, so it is the widest query here at about 27,000 rows - still one round trip,
+            // and measured at a couple of seconds. Deliberately reads no MediaStreams: bitrate
+            // and resolution were measured against the known bad releases and do not separate
+            // them, see the scan's own remarks.
+            ["badrelease"] = new("badrelease", BadReleaseScan.Run),
             ["mismatch"] = new("mismatch", MismatchScan.Run),
             ["unassigned"] = new("unassigned", UnassignedScan.Run),
 

@@ -272,6 +272,12 @@ public static class TabRegistry
         new("YearMatch", "yearmatch", "TabYearHeader", "TabYearHint", FindingColumns)
         { FirstGroupIsSevere = true },
 
+        // Beside the year tab because both read the scene name rather than the metadata - but
+        // this one is not about identity. The match is right and the entry is where it belongs;
+        // what is wrong is the SOURCE the file was made from.
+        new("BadRelease", "badrelease", "TabBadReleaseHeader", "TabBadReleaseHint", FindingColumns)
+        { FirstGroupIsSevere = true },
+
         new("Subs", "subtitles", "TabSubsHeader", "TabSubsHint", FindingColumns)
         { ScanButtonKey = "TabSubsScan", ScanNoticeKey = "StScanFolders" },
         new("Stale", "stale", "TabStaleHeader", "TabStaleHint", FindingColumns) { Slow = true },

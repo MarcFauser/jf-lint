@@ -24,6 +24,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **A "bad release" tab.** Films and episodes whose name carries a tag saying the source was a
+  recording of a screening — CAM, TS/TELESYNC, TC, SCR, R5, WORKPRINT — in one group, and those
+  where only the German audio was taped in a cinema (LD = line dubbed, MD = mic dubbed) in a
+  second. On this library: nine rows, four and five, found in 2.5 s from a single query over all
+  27,766 movies and episodes.
+  **The tag is the only signal that works, and that is measured rather than assumed.** The four
+  known bad releases sit at 3.6, 3.8, 8.5 and 9.6 Mbit against a 1080p median of 10.6 and a
+  tenth percentile of 5.72 — two of them above that percentile and one near the median — so a
+  bitrate rule would miss half of them, and the fifteen weakest 1080p files are all perfectly
+  good films (*Contagion*, *Bright*, *Insidious*) that it would report instead. Resolution fares
+  no better: after 2016 nothing in this library is under 1280 pixels wide, and below that the
+  list is 24 Barbie DVD rips, which is the case where nothing better ever existed. The scan
+  therefore reads no `MediaStreams` at all.
+  There is deliberately **no age limit**. A DVD rip of an old film is fine because that is all
+  there was; a cinema recording never is, at any age. The year is shown and sorts the list
+  newest first, because those are the ones most likely to have a better release by now.
+  Both halves of the name are searched — five of the nine carry the tag only in the FOLDER, and
+  only about 940 of 2,352 films carry any release tag in the file name at all.
+  Known limit, and the tab says so: a release whose tag was stripped or rewritten is invisible
+  here, and by the figures above nothing in the file itself gives it away.
+- **`check-badrelease` in the acceptance suite**, whose two useful guards were both real false
+  positives during development, not hypotheticals. `Cherry.2000.1987…h264-msd.ts` and
+  `Wing.Commander.1999…h264-msd.ts` are HDTV recordings that merely END in `.ts`, and the first
+  version reported both; `LiNE` was nearly added beside `LD` and matches the TITLES *High Lane*
+  and *Horizon Line*. Both guards were forced to fire on 2026-08-25 by breaking the scan on
+  purpose — 16 rows instead of 9, with exactly those four names — so "did not fire" is
+  distinguishable from "cannot fire".
+  The `LiNE` case also settles what a delimiter boundary is worth: one of those files is
+  `sow-high.line.1080p.mkv`, where the word sits between two dots and is a properly delimited
+  token. A boundary stops a token matching inside a word; only leaving the token out stops it
+  matching a word that is really there.
+
 ### Fixed
 - **`probe-keyboard` stopped reporting the state of the desktop as a defect in the tool.** It
   needs a real foreground window, and when it loses one mid-run it said so — with `!!`, the
