@@ -25,6 +25,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **A "title belongs elsewhere" tab**, for the mistake that looks complete from the inside.
+  When a release splits a series differently from the catalogue — a double episode counted as
+  two, a segment show packed two per file — the files still find slots, just the wrong ones,
+  and then carry the title, overview, image and provider ids of a different episode. Because
+  every field is filled, no other tab has anything to complain about. Measured on DuckTales:
+  **11 files that found NO slot were reported by two tabs; the 14 that found the WRONG slot by
+  none.** On this library it finds 265 rows across 18 series, in 16 s from one query.
+  The signal is deliberately not "the titles differ" — that is 1,318 rows here, almost all of
+  them spelling variants (*Albträume* against *Alpträume*), a dub title unlike the provider's,
+  or an English file name against a German catalogue. It is that the file's title belongs to a
+  **known other episode of the same series**, which no spelling variant can be. That cuts 1,318
+  to 265, and they run in unbroken blocks: A-Team season 3 from E05 to E24, Knight Rider
+  season 1 from E04 to E21.
+  Two extraction faults were found by looking at the hits rather than by reasoning, and both
+  had a 100 % hit rate on whole series — the shape of a measuring fault, not a finding.
+  `E\d\d` against `Mila.Superstar.S01E001` matches `S01E00` and leaves a title of `1` (104 of
+  104 rows); not splitting on the hyphen turns `ver-eureka-s01e03-hevc-1080` into a title of
+  `hevc-1080` (77 of 77). And `char.IsLetterOrDigit` rather than an `[A-Za-z0-9]` class,
+  because the class is ASCII and drops the accent — *Mord à la Carte* became *Mord la Carte*
+  and was reported twice over.
+- **`check-titleshift`, whose first version was worthless, and the reason is worth recording.**
+  It asserted that three known false positives were absent. Breaking the scan in three places
+  at once — two-digit marker, no hyphen split, no transliteration — still produced **PASSED**.
+  All three guards were structurally unable to fire.
+  The cause is a property of the design rather than an oversight: a broken extractor does not
+  produce wrong titles that slip through, it produces rubbish ones, and rubbish then fails the
+  "belongs to another episode" lookup and never becomes a row. The lookup is itself the filter,
+  so a regression can only show up as **under**-reporting. Every guard is now a lower bound,
+  and the same three breaks move them plainly: 265 rows → 203, A-Team 67 → 45, Knight Rider
+  65 → 44, the severe group 210 → 162. Verified in both directions — healthy green, broken
+  four red, restored green.
 - **A "bad release" tab.** Films and episodes whose name carries a tag saying the source was a
   recording of a screening — CAM, TS/TELESYNC, TC, SCR, R5, WORKPRINT — in one group, and those
   where only the German audio was taped in a cinema (LD = line dubbed, MD = mic dubbed) in a

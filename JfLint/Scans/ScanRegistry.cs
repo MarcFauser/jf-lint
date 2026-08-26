@@ -84,6 +84,11 @@ public static class ScanRegistry
             // and resolution were measured against the known bad releases and do not separate
             // them, see the scan's own remarks.
             ["badrelease"] = new("badrelease", BadReleaseScan.Run),
+
+            // One query over every episode, then a lookup table of title to position built in
+            // memory. It is the widest query here after badrelease - about 25,000 rows with a
+            // path - and still one round trip.
+            ["titleshift"] = new("titleshift", TitleShiftScan.Run),
             ["mismatch"] = new("mismatch", MismatchScan.Run),
             ["unassigned"] = new("unassigned", UnassignedScan.Run),
 

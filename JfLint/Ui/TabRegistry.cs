@@ -278,6 +278,17 @@ public static class TabRegistry
         new("BadRelease", "badrelease", "TabBadReleaseHeader", "TabBadReleaseHint", FindingColumns)
         { FirstGroupIsSevere = true },
 
+        // Its own widths rather than FindingColumns: the finding here has to name three
+        // things - what Jellyfin shows, what the file says, and which episode that belongs
+        // to - and at 330 px it was cut off mid-sentence.
+        new("TitleShift", "titleshift", "TabTitleShiftHeader", "TabTitleShiftHint",
+        [
+            new("ColSeries", nameof(Row.Series), 240),
+            new("ColFinding", nameof(Row.Finding), 620),
+            new("ColPath", nameof(Row.JellyfinFolder), 420, HeadTrim: true)
+        ])
+        { FirstGroupIsSevere = true },
+
         new("Subs", "subtitles", "TabSubsHeader", "TabSubsHint", FindingColumns)
         { ScanButtonKey = "TabSubsScan", ScanNoticeKey = "StScanFolders" },
         new("Stale", "stale", "TabStaleHeader", "TabStaleHint", FindingColumns) { Slow = true },
