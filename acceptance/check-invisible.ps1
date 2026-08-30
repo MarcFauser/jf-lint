@@ -26,6 +26,11 @@
     3 rows - NCIS: Origins 18 of 18, Redo of Healer 12 of 12, Special 7 12 of 12, all showing
     nothing at all. After a repair the rows go away and points 2 and 3 carry the file.
 
+    And that is not a hope: the three were repaired the same day and this file was run again.
+    0 rows, still PASSED, on 26 of 1,584 series from 333 episodes. The drop of exactly 42
+    parentless episodes - 375 minus 333 - is the 18 plus 12 plus 12 that came back, which is
+    a pleasant way to confirm that the count measures what it claims to.
+
     Read-only. About 20 s: two library queries plus one request per candidate.
 #>
 Set-StrictMode -Version Latest
