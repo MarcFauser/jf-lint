@@ -25,6 +25,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **A "series shows fewer than it holds" tab.** The episodes are in the database, they have a
+  path, the files are on the disk — and the series lists none of them. Found on **NCIS:
+  Origins**, whose 18 episodes were completely invisible; the scan also turned up **Redo of
+  Healer** and **Special 7**, 42 episodes in three series.
+  The cause is in the server's own log, minutes after it happened: `Creating Season 1` at
+  14:06:49, then `will be refreshed` and `Removing virtual season 1` at 14:07:32, then
+  `Creating Season 1` again. `will be refreshed` is the file refresher — what
+  `POST /Library/Media/Updated` triggers — and the TheTVDB plugin's `DeleteVirtualItems` drops
+  a season that is empty at that instant without checking whether it is virtual. A freshly
+  made season is empty for exactly that instant. Reporting the same folder as new several
+  times makes the race more likely to be lost, which is how the user found it.
+  **Nothing else here saw it.** With 18 episodes invisible, `missing`, `noid`, `filetitle`,
+  `layout` and `childless` each reported zero rows — every field of every episode is correct,
+  and the series simply does not name them.
+- **The cheap prefilter in front of it**, which was the user's suggestion and turns a 64-second
+  check into a 22-second one. Five cheaper signals were measured first and every one is wrong:
+  `SeasonId` and `SeriesId` are not valid `ItemFields` values at all (asked of the running
+  OpenAPI — 49 values, neither among them), `ChildCount` **is** valid and still comes back
+  empty for all 9,737 seasons, an empty `ParentId` marks 375 episodes of which a perfectly
+  healthy series has 19, and comparing the user-scoped view against the plain one — the trick
+  that finds deleted-item orphans — finds nothing, as all 30,180 episodes appear in both.
+  What works is asking each series whether it lists its episodes, and the saving is to ask few
+  rather than all. An empty or dangling `ParentId` is a **necessary** condition for an episode
+  to be unreachable, so it cuts 1,584 series to 29 without losing a case — all three known
+  broken series survive the filter. Verification fell from 46.1 s to 0.9 s.
+- **`check-invisible`, built around the problem that its finding is a fault rather than a
+  property.** Once the three series are repaired there is nothing left to find, and every
+  "it reports X" guard would become unfireable — the trap `check-titleshift` fell into. So the
+  scan states its own candidate count, and that is what the check judges: the number comes
+  from the 375 parentless episodes that are normal here, so it stays well above zero either
+  way, and it collapses if the field ever stops arriving. Forced to fire by removing
+  `ParentId` from the query: 1,584 candidates instead of 29, runtime 38.6 s instead of 15.9,
+  one guard red. The row count did not move — which is the design working, and exactly why the
+  guard had to be on the cost rather than on the result.
 - **A "title belongs elsewhere" tab**, for the mistake that looks complete from the inside.
   When a release splits a series differently from the catalogue — a double episode counted as
   two, a segment show packed two per file — the files still find slots, just the wrong ones,

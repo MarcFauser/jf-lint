@@ -89,6 +89,11 @@ public static class ScanRegistry
             // memory. It is the widest query here after badrelease - about 25,000 rows with a
             // path - and still one round trip.
             ["titleshift"] = new("titleshift", TitleShiftScan.Run),
+
+            // Two flat queries and then ONE request per suspect series - 29 of 1,584 on this
+            // library, because an empty or dangling ParentId is a necessary condition for an
+            // episode to be unreachable. Measured 21.8 s against 64 s for asking every series.
+            ["invisible"] = new("invisible", InvisibleEpisodeScan.Run),
             ["mismatch"] = new("mismatch", MismatchScan.Run),
             ["unassigned"] = new("unassigned", UnassignedScan.Run),
 

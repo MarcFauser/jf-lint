@@ -289,6 +289,12 @@ public static class TabRegistry
         ])
         { FirstGroupIsSevere = true },
 
+        // Beside the layout tabs, because it is the same kind of damage: the entries are fine
+        // and the STRUCTURE above them is not. It is the only tab where a finding means the
+        // series looks empty rather than wrong, so nothing on screen invites a second look.
+        new("Invisible", "invisible", "TabInvisibleHeader", "TabInvisibleHint", FindingColumns)
+        { FirstGroupIsSevere = true },
+
         new("Subs", "subtitles", "TabSubsHeader", "TabSubsHint", FindingColumns)
         { ScanButtonKey = "TabSubsScan", ScanNoticeKey = "StScanFolders" },
         new("Stale", "stale", "TabStaleHeader", "TabStaleHint", FindingColumns) { Slow = true },
