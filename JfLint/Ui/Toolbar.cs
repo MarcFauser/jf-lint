@@ -37,6 +37,12 @@ public static class Toolbar
     [
         new("Refresh", "\uE72C", "ToolbarRefreshAll", "ToolbarRefreshAllTip", false),
         new("RefreshTab", "\uE895", "ToolbarRefreshTab", "ToolbarRefreshTabTip", false),
+
+        // Beside the two refreshes because it is the third way of saying "go and look", and
+        // the only one that fetches what the start deliberately left out. It needs no row and
+        // greys itself out when there is nothing outstanding - which is every run that was not
+        // started with --skip-slow-tabs, so most people will never see it enabled.
+        new("LoadSlow", "\uE896", "ToolbarLoadSlow", "ToolbarLoadSlowTip", false),
         null,
         new("OpenFolder", "\uE838", "ToolbarOpenFolder", "ToolbarOpenFolder", true),
         new("CopyFolder", "\uE8C8", "ToolbarCopyFolder", "ToolbarCopyFolder", true),

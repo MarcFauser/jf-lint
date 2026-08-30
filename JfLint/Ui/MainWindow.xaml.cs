@@ -496,6 +496,27 @@ public partial class MainWindow : Window
         // tabs that ran, so a skipped one is absent from the history rather than a zero, and a
         // zero is the one thing it must not become: "measured, nothing found" and "not
         // measured" have to stay apart in a graph.
+        //
+        // In that mode they are also put BACK to "not measured" if the button beside this one
+        // had since filled them. Two reasons, and the second is the one that is easy to miss:
+        // their rows would be from before this refresh, so the window would show two different
+        // moments as one; and HasRun left standing keeps "load slow tabs" greyed out, which
+        // would leave no way to bring them up to date short of visiting each tab in turn.
+        // One that is still running is left alone - it already says "loading", and calling
+        // that "not measured" would be untrue for as long as it takes.
+        if (SkipSlowScans)
+        {
+            foreach (var tab in TabRegistry.All.Where(t => t.Slow && t.ScanKey is not null && !t.OnDemand))
+            {
+                if (_running.ContainsKey(tab.ScanKey!))
+                {
+                    continue;
+                }
+
+                _pages[tab.Key].MarkUnloaded(Lang.T("StNotLoaded"));
+            }
+        }
+
         foreach (var scanKey in TabRegistry.All
                      .Where(t => t.ScanKey is not null && !t.OnDemand)
                      .Where(t => !SkipSlowScans || !t.Slow)
@@ -504,6 +525,9 @@ public partial class MainWindow : Window
         {
             StartScan(scanKey);
         }
+
+        // StartScan does not touch the buttons, and one of them changed meaning just above.
+        UpdateButtons();
     }
 
     /// <summary>
@@ -1693,10 +1717,39 @@ public partial class MainWindow : Window
                 "EverythingSeries" => actionable && everything && RowFacts.SeriesSearchTerm(row) is not null,
                 "EverythingSeason" => actionable && everything && RowFacts.SeasonName(row) is not null,
                 "Remove" => _canRemove && Removal.Collect(SelectedRows()).Count > 0,
+                "LoadSlow" => PendingSlowScans().Count > 0,
                 _ => !button.NeedsRow || actionable
             };
         }
     }
+
+    /// <summary>
+    /// The slow checks that have not run and are not running.
+    /// </summary>
+    /// <returns>Their scan keys, each once.</returns>
+    /// <remarks>
+    /// <para>
+    /// Asked rather than remembered, so the button needs no state of its own and cannot drift
+    /// out of step with what actually happened. It answers "nothing outstanding" by itself in
+    /// every case that matters: on a normal start the slow checks are already running, so they
+    /// are in <c>_running</c>; once they finish their pages have <c>HasRun</c>; and only a run
+    /// started with <c>--skip-slow-tabs</c> leaves them in neither, which is exactly when the
+    /// button should be pressable.
+    /// </para>
+    /// <para>
+    /// A check that FAILED lands back in neither as well, since <c>HasRun</c> is set in
+    /// <c>Bind</c> alone. That re-enables the button, and it should: after a server comes back
+    /// the four expensive ones are the ones worth another try, and nothing else offers that
+    /// without re-running everything.
+    /// </para>
+    /// </remarks>
+    private List<string> PendingSlowScans() => TabRegistry.All
+        .Where(t => t.Slow && t.ScanKey is not null && !t.OnDemand)
+        .Where(t => !_running.ContainsKey(t.ScanKey!))
+        .Where(t => _pages.TryGetValue(t.Key, out var page) && !page.HasRun)
+        .Select(t => t.ScanKey!)
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .ToList();
 
     private void OnToolbarClick(object sender, RoutedEventArgs e)
     {
@@ -1715,6 +1768,11 @@ public partial class MainWindow : Window
             case "RefreshTab":
                 var scanKey = CurrentPage()?.Definition.ScanKey;
                 if (scanKey is not null) { StartScan(scanKey); }
+                break;
+
+            case "LoadSlow":
+                foreach (var slow in PendingSlowScans()) { StartScan(slow); }
+                UpdateButtons();
                 break;
 
             case "OpenFolder":
@@ -2760,6 +2818,44 @@ public partial class MainWindow : Window
         /// empty too, and the history must not write a zero for it - see WriteHistory.
         /// </remarks>
         public bool HasRun { get; private set; }
+
+        /// <summary>Puts the tab back to how it looked before its check had ever run.</summary>
+        /// <param name="text">Why it is empty, shown in place of the grid.</param>
+        /// <remarks>
+        /// <para>
+        /// The rows go, and that is the point rather than a side effect: after a refresh that
+        /// deliberately left this check out, the rows are a measurement from BEFORE it, and a
+        /// window showing them beside freshly measured tabs claims a common timestamp it does
+        /// not have. Emptying without saying so would be worse still - a tab that quietly went
+        /// from nine findings to none reads as "fixed".
+        /// </para>
+        /// <para>
+        /// <see cref="HasRun"/> going back to false is what the history and the "load slow
+        /// tabs" button both hang on: the tab is absent from the history rather than a zero,
+        /// and the button becomes pressable again.
+        /// </para>
+        /// </remarks>
+        public void MarkUnloaded(string text)
+        {
+            if (!HasRun)
+            {
+                return;
+            }
+
+            _lastRows = [];
+            HasRun = false;
+            _view = null;
+            _viewStale = false;
+            FindSplitGroups();
+
+            // Straight to the plain header, not through UpdateHeader: that one counts, and a
+            // count is exactly what must not appear here - "(0)" is an answer.
+            item.Header = header;
+            item.Tag = null;
+            grid.ItemsSource = null;
+            ShowWarning(null);
+            ShowMessage(text);
+        }
 
         public void Bind(IReadOnlyList<IScanRow> rows)
         {

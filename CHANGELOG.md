@@ -25,6 +25,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **A "load slow tabs" button, beside the two refreshes.** A run started with
+  `--skip-slow-tabs` opens with six checks unstarted — `flatten`, `localimage`, `titleshift`,
+  `invisible`, `stale`, `childless`, measured at 72 % of a sweep's scan time. Until now the
+  only way to fill those tabs afterwards was to visit each one and press "refresh tab". The
+  new button runs whatever is outstanding and greys itself out when nothing is, which on a
+  normal start is always — it asks the state rather than remembering it, so it cannot drift:
+  a check that is running is in `_running`, one that finished has `HasRun`, and only a skipped
+  or *failed* one is in neither. That a failed check re-enables it is deliberate; after a
+  server comes back those six are the ones worth another try.
+- **A refresh now puts the skipped checks back to "not measured"** instead of leaving their
+  old rows in place. Only in `--skip-slow-tabs` mode: a normal run reloads everything as
+  before. Two reasons, and the second is the one that is easy to miss — the rows would be
+  from before the refresh, so the window would present two different moments as one; and
+  `HasRun` left standing keeps the new button greyed out, so there would be no way back to
+  the current numbers short of visiting each tab. The tabs say so rather than just emptying:
+  a tab that quietly goes from nine findings to none reads as "fixed". One whose check is
+  still running is left alone, because it already says "loading".
+- `acceptance\probe-slow-tabs.ps1` drives the real window for both of the above. Every check
+  was forced to fail before it was trusted: dropping the reset breaks five of them, dropping
+  the still-running guard breaks one, making the reset silent breaks one, and resetting
+  *every* tab instead of the slow ones breaks the control. That last one is the reason the
+  probe takes the control tab's scan out of `_running` first — without that it passed a
+  blanket wipe, because the control tab's own check happened to still be running and the
+  guard covered it. A control that survives by luck is not a control.
 - **A "series shows fewer than it holds" tab.** The episodes are in the database, they have a
   path, the files are on the disk — and the series lists none of them. Found on **NCIS:
   Origins**, whose 18 episodes were completely invisible; the scan also turned up **Redo of
