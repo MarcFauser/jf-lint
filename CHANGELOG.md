@@ -122,6 +122,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   token. A boundary stops a token matching inside a word; only leaving the token out stops it
   matching a word that is really there.
 
+### Changed
+- **`titleshift` and `invisible` now count as slow tabs**, on the user's request, so
+  `--skip-slow-tabs` leaves them unstarted. They are a different order of magnitude from the
+  four that were already there — 14.2 s and 15.7 s against flatten's 336, localimage's 245,
+  stale's 171 and childless's 159 — but also against 0.4 s for `noid`, `yearmatch` and
+  `duplicates` and 2.5 s for `badrelease`, so they were the two most expensive of the fast
+  ones. Both walk every episode in the library, about 25,000 rows, and neither answers a
+  question one is usually asking at startup. The flag therefore no longer means "one of the
+  four that dominate" but "not worth paying for on a run that just wants a window", and the
+  remark on `Slow` says so.
+  The tabs themselves are still built, as before: skipping the scan and dropping the tab are
+  different things, and the acceptance probes address tabs by index.
 ### Fixed
 - **`jf-lint.cmd` now waits when it has to and detaches when it should, and the exit code
   survives.** Starting the exe with `start` keeps the console from sitting there for the life of

@@ -122,9 +122,17 @@ public sealed record TabDefinition(
     /// <remarks>
     /// <para>
     /// Measured across a full acceptance sweep on 2026-08-24: flatten 336 s, localimage 245,
-    /// stale 171 and childless 159, against 347 for all the other checks together. Four of
-    /// them are 72 % of the scan time, and <c>--skip-slow-tabs</c> leaves those four unstarted
-    /// for a run that only needs a window to look at.
+    /// stale 171 and childless 159, against 347 for all the other checks together. Those four
+    /// are 72 % of the scan time, and <c>--skip-slow-tabs</c> leaves them unstarted for a run
+    /// that only needs a window to look at.
+    /// </para>
+    /// <para>
+    /// Two more joined them on 2026-08-30 at the user's request, and they are a different
+    /// order of magnitude: <c>invisible</c> 15.7 s and <c>titleshift</c> 14.2 s, against 0.4 s
+    /// for noid, yearmatch and duplicates and 2.5 s for badrelease. So the flag no longer means
+    /// only "one of the four that dominate" - it means "not worth paying for on a run that
+    /// just wants a window". Both walk every episode in the library, roughly 25,000 rows, and
+    /// neither answers a question one is usually asking at startup.
     /// </para>
     /// <para>
     /// Marked here rather than in a list beside the switch, for the reason the whole registry
@@ -287,13 +295,13 @@ public static class TabRegistry
             new("ColFinding", nameof(Row.Finding), 620),
             new("ColPath", nameof(Row.JellyfinFolder), 420, HeadTrim: true)
         ])
-        { FirstGroupIsSevere = true },
+        { FirstGroupIsSevere = true, Slow = true },
 
         // Beside the layout tabs, because it is the same kind of damage: the entries are fine
         // and the STRUCTURE above them is not. It is the only tab where a finding means the
         // series looks empty rather than wrong, so nothing on screen invites a second look.
         new("Invisible", "invisible", "TabInvisibleHeader", "TabInvisibleHint", FindingColumns)
-        { FirstGroupIsSevere = true },
+        { FirstGroupIsSevere = true, Slow = true },
 
         new("Subs", "subtitles", "TabSubsHeader", "TabSubsHint", FindingColumns)
         { ScanButtonKey = "TabSubsScan", ScanNoticeKey = "StScanFolders" },
