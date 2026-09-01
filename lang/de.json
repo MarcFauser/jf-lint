@@ -344,5 +344,7 @@
   "StRestartSent": "Neustart abgeschickt. Der Server ist kurz weg; danach einmal Refresh dr\u00fccken.",
   "StRemoveVerifiedGone": "In der Datenbank ist nichts mehr davon \u2014 die Liste kann sie bis zum Neustart weiter zeigen.",
   "StRemoveVerifiedLeft": "{0} Eintrag/Eintr\u00e4ge stehen noch in der Datenbank.",
-  "StSearched": "Nach „{0}\" gesucht: {1} passende Zeile(n) über alle Tabs, in {2:F0} ms."
+  "StSearched": "Nach „{0}\" gesucht: {1} passende Zeile(n) über alle Tabs, in {2:F0} ms.",
+  "TitleFindings": "{0} Befunde",
+  "TitleFindingsPartial": "{0} Befunde aus {1} von {2} Prüfungen"
 }

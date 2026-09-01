@@ -344,5 +344,7 @@
   "StRestartSent": "Restart sent. The server is away for a moment; press Refresh once it is back.",
   "StRemoveVerifiedGone": "The database no longer holds them - the list may still show them until the server restarts.",
   "StRemoveVerifiedLeft": "{0} entr(ies) are still in the database.",
-  "StSearched": "Searched for \"{0}\": {1} matching row(s) across the tabs, in {2:F0} ms."
+  "StSearched": "Searched for \"{0}\": {1} matching row(s) across the tabs, in {2:F0} ms.",
+  "TitleFindings": "{0} findings",
+  "TitleFindingsPartial": "{0} findings from {1} of {2} checks"
 }

@@ -528,6 +528,11 @@ public partial class MainWindow : Window
 
         // StartScan does not touch the buttons, and one of them changed meaning just above.
         UpdateButtons();
+
+        // And the title, for the same reason: MarkUnloaded above may have taken tabs out of
+        // the total, and the title has to say "from 7 of 11" before the first scan comes back
+        // rather than keep the old, now wrong, number on screen while they run.
+        UpdateTitle();
     }
 
     /// <summary>
@@ -642,11 +647,65 @@ public partial class MainWindow : Window
 
         UpdateStatus();
         UpdateButtons();
+        UpdateTitle();
         if (_running.Count == 0)
         {
             WriteHistory();
             AllScansFinished?.Invoke();
         }
+    }
+
+    /// <summary>
+    /// Writes the window title: the tool, the server, and how much is still open.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The count is the whole point of it. Whether an evening of tidying up actually helped is
+    /// not answerable from fifteen tab headers - one falls, another rises, and nobody adds them
+    /// up in their head. One number that has to go down is.
+    /// </para>
+    /// <para>
+    /// Only tabs that HAVE RUN contribute, and when some have not the title says so rather than
+    /// quietly leaving them out. A total that silently dropped the slow checks would read as
+    /// progress the moment they were skipped - which is the same trap
+    /// <see cref="TabPage.MarkUnloaded"/> exists to avoid, and it would be worse here, because
+    /// a window title carries no "not measured" next to it.
+    /// </para>
+    /// <para>
+    /// Nothing is appended before the first scan. A confident "0 findings" on an empty window
+    /// is an answer to a question nobody has asked yet.
+    /// </para>
+    /// </remarks>
+    private void UpdateTitle()
+    {
+        var head = AppInfo.Title + "  -  " + _session.Config.ServerUrl;
+
+        var checks = 0;
+        var ran = 0;
+        var open = 0;
+        foreach (var page in _pages.Values)
+        {
+            // The two log tabs are not checks: no scan behind them, nothing to count.
+            if (page.Definition.ScanKey is null)
+            {
+                continue;
+            }
+
+            checks++;
+            if (!page.HasRun)
+            {
+                continue;
+            }
+
+            ran++;
+            open += page.OpenFindings;
+        }
+
+        Title = ran == 0
+            ? head
+            : head + "  -  " + (ran == checks
+                ? Lang.T("TitleFindings", open)
+                : Lang.T("TitleFindingsPartial", open, ran, checks));
     }
 
     /// <summary>
@@ -1594,6 +1653,7 @@ public partial class MainWindow : Window
         {
             pane.Reason.Text = string.Empty;
             page.Rebind();
+            UpdateTitle();
             Status_Text.Text = Lang.T("StMarkedOk", marked);
         }
     }
@@ -1634,6 +1694,7 @@ public partial class MainWindow : Window
         if (SaveOkList(pane))
         {
             page.Rebind();
+            UpdateTitle();
             Status_Text.Text = Lang.T("StMovedBack", removed);
         }
     }
@@ -2833,6 +2894,24 @@ public partial class MainWindow : Window
         /// </remarks>
         public bool HasRun { get; private set; }
 
+        /// <summary>
+        /// Gets how many findings this tab still has open.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Deliberately NOT the number in the tab header. That one counts <c>_lastRows</c>,
+        /// which on a tab with a lower "checked &amp; OK" list holds the acknowledged rows too -
+        /// <c>Subtitles (3/2936)</c> is by design, because a search has to say what it searched
+        /// through. A window title that summed those would barely move as work got done, which
+        /// is the one thing it is there to show.
+        /// </para>
+        /// <para>
+        /// So this is what the UPPER grid shows: what came back from the scan, minus the rows
+        /// marked OK, minus the placeholders that only hold an empty group's heading open.
+        /// </para>
+        /// </remarks>
+        public int OpenFindings { get; private set; }
+
         /// <summary>Puts the tab back to how it looked before its check had ever run.</summary>
         /// <param name="text">Why it is empty, shown in place of the grid.</param>
         /// <remarks>
@@ -2858,6 +2937,7 @@ public partial class MainWindow : Window
 
             _lastRows = [];
             HasRun = false;
+            OpenFindings = 0;
             _view = null;
             _viewStale = false;
             FindSplitGroups();
@@ -2883,6 +2963,11 @@ public partial class MainWindow : Window
             {
                 rows = BindOk(rows);
             }
+
+            // AFTER the OK split, so marking a row as OK really lowers the number in the title.
+            // Before it, "mark as OK" would move a row from one grid to the other and change
+            // nothing that the reader can see - which is the opposite of what the button says.
+            OpenFindings = rows.Count(r => !r.IsPlaceholder);
 
             _view = CollectionViewSource.GetDefaultView(rows);
             grid.ItemsSource = _view;

@@ -25,6 +25,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **The window title carries the total.** After the tool and the server URL it now says how
+  many findings are still open — `Jellyfin Lint v1.6.0 - https://… - 6668 findings`. Fifteen
+  tab headers cannot answer "did this evening help": one falls while another rises, and nobody
+  adds them up. One number that has to go down can.
+  - Counted is what the **upper** grid of each tab shows: the scan's rows, minus the ones
+    marked as OK, minus the placeholders that only keep an empty group's heading open. Not the
+    number in the tab header — that one includes the acknowledged rows on purpose, because a
+    search has to say what it searched through, and a total built from it would barely move as
+    work got done.
+  - When some checks have not run the title says so — `6668 findings from 22 of 24 checks`.
+    Silently leaving them out would make skipping the two slow checks read as progress, which
+    is the same trap `MarkUnloaded` exists to avoid; and a window title has no "not measured"
+    beside it. Before the first scan nothing is appended at all: a confident `0 findings` on an
+    empty window answers a question nobody has asked.
 - **Two tabs that hold a folder name against the file inside it**, from one pass — the
   `MediaStreams` query over 2,374 movies is the expensive part at about 19 s, and both answers
   come out of the same look. They are two tabs and not one because the repair differs: a wrong
