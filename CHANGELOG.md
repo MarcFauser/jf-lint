@@ -279,6 +279,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   The tabs themselves are still built, as before: skipping the scan and dropping the tab are
   different things, and the acceptance probes address tabs by index.
 ### Fixed
+- **`Flatten-EpisodeFolders.ps1`: the "keep your own name" rule now covers `.nfo` too, and a
+  name that merely extends the video's keeps only the extra part.** Two `.nfo` in one episode
+  folder is ordinary — the group's plus a `tvmaze.nfo`, or a duplicate download ending in
+  `(1)` — and both neutralise to `.txt`, so both aimed at `<newStem>.txt`. Found on *Chicago
+  Fire* S03, S06 and S07, which refused with 21 collisions between them while the other eight
+  seasons passed. The suffix logic is now one helper shared by the `.nfo` and the companion-file
+  branch: same name as the video → nothing added, `tvmaze.nfo` → `<newStem>.tvmaze.txt`,
+  `…-intention(1).nfo` → `<newStem>.(1).txt` rather than the release name written twice.
 - **`Flatten-EpisodeFolders.ps1`: a release without episode titles is the easiest case, not a
   refusal — and an empty plan no longer hides its own diagnosis.** Two faults, found together
   on *Chicago Fire* S01 (24 folders, 170 files):

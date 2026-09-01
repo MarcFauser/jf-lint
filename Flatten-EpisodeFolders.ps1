@@ -163,6 +163,24 @@ function Get-SubtitleLanguage([System.IO.FileInfo]$file)
     return $null   # unknown - the caller refuses, it does not guess
 }
 
+function Get-OwnNameSuffix([string]$baseName, [string]$stem)
+{
+    # What a companion file has to keep of its own name once twenty folders become one.
+    # Named exactly like the video it adds nothing. Named differently - tvmaze.nfo,
+    # media-info.txt - it keeps its name, or two of them land on the same target. And where
+    # the name merely EXTENDS the video's, as a duplicate download does with "…-intention(1)",
+    # only the extra part is kept so the release name is not written twice.
+    if ($baseName -ieq $stem) { return '' }
+
+    if ($baseName.StartsWith($stem, [StringComparison]::OrdinalIgnoreCase))
+    {
+        $rest = $baseName.Substring($stem.Length).Trim('.', '-', '_', ' ')
+        if ($rest.Length -gt 0) { return ".$rest" }
+    }
+
+    return ".$baseName"
+}
+
 function Test-IsSceneNfo([string]$file)
 {
     # Ours parse as <episodedetails>; the group's are ASCII art in CP437.
@@ -248,7 +266,11 @@ foreach ($dir in $dirs)
         $ext = $file.Extension.ToLowerInvariant()
         if ($ext -eq '.nfo')
         {
-            $target = if (Test-IsSceneNfo $file.FullName) { "$newStem.txt" } else { "$newStem.nfo" }
+            # Two .nfo in one folder is common - the group's plus a tvmaze.nfo, or a duplicate
+            # download - and both neutralise to .txt, so they need their own names just like
+            # any other companion file.
+            $own = Get-OwnNameSuffix $file.BaseName $stem
+            $target = if (Test-IsSceneNfo $file.FullName) { "$newStem$own.txt" } else { "$newStem$own.nfo" }
             $plan.Add([pscustomobject]@{ From = $file.FullName; To = Join-Path $root $target; Size = $file.Length; Kind = 'nfo' })
         }
         elseif ($ext -in $subtitleExtensions)
@@ -260,11 +282,7 @@ foreach ($dir in $dirs)
         }
         else
         {
-            # A file that carries a name of its own - media-info.txt and its kind - keeps it.
-            # Inside one episode folder it is unique; after twenty of them land in the same
-            # directory it is not, and a bare "<newStem>.txt" collides with the neutralised
-            # scene .nfo above. Only a file already named after the video drops its own name.
-            $own = if ($file.BaseName -ieq $stem) { '' } else { '.' + $file.BaseName }
+            $own = Get-OwnNameSuffix $file.BaseName $stem
             $plan.Add([pscustomobject]@{ From = $file.FullName; To = Join-Path $root "$newStem$own$ext"; Size = $file.Length; Kind = 'extra' })
         }
     }
