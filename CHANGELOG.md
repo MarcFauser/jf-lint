@@ -56,6 +56,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     encode of a 4:3 source and is named 720p, and 960 would have read as FHD. Thirteen *Record
     of Lodoss War* episodes have exactly that shape, which is what exposed it. A number that is
     right by luck is worth correcting before the first film of that shape arrives.
+- **Scrolling moves by pixels instead of jumping a whole row at a time.** WPF's `ScrollUnit`
+  defaults to `Item`, which makes the scroll viewer's entire coordinate system count rows —
+  measured on the real window, `ExtentHeight` was **350 for 350 rows** and one line of
+  scrolling moved exactly `1`. There is no position between two rows to draw, so nothing can
+  glide. With `Pixel` the same window reports an extent of **5581 px** and moves **16 px**.
+
+  It is also cheaper, which was not the reason but is the better argument: **25.7 ms → 20.1 ms**
+  per line, virtualization unchanged at 66 of 350 rows realized. One setter on `Grid_Base`, so
+  all three grid styles inherit it.
+
+  Measured by `acceptance\probe-scroll-real.ps1`, which opens **MainWindow** and scrolls a real
+  grid rather than a hand-built one — a code-built `DataGrid` does not reproduce this window's
+  layout behaviour, which is the same trap the grouping measurement hit. `probe-scroll-unit.ps1`
+  covers the mechanism itself on a plain grid, including the guard that `Pixel` must not switch
+  virtualization off while grouped.
+
+  **What it does not do is animate.** Explorer and Firefox ease each notch over roughly 100 ms;
+  WPF jumps straight to the new offset either way. This removes the row snapping, not the
+  absence of easing.
 - **The media-tag scan now asks the plugin first: 90 s down to 1.1 s.** `GET /JFLint/MediaInfoDB`
   answers the same 27,958 rows in 0.7 s and 12 MB, against about 76 s and 117 MB over
   `/Items?Fields=MediaStreams` — that field returns every track of every file, which was always

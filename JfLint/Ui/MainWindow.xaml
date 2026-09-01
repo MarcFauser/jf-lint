@@ -606,6 +606,25 @@
             <Setter Property="EnableRowVirtualization" Value="True"/>
             <Setter Property="EnableColumnVirtualization" Value="False"/>
 
+            <!-- Scrolling moved a whole ROW at a time, because WPF's ScrollUnit defaults to
+                 Item: the ScrollViewer's entire coordinate system is then measured in rows,
+                 so there is no position between two rows to draw and nothing can glide.
+                 Measured on this window before the change - ExtentHeight 350 for 350 rows,
+                 one line = 1, and 25.7 ms to lay it out. A wheel notch is three lines, so
+                 every notch cost about 77 ms of layout and jumped three rows.
+
+                 With Pixel the offset is a pixel offset, and it is also CHEAPER, which was
+                 not the reason for the change but is the better argument for it: the panel
+                 no longer has to keep whole rows aligned to the viewport edge. Both numbers
+                 come from acceptance\probe-scroll-real.ps1, which measures the real window
+                 rather than a hand-built grid - a code-built DataGrid does not reproduce
+                 this window's layout behaviour, see the note on grouping above.
+
+                 What it does NOT do is animate. Explorer and Firefox ease each notch over
+                 something like 100 ms; WPF jumps straight to the new offset either way.
+                 This removes the row-snapping, not the absence of easing. -->
+            <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel"/>
+
             <!--
                 The grid is ONE tab stop and its cells are none. Without this, "move the focus
                 on" walked into the grid's own cells - measured on the two-grid tab: MoveFocus
