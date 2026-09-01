@@ -279,6 +279,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   The tabs themselves are still built, as before: skipping the scan and dropping the tab are
   different things, and the acceptance probes address tabs by index.
 ### Fixed
+- **`Flatten-EpisodeFolders.ps1`: a file that carries a name of its own keeps it, instead of
+  colliding.** Inside one episode folder `media-info.txt` is unique; once twenty folders are
+  flattened into one directory it is not, and the plan aimed every one of them at
+  `<newStem>.txt` — the same target the neutralised scene `.nfo` already had. Found on
+  *Detektei Layton* (20 folders, 140 files), where the run refused with twenty
+  `target collision` lines and touched nothing, which is the behaviour the refusal is for.
+  Now such a file becomes `<newStem>.media-info.txt`; a file already named after the video
+  still drops its own name, so nothing else changes.
 - **`jf-lint.cmd` now waits when it has to and detaches when it should, and the exit code
   survives.** Starting the exe with `start` keeps the console from sitting there for the life of
   the window, which is what it is for — but applied to every call it also detached the batch

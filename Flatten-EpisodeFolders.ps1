@@ -249,7 +249,12 @@ foreach ($dir in $dirs)
         }
         else
         {
-            $plan.Add([pscustomobject]@{ From = $file.FullName; To = Join-Path $root "$newStem$ext"; Size = $file.Length; Kind = 'extra' })
+            # A file that carries a name of its own - media-info.txt and its kind - keeps it.
+            # Inside one episode folder it is unique; after twenty of them land in the same
+            # directory it is not, and a bare "<newStem>.txt" collides with the neutralised
+            # scene .nfo above. Only a file already named after the video drops its own name.
+            $own = if ($file.BaseName -ieq $stem) { '' } else { '.' + $file.BaseName }
+            $plan.Add([pscustomobject]@{ From = $file.FullName; To = Join-Path $root "$newStem$own$ext"; Size = $file.Length; Kind = 'extra' })
         }
     }
 
