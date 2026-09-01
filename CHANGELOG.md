@@ -25,6 +25,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Two tabs that hold a folder name against the file inside it**, from one pass — the
+  `MediaStreams` query over 2,374 movies is the expensive part at about 19 s, and both answers
+  come out of the same look. They are two tabs and not one because the repair differs: a wrong
+  HDR label is fixed by **renaming**, a misfiled film by **moving**.
+  - **"HDR label" (1 + 58).** The severe group is the folder that PROMISES HDR and delivers
+    SDR — one film, *Fullmetal Alchemist – The Final Alchemy*, whose name carries `HDR` at
+    1080p over an SDR stream. The other 58 are folders that stay silent although the file is
+    HDR. The finding names the token **this library itself** writes for that stream type,
+    read off the 233 folders that already label it correctly rather than taken from any scene
+    convention: `HDR10` and `HDR10Plus` are written `HDR` (51 of 51), Dolby Vision is written
+    `DV.HDR` (177 of 180), plain `DOVI` is `DV` (2 of 2). Nothing here proposes a new folder
+    name, only an addition — the user does not rename release folders.
+  - **"Wrong quality folder" (10 + 3).** Films that do not belong in the level they sit in,
+    measured against the picture. Nine genuine 4K films sit under `1080p`, which is the copy
+    you delete when weeding duplicates because everything on screen says it is the lesser one.
+  - The badge Jellyfin shows is right in every row of both tabs; it is read from the stream.
+    What can be wrong is the name beside it.
+- `acceptance\check-mediatags.ps1`, and every guard in it was forced to fail before it was
+  trusted. Searching the token as a substring instead of a delimited word trips the DVDRip and
+  HDRip guards; measuring the quality band by WIDTH trips *Der Zauberer von Oz* and *Vom Winde
+  verweht*; putting every row in one tab trips "rows reach both tabs" at 72/0. An unchanged
+  control run stays green, without which "all mutations fail" would also fit a broken harness.
+
+  The first attempt at that mutation harness reported **0 failures for all three** — it counted
+  lines matching `FAILED`, and the check had aborted before running: `Assert-FreshBuild` refuses
+  a config cache older than the build. Judging on the exit code and warming the cache after each
+  build is what turned it into a measurement.
 - **A "load slow tabs" button, beside the two refreshes.** A run started with
   `--skip-slow-tabs` opens with six checks unstarted — `flatten`, `localimage`, `titleshift`,
   `invisible`, `stale`, `childless`, measured at 72 % of a sweep's scan time. Until now the

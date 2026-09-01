@@ -94,6 +94,12 @@ public static class ScanRegistry
             // library, because an empty or dangling ParentId is a necessary condition for an
             // episode to be unreachable. Measured 21.8 s against 64 s for asking every series.
             ["invisible"] = new("invisible", InvisibleEpisodeScan.Run),
+            // Two tabs from one pass, for the same reason as duplicates: both answers come out
+            // of one look at the library, and MediaStreams over 2,374 movies is the expensive
+            // part at about 19 s. Two tabs rather than one because the repair differs - a wrong
+            // HDR label is renamed, a misfiled film is moved.
+            ["mediatags"] = new("mediatags", MediaTagScan.Run),
+
             ["mismatch"] = new("mismatch", MismatchScan.Run),
             ["unassigned"] = new("unassigned", UnassignedScan.Run),
 

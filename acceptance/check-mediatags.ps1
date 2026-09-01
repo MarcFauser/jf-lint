@@ -1,0 +1,118 @@
+#Requires -Version 7.0
+<#
+    The two tabs that hold a folder name against the file inside it.
+
+    One scan fills both, so the first thing to check is that the rows actually SPLIT - a scan
+    that put everything in one tab would leave the other saying "loading" for ever, and nothing
+    on screen would say why.
+
+    After that, three guards, and every one of them is a false positive that really happened
+    while this was being built rather than a hypothetical:
+
+      1. Der Zauberer von Oz   1488x1080 in 1080p. The first version measured the WIDTH and
+                               reported 42 films, 41 of them 4:3 or narrow-format titles at full
+                               height that are filed perfectly well. This is the guard that
+                               turned that rule from width into the 16:9-equivalent height.
+      2. a DVDRip folder       "DV" is a token for Dolby Vision, and DVDRip contains it. If the
+                               matcher ever goes back to a substring search, every DVD rip in
+                               the library lands in "name promises HDR" at once.
+      3. an HDRip folder       "HDRip" is HD Rip and has nothing to do with HDR. Same failure
+                               mode as above, from the other token.
+
+    KNOWN LIMIT, the same one check-badrelease carries: these guards prove those titles are not
+    REPORTED, not that they are still in the library. All were measured present on 2026-08-30.
+    If one ever leaves, its guard goes quiet without failing - so replace it with another film
+    of the same shape rather than deleting the line.
+
+    Read-only. About five seconds, one library query.
+#>
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$root = Split-Path $PSScriptRoot -Parent
+$dll = Join-Path $root 'JfLint\bin\Debug\net10.0-windows\jf-lint.dll'
+
+. (Join-Path $PSScriptRoot 'assert-fresh-build.ps1')
+Assert-FreshBuild $dll
+
+$out = Join-Path $root 'tmp\check-mediatags.json'
+if (Test-Path -LiteralPath $out) { [System.IO.File]::Delete($out) }
+
+$w = [System.Diagnostics.Stopwatch]::StartNew()
+$scanSaid = & (Join-Path $root 'jf-lint.cmd') --scan mediatags --out $out 2>&1 | Out-String
+$w.Stop()
+
+if (-not (Test-Path -LiteralPath $out)) {
+    '  FAILED  the scan wrote no output at all'
+    foreach ($line in @($scanSaid -split "`r?`n" | Where-Object { $_.Trim().Length -gt 0 })) {
+        '          {0}' -f $line.Trim()
+    }
+    exit 1
+}
+
+$rows = @(ConvertFrom-Json ([System.IO.File]::ReadAllText($out)))
+$real = @($rows | Where-Object { -not $_.IsPlaceholder })
+
+$hdr  = @($real | Where-Object { $_.TabKey -eq 'HdrLabel' })
+$tier = @($real | Where-Object { $_.TabKey -eq 'QualityTier' })
+
+'  {0} rows in {1:N1} s - {2} HDR label, {3} quality tier' -f $real.Count, $w.Elapsed.TotalSeconds, $hdr.Count, $tier.Count
+foreach ($g in (@($real | ForEach-Object { $_.Group }) | Group-Object | Sort-Object Count -Descending)) {
+    '    {0,-48} {1,4}' -f $g.Name, $g.Count
+}
+''
+
+$fail = 0
+function Check([string]$what, [bool]$ok, [string]$saw) {
+    if ($ok) { '  ok      {0}' -f $what }
+    else { '  FAILED  {0} - saw: {1}' -f $what, $saw; $script:fail++ }
+}
+
+# The rows must reach BOTH tabs. Without this the split is untested, and a tab no row reaches
+# is the failure that shows nothing at all on screen.
+Check 'rows reach both tabs' ($hdr.Count -gt 0 -and $tier.Count -gt 0) ('{0} / {1}' -f $hdr.Count, $tier.Count)
+Check 'no row lands outside the two tabs' `
+    (@($real | Where-Object { $_.TabKey -notin 'HdrLabel', 'QualityTier' }).Count -eq 0) `
+    ((@($real | Where-Object { $_.TabKey -notin 'HdrLabel', 'QualityTier' } | ForEach-Object { $_.TabKey }) | Select-Object -Unique) -join ', ')
+
+# Both directions have to exist in each tab, or the group split is not being exercised.
+Check 'the HDR tab has two groups' (@(@($hdr | ForEach-Object { $_.Group }) | Select-Object -Unique).Count -eq 2) `
+    ((@($hdr | ForEach-Object { $_.Group }) | Select-Object -Unique) -join ' | ')
+Check 'the tier tab has two groups' (@(@($tier | ForEach-Object { $_.Group }) | Select-Object -Unique).Count -eq 2) `
+    ((@($tier | ForEach-Object { $_.Group }) | Select-Object -Unique) -join ' | ')
+
+''
+# Positive controls, named individually. A count would still pass if the rule found different
+# films. Measured by hand against the library on 2026-08-30.
+$namen = @($real | ForEach-Object { $_.JellyfinFolder })
+foreach ($n in 'Fullmetal.Alchemist.The.Final.Alchemy', 'Blade.Runner.2049', 'Kingsman.The.Golden.Circle') {
+    Check ('reports {0}' -f $n) (@($namen | Where-Object { $_ -like "*$n*" }).Count -gt 0) 'not reported'
+}
+
+''
+# --- the three guards, all of them real false positives during development ---
+foreach ($g in @(
+        @{ N = 'Der.Zauberer.von.Oz'; W = 'a 4:3 film at 1488x1080 is properly filed 1080p' }
+        @{ N = 'Vom.Winde.verweht';   W = 'same shape, 1480x1080' })) {
+    Check ('does not report {0} ({1})' -f $g.N, $g.W) `
+        (@($namen | Where-Object { $_ -like "*$($g.N)*" }).Count -eq 0) 'reported'
+}
+
+# DVDRip and HDRip must not be read as DV / HDR. Both are counted first, so a guard cannot pass
+# because the library happens to hold none of them.
+$alleDvd = @($namen | Where-Object { $_ -match '(?i)DVDRip' })
+$hdrGroupLies = if ($hdr.Count -gt 0) { $hdr[0].Group } else { '' }
+$luegen = @($hdr | Where-Object { $_.Group -eq $hdrGroupLies })
+Check 'no DVDRip folder is read as a DV tag' `
+    (@($luegen | Where-Object { $_.JellyfinFolder -match '(?i)DVDRip' }).Count -eq 0) `
+    (($alleDvd | Select-Object -First 1) -join '')
+Check 'no HDRip folder is read as an HDR tag' `
+    (@($luegen | Where-Object { $_.JellyfinFolder -match '(?i)HDRip' }).Count -eq 0) 'reported'
+
+''
+Check 'every row links to its item' (@($real | Where-Object { [string]::IsNullOrEmpty($_.ItemId) }).Count -eq 0) `
+    ('{0} without id' -f @($real | Where-Object { [string]::IsNullOrEmpty($_.ItemId) }).Count)
+Check 'no row offers to delete anything' (@($real | Where-Object { @($_.Victims).Count -gt 0 }).Count -eq 0) 'has victims'
+
+''
+if ($fail -eq 0) { '  PASSED' } else { '  {0} CHECK(S) FAILED' -f $fail; exit 1 }

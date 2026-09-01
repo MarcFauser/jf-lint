@@ -286,6 +286,28 @@ public static class TabRegistry
         new("BadRelease", "badrelease", "TabBadReleaseHeader", "TabBadReleaseHint", FindingColumns)
         { FirstGroupIsSevere = true },
 
+        // Beside the bad-release tab because it is the same family - the name against the file
+        // - but the opposite direction: there the name tells the truth about a poor source,
+        // here the name is what is wrong while the file is fine. The badge Jellyfin shows is
+        // right in every row of this tab; it comes from the stream.
+        // Its own widths rather than FindingColumns, for the same reason the title tab has
+        // them: the finding names the stream type AND the token to add, and at 330 px the
+        // Dolby Vision rows were cut off after "add “DV.HDR” to the fold…" - measured in the
+        // first render, where the useful half of the sentence was the half that vanished.
+        new("HdrLabel", "mediatags", "TabHdrLabelHeader", "TabHdrLabelHint",
+        [
+            new("ColSeries", nameof(Row.Series), 260),
+            new("ColFinding", nameof(Row.Finding), 480),
+            new("ColPath", nameof(Row.JellyfinFolder), 420, HeadTrim: true)
+        ])
+        { FirstGroupIsSevere = true },
+
+        // Its own tab and not a third group of the one above, because the repair is different:
+        // that one is fixed by adding a token to the folder name, this one by moving the folder
+        // to another quality level. Two work lists that are never done in one sitting.
+        new("QualityTier", "mediatags", "TabQualityTierHeader", "TabQualityTierHint", FindingColumns)
+        { FirstGroupIsSevere = true },
+
         // Its own widths rather than FindingColumns: the finding here has to name three
         // things - what Jellyfin shows, what the file says, and which episode that belongs
         // to - and at 330 px it was cut off mid-sentence.
