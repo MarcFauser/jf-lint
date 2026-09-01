@@ -22,10 +22,12 @@ namespace JfLint.Ui;
 /// can only be a whole row would still land in row-sized steps.
 /// </para>
 /// <para>
-/// The distance per notch is deliberately unchanged. Windows says how far a notch goes —
+/// A single notch travels exactly what Windows says a notch travels —
 /// <see cref="SystemParameters.WheelScrollLines"/> lines, and a line is the 16 px WPF uses in
-/// pixel mode — and that is what the animation targets. Only the motion is new; a wheel that
-/// suddenly travelled further would be a second change hiding inside this one.
+/// pixel mode. <b>Spinning</b> the wheel travels further: while notches keep arriving within
+/// <see cref="RunGapMs"/> of each other the distance is multiplied, up to
+/// <see cref="SpeedMax"/>, and the multiplier falls back to one the moment they stop. So a
+/// deliberate single notch is unchanged and only a real spin accelerates.
 /// </para>
 /// <para>
 /// Notches accumulate rather than restart. Turning the wheel twice quickly adds both distances
@@ -36,8 +38,42 @@ namespace JfLint.Ui;
 /// </remarks>
 public static class SmoothScroll
 {
-    /// <summary>How long one notch takes. Short enough not to feel laggy, long enough to read as motion.</summary>
-    private static readonly Duration Ease = new(TimeSpan.FromMilliseconds(180));
+    /// <summary>
+    /// How long one notch takes.
+    /// </summary>
+    /// <remarks>
+    /// 250 ms, up from 180. At 60 Hz that is fifteen frames rather than eleven, and the
+    /// distance is only 48 px - too few frames and the eye reads the whole thing as one step,
+    /// which is what the first version was told it was doing.
+    /// </remarks>
+    private static readonly Duration Ease = new(TimeSpan.FromMilliseconds(250));
+
+    /// <summary>
+    /// How the distance is spread over that time.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// This is the setting that decided whether any of it is visible, and the first version got
+    /// it wrong. Measured as the fraction of the distance covered after 10 / 25 / 50 % of the
+    /// time:
+    /// </para>
+    /// <code>
+    /// CubicEase   EaseOut   27 %   58 %   88 %   &lt;- the first version
+    /// SineEase    EaseOut   16 %   38 %   71 %   &lt;- this one
+    /// linear                10 %   25 %   50 %
+    /// </code>
+    /// <para>
+    /// Cubic ease-out puts most of the travel into the first few frames and then trails, so it
+    /// reads as a jump with a settle rather than as motion - the trace of the first version
+    /// showed 39 px of 48 already at the first sample and nobody could see a difference.
+    /// Sine ease-out still starts immediately, which scrolling needs, but spreads the rest.
+    /// </para>
+    /// <para>
+    /// Ease-IN-out was measured too and rejected on purpose: it covers 2 % in the first tenth
+    /// of the time, and that dead moment right after the wheel turns is felt as lag.
+    /// </para>
+    /// </remarks>
+    private static readonly IEasingFunction Curve = new SineEase { EasingMode = EasingMode.EaseOut };
 
     /// <summary>
     /// One WPF scroll line in pixels.
@@ -61,6 +97,37 @@ public static class SmoothScroll
     /// <summary>Where the current animation is heading, so a second notch can add to it.</summary>
     private static readonly DependencyProperty TargetProperty = DependencyProperty.RegisterAttached(
         "Target", typeof(double), typeof(SmoothScroll), new PropertyMetadata(double.NaN));
+
+    /// <summary>When the last notch arrived, in milliseconds since boot.</summary>
+    private static readonly DependencyProperty LastTickProperty = DependencyProperty.RegisterAttached(
+        "LastTick", typeof(long), typeof(SmoothScroll), new PropertyMetadata(0L));
+
+    /// <summary>How much the current run of notches multiplies the distance.</summary>
+    private static readonly DependencyProperty SpeedProperty = DependencyProperty.RegisterAttached(
+        "Speed", typeof(double), typeof(SmoothScroll), new PropertyMetadata(1.0));
+
+    /// <summary>
+    /// Notches closer together than this belong to the same run of the wheel.
+    /// </summary>
+    /// <remarks>
+    /// A deliberate wheel turn produces notches a few hundred milliseconds apart; spinning it
+    /// produces them far closer. 200 ms sits between the two without needing the wheel to be
+    /// spun unnaturally fast.
+    /// </remarks>
+    private const long RunGapMs = 200;
+
+    /// <summary>How much each further notch in a run adds to the multiplier.</summary>
+    private const double SpeedStep = 0.6;
+
+    /// <summary>
+    /// The ceiling on that multiplier.
+    /// </summary>
+    /// <remarks>
+    /// Four notches' worth per notch. Without a ceiling a long spin ends up throwing the view
+    /// across the whole table, which is the opposite of control - the point of acceleration is
+    /// to cross a long list quickly, not to lose the place.
+    /// </remarks>
+    private const double SpeedMax = 4.0;
 
     /// <summary>
     /// The offset this class last applied.
@@ -144,9 +211,21 @@ public static class SmoothScroll
             return;
         }
 
+        // Faster wheel, longer steps. The multiplier grows while notches keep arriving inside
+        // RunGapMs of each other and drops back to one as soon as they stop, so a single
+        // deliberate notch always moves exactly what Windows says a notch moves - the
+        // acceleration only appears when the wheel is actually being spun.
+        var now = Environment.TickCount64;
+        var since = now - (long)viewer.GetValue(LastTickProperty);
+        var speed = since <= RunGapMs
+            ? Math.Min(SpeedMax, (double)viewer.GetValue(SpeedProperty) + SpeedStep)
+            : 1.0;
+        viewer.SetValue(LastTickProperty, now);
+        viewer.SetValue(SpeedProperty, speed);
+
         var lines = SystemParameters.WheelScrollLines;
         var distance = lines < 0 ? viewer.ViewportHeight : lines * LinePixels;
-        var step = -Math.Sign(e.Delta) * distance * (Math.Abs(e.Delta) / 120.0);
+        var step = -Math.Sign(e.Delta) * distance * speed * (Math.Abs(e.Delta) / 120.0);
 
         // Where to count from: the running target while this class is still in charge of the
         // offset, otherwise wherever the viewer actually is now.
@@ -163,7 +242,7 @@ public static class SmoothScroll
             From = viewer.VerticalOffset,
             To = to,
             Duration = Ease,
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            EasingFunction = Curve,
             FillBehavior = FillBehavior.HoldEnd
         };
 

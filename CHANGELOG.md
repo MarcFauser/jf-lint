@@ -56,14 +56,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     encode of a 4:3 source and is named 720p, and 960 would have read as FHD. Thirteen *Record
     of Lodoss War* episodes have exactly that shape, which is what exposed it. A number that is
     right by luck is worth correcting before the first film of that shape arrives.
-- **The wheel now eases over its distance instead of arriving in one step.** `SmoothScroll`, an
-  attached behaviour on `Grid_Base`, animates the offset with a cubic ease-out over 180 ms.
-  Traced on the real window, one notch: `0 → 39.1 → 42.8 → 45.3 → 46.8 → 47.6 → 47.9 → 48` —
-  against `0 → 48` in one step with the behaviour switched off.
+- **The wheel now eases over its distance, and spinning it covers more ground.**
+  `SmoothScroll`, an attached behaviour on `Grid_Base`, animates the offset with a **sine
+  ease-out over 250 ms**. Traced on the real window, one notch:
+  `0 → 19.8 → 24.3 → 28.5 → 32.3 → 35.9 → 41.7 → 44 → 45.7 → 47 → 47.8 → 48`, against
+  `0 → 48` in one step with the behaviour switched off.
 
-  **The distance per notch is unchanged**, and deliberately: Windows decides it
-  (`WheelScrollLines` × 16 px = 48 here), so this is motion and nothing else. A wheel that
-  suddenly travelled further would be a second change hiding inside this one.
+  **The first attempt used a cubic ease-out over 180 ms and was not visible at all** — the
+  user reported no difference from the pixel-scrolling change alone, and the numbers agreed
+  once the right thing was measured: cubic ease-out had covered **79 % of the distance after
+  60 ms and 99 % after 125 ms**, a jump with a settle. Measured as the time from a tenth of
+  the way to nine tenths, that is **33 ms of visible motion against 116 ms** for the curve
+  that shipped. Ease-*in*-out was measured too and rejected: it moves 2 % in the first tenth
+  of the time, and that dead moment after the wheel turns is felt as lag.
+
+  **A single notch travels exactly what Windows says a notch travels** (`WheelScrollLines` ×
+  16 px = 48 here). **Spinning the wheel travels further**: while notches keep arriving within
+  200 ms of each other the distance is multiplied, by 0.6 per notch up to 4×, and the
+  multiplier drops back to one as soon as they stop. Measured: five spun notches cover
+  **528 px**, five deliberate ones **240 px** — exactly five plain notches. That second number
+  is the control; without it "the fast run went further" would only be saying that five
+  notches beat two.
 
   **Notches accumulate rather than restart** — two in quick succession land at exactly 96, not
   at 48-and-a-bit. That is the whole reason this is a class and not three lines of
