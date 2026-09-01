@@ -42,6 +42,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     you delete when weeding duplicates because everything on screen says it is the lesser one.
   - The badge Jellyfin shows is right in every row of both tabs; it is read from the stream.
     What can be wrong is the name beside it.
+  - The band is the 16:9-equivalent height with the FHD line at **1000**, which was 900 for an
+    hour and changed no row either way — not one movie here has an effective height between the
+    two. It was raised because 900 is wrong for 4:3 material: a 1280x960 picture is a 720p
+    encode of a 4:3 source and is named 720p, and 960 would have read as FHD. Thirteen *Record
+    of Lodoss War* episodes have exactly that shape, which is what exposed it. A number that is
+    right by luck is worth correcting before the first film of that shape arrives.
 - `acceptance\check-mediatags.ps1`, and every guard in it was forced to fail before it was
   trusted. Searching the token as a substring instead of a delimited word trips the DVDRip and
   HDRip guards; measuring the quality band by WIDTH trips *Der Zauberer von Oz* and *Vom Winde

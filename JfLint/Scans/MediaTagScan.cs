@@ -245,17 +245,26 @@ public static class MediaTagScan
     /// 3840x1600 and 1600 lines would read as 1080p.
     /// </para>
     /// <para>
-    /// The thresholds sit well below the nominal values on purpose - 1700 rather than 2160,
-    /// 900 rather than 1080 - because cropped black bars are normal here. Widths of 1912, 1916
-    /// and 1918 are ordinary 1080p in this library, and a threshold at the round number would
-    /// report a hundred non-findings.
+    /// The thresholds sit below the nominal values on purpose - 1700 rather than 2160 - because
+    /// cropped black bars are normal here. Widths of 1912, 1916 and 1918 are ordinary 1080p in
+    /// this library, and a threshold at the round number would report a hundred non-findings.
+    /// </para>
+    /// <para>
+    /// The FHD threshold is 1000 and was 900 for an hour. Nothing in this library moves either
+    /// way - measured 2026-08-30, not one movie has an effective height between 900 and 999, and
+    /// the tab reports the same thirteen rows with either number. It was raised because the lower
+    /// one is wrong for 4:3 material that nobody here happens to own as a MOVIE: a 1280x960
+    /// picture is a 720p encode of a 4:3 source and is named 720p, but 960 is above 900 and would
+    /// have been called FHD. The library holds thirteen such EPISODES - Record of Lodoss War -
+    /// which is what exposed it. A number that is right by luck is worth correcting even when the
+    /// correction changes no row.
     /// </para>
     /// </remarks>
     private static string Group(int width, int height)
     {
         var effective = Math.Max(height, (int)Math.Round(width * 9.0 / 16.0));
         if (effective >= 1700) { return "UHD"; }
-        if (effective >= 900) { return "FHD"; }
+        if (effective >= 1000) { return "FHD"; }
         return effective >= 620 ? "HD" : "SD";
     }
 
