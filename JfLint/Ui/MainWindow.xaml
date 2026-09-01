@@ -625,6 +625,13 @@
                  This removes the row-snapping, not the absence of easing. -->
             <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel"/>
 
+            <!-- And the easing on top of it, which only makes sense together with the line
+                 above: easing towards a target that can only be a whole row would still land
+                 in row-sized steps. Distance per notch is unchanged - Windows decides that -
+                 so this is motion and nothing else. See SmoothScroll for why the notches
+                 accumulate rather than restart. -->
+            <Setter Property="ui:SmoothScroll.Enabled" Value="True"/>
+
             <!--
                 The grid is ONE tab stop and its cells are none. Without this, "move the focus
                 on" walked into the grid's own cells - measured on the two-grid tab: MoveFocus

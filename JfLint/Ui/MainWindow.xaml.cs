@@ -2013,8 +2013,22 @@ public partial class MainWindow : Window
     /// </summary>
     /// <param name="playing">How many.</param>
     /// <remarks>
+    /// <para>
     /// Nothing in brackets when nobody is watching - a "(0)" would be a number to read on
     /// every glance, and the only state worth noticing here is the other one.
+    /// </para>
+    /// <para>
+    /// The number carries a warning sign, because a bare "(1)" reads as a count and this one
+    /// is a reason not to press the button. U+26A0 rather than the emoji sequence with U+FE0F:
+    /// rendered offscreen at three times scale, the two are pixel for pixel the same monochrome
+    /// triangle in this window's font, so the variation selector buys nothing and would only
+    /// put an invisible character into the language files.
+    /// </para>
+    /// <para>
+    /// Composed through a language key rather than glued together here. There is no
+    /// user-visible text in this file otherwise, and the bracket was the one exception - which
+    /// also meant a translation could not move the sign or drop the brackets.
+    /// </para>
     /// </remarks>
     private void ShowPlayingCount(int playing)
     {
@@ -2024,7 +2038,7 @@ public partial class MainWindow : Window
         }
 
         label.Text = playing > 0
-            ? Lang.T("ToolbarRestart") + string.Create(CultureInfo.InvariantCulture, $" ({playing})")
+            ? Lang.T("ToolbarRestartPlaying", Lang.T("ToolbarRestart"), playing)
             : Lang.T("ToolbarRestart");
     }
 

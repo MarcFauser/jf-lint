@@ -56,6 +56,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     encode of a 4:3 source and is named 720p, and 960 would have read as FHD. Thirteen *Record
     of Lodoss War* episodes have exactly that shape, which is what exposed it. A number that is
     right by luck is worth correcting before the first film of that shape arrives.
+- **The wheel now eases over its distance instead of arriving in one step.** `SmoothScroll`, an
+  attached behaviour on `Grid_Base`, animates the offset with a cubic ease-out over 180 ms.
+  Traced on the real window, one notch: `0 → 39.1 → 42.8 → 45.3 → 46.8 → 47.6 → 47.9 → 48` —
+  against `0 → 48` in one step with the behaviour switched off.
+
+  **The distance per notch is unchanged**, and deliberately: Windows decides it
+  (`WheelScrollLines` × 16 px = 48 here), so this is motion and nothing else. A wheel that
+  suddenly travelled further would be a second change hiding inside this one.
+
+  **Notches accumulate rather than restart** — two in quick succession land at exactly 96, not
+  at 48-and-a-bit. That is the whole reason this is a class and not three lines of
+  `BeginAnimation`: without it a fast scroll keeps restarting from wherever the last animation
+  had got to, and the view crawls while the wheel spins. It is also the part that breaks
+  silently, because a single notch looks perfect either way — hence its own check.
+
+  A guard remembers the offset the behaviour last applied. Dragging the scrollbar, the keyboard
+  and `ScrollIntoView` all move the viewer without going through it; when the offset is no
+  longer where the behaviour put it, the next notch starts from where the user actually is
+  instead of yanking the view back to a stale target.
+- **The restart button marks the count with a warning sign: `Restart server (⚠1)`.** A bare
+  `(1)` reads as a count; this one is a reason not to press the button, because somebody is
+  watching. `U+26A0` rather than the emoji sequence with `U+FE0F` — rendered offscreen at three
+  times scale, the two are the same monochrome triangle in this window's font, so the variation
+  selector would only put an invisible character into the language files. The bracket moved into
+  a language key on the way: it was the one piece of user-visible text still glued together in
+  the code, which also meant a translation could not move the sign or drop the brackets.
+- **Fixed: the "Load slow tabs" button had no tooltip.** `ToolbarLoadSlowTip` was asked for by
+  the toolbar table and existed in neither language file. `check-lang.ps1` had been reporting it
+  since the button was added; it is written now, in both.
 - **Scrolling moves by pixels instead of jumping a whole row at a time.** WPF's `ScrollUnit`
   defaults to `Item`, which makes the scroll viewer's entire coordinate system count rows —
   measured on the real window, `ExtentHeight` was **350 for 350 rows** and one line of
