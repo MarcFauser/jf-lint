@@ -207,8 +207,12 @@ foreach ($dir in $dirs)
         continue
     }
     $epNo  = [int]$m.Groups[1].Value
+
+    # No title is not an error. Some releases put nothing but tags after the episode token
+    # - "Chicago.Fire.S01E01.German.DL.1080p…" - and then there is simply nothing to rescue:
+    # the file keeps its own name and only moves up a level. Refusing those would refuse the
+    # easiest case of all.
     $title = Get-EpisodeTitle $dir.Name ($m.Index + $m.Length)
-    if ([string]::IsNullOrWhiteSpace($title)) { $problems.Add("no title found in: $($dir.Name)"); continue }
 
     $videos = @(Get-ChildItem -LiteralPath $dir.FullName -File | Where-Object Extension -in '.mkv', '.mp4', '.avi')
     if ($videos.Count -ne 1) { $problems.Add("expected 1 video in '$($dir.Name)', found $($videos.Count)"); continue }
@@ -227,8 +231,15 @@ foreach ($dir in $dirs)
 
     # The whole match goes, including a redundant season marker like the "2." in
     # "…live.2.e05" - s02 already says it.
-    $newStem = $stem.Remove($t.Index, $t.Length).Insert($t.Index, "$token.$title")
-    if ($newStem -eq $stem) { $problems.Add("rename would change nothing: $($video.Name)"); continue }
+    $insert  = if ([string]::IsNullOrWhiteSpace($title)) { $token } else { "$token.$title" }
+    $newStem = $stem.Remove($t.Index, $t.Length).Insert($t.Index, $insert)
+
+    # An unchanged name is only suspicious when there WAS something to add. Without a title,
+    # and with the season already in the file name, the move up IS the whole change.
+    if ($newStem -eq $stem -and -not [string]::IsNullOrWhiteSpace($title))
+    {
+        $problems.Add("rename would change nothing: $($video.Name)"); continue
+    }
 
     $plan.Add([pscustomobject]@{ From = $video.FullName; To = Join-Path $root "$newStem$($video.Extension)"; Size = $video.Length; Kind = 'video' })
 
@@ -280,8 +291,12 @@ foreach ($hit in @($plan | Where-Object { Test-Path -LiteralPath $_.To })) { $pr
 
 Write-Host ''
 Write-Host "Release : $rootName" -ForegroundColor Cyan
+# @() around the filter: with an empty plan this is $null, and .Count on $null throws under
+# StrictMode - which killed the run BEFORE it could print why the plan was empty. A header
+# must never be able to hide the diagnosis it is supposed to introduce.
+$videoCount = @($plan | Where-Object Kind -eq 'video').Count
 $header = 'Season {0}, {1} episode folder(s), {2} file(s), episode numbers {3} digits' -f
-    $Season, ($plan | Where-Object Kind -eq 'video').Count, $plan.Count, $width
+    $Season, $videoCount, $plan.Count, $width
 Write-Host $header -ForegroundColor Cyan
 
 if ($skipped.Count -gt 0)

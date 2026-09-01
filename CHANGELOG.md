@@ -279,6 +279,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   The tabs themselves are still built, as before: skipping the scan and dropping the tab are
   different things, and the acceptance probes address tabs by index.
 ### Fixed
+- **`Flatten-EpisodeFolders.ps1`: a release without episode titles is the easiest case, not a
+  refusal — and an empty plan no longer hides its own diagnosis.** Two faults, found together
+  on *Chicago Fire* S01 (24 folders, 170 files):
+  - The folders carry nothing but tags after the episode token
+    (`Chicago.Fire.S01E01.German.DL.1080p…`), so there is no title to rescue and the file — which
+    already holds `S01E01` — simply moves up a level. The script treated the missing title as an
+    error and refused all 24, then refused the unchanged name on top of it. Both checks now fire
+    only when there **was** something to add.
+  - With every folder rejected the plan was empty, and the header line computed
+    `($plan | Where-Object …).Count` on `$null`, which throws under StrictMode. The run died
+    **before** printing why the plan was empty — a header that hides the diagnosis it introduces.
+    Wrapped in `@()`.
 - **`Flatten-EpisodeFolders.ps1`: a file that carries a name of its own keeps it, instead of
   colliding.** Inside one episode folder `media-info.txt` is unique; once twenty folders are
   flattened into one directory it is not, and the plan aimed every one of them at
