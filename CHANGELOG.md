@@ -56,6 +56,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     encode of a 4:3 source and is named 720p, and 960 would have read as FHD. Thirteen *Record
     of Lodoss War* episodes have exactly that shape, which is what exposed it. A number that is
     right by luck is worth correcting before the first film of that shape arrives.
+- **The media-tag scan now asks the plugin first: 90 s down to 1.1 s.** `GET /JFLint/MediaInfoDB`
+  answers the same 27,958 rows in 0.7 s and 12 MB, against about 76 s and 117 MB over
+  `/Items?Fields=MediaStreams` — that field returns every track of every file, which was always
+  the whole cost. Both tabs still come out of one pass.
+
+  **Two stages here, not the usual three**, and the plugin measured why before deciding:
+  `MediaStreamQuery.ItemId` is a non-nullable `Guid` filtered unconditionally, so an
+  `ILibraryManager` half could only ask one item at a time — 28,000 calls, slower than the query
+  it would insure. The second reason argues against ever adding it: both halves would end in the
+  same `MediaStream.GetVideoColorRange()`, so a green comparison between them would say nothing
+  about whether the values are right. The slow stage stays precisely because it is a *different*
+  transport, and `acceptance\check-mediatags-stages.ps1` now runs the two against each other —
+  identical on all 145 findings, with a planted difference proving the comparison can fail.
+- **Fixed: the row order was not deterministic.** `SortKey` is the *series* for an episode, so
+  every episode of one series shared a key and the tie fell to whatever order the source
+  returned. Invisible while there was one source; with two it showed up at **51 of 145
+  positions** across five series — the same findings, moving under the reader. The path breaks
+  the tie now, and both stages come out byte-identical.
 - `acceptance\check-mediatags.ps1`, and every guard in it was forced to fail before it was
   trusted. Searching the token as a substring instead of a delimited word trips the DVDRip and
   HDRip guards; measuring the quality band by WIDTH trips *Der Zauberer von Oz* and *Vom Winde

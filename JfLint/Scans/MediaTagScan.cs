@@ -80,13 +80,24 @@ public static class MediaTagScan
         var lang = context.Session.Lang;
         var state = context.State;
 
-        // Movies AND episodes in one pass. It is the expensive query in this tool - about 85 s
-        // for the 30,377 episodes alone, because MediaStreams returns every track of every file
-        // - which is why the tabs are marked slow. Asking twice would double exactly that.
-        var items = context.Session.Client.GetJson<ItemsResponse>(
-                "/Items?Recursive=true&IncludeItemTypes=Movie,Episode" +
-                "&Fields=Path,MediaStreams,SeriesName&EnableImages=false&Limit=200000")
-            .Items;
+        // Two stages, not the usual three: MediaInfo has no ILibraryManager half, and
+        // PluginRoute.FetchSingle carries the measurement that says why.
+        var fallbacks = new List<ScanFallback>();
+        var fast = PluginRoute.FetchSingle<MediaInfoRow>(
+            context.Session.Client, "MediaInfo", context.Options.FirstStage, fallbacks);
+        state.Fallbacks = fallbacks;
+
+        // Movies AND episodes in one pass. Over HTTP it is the expensive query in this tool -
+        // about 76 s and 117 MB, because MediaStreams returns every track of every file - which
+        // is why the tabs are marked slow. Measured against it on 2026-09-01, the plugin route
+        // answers the same 27,958 rows in 0.7 s and 12 MB. Asking twice would double the slow
+        // one, which is why one pass fills both tabs either way.
+        var items = fast is not null
+            ? fast.Select(Adapt).ToList()
+            : context.Session.Client.GetJson<ItemsResponse>(
+                    "/Items?Recursive=true&IncludeItemTypes=Movie,Episode" +
+                    "&Fields=Path,MediaStreams,SeriesName&EnableImages=false&Limit=200000")
+                .Items;
 
         state.Total = Math.Max(items.Count, 1);
         state.Done = 0;
@@ -405,16 +416,91 @@ public static class MediaTagScan
             row.GroupTotal = totals[row.Rank];
         }
 
+        // The path breaks the tie, and it has to. SortKey is the SERIES for an episode, so every
+        // episode of one series carries the same key and the order among them was whatever the
+        // source happened to return. That was invisible while there was one source; with the
+        // plugin route beside the HTTP query there are two, and they disagree - measured on
+        // 2026-09-01, the same 145 findings came out in a different order at 51 positions, all
+        // of them inside five series. Identical rows in a different order is still a list that
+        // moves under the reader between runs.
         return rows
             .OrderBy(r => r.Rank)
             .ThenBy(r => r.SortKey, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(r => r.JellyfinFolder, StringComparer.Ordinal)
             .Cast<IScanRow>()
             .ToList();
     }
 
+    /// <summary>
+    /// Turns a plugin row into the shape the rest of this scan already reads.
+    /// </summary>
+    /// <param name="row">One row of <c>/JFLint/MediaInfoDB</c>.</param>
+    /// <returns>The same entry as the HTTP query would have produced.</returns>
+    /// <remarks>
+    /// <para>
+    /// Adapting at the door rather than branching further in, so both stages run through exactly
+    /// the same tests. A second code path would be a second set of rules to keep in step, and
+    /// the point of keeping the slow stage is that it answers the SAME question - it cannot do
+    /// that if it takes a different route through the checks.
+    /// </para>
+    /// <para>
+    /// <c>SeriesName</c> has to stay null for a movie, because that null is what tells the tier
+    /// tab a film from an episode. Measured on 2026-09-01 before relying on it: the route sends
+    /// literal <c>null</c> for all 2,375 movies and never an empty string, so the distinction
+    /// survives the trip. <c>ItemType</c> would answer the same question and is deliberately not
+    /// used - one discriminator, not two that can disagree.
+    /// </para>
+    /// </remarks>
+    private static Item Adapt(MediaInfoRow row) => new()
+    {
+        Id = row.Id,
+        Name = row.Name,
+        SeriesName = string.IsNullOrEmpty(row.SeriesName) ? null : row.SeriesName,
+        Path = row.Path,
+        MediaStreams =
+        [
+            new Stream
+            {
+                Type = "Video",
+                VideoRange = row.VideoRange,
+                VideoRangeType = row.VideoRangeType,
+                Width = row.Width,
+                Height = row.Height
+            }
+        ]
+    };
+
     private sealed class ItemsResponse
     {
         public List<Item> Items { get; set; } = [];
+    }
+
+    /// <summary>One row of the plugin's media-info route.</summary>
+    /// <remarks>
+    /// <c>Width</c> and <c>Height</c> come from the ITEM rather than the stream, which is what
+    /// the other plugin routes report and therefore the same numbers the rest of this tool uses.
+    /// The stream carries its own pair and the two are not always equal; if they ever disagree
+    /// here that is a finding in its own right, not a reason to switch fields.
+    /// </remarks>
+    private sealed class MediaInfoRow
+    {
+        public string? Id { get; set; }
+
+        public string? ItemType { get; set; }
+
+        public string? Name { get; set; }
+
+        public string? SeriesName { get; set; }
+
+        public string? Path { get; set; }
+
+        public int? Width { get; set; }
+
+        public int? Height { get; set; }
+
+        public string? VideoRange { get; set; }
+
+        public string? VideoRangeType { get; set; }
     }
 
     private sealed class Item
