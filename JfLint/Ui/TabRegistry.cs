@@ -294,19 +294,23 @@ public static class TabRegistry
         // them: the finding names the stream type AND the token to add, and at 330 px the
         // Dolby Vision rows were cut off after "add “DV.HDR” to the fold…" - measured in the
         // first render, where the useful half of the sentence was the half that vanished.
-        new("HdrLabel", "mediatags", "TabHdrLabelHeader", "TabHdrLabelHint",
+        //
+        // Three groups, all repaired the same way - by editing the name - which is what makes
+        // them one tab. Slow because it needs MediaStreams over every movie AND episode, about
+        // 90 s; nothing else here reads that field.
+        new("NameVsFile", "mediatags", "TabNameVsFileHeader", "TabNameVsFileHint",
         [
             new("ColSeries", nameof(Row.Series), 260),
             new("ColFinding", nameof(Row.Finding), 480),
             new("ColPath", nameof(Row.JellyfinFolder), 420, HeadTrim: true)
         ])
-        { FirstGroupIsSevere = true },
+        { FirstGroupIsSevere = true, Slow = true },
 
-        // Its own tab and not a third group of the one above, because the repair is different:
-        // that one is fixed by adding a token to the folder name, this one by moving the folder
-        // to another quality level. Two work lists that are never done in one sitting.
+        // Its own tab and not a fourth group of the one above, because the repair is different:
+        // that one is fixed by editing the name, this one by MOVING the folder to another
+        // quality level. Two work lists that are never done in one sitting.
         new("QualityTier", "mediatags", "TabQualityTierHeader", "TabQualityTierHint", FindingColumns)
-        { FirstGroupIsSevere = true },
+        { FirstGroupIsSevere = true, Slow = true },
 
         // Its own widths rather than FindingColumns: the finding here has to name three
         // things - what Jellyfin shows, what the file says, and which episode that belongs

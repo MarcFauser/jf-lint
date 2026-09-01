@@ -80,9 +80,12 @@ public static class MediaTagScan
         var lang = context.Session.Lang;
         var state = context.State;
 
+        // Movies AND episodes in one pass. It is the expensive query in this tool - about 85 s
+        // for the 30,377 episodes alone, because MediaStreams returns every track of every file
+        // - which is why the tabs are marked slow. Asking twice would double exactly that.
         var items = context.Session.Client.GetJson<ItemsResponse>(
-                "/Items?Recursive=true&IncludeItemTypes=Movie" +
-                "&Fields=Path,MediaStreams&EnableImages=false&Limit=200000")
+                "/Items?Recursive=true&IncludeItemTypes=Movie,Episode" +
+                "&Fields=Path,MediaStreams,SeriesName&EnableImages=false&Limit=200000")
             .Items;
 
         state.Total = Math.Max(items.Count, 1);
@@ -101,39 +104,22 @@ public static class MediaTagScan
                 s => string.Equals(s.Type, "Video", StringComparison.OrdinalIgnoreCase));
             if (video is null) { continue; }
 
-            var folder = Leaf(item.Path);
-            AddHdrRow(hdr, item, video, folder, lang);
+            AddNameRow(hdr, item, video, lang);
             AddTierRow(tier, item, video, lang);
         }
 
         var rows = new List<IScanRow>();
-        rows.AddRange(Finish(hdr, "HdrLabel", "TabHdrLabelGroupLies", "TabHdrLabelGroupSilent", "TabHdrLabelEmpty", lang));
-        rows.AddRange(Finish(tier, "QualityTier", "TabQualityTierGroupBetter", "TabQualityTierGroupWorse", "TabQualityTierEmpty", lang));
+        rows.AddRange(Finish(hdr, "NameVsFile", "TabNameVsFileEmpty", lang,
+            "TabNameVsFileGroupHdrLies", "TabNameVsFileGroupResolution", "TabNameVsFileGroupHdrSilent"));
+        rows.AddRange(Finish(tier, "QualityTier", "TabQualityTierEmpty", lang,
+            "TabQualityTierGroupBetter", "TabQualityTierGroupWorse"));
         return rows;
     }
 
-    /// <summary>The folder the file sits in.</summary>
-    /// <param name="path">The item's path.</param>
-    /// <returns>The last directory name, or the whole path if there is none.</returns>
-    private static string Leaf(string path)
-    {
-        var windows = path.Replace('/', '\\');
-        var cut = windows.LastIndexOf('\\');
-        if (cut <= 0) { return windows; }
-
-        var parent = windows[..cut];
-        return parent[(parent.LastIndexOf('\\') + 1)..];
-    }
-
-    /// <summary>Whether the folder name announces HDR, and with which tokens.</summary>
-    /// <param name="folder">The folder name.</param>
-    /// <returns>The tokens it uses, upper case, empty when it says nothing.</returns>
-    private static List<string> HdrTokens(string folder)
-        => Separators.Split(folder)
-            .Where(t => t.Length > 0 && HdrToken.IsMatch(t))
-            .Select(t => t.ToUpperInvariant())
-            .Distinct(StringComparer.Ordinal)
-            .ToList();
+    /// <summary>What to show as the entry's name: the series for an episode, else its own.</summary>
+    /// <param name="item">The entry.</param>
+    /// <returns>A label for the first column.</returns>
+    private static string Label(Item item) => item.SeriesName ?? item.Name ?? string.Empty;
 
     /// <summary>
     /// The token this library itself writes for a given stream type.
@@ -156,45 +142,143 @@ public static class MediaTagScan
         _ => "HDR"
     };
 
-    private static void AddHdrRow(List<Row> rows, Item item, Stream video, string folder, Lang lang)
+    /// <summary>
+    /// Everything the name says, folder and file together.
+    /// </summary>
+    /// <param name="path">The item's path.</param>
+    /// <returns>The tokens of both, upper case.</returns>
+    /// <remarks>
+    /// Both halves, because this library keeps the tag in either - the same reason the
+    /// bad-release check reads both. A pipe would be pointless here since the parts are split
+    /// into tokens anyway and a token cannot form across the join.
+    /// </remarks>
+    private static List<string> NameTokens(string path)
     {
-        var isHdr = string.Equals(video.VideoRange, "HDR", StringComparison.OrdinalIgnoreCase);
-        var tokens = HdrTokens(folder);
+        var windows = path.Replace('/', '\\');
+        var cut = windows.LastIndexOf('\\');
+        var file = windows[(cut + 1)..];
 
-        // The folder promises something the file does not deliver. Worse than the other way
-        // round, so it leads: a name that overstates sends you to the wrong copy when you are
-        // choosing between two, while a name that says nothing merely tells you less.
-        if (tokens.Count > 0 && !isHdr)
+        var dot = file.LastIndexOf('.');
+        if (dot > 0) { file = file[..dot]; }
+
+        var parent = cut <= 0 ? string.Empty : windows[..cut];
+        var folder = parent[(parent.LastIndexOf('\\') + 1)..];
+
+        return Separators.Split(folder + "." + file)
+            .Where(t => t.Length > 0)
+            .Select(t => t.ToUpperInvariant())
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+    }
+
+    /// <summary>
+    /// Three ways a name can disagree with the file, all repaired by editing the name.
+    /// </summary>
+    /// <param name="rows">Where to add.</param>
+    /// <param name="item">The entry.</param>
+    /// <param name="video">Its video stream.</param>
+    /// <param name="lang">The texts.</param>
+    /// <remarks>
+    /// One row per entry at most, and the order of the tests is the order of severity: a name
+    /// that overstates sends you to the wrong copy when you are choosing between two, while a
+    /// name that merely says less costs nothing until you are looking for it.
+    /// </remarks>
+    private static void AddNameRow(List<Row> rows, Item item, Stream video, Lang lang)
+    {
+        if (item.Path is null) { return; }
+
+        var tokens = NameTokens(item.Path);
+        var isHdr = string.Equals(video.VideoRange, "HDR", StringComparison.OrdinalIgnoreCase);
+        var hdrTokens = tokens.Where(t => HdrToken.IsMatch(t)).ToList();
+
+        if (hdrTokens.Count > 0 && !isHdr)
         {
-            rows.Add(new Row
-            {
-                TabKey = "HdrLabel",
-                ItemId = item.Id ?? string.Empty,
-                Series = item.Name ?? string.Empty,
-                Finding = lang.T("TabHdrLabelLies", string.Join(", ", tokens)),
-                JellyfinFolder = item.Path ?? string.Empty,
-                Rank = 0,
-                SortKey = item.Name ?? string.Empty
-            });
+            Add(rows, item, 0, lang.T("TabNameVsFileHdrLies", string.Join(", ", hdrTokens)));
             return;
         }
 
-        if (!isHdr || tokens.Count > 0) { return; }
-
-        rows.Add(new Row
+        // The resolution claim, and only when the name makes exactly one. A name carrying two
+        // is not a finding as long as ONE of them is right: measured across the whole library,
+        // all 148 such entries have a matching token, the commonest being a folder that says
+        // 1080p and 4K over a 1080p file. Reporting those would be reporting a naming habit.
+        if (video.Width is { } w && video.Height is { } h)
         {
-            TabKey = "HdrLabel",
-            ItemId = item.Id ?? string.Empty,
-            Series = item.Name ?? string.Empty,
-            Finding = lang.T("TabHdrLabelSilent", video.VideoRangeType ?? "HDR", Suggest(video.VideoRangeType)),
-            JellyfinFolder = item.Path ?? string.Empty,
-            Rank = 1,
-            SortKey = item.Name ?? string.Empty
+            var claimed = tokens
+                .Where(TokenBand.ContainsKey)
+                .Select(t => TokenBand[t])
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+
+            if (claimed.Count == 1 && !string.Equals(claimed[0], Group(w, h), StringComparison.Ordinal))
+            {
+                Add(rows, item, 1, lang.T(
+                    "TabNameVsFileResolution",
+                    claimed[0],
+                    string.Create(CultureInfo.InvariantCulture, $"{w}x{h}"),
+                    Group(w, h)));
+                return;
+            }
+        }
+
+        if (!isHdr || hdrTokens.Count > 0) { return; }
+
+        Add(rows, item, 2, lang.T(
+            "TabNameVsFileHdrSilent", video.VideoRangeType ?? "HDR", Suggest(video.VideoRangeType)));
+
+        void Add(List<Row> target, Item entry, int rank, string finding) => target.Add(new Row
+        {
+            TabKey = "NameVsFile",
+            ItemId = entry.Id ?? string.Empty,
+            Series = Label(entry),
+            Finding = finding,
+            JellyfinFolder = entry.Path ?? string.Empty,
+            Rank = rank,
+            SortKey = Label(entry)
         });
     }
 
+    /// <summary>What a resolution token in a name claims.</summary>
+    /// <remarks>
+    /// <c>UHD</c> is deliberately absent, and the user is the reason it was checked: it names a
+    /// SOURCE - the UHD disc - rather than an output resolution. Measured on 2026-08-30, this
+    /// library holds 13 folders saying both <c>1080p</c> and <c>UHD</c>, and 12 of them are HDR
+    /// 1080p downscales. Treating <c>UHD</c> as a resolution claim would report every one.
+    /// </remarks>
+    private static readonly Dictionary<string, string> TokenBand =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["2160P"] = "UHD",
+            ["4K"] = "UHD",
+            ["1080P"] = "FHD",
+            ["720P"] = "HD",
+            ["576P"] = "SD",
+            ["480P"] = "SD",
+            ["360P"] = "SD",
+            ["350P"] = "SD"
+        };
+
+    /// <summary>Reports an entry that sits in the wrong quality level.</summary>
+    /// <param name="rows">Where to add.</param>
+    /// <param name="item">The entry.</param>
+    /// <param name="video">Its video stream.</param>
+    /// <param name="lang">The texts.</param>
+    /// <remarks>
+    /// <para>
+    /// Movies only, and that is measured rather than an oversight. A film owns its folder, so
+    /// the level is a statement about that one file; a SERIES folder is chosen once for the
+    /// whole run and its episodes vary. Letting episodes in produced 1,084 rows on 2026-08-30
+    /// against 13 for movies - 604 of them from <c>Anime Series/720p</c> alone, where 1024x576
+    /// is what an anime group calls 720p. A tab of a thousand rows that are all the same
+    /// non-finding is a tab nobody opens twice.
+    /// </para>
+    /// <para>
+    /// What WOULD work for series is a row per series rather than per episode, judged on the
+    /// majority of its files. That is a different check and is not this one.
+    /// </para>
+    /// </remarks>
     private static void AddTierRow(List<Row> rows, Item item, Stream video, Lang lang)
     {
+        if (item.SeriesName is not null) { return; }
         if (video.Width is not { } width || video.Height is not { } height) { return; }
         if (item.Path is null) { return; }
 
@@ -219,7 +303,7 @@ public static class MediaTagScan
         {
             TabKey = "QualityTier",
             ItemId = item.Id ?? string.Empty,
-            Series = item.Name ?? string.Empty,
+            Series = Label(item),
             Finding = lang.T(
                 "TabQualityTierFinding",
                 level,
@@ -227,7 +311,7 @@ public static class MediaTagScan
                 actual),
             JellyfinFolder = item.Path,
             Rank = better ? 0 : 1,
-            SortKey = item.Name ?? string.Empty
+            SortKey = Label(item)
         });
     }
 
@@ -276,20 +360,26 @@ public static class MediaTagScan
         _ => 0
     };
 
+    /// <summary>Names the groups, holds empty ones open and orders the rows.</summary>
+    /// <param name="rows">The tab's rows.</param>
+    /// <param name="tabKey">Which tab they belong to.</param>
+    /// <param name="emptyKey">What an empty group says.</param>
+    /// <param name="lang">The texts.</param>
+    /// <param name="groupKeys">One heading per rank, in rank order.</param>
+    /// <returns>The rows, ready for the grid.</returns>
+    /// <remarks>
+    /// Takes as many headings as it is given rather than exactly two, because the name tab has
+    /// three and the tier tab two. <see cref="TabHeader.Split"/> counts whatever it finds, so
+    /// the header reads "(1 + 47 + 58)" without anything else changing.
+    /// </remarks>
     private static List<IScanRow> Finish(
-        List<Row> rows, string tabKey, string firstKey, string secondKey, string emptyKey, Lang lang)
+        List<Row> rows, string tabKey, string emptyKey, Lang lang, params string[] groupKeys)
     {
-        var titles = new[]
-        {
-            lang.T(firstKey, rows.Count(r => r.Rank == 0)),
-            lang.T(secondKey, rows.Count(r => r.Rank == 1))
-        };
+        var titles = groupKeys
+            .Select((key, rank) => lang.T(key, rows.Count(r => r.Rank == rank)))
+            .ToArray();
 
-        var formats = new[]
-        {
-            lang.T(firstKey, GroupHeading.CountSlot),
-            lang.T(secondKey, GroupHeading.CountSlot)
-        };
+        var formats = groupKeys.Select(key => lang.T(key, GroupHeading.CountSlot)).ToArray();
 
         var totals = new int[titles.Length];
         for (var rank = 0; rank < titles.Length; rank++)
@@ -332,6 +422,9 @@ public static class MediaTagScan
         public string? Id { get; set; }
 
         public string? Name { get; set; }
+
+        /// <summary>Set on an episode, absent on a movie - so the label falls back to Name.</summary>
+        public string? SeriesName { get; set; }
 
         public string? Path { get; set; }
 

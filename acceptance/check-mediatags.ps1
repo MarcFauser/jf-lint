@@ -24,7 +24,10 @@
     If one ever leaves, its guard goes quiet without failing - so replace it with another film
     of the same shape rather than deleting the line.
 
-    Read-only. About five seconds, one library query.
+    Read-only, but NOT fast: one query for every movie and episode WITH MediaStreams, which is
+    about 90 s. That field is why - it returns every track of every file, and 30,377 episodes of
+    it is the most expensive request this tool makes. Both tabs are marked slow for the same
+    reason.
 #>
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -53,10 +56,10 @@ if (-not (Test-Path -LiteralPath $out)) {
 $rows = @(ConvertFrom-Json ([System.IO.File]::ReadAllText($out)))
 $real = @($rows | Where-Object { -not $_.IsPlaceholder })
 
-$hdr  = @($real | Where-Object { $_.TabKey -eq 'HdrLabel' })
+$hdr  = @($real | Where-Object { $_.TabKey -eq 'NameVsFile' })
 $tier = @($real | Where-Object { $_.TabKey -eq 'QualityTier' })
 
-'  {0} rows in {1:N1} s - {2} HDR label, {3} quality tier' -f $real.Count, $w.Elapsed.TotalSeconds, $hdr.Count, $tier.Count
+'  {0} rows in {1:N1} s - {2} name vs file, {3} quality tier' -f $real.Count, $w.Elapsed.TotalSeconds, $hdr.Count, $tier.Count
 foreach ($g in (@($real | ForEach-Object { $_.Group }) | Group-Object | Sort-Object Count -Descending)) {
     '    {0,-48} {1,4}' -f $g.Name, $g.Count
 }
@@ -72,11 +75,11 @@ function Check([string]$what, [bool]$ok, [string]$saw) {
 # is the failure that shows nothing at all on screen.
 Check 'rows reach both tabs' ($hdr.Count -gt 0 -and $tier.Count -gt 0) ('{0} / {1}' -f $hdr.Count, $tier.Count)
 Check 'no row lands outside the two tabs' `
-    (@($real | Where-Object { $_.TabKey -notin 'HdrLabel', 'QualityTier' }).Count -eq 0) `
-    ((@($real | Where-Object { $_.TabKey -notin 'HdrLabel', 'QualityTier' } | ForEach-Object { $_.TabKey }) | Select-Object -Unique) -join ', ')
+    (@($real | Where-Object { $_.TabKey -notin 'NameVsFile', 'QualityTier' }).Count -eq 0) `
+    ((@($real | Where-Object { $_.TabKey -notin 'NameVsFile', 'QualityTier' } | ForEach-Object { $_.TabKey }) | Select-Object -Unique) -join ', ')
 
 # Both directions have to exist in each tab, or the group split is not being exercised.
-Check 'the HDR tab has two groups' (@(@($hdr | ForEach-Object { $_.Group }) | Select-Object -Unique).Count -eq 2) `
+Check 'the name tab has three groups' (@(@($hdr | ForEach-Object { $_.Group }) | Select-Object -Unique).Count -eq 3) `
     ((@($hdr | ForEach-Object { $_.Group }) | Select-Object -Unique) -join ' | ')
 Check 'the tier tab has two groups' (@(@($tier | ForEach-Object { $_.Group }) | Select-Object -Unique).Count -eq 2) `
     ((@($tier | ForEach-Object { $_.Group }) | Select-Object -Unique) -join ' | ')
@@ -88,6 +91,30 @@ $namen = @($real | ForEach-Object { $_.JellyfinFolder })
 foreach ($n in 'Fullmetal.Alchemist.The.Final.Alchemy', 'Blade.Runner.2049', 'Kingsman.The.Golden.Circle') {
     Check ('reports {0}' -f $n) (@($namen | Where-Object { $_ -like "*$n*" }).Count -gt 0) 'not reported'
 }
+
+# One per group, so no group can go quiet without a check noticing. Each was measured by hand
+# on 2026-08-30: The Man in the High Castle is the single episode whose name promises HDR over
+# an SDR stream, Mushi-Shi is named 720p at 1024x576, and Der Schwarm is HDR with a silent name.
+foreach ($g in @(
+        @{ N = 'The.Man.in.the.High.Castle'; G = 'name promises HDR' }
+        @{ N = 'Mushishi';                   G = 'resolution in the name is wrong' }
+        @{ N = 'Der.Schwarm';                G = 'HDR with a silent name' })) {
+    Check ('reports {0} ({1})' -f $g.N, $g.G) `
+        (@($namen | Where-Object { $_ -like "*$($g.N)*" }).Count -gt 0) 'not reported'
+}
+
+# Episodes have to be in there at all. The scan asked for movies only until 2026-08-30, and
+# that gap was invisible: every count looked plausible because movies alone produce findings.
+Check 'episodes reach the name tab' `
+    (@($hdr | Where-Object { $_.JellyfinFolder -match '(?i)/Series/|/Anime Series/' }).Count -gt 0) 'no episode row'
+
+# And the other way for the tier tab, which is deliberately movies only. Letting episodes in
+# gave 1,084 rows against 13 - a series folder's level is chosen once for the whole run while
+# its episodes vary, so every one of them was a non-finding. This is the guard that keeps that
+# from creeping back in, and it can only fail if it does.
+Check 'the tier tab holds no episode' `
+    (@($tier | Where-Object { $_.JellyfinFolder -match '(?i)/Series/|/Anime Series/' }).Count -eq 0) `
+    ('{0} episode row(s)' -f @($tier | Where-Object { $_.JellyfinFolder -match '(?i)/Series/|/Anime Series/' }).Count)
 
 ''
 # --- the three guards, all of them real false positives during development ---

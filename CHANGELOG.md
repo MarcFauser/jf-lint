@@ -29,17 +29,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `MediaStreams` query over 2,374 movies is the expensive part at about 19 s, and both answers
   come out of the same look. They are two tabs and not one because the repair differs: a wrong
   HDR label is fixed by **renaming**, a misfiled film by **moving**.
-  - **"HDR label" (1 + 58).** The severe group is the folder that PROMISES HDR and delivers
-    SDR — one film, *Fullmetal Alchemist – The Final Alchemy*, whose name carries `HDR` at
-    1080p over an SDR stream. The other 58 are folders that stay silent although the file is
-    HDR. The finding names the token **this library itself** writes for that stream type,
-    read off the 233 folders that already label it correctly rather than taken from any scene
-    convention: `HDR10` and `HDR10Plus` are written `HDR` (51 of 51), Dolby Vision is written
-    `DV.HDR` (177 of 180), plain `DOVI` is `DV` (2 of 2). Nothing here proposes a new folder
-    name, only an addition — the user does not rename release folders.
-  - **"Wrong quality folder" (10 + 3).** Films that do not belong in the level they sit in,
-    measured against the picture. Nine genuine 4K films sit under `1080p`, which is the copy
-    you delete when weeding duplicates because everything on screen says it is the lesser one.
+  - **"Name disagrees with the file" (2 + 34 + 96).** Three groups, all repaired by editing
+    the name. **Two** names promise HDR over an SDR stream. **34** carry a resolution the
+    picture does not have — *Quincy* named `720p` at 640x480, *Der Prinz von Bel-Air* at
+    576x432, *Die Simpsons* named `720p` while it is 1920x1080. **96** stay silent although
+    the file is HDR; there the finding names the token **this library itself** writes for that
+    stream type, read off the 233 folders that already label it correctly rather than taken
+    from any scene convention: `HDR10` and `HDR10Plus` are written `HDR` (51 of 51), Dolby
+    Vision is written `DV.HDR` (177 of 180), plain `DOVI` is `DV` (2 of 2). Nothing here
+    proposes a new folder name, only an addition — the user does not rename release folders.
+    `UHD` is deliberately not read as a resolution: it names the source disc, and 12 of the 13
+    folders here saying both `1080p` and `UHD` are HDR 1080p downscales.
+  - **"Wrong quality folder" (10 + 3), movies only.** Films that do not belong in the level
+    they sit in, measured against the picture. Nine genuine 4K films sit under `1080p`, which
+    is the copy you delete when weeding duplicates because everything on screen says it is the
+    lesser one. Episodes are excluded after measuring what including them costs: **1,084 rows
+    against 13**, 604 of them from `Anime Series/720p` where 1024x576 is what an anime group
+    calls 720p. A film owns its folder; a series folder is chosen once for the whole run while
+    its episodes vary, so every one of those rows was a non-finding. An acceptance guard now
+    fails if an episode ever reaches that tab again.
   - The badge Jellyfin shows is right in every row of both tabs; it is read from the stream.
     What can be wrong is the name beside it.
   - The band is the 16:9-equivalent height with the FHD line at **1000**, which was 900 for an
