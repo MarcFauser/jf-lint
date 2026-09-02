@@ -156,7 +156,8 @@ public static class MediaTagScan
                 + "&EnableImages=false&Limit=100000")
             .Items
             .Where(s => !string.IsNullOrEmpty(s.Path))
-            .Select(s => new MixedQualityScan.SeriesFolder(s.Path!, s.Name ?? string.Empty, GroupingKey(s.ProviderIds)))
+            .Select(s => new MixedQualityScan.SeriesFolder(
+                s.Path!, s.Name ?? string.Empty, GroupingKey(s.ProviderIds), s.Id ?? string.Empty))
             .ToList();
 
         var videos = new List<MixedQualityScan.Video>();

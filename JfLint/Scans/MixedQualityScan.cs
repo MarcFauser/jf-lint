@@ -46,7 +46,13 @@ internal static class MixedQualityScan
     /// <param name="Path">The folder, as the server sees it.</param>
     /// <param name="Name">What the library calls the series.</param>
     /// <param name="Key">Its effective grouping key, or null when it has none.</param>
-    internal readonly record struct SeriesFolder(string Path, string Name, string? Key);
+    /// <param name="Id">
+    /// The library entry for THIS folder, so the row can link to it. Nine folders are nine
+    /// <c>Series</c> items merged into one page, so any of them opens the same page - the one
+    /// carried here is the folder the row points at, which keeps the link and the path talking
+    /// about the same copy.
+    /// </param>
+    internal readonly record struct SeriesFolder(string Path, string Name, string? Key, string Id);
 
     /// <summary>
     /// The season a release folder holds, when its name says so.
@@ -97,7 +103,7 @@ internal static class MixedQualityScan
                 series[owner.Key!] = tally;
             }
 
-            tally.Add(band(video.Width, video.Height), Leaf(owner.Path));
+            tally.Add(band(video.Width, video.Height), owner);
         }
 
         var rows = new List<Row>();
@@ -112,17 +118,24 @@ internal static class MixedQualityScan
 
             var spread = rank(ordered[0].Key) - rank(ordered[^1].Key);
 
+            // The LOWEST band's folder, because that is the one being replaced. A path that
+            // sends the reader to the copy that is already fine would be worse than none.
+            var worst = ordered[^1].Value.Values.First();
+
             rows.Add(new Row
             {
                 TabKey = "MixedQuality",
                 Series = tally.Name,
                 Finding = string.Join(
                     " · ",
-                    ordered.Select(b => lang.T("TabMixedQualityPart", b.Key, Describe(b.Value)))),
+                    ordered.Select(b => lang.T("TabMixedQualityPart", b.Key, Describe(b.Value.Values)))),
 
-                // The LOWEST band's folder, because that is the one being replaced. A path that
-                // sends the reader to the copy that is already fine would be worse than none.
-                JellyfinFolder = tally.Bands[ordered[^1].Key].OrderBy(f => f, StringComparer.Ordinal).First(),
+                // The whole path, not the folder's name. It was the name until 2026-09-02, which
+                // reads the same in a trimmed column and is not the same thing at all: opening the
+                // row in Explorer maps a PATH, and a bare name maps to nothing. Found by the
+                // acceptance check asking whether every row of this scan links to its item.
+                JellyfinFolder = worst.Path,
+                ItemId = worst.Id,
 
                 // Two steps or more first: 480p beside 2160p is a different errand from 1080p
                 // beside 720p, and it is the one worth doing tonight.
@@ -177,22 +190,26 @@ internal static class MixedQualityScan
     /// <summary>
     /// Says which folders a band covers - by season where the names say so, else by count.
     /// </summary>
-    /// <param name="folders">The folder names at that band.</param>
-    /// <returns>Something like <c>S03-S09</c>, or <c>7 folders</c>.</returns>
-    private static string Describe(SortedSet<string> folders)
+    /// <param name="folders">The folders at that band.</param>
+    /// <returns>Something like <c>S03-S09</c>, or <c>7x</c>.</returns>
+    private static string Describe(IEnumerable<SeriesFolder> folders)
     {
+        // By NAME, distinct: the same release folder can appear under two roots, and counting
+        // it twice would say "8x" where the reader can see seven.
+        var names = new SortedSet<string>(folders.Select(f => Leaf(f.Path)), StringComparer.Ordinal);
+
         var seasons = new SortedSet<int>();
-        foreach (var folder in folders)
+        foreach (var name in names)
         {
-            var m = SeasonToken.Match(folder);
-            if (!m.Success) { return string.Create(CultureInfo.InvariantCulture, $"{folders.Count}x"); }
+            var m = SeasonToken.Match(name);
+            if (!m.Success) { return string.Create(CultureInfo.InvariantCulture, $"{names.Count}x"); }
 
             seasons.Add(int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture));
         }
 
-        if (seasons.Count != folders.Count)
+        if (seasons.Count != names.Count)
         {
-            return string.Create(CultureInfo.InvariantCulture, $"{folders.Count}x");
+            return string.Create(CultureInfo.InvariantCulture, $"{names.Count}x");
         }
 
         return string.Join(", ", Ranges(seasons));
@@ -221,18 +238,25 @@ internal static class MixedQualityScan
     {
         public string Name { get; } = name;
 
-        public Dictionary<string, SortedSet<string>> Bands { get; } =
+        /// <summary>Band, then the folders at it, keyed and ordered by their full path.</summary>
+        /// <remarks>
+        /// By path rather than by name, so "the first one" is the same folder on every run: two
+        /// release folders under different roots can carry the same name, and a dictionary keyed
+        /// on that would drop one of them and pick between the rest by whichever episode the
+        /// media pass happened to return first.
+        /// </remarks>
+        public Dictionary<string, SortedDictionary<string, SeriesFolder>> Bands { get; } =
             new(StringComparer.Ordinal);
 
-        public void Add(string band, string folder)
+        public void Add(string band, SeriesFolder folder)
         {
             if (!Bands.TryGetValue(band, out var set))
             {
-                set = new SortedSet<string>(StringComparer.Ordinal);
+                set = new SortedDictionary<string, SeriesFolder>(StringComparer.Ordinal);
                 Bands[band] = set;
             }
 
-            set.Add(folder);
+            set[folder.Path] = folder;
         }
     }
 }

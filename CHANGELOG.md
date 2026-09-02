@@ -340,6 +340,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   matching a word that is really there.
 
 ### Fixed
+- **A mixed-quality row now carries the path of its folder and the id of its library entry.**
+  It carried the folder's NAME and no id at all, which reads the same in a trimmed column and
+  is not the same thing: opening the row in Explorer maps a path and a bare name maps to
+  nothing, and "open in Jellyfin" is off entirely without an id.
+  - Both were found by `check-mediatags`, not by looking: it asserts that every row of this
+    pass links to its item, and it said `26 without id`. It also caught the second half of the
+    same omission — `no row lands outside the two tabs - saw: MixedQuality` — because the pass
+    now feeds three tabs. The check knows about three now, and asserts all three are reached.
+  - The id is the `Series` entry of the folder the row points at. Nine folders are nine entries
+    merged onto one page, so any of them opens the same page; taking the one the path names
+    keeps the link and the path talking about the same copy. Measured: all 26 resolve, each to
+    exactly the folder its row names, and a fabricated id returns nothing.
+  - The per-band folders are now keyed by path rather than by name, so "the lowest one" is the
+    same folder on every run — two release folders under different roots can share a name, and
+    the count beside a band is over distinct names for the same reason.
 - **A probe run on its own no longer dies on a Roslyn version clash.** `Assert-FreshBuild`
   rebuilds the stale config cache itself instead of telling the reader to run the tool by
   hand, and twelve session-opening probes that never called it now do.

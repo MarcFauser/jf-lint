@@ -58,8 +58,9 @@ $real = @($rows | Where-Object { -not $_.IsPlaceholder })
 
 $hdr  = @($real | Where-Object { $_.TabKey -eq 'NameVsFile' })
 $tier = @($real | Where-Object { $_.TabKey -eq 'QualityTier' })
+$mix  = @($real | Where-Object { $_.TabKey -eq 'MixedQuality' })
 
-'  {0} rows in {1:N1} s - {2} name vs file, {3} quality tier' -f $real.Count, $w.Elapsed.TotalSeconds, $hdr.Count, $tier.Count
+'  {0} rows in {1:N1} s - {2} name vs file, {3} quality tier, {4} mixed quality' -f $real.Count, $w.Elapsed.TotalSeconds, $hdr.Count, $tier.Count, $mix.Count
 foreach ($g in (@($real | ForEach-Object { $_.Group }) | Group-Object | Sort-Object Count -Descending)) {
     '    {0,-48} {1,4}' -f $g.Name, $g.Count
 }
@@ -71,12 +72,13 @@ function Check([string]$what, [bool]$ok, [string]$saw) {
     else { '  FAILED  {0} - saw: {1}' -f $what, $saw; $script:fail++ }
 }
 
-# The rows must reach BOTH tabs. Without this the split is untested, and a tab no row reaches
-# is the failure that shows nothing at all on screen.
-Check 'rows reach both tabs' ($hdr.Count -gt 0 -and $tier.Count -gt 0) ('{0} / {1}' -f $hdr.Count, $tier.Count)
-Check 'no row lands outside the two tabs' `
-    (@($real | Where-Object { $_.TabKey -notin 'NameVsFile', 'QualityTier' }).Count -eq 0) `
-    ((@($real | Where-Object { $_.TabKey -notin 'NameVsFile', 'QualityTier' } | ForEach-Object { $_.TabKey }) | Select-Object -Unique) -join ', ')
+# The rows must reach ALL THREE tabs. Without this the split is untested, and a tab no row
+# reaches is the failure that shows nothing at all on screen. Three since 2026-09-02: the
+# mixed-quality tab is fed by this same pass.
+Check 'rows reach all three tabs' ($hdr.Count -gt 0 -and $tier.Count -gt 0 -and $mix.Count -gt 0) ('{0} / {1} / {2}' -f $hdr.Count, $tier.Count, $mix.Count)
+Check 'no row lands outside the three tabs' `
+    (@($real | Where-Object { $_.TabKey -notin 'NameVsFile', 'QualityTier', 'MixedQuality' }).Count -eq 0) `
+    ((@($real | Where-Object { $_.TabKey -notin 'NameVsFile', 'QualityTier', 'MixedQuality' } | ForEach-Object { $_.TabKey }) | Select-Object -Unique) -join ', ')
 
 # Both directions have to exist in each tab, or the group split is not being exercised.
 Check 'the name tab has three groups' (@(@($hdr | ForEach-Object { $_.Group }) | Select-Object -Unique).Count -eq 3) `
