@@ -25,6 +25,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **A "Series at mixed quality" tab**, listing series whose release folders do not all sit at
+  the same quality level — one row per series, not per file.
+  - **The gap was named in the code before it was filled.** `AddTierRow` begins
+    `if (item.SeriesName is not null) { return; }` and the remark says why: letting episodes
+    into the tier check produced 1,084 rows against 13 for movies, because a folder is chosen
+    once for a whole run while its episodes vary. It ends "what WOULD work for series is a row
+    per series rather than per episode. That is a different check and is not this one."
+  - **A third tab from the same pass, and a third repair.** The tier check asks whether a file
+    matches the folder it was filed in — a mistake, fixed by moving it. This asks whether a
+    series is internally inconsistent, which is not a mistake at all: it is the normal state of
+    a series bought season by season, and the answer is a better release or the decision that
+    none exists.
+  - **Grouped on the series' effective provider key**, `Custom ?? Tvdb ?? Imdb`, following
+    `Series.GetUserDataKeys` — each is inserted at position 0, so the last one inserted wins.
+    Grouping by item id instead would give *The Middle* nine findings of one level each and
+    therefore none at all: nine release folders are nine `Series` items.
+  - **The path points at the LOWEST level's folder**, the one being replaced. Sending the
+    reader to the copy that is already fine would be worse than sending them nowhere.
+  - **Seasons are named where the folders say so** (`S03-S09`), and counted where they do not.
+    Printing a season range the folder names never claimed would invent the one fact the reader
+    is about to act on.
+  - **Costs 142 ms.** The dimensions come from the pass that already ran; the only addition is
+    the series list, measured at 1,614 entries in 142 ms against 1.0 s for the media-info route
+    itself. Deliberately without a user context — a user-scoped query answers with the merged
+    view, one entry per series, and this needs one per folder.
+  - **Episodes are matched to their series by walking UP the path**, not by taking the parent
+    directory: 3,958 of 26,033 episodes sit one level deeper than their series folder, in a
+    season subfolder or one folder per episode. Matching only the parent would silently drop
+    15 % of the library and produce a smaller, cleaner-looking answer.
 - **`Flatten-EpisodeFolders.ps1` also handles releases whose FILES have no name of their own.**
   It built the new name by replacing the episode token in the file name, so the release tags
   survive — which needs the file to carry a token. Some groups ship a pure hash instead

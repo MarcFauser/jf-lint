@@ -124,7 +124,82 @@ public static class MediaTagScan
             "TabNameVsFileGroupHdrLies", "TabNameVsFileGroupResolution", "TabNameVsFileGroupHdrSilent"));
         rows.AddRange(Finish(tier, "QualityTier", "TabQualityTierEmpty", lang,
             "TabQualityTierGroupBetter", "TabQualityTierGroupWorse"));
+        rows.AddRange(Finish(MixedQuality(items, context), "MixedQuality", "TabMixedQualityEmpty", lang,
+            "TabMixedQualityGroupWide", "TabMixedQualityGroupNear"));
         return rows;
+    }
+
+    /// <summary>
+    /// The third tab out of this pass: series that sit at more than one quality level.
+    /// </summary>
+    /// <param name="items">Everything the pass already fetched.</param>
+    /// <param name="context">The session, for the one extra query.</param>
+    /// <returns>Rows for the mixed-quality tab.</returns>
+    /// <remarks>
+    /// <para>
+    /// Here rather than in its own scan because the expensive part is already paid for: the
+    /// dimensions of every episode are what the pass fetched, and asking again would cost the
+    /// whole query a second time to learn nothing new.
+    /// </para>
+    /// <para>
+    /// The one thing it does add is the series list, which carries the provider ids this has to
+    /// group on and the MediaInfo route does not return. Measured 2026-09-02: 1,614 series in
+    /// 142 ms, against 1.0 s for the MediaInfo route itself. Deliberately without a user - the
+    /// same choice the mismatch and no-id checks make - because a user-scoped query answers with
+    /// the MERGED view, one entry per series, and this needs one entry per FOLDER.
+    /// </para>
+    /// </remarks>
+    private static List<Row> MixedQuality(IReadOnlyList<Item> items, ScanContext context)
+    {
+        var folders = context.Session.Client.GetJson<ItemsResponse>(
+                "/Items?Recursive=true&IncludeItemTypes=Series&Fields=Path,ProviderIds"
+                + "&EnableImages=false&Limit=100000")
+            .Items
+            .Where(s => !string.IsNullOrEmpty(s.Path))
+            .Select(s => new MixedQualityScan.SeriesFolder(s.Path!, s.Name ?? string.Empty, GroupingKey(s.ProviderIds)))
+            .ToList();
+
+        var videos = new List<MixedQualityScan.Video>();
+        foreach (var item in items)
+        {
+            // Episodes only: a movie owns its folder, so it cannot be inconsistent with itself.
+            if (item.SeriesName is null || string.IsNullOrEmpty(item.Path)) { continue; }
+
+            var video = item.MediaStreams?.FirstOrDefault(
+                s => string.Equals(s.Type, "Video", StringComparison.OrdinalIgnoreCase));
+            if (video?.Width is not { } width || video.Height is not { } height) { continue; }
+
+            videos.Add(new MixedQualityScan.Video(item.Path!, width, height));
+        }
+
+        return MixedQualityScan.Rows(videos, folders, Group, Rankable, context.Session.Lang);
+    }
+
+    /// <summary>
+    /// The id Jellyfin would group this series by.
+    /// </summary>
+    /// <param name="ids">The series' provider ids.</param>
+    /// <returns>The key, or null when the series has none of the three.</returns>
+    /// <remarks>
+    /// Custom, then Tvdb, then Imdb, and in that order because <c>Series.GetUserDataKeys</c>
+    /// inserts each at position 0 - so the LAST one inserted ends up first, and
+    /// <c>CreatePresentationUniqueKey</c> takes <c>userdatakeys[0]</c>. Tmdb is absent from that
+    /// list in Jellyfin and therefore absent here; a series identified only by Tmdb does not
+    /// merge across folders at all, so it has nothing to be inconsistent with.
+    /// </remarks>
+    private static string? GroupingKey(Dictionary<string, string>? ids)
+    {
+        if (ids is null) { return null; }
+
+        foreach (var field in new[] { "Custom", "Tvdb", "Imdb" })
+        {
+            if (ids.TryGetValue(field, out var value) && !string.IsNullOrEmpty(value))
+            {
+                return field + "=" + value;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>What to show as the entry's name: the series for an episode, else its own.</summary>
@@ -513,6 +588,9 @@ public static class MediaTagScan
         public string? SeriesName { get; set; }
 
         public string? Path { get; set; }
+
+        /// <summary>Only the series query fills this; the media pass never asks for it.</summary>
+        public Dictionary<string, string>? ProviderIds { get; set; }
 
         public List<Stream>? MediaStreams { get; set; }
     }

@@ -312,6 +312,18 @@ public static class TabRegistry
         new("QualityTier", "mediatags", "TabQualityTierHeader", "TabQualityTierHint", FindingColumns)
         { FirstGroupIsSevere = true, Slow = true },
 
+        // Third tab from the same pass, and a third repair again: that one moves a file into the
+        // folder it belongs in, this one is a shopping list. A series bought season by season is
+        // MEANT to be mixed for a while - the finding is "here is where a better release would
+        // pay off", not "here is a mistake". The severe group is the one two steps apart.
+        new("MixedQuality", "mediatags", "TabMixedQualityHeader", "TabMixedQualityHint",
+        [
+            new("ColSeries", nameof(Row.Series), 300),
+            new("ColFinding", nameof(Row.Finding), 460),
+            new("ColPath", nameof(Row.JellyfinFolder), 420, HeadTrim: true)
+        ])
+        { FirstGroupIsSevere = true, Slow = true },
+
         // Its own widths rather than FindingColumns: the finding here has to name three
         // things - what Jellyfin shows, what the file says, and which episode that belongs
         // to - and at 330 px it was cut off mid-sentence.
