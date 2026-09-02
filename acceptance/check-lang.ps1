@@ -68,6 +68,17 @@ $sb = {
         $keys.Add($tab.HeaderKey)
         $keys.Add($tab.HintKey)
         foreach ($col in $tab.Columns) { $keys.Add($col.HeaderKey) }
+
+        # The lower list of a tab that has one. Added 2026-09-02 with the second such tab, and
+        # it was overdue: the columns of the FIRST one had never been checked here, so a typo
+        # in one of its five headers would have shown as a blank column heading and nothing
+        # else. The pane's own seven keys join them for the reason OkPaneTexts exists - they
+        # used to be built as prefix + suffix, which no regex over the sources can see.
+        foreach ($col in ($tab.OkColumns ?? @())) { $keys.Add($col.HeaderKey) }
+        if ($tab.OkTexts)
+        {
+            foreach ($p in $tab.OkTexts.PSObject.Properties) { $keys.Add($p.Value) }
+        }
     }
     # EVERY static list on Toolbar, found by reflection rather than named here. The right-hand
     # group was split off when the view controls moved to the far end, and a loop that named

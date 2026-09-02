@@ -33,6 +33,32 @@ namespace JfLint.Ui;
 public sealed record ColumnSpec(string HeaderKey, string Binding, double Width, bool HeadTrim = false);
 
 /// <summary>
+/// What a tab's lower list is called: its two buttons, its heading and its reason box.
+/// </summary>
+/// <remarks>
+/// Held as seven whole keys rather than one stem the window bolts suffixes onto. The stem
+/// was the first attempt and it cost the guard: <c>check-lang.ps1</c> finds keys by the
+/// literal inside a <c>T("…")</c> call, so <c>T(prefix + "BtnMarkOk")</c> is invisible to
+/// it - eight keys stopped being checked, four of which had been checked for weeks, and
+/// nothing said so. Spelling them out here puts them back where the table probe reads them.
+/// </remarks>
+/// <param name="MarkOkKey">The button that files a row under "this one is fine".</param>
+/// <param name="MarkOkTipKey">What that button's tooltip says.</param>
+/// <param name="UndoKey">The button that takes a decision back.</param>
+/// <param name="UndoTipKey">What that button's tooltip says.</param>
+/// <param name="LabelKey">The heading over the lower list.</param>
+/// <param name="ReasonLabelKey">The cue text in the reason box.</param>
+/// <param name="ReasonTipKey">What the reason box's tooltip says.</param>
+public sealed record OkPaneTexts(
+    string MarkOkKey,
+    string MarkOkTipKey,
+    string UndoKey,
+    string UndoTipKey,
+    string LabelKey,
+    string ReasonLabelKey,
+    string ReasonTipKey);
+
+/// <summary>
 /// One tab: what fills it, what it is called, and what it shows.
 /// </summary>
 /// <param name="Key">Its name. Rows of a multi-tab scan carry it in <see cref="Row.TabKey"/>.</param>
@@ -77,6 +103,16 @@ public sealed record TabDefinition(
     /// wants a "checked" list is one line rather than a second copy of all of it.
     /// </remarks>
     public IReadOnlyList<ColumnSpec>? OkColumns { get; init; }
+
+    /// <summary>
+    /// Gets what that lower list and its buttons are called, or null when there is none.
+    /// </summary>
+    /// <remarks>
+    /// Set exactly where <see cref="OkColumns"/> is. The two belong together - a tab with
+    /// columns and no texts builds a pane whose buttons have no captions - and the window
+    /// asserts as much rather than falling back to one tab's wording on another's list.
+    /// </remarks>
+    public OkPaneTexts? OkTexts { get; init; }
 
     /// <summary>
     /// Gets the caption of this tab's own start button, or null when the check runs by
@@ -228,7 +264,7 @@ public static class TabRegistry
         {
             GroupBy = [],
 
-            // The only tab with a second list under it. Its own columns, because what one
+            // One of two tabs with a second list under it. Its own columns, because what one
             // wants to see about a decision is not what one wants to see about a hit: the
             // overlap that made it a hit is settled, the reason and the date are not.
             OkColumns =
@@ -238,7 +274,15 @@ public static class TabRegistry
                 new("ColFolder", nameof(MismatchRow.Folder), 340),
                 new("ColReason", nameof(MismatchRow.Reason), 260),
                 new("ColSince", nameof(MismatchRow.Added), 90)
-            ]
+            ],
+            OkTexts = new(
+                "TabMismatchBtnMarkOk",
+                "TabMismatchBtnMarkOkTip",
+                "TabMismatchBtnUndo",
+                "TabMismatchBtnUndoTip",
+                "TabMismatchOkLabel",
+                "TabMismatchReasonLabel",
+                "TabMismatchReasonTip")
         },
 
         // Not grouped: without an id there is nothing to group BY that is not already the
@@ -322,7 +366,34 @@ public static class TabRegistry
             new("ColFinding", nameof(Row.Finding), 460),
             new("ColPath", nameof(Row.JellyfinFolder), 420, HeadTrim: true)
         ])
-        { FirstGroupIsSevere = true, Slow = true },
+        {
+            FirstGroupIsSevere = true,
+            Slow = true,
+
+            // The second tab with a list under it, and the one the check needs most: some of
+            // these will never be uniform. One Piece holds 27 folders across three levels and
+            // its early episodes were never made in anything better - without somewhere to put
+            // that, it is reported for ever and hides the ones that can still be improved.
+            OkColumns =
+            [
+                new("ColSeries", nameof(Row.Series), 280),
+                new("ColFinding", nameof(Row.Finding), 380),
+                new("ColReason", nameof(Row.Reason), 260),
+                new("ColSince", nameof(Row.Added), 90)
+            ],
+
+            // Its own wording, not the other tab's. "OK" would be wrong here: nothing about a
+            // series in three resolutions is fine, the decision is that no better release is
+            // coming - which is a statement about what exists, not about the library.
+            OkTexts = new(
+                "TabMixedQualityBtnMarkOk",
+                "TabMixedQualityBtnMarkOkTip",
+                "TabMixedQualityBtnUndo",
+                "TabMixedQualityBtnUndoTip",
+                "TabMixedQualityOkLabel",
+                "TabMixedQualityReasonLabel",
+                "TabMixedQualityReasonTip")
+        },
 
         // Its own widths rather than FindingColumns: the finding here has to name three
         // things - what Jellyfin shows, what the file says, and which episode that belongs

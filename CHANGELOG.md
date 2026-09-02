@@ -54,6 +54,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     directory: 3,958 of 26,033 episodes sit one level deeper than their series folder, in a
     season subfolder or one folder per episode. Matching only the parent would silently drop
     15 % of the library and produce a smaller, cleaner-looking answer.
+  - **A series can be filed under "no better release exists"**, which some of them are: One
+    Piece holds 27 folders across three levels and its early episodes were never made in
+    anything better. Without somewhere to put that, it is reported for ever and hides the ones
+    that can still be improved.
+    - **Filed under the grouping key, with the series NAME as a fallback**, because the key is
+      the one thing a repair here changes: adding a `customid` to split two releases moves it,
+      and a decision filed under the old key would be lost by the very edit it survived. The
+      fallback is only taken when the name is unambiguous in the finding, and the entry is then
+      rewritten to the current key, so the drift is repaired once rather than every run.
+    - **The wording is its own, not the other list's.** "OK" would be wrong: nothing about a
+      series in three resolutions is fine — the decision is about what exists to buy.
+    - The lower list, its buttons and its persistence come from the tab definition, so the two
+      tabs share one implementation. `MismatchOkList` gained an interface and two adapters and
+      is otherwise untouched: its typed methods, its file and its format are the same, proved by
+      loading the real 10-entry list with both builds and comparing.
 - **`Flatten-EpisodeFolders.ps1` also handles releases whose FILES have no name of their own.**
   It built the new name by replacing the episode token in the file name, so the release tags
   survive — which needs the file to carry a token. Some groups ship a pure hash instead
@@ -325,6 +340,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   matching a word that is really there.
 
 ### Changed
+- **`check-lang.ps1` now also reads the lower list of a tab that has one** — its columns and
+  its seven pane keys. The columns of the first such tab had never been checked, so a typo in
+  one of its five headers would have shown as a blank column heading and nothing else.
+  - It was found by breaking the guard on the way in. The pane keys were first built as
+    `T(prefix + "BtnMarkOk")`, which is invisible to a check that finds keys by the literal
+    inside a `T("…")` call: eight keys stopped being verified, four of them after weeks of
+    being verified, and the only trace was the "not asked for (yet)" tally rising from 82 to
+    100 — a number nobody reads as an alarm. The keys now live in the tab definition as whole
+    strings, where the table probe reads them, and the count went 260 → 278.
+  - Proved by making it fire: one key renamed in both language files gave
+    `!! asked for but not in en.json: TabMixedQualityBtnUndoTip`, and both files came back
+    byte-identical afterwards.
 - **`titleshift` and `invisible` now count as slow tabs**, on the user's request, so
   `--skip-slow-tabs` leaves them unstarted. They are a different order of magnitude from the
   four that were already there — 14.2 s and 15.7 s against flatten's 336, localimage's 245,

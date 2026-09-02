@@ -27,8 +27,32 @@ namespace JfLint.Ui;
 /// keyed by the item's own folder path. The scan is untouched; the split happens on bind.
 /// </para>
 /// </remarks>
-public sealed class MismatchOkList
+public sealed class MismatchOkList : IOkList
 {
+    /// <summary>Splits rows the window hands over as objects.</summary>
+    /// <param name="rows">What the scan returned.</param>
+    /// <param name="missingLabel">The word for a stored entry the scan no longer returns.</param>
+    /// <returns>The two lists, and whether the file needs writing back.</returns>
+    /// <remarks>
+    /// The adapter, and it keeps the typed methods below untouched. <c>OfType</c> rather than
+    /// <c>Cast</c> because this tab's grid is the only caller today but the interface does not
+    /// promise that: a foreign row should be left alone, not crash the bind.
+    /// </remarks>
+    OkSplit IOkList.Split(IEnumerable<object> rows, string missingLabel)
+    {
+        var result = Split(rows.OfType<MismatchRow>(), missingLabel);
+        return new OkSplit(
+            result.Pending.Cast<object>().ToList(),
+            result.Ok.Cast<object>().ToList(),
+            result.Migrated);
+    }
+
+    /// <inheritdoc />
+    int IOkList.Mark(IEnumerable<object> rows, string reason) => Mark(rows.OfType<MismatchRow>(), reason);
+
+    /// <inheritdoc />
+    int IOkList.Unmark(IEnumerable<object> rows) => Unmark(rows.OfType<MismatchRow>());
+
     private readonly Dictionary<string, Entry> _byPath = new(StringComparer.OrdinalIgnoreCase);
 
     private MismatchOkList(string path)

@@ -1070,25 +1070,34 @@ public partial class MainWindow : Window
         // the box that fills what is left, but the keyboard should go mark -> reason -> back,
         // which is the order the work happens in. The bar navigates locally so these three
         // numbers are read.
+        // Which list this tab files into. Two tabs, two files - the mismatch list is filed by
+        // an item's own folder path, the mixed-quality one by the series' grouping key, because
+        // there one row is nine folders. The wording comes from the tab, so a third list is an
+        // entry in the registry rather than another arm of this expression.
+        var mixed = string.Equals(tab.Key, "MixedQuality", StringComparison.Ordinal);
+        var okList = mixed ? MixedQualityOkList.Load() : (IOkList)MismatchOkList.Load();
+        var texts = tab.OkTexts ?? throw new InvalidOperationException(
+            $"tab '{tab.Key}' has OkColumns but no OkTexts");
+
         var mark = new Button
         {
-            Content = Lang.T("TabMismatchBtnMarkOk"),
-            ToolTip = Lang.T("TabMismatchBtnMarkOkTip"),
+            Content = Lang.T(texts.MarkOkKey),
+            ToolTip = Lang.T(texts.MarkOkTipKey),
             Style = (Style)FindResource("Jf_Action_Mark"),
             Margin = new Thickness(0, 0, 8, 0),
             TabIndex = 1
         };
         var undo = new Button
         {
-            Content = Lang.T("TabMismatchBtnUndo"),
-            ToolTip = Lang.T("TabMismatchBtnUndoTip"),
+            Content = Lang.T(texts.UndoKey),
+            ToolTip = Lang.T(texts.UndoTipKey),
             Style = (Style)FindResource("Jf_Action_Undo"),
             Margin = new Thickness(8, 0, 0, 0),
             TabIndex = 3
         };
         var label = new TextBlock
         {
-            Text = Lang.T("TabMismatchOkLabel") + " (0)",
+            Text = Lang.T(texts.LabelKey) + " (0)",
             FontWeight = FontWeights.Bold,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(8, 0, 0, 0)
@@ -1103,8 +1112,8 @@ public partial class MainWindow : Window
         var reason = new TextBox
         {
             Style = (Style)FindResource("Plain_Box"),
-            Tag = Lang.T("TabMismatchReasonLabel").TrimEnd(':', ' '),
-            ToolTip = Lang.T("TabMismatchReasonTip"),
+            Tag = Lang.T(texts.ReasonLabelKey).TrimEnd(':', ' '),
+            ToolTip = Lang.T(texts.ReasonTipKey),
             TabIndex = 2
         };
 
@@ -1125,9 +1134,9 @@ public partial class MainWindow : Window
         lower.Children.Add(bar);
         lower.Children.Add(grid);
 
-        return new OkPane(grid, lower, mark, undo, label, reason, MismatchOkList.Load())
+        return new OkPane(grid, lower, mark, undo, label, reason, okList)
         {
-            LabelText = Lang.T("TabMismatchOkLabel"),
+            LabelText = Lang.T(texts.LabelKey),
             MissingLabel = Lang.T("Missing")
         };
     }
@@ -1641,7 +1650,7 @@ public partial class MainWindow : Window
 
         // Explicitly from the UPPER grid, not from whichever has the selection: this button
         // only ever means "take these hits out of the list to work through".
-        var rows = page.PendingSelection.OfType<MismatchRow>().ToList();
+        var rows = page.PendingSelection;
         if (rows.Count == 0)
         {
             Status_Text.Text = Lang.T("StSelectRowUpper");
@@ -1667,7 +1676,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        var rows = pane.Grid.SelectedItems.OfType<MismatchRow>().ToList();
+        var rows = pane.Grid.SelectedItems.Cast<object>().ToList();
         if (rows.Count == 0)
         {
             Status_Text.Text = Lang.T("StSelectRowLower");
@@ -1678,7 +1687,7 @@ public partial class MainWindow : Window
         // typed and a date - small, but not regenerable - and the two buttons sit next to
         // each other, so a slip is one click. Cancel is the default answer for the same
         // reason: a stray Return must undo nothing.
-        var names = rows.Take(12).Select(r => r.JellyfinName + "  -  " + r.Folder).ToList();
+        var names = rows.Take(12).Select(DescribeForUndo).ToList();
         if (rows.Count > 12)
         {
             names.Add("... " + (rows.Count - 12).ToString(CultureInfo.InvariantCulture));
@@ -1698,6 +1707,22 @@ public partial class MainWindow : Window
             Status_Text.Text = Lang.T("StMovedBack", removed);
         }
     }
+
+    /// <summary>Names a row in the confirmation before its decision is taken back.</summary>
+    /// <param name="row">The row.</param>
+    /// <returns>Enough of it to recognise, in one line.</returns>
+    /// <remarks>
+    /// By NAME rather than by count, because taking a decision back throws away a reason
+    /// somebody typed and a date - small, but not regenerable - and the two buttons sit beside
+    /// each other. What identifies a row differs per tab, which is why this switches rather
+    /// than reading one property: a mismatch row is a folder, a mixed-quality row is a series.
+    /// </remarks>
+    private static string DescribeForUndo(object row) => row switch
+    {
+        MismatchRow m => m.JellyfinName + "  -  " + m.Folder,
+        Row r => r.Series + "  -  " + r.Finding,
+        _ => row.ToString() ?? string.Empty
+    };
 
     /// <summary>Writes the list and says so if it could not be written.</summary>
     /// <param name="pane">The pane holding it.</param>
@@ -3301,7 +3326,11 @@ public partial class MainWindow : Window
         private IReadOnlyList<IScanRow> BindOk(IReadOnlyList<IScanRow> rows)
         {
             var pane = Ok!;
-            var split = pane.List.Split(rows.OfType<MismatchRow>(), pane.MissingLabel);
+
+            // Everything, not a filtered subset: which rows the list recognises is the list's
+            // decision now, and the two tabs recognise different ones. Filtering here was what
+            // made this method belong to one tab.
+            var split = pane.List.Split(rows.Cast<object>(), pane.MissingLabel);
 
             // A re-keyed decision is only in memory until this: the folder moved, and the
             // next start would find the old path again and show the row as unchecked.
@@ -3315,7 +3344,7 @@ public partial class MainWindow : Window
             pane.Grid.UpdateLayout();
             pane.Label.Text = string.Create(
                 CultureInfo.InvariantCulture, $"{pane.LabelText} ({split.Ok.Count})");
-            return split.Pending;
+            return split.Pending.Cast<IScanRow>().ToList();
         }
 
         /// <summary>
@@ -3446,7 +3475,7 @@ public partial class MainWindow : Window
         Button UndoButton,
         TextBlock Label,
         TextBox Reason,
-        MismatchOkList List)
+        IOkList List)
     {
         /// <summary>Gets or sets the three rows of the splitter, for remembering the ratio.</summary>
         public RowDefinitionCollection? Rows { get; set; }

@@ -150,6 +150,40 @@ public sealed class Row : IScanRow
     public string JellyfinFolder { get; set; } = string.Empty;
 
     /// <summary>
+    /// Gets or sets what a "checked &amp; OK" decision about this row is filed under.
+    /// </summary>
+    /// <remarks>
+    /// Empty on every tab that has no such list, which is most of them. Where it is set it has
+    /// to be STABLE - not the item id, which a rebuilt entry loses, and not the path, which a
+    /// series with nine release folders does not have one of.
+    /// </remarks>
+    public string DecisionKey { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets a second key to recognise the row by when <see cref="DecisionKey"/> misses.
+    /// </summary>
+    /// <remarks>
+    /// A primary key can change under a stored decision - correcting a wrong provider id does
+    /// it, and so does adding a customid, which promotes the grouping key from Tvdb to Custom.
+    /// The fallback is checked only after the primary misses, and the entry is then re-keyed to
+    /// the current one. It is used only where it is UNAMBIGUOUS in the current findings, so a
+    /// name shared by three different series cannot attach one series' decision to another.
+    /// </remarks>
+    public string FallbackKey { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets why this row was judged fine. Empty until it is marked.</summary>
+    public string Reason { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the day it was marked, <c>yyyy-MM-dd</c>.</summary>
+    public string Added { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether this row is a stored decision the scan no
+    /// longer returns.
+    /// </summary>
+    public bool IsMissing { get; set; }
+
+    /// <summary>
     /// Gets or sets the coarse rank a tab's rows are ordered by, before <see cref="SortKey"/>.
     /// </summary>
     /// <remarks>

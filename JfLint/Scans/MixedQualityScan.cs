@@ -127,7 +127,13 @@ internal static class MixedQualityScan
                 // Two steps or more first: 480p beside 2160p is a different errand from 1080p
                 // beside 720p, and it is the one worth doing tonight.
                 Rank = spread >= 2 ? 0 : 1,
-                SortKey = tally.Name
+                SortKey = tally.Name,
+
+                // What a "no better release exists" decision is filed under. The grouping key
+                // rather than a path, because this row IS several folders - and the name beside
+                // it as a fallback for the day the key moves, which adding a customid does.
+                DecisionKey = entry.Key,
+                FallbackKey = tally.Name
             });
         }
 
