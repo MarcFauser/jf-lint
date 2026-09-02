@@ -339,6 +339,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   token. A boundary stops a token matching inside a word; only leaving the token out stops it
   matching a word that is really there.
 
+### Fixed
+- **A probe run on its own no longer dies on a Roslyn version clash.** `Assert-FreshBuild`
+  rebuilds the stale config cache itself instead of telling the reader to run the tool by
+  hand, and twelve session-opening probes that never called it now do.
+  - **The condition is every build, not a rare one.** `CacheIsFresh` compares the cache
+    against the tool as well as the `.csx`, so a rebuild makes it stale — and the acceptance
+    suite is what one runs right after a build. Session.Open then compiles the config with
+    Roslyn inside a PowerShell that already holds `Microsoft.CodeAnalysis` 5.0.0.0 against the
+    5.6.0.0 the tool wants, and the runspace dies with a message naming neither the config nor
+    the cache.
+  - **The remedy already existed twice and neither copy was reachable from a single probe.**
+    `run-all.ps1` warmed the cache before its run; `assert-fresh-build.ps1` detected the same
+    thing and threw with "run jf-lint.exe once". So the harness fixed it silently, a probe
+    that called the helper said what to do, and a probe that called neither — twelve of
+    them — died with the raw 0x80131040. There is now one implementation, `Update-ConfigCache`,
+    and `run-all` calls it too.
+  - **It cannot be fixed on the PowerShell side, measured rather than assumed.** Three ways of
+    getting 5.6.0.0 into the default load context all failed with the same 0x80131040:
+    `Assembly.LoadFrom`, `AssemblyLoadContext.Default.LoadFromAssemblyPath` on that exact file,
+    and a `Default.Resolving` handler, which never fired because the binder does not consider
+    itself to have failed — `Microsoft.CodeAnalysis` is in pwsh's own assembly list and wins by
+    simple name before the version is looked at. It loads into a *custom* context, but
+    `jf-lint.dll` is in the default one and binding it there would turn every probe into
+    reflection calls.
+  - **The rebuild is reported, and so is its failure.** The exe's output is redirected to
+    `tmp\config-cache-warmup.log` and the last lines go into the exception, because a WinExe
+    writes nothing the caller can see and a config that does not compile would otherwise come
+    back as a bare exit code.
+  - Checked by deleting the cache — the state the failure needs — and running all twelve
+    retrofitted probes plus `run-all`: twelve exit 0 with no version error, where the same
+    probes had died on it minutes earlier.
+
 ### Changed
 - **`check-lang.ps1` now also reads the lower list of a tab that has one** — its columns and
   its seven pane keys. The columns of the first such tab had never been checked, so a typo in

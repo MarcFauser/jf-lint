@@ -76,38 +76,11 @@ $dlls = @(Get-ChildItem -LiteralPath $root -Recurse -Filter 'jf-lint.dll' -File 
 if ($dlls.Count -eq 0) { throw 'no jf-lint.dll - build first' }
 
 $newestDll = $dlls[0]
-$exePath = Join-Path ([System.IO.Path]::GetDirectoryName($newestDll.FullName)) 'jf-lint.exe'
-if (-not (Test-Path -LiteralPath $exePath)) { throw "no jf-lint.exe beside $($newestDll.FullName)" }
-
-$cache = Join-Path $root 'jf-lint-config.cache.dll'
-$cacheTime = if (Test-Path -LiteralPath $cache) { (Get-Item -LiteralPath $cache).LastWriteTimeUtc } else { [datetime]::MinValue }
-
-if ($cacheTime -lt $newestDll.LastWriteTimeUtc)
-{
-    '  config cache is older than the newest build - running "{0} --scan paths" to rebuild it' -f (
-        $newestDll.Directory.Parent.Name)
-
-    # Start-Process -Wait, not "& exe": jf-lint is a WinExe, and PowerShell does not wait for
-    # a GUI-subsystem process. The call returns at once - its console output still arrives,
-    # which is what makes it look finished - and the freshness check below then reads the
-    # cache before it has been written. Measured: with "&" this threw every time while the
-    # file appeared a moment later.
-    $run = Start-Process -FilePath $exePath -ArgumentList '--scan', 'paths' `
-        -PassThru -Wait -WindowStyle Hidden
-    if ($run.ExitCode -ne 0) { throw "jf-lint.exe --scan paths exited $($run.ExitCode)" }
-
-    $cacheTime = if (Test-Path -LiteralPath $cache) { (Get-Item -LiteralPath $cache).LastWriteTimeUtc } else { [datetime]::MinValue }
-
-    # Say so rather than carry on: every session-opening probe would fail, and it would look
-    # like the tool is broken instead of the cache being stale.
-    if ($cacheTime -lt $newestDll.LastWriteTimeUtc)
-    {
-        throw 'the config cache did not rebuild - run jf-lint.exe by hand and read what it says'
-    }
-
-    '  cache rebuilt'
-    ''
-}
+# The remedy itself lives in assert-fresh-build.ps1, which is what a single probe reaches for.
+# It used to only complain there and act here, so the same fix existed twice and the copy a
+# lone probe could get at was the one that did nothing.
+. (Join-Path $PSScriptRoot 'assert-fresh-build.ps1')
+Update-ConfigCache $newestDll.FullName
 
 # Is the server there at all? Asked BEFORE anything runs, because the answer decides what a
 # failure MEANS, and a verdict printed while the run is going has to be right the first time.

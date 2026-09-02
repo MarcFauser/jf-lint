@@ -80,12 +80,84 @@ function Assert-FreshBuild([string]$Dll) {
     # where no other Roslyn is loaded - rebuilt the cache and they all passed again. So the
     # failure is not "probes cannot open a session", as it was written down before; it is
     # "not with a cache older than the build".
+    Update-ConfigCache $Dll
+}
+
+<#
+    Rebuilds the compiled config when it is older than the build, by running the tool once.
+
+    This used to throw and tell the reader to run jf-lint.exe by hand. That was the wrong half
+    of the job: EVERY rebuild makes the cache stale - CacheIsFresh compares against the tool as
+    well as the .csx - and the acceptance suite is what one runs right after a build. So the
+    instruction was "do this by hand, every time", and run-all.ps1 had quietly grown its own
+    copy of the fix because a harness cannot ask a person mid-run. Two implementations of one
+    remedy, and the one a single probe reached was the one that only complained.
+
+    Why another PROCESS is the only way, measured 2026-09-02 on pwsh 7.6.5: the tool wants
+    Microsoft.CodeAnalysis 5.6.0.0 and pwsh ships 5.0.0.0 in its own assembly list, which wins
+    by simple name. Three ways of getting 5.6 into the default context were tried and all three
+    were refused with the same 0x80131040 - Assembly.LoadFrom, AssemblyLoadContext.Default
+    .LoadFromAssemblyPath on that exact file, and a Default.Resolving handler, which never even
+    fired because the binder does not consider itself to have failed. It loads into a CUSTOM
+    context, but jf-lint.dll lives in the default one and would not bind to it without turning
+    every probe into reflection calls. The tool's own process has no such conflict.
+#>
+function Update-ConfigCache([string]$Dll) {
+    $sourceDir = $null
+    $walk = [System.IO.Path]::GetDirectoryName($Dll)
+    for ($i = 0; $i -lt 6 -and $walk; $i++) {
+        if (@(Get-ChildItem -LiteralPath $walk -Filter '*.csproj' -File -ErrorAction SilentlyContinue).Count -gt 0) {
+            $sourceDir = $walk
+            break
+        }
+
+        $walk = [System.IO.Path]::GetDirectoryName($walk)
+    }
+
+    if (-not $sourceDir) { return }
+
+    $built = (Get-Item -LiteralPath $Dll).LastWriteTimeUtc
     $repoRoot = [System.IO.Path]::GetDirectoryName($sourceDir)
     $cache = Join-Path $repoRoot 'jf-lint-config.cache.dll'
     $cacheTime = if (Test-Path -LiteralPath $cache) { (Get-Item -LiteralPath $cache).LastWriteTimeUtc } else { [datetime]::MinValue }
+    if ($cacheTime -ge $built) { return }
+
+    # The exe BESIDE this dll, not the newest one anywhere. The cache has to end up newer than
+    # the assembly the caller is about to load, and warming with a Release exe while the probe
+    # loads the Debug dll leaves it stale - run-all.ps1 hit exactly that on 2026-08-24.
+    $exe = Join-Path ([System.IO.Path]::GetDirectoryName($Dll)) 'jf-lint.exe'
+    if (-not (Test-Path -LiteralPath $exe)) {
+        throw ("the config cache is older than the build and there is no jf-lint.exe beside {0} to rebuild it with - run the tool once by hand" -f $Dll)
+    }
+
+    Write-Host ('  config cache is older than the build - running "jf-lint.exe --scan paths" to rebuild it')
+
+    # Start-Process -Wait, not "& exe": jf-lint is a WinExe, and PowerShell does not wait for a
+    # GUI-subsystem process. The call returns at once - its console output still arrives, which
+    # is what makes it look finished - and the freshness check below then reads the cache before
+    # it has been written.
+    #
+    # Redirected because of the same thing: a WinExe writes nothing where the caller can see it.
+    # Without the file, a config that does not compile comes back as a bare exit code, which is
+    # the message this function exists to improve on.
+    $tmp = Join-Path $repoRoot 'tmp'
+    if (-not (Test-Path -LiteralPath $tmp)) { $null = New-Item -ItemType Directory -Path $tmp -Force }
+    $log = Join-Path $tmp 'config-cache-warmup.log'
+
+    $run = Start-Process -FilePath $exe -ArgumentList '--scan', 'paths' `
+        -PassThru -Wait -WindowStyle Hidden -RedirectStandardOutput $log
+    if ($run.ExitCode -ne 0) {
+        $said = @(Get-Content -LiteralPath $log -ErrorAction SilentlyContinue | Where-Object { $_.Trim() } | Select-Object -Last 3)
+        throw ("jf-lint.exe --scan paths exited {0} while rebuilding the config cache: {1}" -f
+            $run.ExitCode, ($said -join ' / '))
+    }
+
+    $cacheTime = if (Test-Path -LiteralPath $cache) { (Get-Item -LiteralPath $cache).LastWriteTimeUtc } else { [datetime]::MinValue }
     if ($cacheTime -lt $built) {
-        throw ("the config cache is older than the build - cache {0}, dll {1:HH:mm:ss}. Run jf-lint.exe once (any scan) so it recompiles the config in its own process; opening a session from here would die on a Microsoft.CodeAnalysis version clash instead." -f
+        throw ("the config cache did not rebuild - cache {0}, dll {1:HH:mm:ss}. Run jf-lint.exe by hand and read what it says." -f
             $(if ($cacheTime -eq [datetime]::MinValue) { 'missing' } else { $cacheTime.ToLocalTime().ToString('HH:mm:ss') }),
             (Get-Item -LiteralPath $Dll).LastWriteTime)
     }
+
+    Write-Host '  cache rebuilt'
 }

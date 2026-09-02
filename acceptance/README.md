@@ -49,31 +49,44 @@ Two things it deliberately does **not** do:
 `probe-rowmenu` is the exception and must not set it: it picks a row on the childless tab, and
 an empty tab there is exactly the failure it was repaired from.
 
-### Run the tool once after a rebuild, before the probes
+### The config cache after a rebuild — handled, but worth knowing
 
 The `probe-*.ps1` scripts load `jf-lint.dll` **into the PowerShell process** rather
-than starting the exe, and that has one precondition:
+than starting the exe, and that used to have a precondition: run the tool once by hand
+first. It no longer does. `Assert-FreshBuild` rebuilds the cache itself by starting the
+exe beside the dll (`--scan paths`), so a probe run straight after a build just works.
 
-```powershell
-jf-lint.cmd --scan unassigned --lang en    # cheapest scan there is; refreshes the cache
-```
-
-Without it, the first probe after a rebuild dies with
+The reason there is anything to do at all: `jf-lint-config.csx` is compiled at startup and
+cached against **both** the config and the tool, so **every** rebuild makes the cache stale
+and the next start has to run Roslyn — and PowerShell 7 ships its own Roslyn, already
+loaded, at a different version. Without the rebuild a probe dies with
 
 ```
 Could not load file or assembly 'Microsoft.CodeAnalysis, Version=5.6.0.0' ...
 The located assembly's manifest definition does not match the assembly reference.
 ```
 
-The reason is not obvious from that message. `jf-lint-config.csx` is compiled at startup and
-cached against **both** the config and the tool, so a rebuild makes the cache stale and the
-next start has to run Roslyn — and PowerShell 7 ships its own Roslyn, already loaded, at a
-different version. Starting the exe once recompiles the cache in its own process, and every
-probe after that is a cache hit and never touches Roslyn at all.
+which names neither the config nor the cache. Compiling in the tool's own process avoids the
+clash entirely, and every probe after that is a cache hit and never touches Roslyn.
 
-It is not a defect in the probes and not one in the tool. It is what loading a WPF
-application into a host that has its own compiler costs, and it only bites in the one
-window between a rebuild and the first run.
+**It cannot be solved on the PowerShell side.** Measured 2026-09-02 on pwsh 7.6.5: three ways
+of getting 5.6.0.0 into the default load context were tried and all three refused with the
+same `0x80131040` — `Assembly.LoadFrom`, `AssemblyLoadContext.Default.LoadFromAssemblyPath`
+on that exact file, and a `Default.Resolving` handler, which never fired at all because the
+binder does not consider itself to have failed: `Microsoft.CodeAnalysis` is in pwsh's own
+assembly list and wins by simple name before the version is looked at. It loads into a
+*custom* context, but `jf-lint.dll` sits in the default one and would not bind to it without
+turning every probe into reflection calls.
+
+So it is not a defect in the probes and not one in the tool. It is what loading a WPF
+application into a host that has its own compiler costs — and the fix belongs where the
+probes already look, which is `Assert-FreshBuild`.
+
+If the rebuild itself fails, the probe says so and names what the tool printed. By hand:
+
+```powershell
+jf-lint.cmd --scan unassigned --lang en    # cheapest scan there is; refreshes the cache
+```
 
 | script | check |
 |---|---|

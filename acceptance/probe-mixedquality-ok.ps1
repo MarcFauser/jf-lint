@@ -27,7 +27,11 @@ $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
 $dll = Join-Path $root 'JfLint\bin\Debug\net10.0-windows\jf-lint.dll'
-if (-not (Test-Path -LiteralPath $dll)) { throw "not built: $dll" }
+
+# Refuse to test a stale build: this loads the assembly directly, so the tool's own
+# "a source file is newer than this" warning never runs.
+. (Join-Path $PSScriptRoot 'assert-fresh-build.ps1')
+Assert-FreshBuild $dll
 
 $store = Join-Path $root 'Jellyfin-Lint-MixedQualityOk.json'
 $backup = if (Test-Path -LiteralPath $store) { [System.IO.File]::ReadAllBytes($store) } else { $null }

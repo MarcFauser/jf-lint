@@ -18,6 +18,12 @@ $ErrorActionPreference = 'Stop'
 
 $root = Split-Path $PSScriptRoot -Parent
 $dll = Join-Path $root 'JfLint\bin\Debug\net10.0-windows\jf-lint.dll'
+
+# Refuse to test a stale build, and - the one that bites here - a config cache older than it.
+# Session.Open would then compile the .csx with Roslyn inside a PowerShell that already holds a
+# different Microsoft.CodeAnalysis, and die with a version message that names neither.
+. (Join-Path $PSScriptRoot 'assert-fresh-build.ps1')
+Assert-FreshBuild $dll
 $stateFile = Join-Path $root 'Jellyfin-Lint-WpfState.json'
 $tmp = Join-Path $root 'tmp'
 if (-not (Test-Path -LiteralPath $tmp)) { $null = New-Item -ItemType Directory -Path $tmp }
