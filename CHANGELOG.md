@@ -47,6 +47,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     here and travels verbatim, the way `FileNameTitleRule.Evidence` already does.
 
 ### Added
+- **A "Films that are really episodes" tab.** In a library with no content type set, Jellyfin
+  decides *per folder* whether it found a film or a series — and where it decides "film" for a
+  season folder, every episode becomes its own film: no series, no season, no numbering.
+  Measured here: 22 of 2,368 films, all in the mixed `Doku` library, in four folders (8, 6, 5,
+  3). Both other mixed libraries are clean.
+  - **The check exists because the collision that revealed it is not the fault.** Three of the
+    four folders were already visible under duplicate films, because every episode of a
+    documentary season resolves to the IMDb id of the *series*, so a whole season lands in one
+    group. The fourth does not — its three files share no id. A rule that only sees a fault
+    where it happens to collide finds a subset and cannot say how large the subset is.
+  - **Not an extension of "title is a file name", and the two must not be tidied into one.**
+    That one asks whether the *title* is a file name; this asks whether the *type* is wrong.
+    Sixteen of the 22 appear in both and want two different repairs — a name there, a library
+    move here.
+  - **The file name, never the folder, and that is measured.** A folder criterion would
+    additionally match `Gintama.S00.The.Movie.1` and `.2` — real films, correctly filed, where
+    `S00` is the release convention for a special. Two false against none right; both are in
+    the vectors as accepted non-findings so the folder does not come back by feel.
+  - **The pattern is owned by the plugin side and copied verbatim here**, the opposite
+    direction from `FileTitleScan.Evidence`, for a stated reason: a rule text belongs where it
+    is executed first, and a pattern no local code calls is dead code that the next tidy-up
+    removes — breaking the coupling exactly where it should hold.
+  - **No fast stage yet, and not by oversight.** The plugin published `EpisodeShapedMovie` and
+    `…DB` in 11.17.0.0; measured the same hour, this server runs 11.16.0.0 and the OpenAPI
+    knows neither route. `autoUpdate` is off on purpose, so wiring the fast stages waits until
+    the response shape can be *read* from the running route rather than taken from a message.
+    The local check answers in 0.1 s, so nothing about it is urgent.
+  - Fourteen vectors, both directions, both path separators; the library number is reported
+    without a floor, because the four folders are a repair waiting to happen and a floor would
+    turn the fix into a red run.
 - **A "Series at mixed quality" tab**, listing series whose release folders do not all sit at
   the same quality level — one row per series, not per file.
   - **The gap was named in the code before it was filled.** `AddTierRow` begins

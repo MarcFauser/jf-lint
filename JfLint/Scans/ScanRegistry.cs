@@ -66,6 +66,12 @@ public static class ScanRegistry
             ["extras"] = new("extras", OrphanedExtrasScan.Run),
             ["noid"] = new("noid", NoProviderIdScan.Run),
         ["filetitle"] = new("filetitle", FileTitleScan.Run),
+
+            // One flat query and a regex over the file name - the cheapest check here after
+            // the childless folders. No plugin route in front of it yet, on purpose; the scan
+            // says why.
+            ["episodemovie"] = new("episodemovie", EpisodeShapedMovieScan.Run),
+
         ["flatten"] = new("flatten", PerEpisodeFolderScan.Run),
             ["childless"] = new("childless", ChildlessFolderScan.Run),
 

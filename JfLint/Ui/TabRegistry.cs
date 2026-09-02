@@ -312,6 +312,13 @@ public static class TabRegistry
         // a run that has to take it says so in the tab rather than merely feeling slow.
         new("FileTitle", "filetitle", "TabFileTitleHeader", "TabFileTitleHint", FindingColumns)
         { FirstGroupIsSevere = true },
+
+        // Directly beside it because it is the same evidence read for a different question:
+        // there the file name became the TITLE, here it says the TYPE is wrong. Sixteen of the
+        // 22 rows appear in both tabs and want two different repairs - a name there, a library
+        // move here - which is why they are two tabs and not one list.
+        new("EpisodeMovie", "episodemovie", "TabEpisodeMovieHeader", "TabEpisodeMovieHint",
+            FindingColumns),
         new("Flatten", "flatten", "TabFlattenHeader", "TabFlattenHint", FindingColumns)
         { FirstGroupIsSevere = true, Slow = true },
         // Next to the title tab because it is the same kind of damage from the other side:
