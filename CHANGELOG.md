@@ -24,6 +24,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **"Title is a file name" now sees hyphen-separated release names**, not only dotted ones.
+  `tvr-lots-s02e01` and `tmsf-highscore-s01e01` carry no dots at all and were invisible; on
+  this library that is 66 entries, among them complete seasons of Lucifer, Divorce and Legend
+  of the Seeker.
+  - **Found from the outside.** The plugin session checked whether this tab already covered
+    four documentary seasons that Jellyfin had filed as films, and it covered 16 of 22 — one
+    whole folder short, because that folder's release group separates with hyphens.
+  - **Hyphens alone would have been too coarse, and the measurement says so:** over 44,528
+    titles they add 85 rows, 19 of which are real German episode titles
+    (`Gute-Nacht-Geschichten`, `Kopf-An-Kopf-Rennen`, `Papier-Blüten-Träume`). What separates
+    the two sets without a single exception is **case** — a German compound is capitalised, a
+    scene release is not. With that condition it is 66 rows and every one is a release name.
+  - **Case-sensitive on the hyphen half only.** A dotted release name is usually capitalised
+    (`Mr.Robot.S03E02.German…`), so the same condition on the dotted half would empty the tab.
+    There is a vector for exactly that.
+  - The one accepted false alarm is a lower-case hyphenated *title* such as `ai-mai-mi`; it is
+    in the vectors as an accepted cost rather than left for someone to rediscover.
+  - **The three-way agreement is open until the plugin ports this.** Measured right after the
+    change: the plugin route answers 175 rows, the local fallback 232. The rule text lives
+    here and travels verbatim, the way `FileNameTitleRule.Evidence` already does.
+
 ### Added
 - **A "Series at mixed quality" tab**, listing series whose release folders do not all sit at
   the same quality level — one row per series, not per file.

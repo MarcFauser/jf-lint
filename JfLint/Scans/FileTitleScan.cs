@@ -191,6 +191,29 @@ public static class FileTitleScan
     /// titles that happen to have fewer dots. Requiring pieces of two characters or more
     /// excludes every one of the acronyms by construction.
     /// </para>
+    /// <para>
+    /// Hyphens count too, and that half needs one condition the dotted half does not. A
+    /// hyphen-separated release name - <c>tvr-lots-s02e01</c>, <c>tmsf-highscore-s01e01</c> -
+    /// carries no dots at all and was invisible here until 2026-09-03; the plugin side found
+    /// it while checking whether this tab already covered four misfiled documentary seasons,
+    /// and it did not: 16 of 22, one whole folder missing.
+    /// </para>
+    /// <para>
+    /// On hyphens alone the rule is too coarse. Measured over 44,528 titles it adds 85 rows,
+    /// and 19 of them are real German episode titles: <c>Gute-Nacht-Geschichten</c>,
+    /// <c>Kopf-An-Kopf-Rennen</c>, <c>Papier-Blüten-Träume</c>. What separates the two sets
+    /// without exception is CASE - a German compound is capitalised, a scene release is not.
+    /// With the lower-case condition the same measurement gives 66 rows and every one of them
+    /// is a release name (<c>tvr</c> 36, <c>tvp</c> 14, <c>ver</c> 7, <c>tmsf</c> 6, plus
+    /// <c>rsg</c> and <c>tvs</c>), the 19 titles are gone, and the 173 dotted findings are
+    /// untouched. The one borderline row, <c>eps3.0_power-saver-mode.h</c>, is Mr. Robot -
+    /// already the case <see cref="Cleared"/> exists for.
+    /// </para>
+    /// <para>
+    /// Deliberately case-sensitive on this half only. The dotted half must not be: a dotted
+    /// release name is usually capitalised (<c>Mr.Robot.S03E02.German…</c>), so the same
+    /// condition there would empty the tab.
+    /// </para>
     /// </remarks>
     internal static bool LooksLikeAFileName(string name)
     {
@@ -199,13 +222,27 @@ public static class FileTitleScan
             return false;
         }
 
-        var dots = name.Length - name.Replace(".", string.Empty, StringComparison.Ordinal).Length;
-        if (dots < 2)
+        // Dots OR hyphens, and the hyphen half additionally demands lower case - see the
+        // remarks above for why that one extra condition is what makes it usable.
+        return Separated(name, '.')
+               || (Separated(name, '-') && !name.Any(char.IsUpper));
+    }
+
+    /// <summary>
+    /// Whether a name falls apart into release-name pieces on one separator.
+    /// </summary>
+    /// <param name="name">The title.</param>
+    /// <param name="separator">The character to split on.</param>
+    /// <returns>True for two or more separators and three or more pieces that are words.</returns>
+    private static bool Separated(string name, char separator)
+    {
+        var count = name.Length - name.Replace(separator.ToString(), string.Empty, StringComparison.Ordinal).Length;
+        if (count < 2)
         {
             return false;
         }
 
-        return name.Split('.').Count(piece => piece.Length >= 2) >= 3;
+        return name.Split(separator).Count(piece => piece.Length >= 2) >= 3;
     }
 
     /// <summary>

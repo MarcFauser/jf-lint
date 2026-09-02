@@ -114,7 +114,20 @@ $flagVectors = @(
     @{ n = 'Codename U.N.C.L.E.';                           e = $false; w = 'a space anywhere clears it' },
     @{ n = 'The Sarah Jane Adventures';                     e = $false; w = 'an ordinary title' },
     @{ n = 'KontaktLos';                                    e = $false; w = 'no dots' },
-    @{ n = 'Mr. Robot';                                     e = $false; w = 'one dot and a space' })
+    @{ n = 'Mr. Robot';                                     e = $false; w = 'one dot and a space' },
+
+    # The hyphen half, added 2026-09-03. Every one of these was measured on the library before
+    # the rule was widened: hyphens alone add 85 rows of which 19 are real German titles, and
+    # case separates the two sets without a single exception.
+    @{ n = 'tvr-lots-s02e01';                               e = $true;  w = 'hyphenated release, lower case' },
+    @{ n = 'tmsf-highscore-s01e01';                         e = $true;  w = 'the row that found the gap' },
+    @{ n = 'ver-sherlock-s03e04-hevc-1080';                 e = $true;  w = 'more pieces, still lower case' },
+    @{ n = 'Gute-Nacht-Geschichten';                        e = $false; w = 'a German compound - CASE is what saves it' },
+    @{ n = 'Kopf-An-Kopf-Rennen';                           e = $false; w = 'the same with four pieces' },
+    @{ n = 'Spider-Man';                                    e = $false; w = 'one hyphen is never enough' },
+    @{ n = 'ai-mai-mi';                                     e = $true;  w = 'ACCEPTED false alarm: a lower-case title would read as a release' },
+    @{ n = 'Mr.Robot.S03E02.German.AC3.DL.1080p.BluRay.x265-FuN'
+                                                            e = $true;  w = 'dotted AND capitalised - the dotted half must stay case-blind' })
 
 # The second half of the rule: which dotted names are cleared again. Four parameters, and each
 # vector holds exactly one of them wrong, so a failure says which fact stopped counting.
