@@ -87,27 +87,111 @@ foreach ($c in $checks) {
 }
 
 ''
-'--- must be PRESENT (or the rule checks nothing) ---'
-# These are a positive control - the rule has to still fire on something - and NOT a promise
-# about how much is broken. That distinction was learned the hard way on 2026-08-24: a metadata
-# sweep over 580 entries healed two whole families, and the check went red for the one reason a
-# check must never go red, which is the library getting better.
+'--- the rule has to still FIRE, and on names that cannot be repaired ---'
+# This was four families of real titles, and the comment above them already said what went
+# wrong with that idea twice: "a check must never go red for the one reason it did, which is
+# the library getting better". On 2026-09-02 the remaining four went to zero as well, and the
+# reason was the same both times. Measured that day, with 175 findings still coming back:
 #
-# Verified at the server before the numbers here were touched, rather than lowering them until
-# the red went away:
-#   Trio mit vier Faeusten  -> its seasons now read "Season 1..3", they were release names
-#   Remington Steele        -> its episodes now read "Der Chef wird lebendig", they were S01E001
-# Both dropped to 0 for real, so they are gone from this list instead of being given a threshold
-# they can no longer meet. Four families still carry the control.
+#   DuckTales 0   He-Man 0   Tenjo.Tenge 0   Starfire 0   Lost.S 0   die.planeten 5
 #
-# The season count keeps a floor of 1 on purpose. Anything higher is a bet on how much of the
-# library is still untidy, and that number is meant to fall - it was over 200 before the sweep
-# and 45 after.
-$must = @(
-    @{ t = 'seasons with release names         '; n = @($rows | Where-Object { $_.Finding -like '*Staffel*' -or $_.Finding -like '*Season*' }).Count; min = 1 },
-    @{ t = 'DuckTales / He-Man (no release)    '; n = ((Count 'DuckTales*') + (Count 'He-Man*')); min = 10 },
-    @{ t = 'movies whose FOLDER is the release '; n = ((Count 'Tenjo.Tenge*') + (Count 'Starfire*')); min = 3 },
-    @{ t = 'recognised and still ugly          '; n = ((Count 'Lost.S*') + (Count 'die.planeten*')); min = 5 })
-foreach ($c in $must) {
-    '  {0} {1,4}   {2}' -f $c.t, $c.n, $(if ($c.n -ge $c.min) { 'OK' } else { '!! expected at least ' + $c.min })
+# The last family passed its floor of 5 on one of its two names alone, so it was one repair
+# away from red as well. Lowering the numbers again would buy weeks; pinning them to other
+# titles buys the same weeks a second time.
+#
+# So the control moved off the library and onto the RULE, the way check-evidence.ps1 already
+# does it for the sibling predicate. An invented name cannot be renamed, repaired or deleted,
+# and a failure names the part of the rule that broke instead of saying that a number fell.
+# The three families above stay as they are: they can only go red on a real false alarm, never
+# on a repair.
+$flagVectors = @(
+    @{ n = 'DuckTales.Neues.aus.Entenhausen';               e = $true;  w = 'dotted, with no release evidence at all' },
+    @{ n = 'He-Man.and.the.Masters.of.the.Universe.S01E05'; e = $true;  w = 'dotted with an episode code' },
+    @{ n = 'Tenjo.Tenge.2004.German.AC3.DVDRip.x264-iND';   e = $true;  w = 'a full release name' },
+    @{ n = 'die.planeten.e02';                              e = $true;  w = 'three pieces, the shortest that counts' },
+    @{ n = 'S.W.A.T.';                                      e = $false; w = 'an acronym - every piece one letter' },
+    @{ n = 'C.R.E.A.M.';                                    e = $false; w = 'the same, longer' },
+    @{ n = 'Codename U.N.C.L.E.';                           e = $false; w = 'a space anywhere clears it' },
+    @{ n = 'The Sarah Jane Adventures';                     e = $false; w = 'an ordinary title' },
+    @{ n = 'KontaktLos';                                    e = $false; w = 'no dots' },
+    @{ n = 'Mr. Robot';                                     e = $false; w = 'one dot and a space' })
+
+# The second half of the rule: which dotted names are cleared again. Four parameters, and each
+# vector holds exactly one of them wrong, so a failure says which fact stopped counting.
+$clearVectors = @(
+    @{ t = 'Mr. Robot: a real title that reads like a file'
+       n = 'eps3.1_undo.gz'; p = '/m/Mr.Robot.S03E02.German.AC3.DL.1080p.BluRay.x265-FuN.mkv'
+       l = 'Mr.Robot.S03E02.German.AC3.DL.1080p.BluRay.x265-FuN.mkv'; i = $true;  e = $true },
+    @{ t = 'the same, but not identified                 '
+       n = 'eps3.1_undo.gz'; p = '/m/Mr.Robot.S03E02.German.AC3.DL.1080p.BluRay.x265-FuN.mkv'
+       l = 'Mr.Robot.S03E02.German.AC3.DL.1080p.BluRay.x265-FuN.mkv'; i = $false; e = $false },
+    @{ t = 'a name carrying release evidence             '
+       n = 'Lost.S01E01.German.DL.1080p.BluRay.x264-iND'; p = '/m/x/y.mkv'; l = 'y.mkv'; i = $true; e = $false },
+    @{ t = 'a film whose FOLDER is the release           '
+       n = 'Starfire.aka.Solar.Crisis'
+       p = '/m/Movies/Starfire.aka.Solar.Crisis.1990.German.1080p/bhd-starf-720p.mkv'
+       l = 'bhd-starf-720p.mkv'; i = $true; e = $false },
+    @{ t = 'a title that IS its file                     '
+       n = 'Burn.Notice.The.Fall.of.Sam.Axe'; p = '/m/Burn.Notice.The.Fall.of.Sam.Axe.mkv'
+       l = 'Burn.Notice.The.Fall.of.Sam.Axe.mkv'; i = $true; e = $false })
+
+$predicates = {
+    param($dll, $flags, $clears)
+    Set-StrictMode -Version Latest
+    $ErrorActionPreference = 'Stop'
+    Add-Type -Path $dll
+    $bind = [System.Reflection.BindingFlags]'NonPublic,Static,Public'
+    $looks = [JfLint.Scans.FileTitleScan].GetMethod('LooksLikeAFileName', $bind)
+    $cleared = [JfLint.Scans.FileTitleScan].GetMethod('Cleared', $bind)
+    if (-not $looks) { throw 'LooksLikeAFileName not found' }
+    if (-not $cleared) { throw 'Cleared not found' }
+    foreach ($n in $flags) { [bool]$looks.Invoke($null, @([string]$n)) }
+    foreach ($c in $clears) { [bool]$cleared.Invoke($null, @([string]$c[0], [string]$c[1], [string]$c[2], [bool]([int]$c[3] -eq 1))) }
 }
+
+$rs2 = [runspacefactory]::CreateRunspace()
+$rs2.ApartmentState = 'STA'; $rs2.ThreadOptions = 'ReuseThread'; $rs2.Open()
+$ps2 = [powershell]::Create(); $ps2.Runspace = $rs2
+$null = $ps2.AddScript($predicates.ToString()).
+    AddArgument($dll).
+    AddArgument([string[]]($flagVectors.n)).
+    AddArgument([object[]]@($clearVectors | ForEach-Object { , @($_.n, $_.p, $_.l, [int][bool]$_.i) }))
+$verdicts = @($ps2.Invoke())
+foreach ($e in $ps2.Streams.Error) { "  ERROR: $e" }
+$ps2.Dispose(); $rs2.Close()
+
+if ($verdicts.Count -ne $flagVectors.Count + $clearVectors.Count) {
+    '  !! the predicates returned {0} answers for {1} vectors' -f $verdicts.Count, ($flagVectors.Count + $clearVectors.Count)
+}
+else {
+    $bad = 0
+    '  reads as a file name:'
+    foreach ($i in 0..($flagVectors.Count - 1)) {
+        $ok = $verdicts[$i] -eq $flagVectors[$i].e
+        if (-not $ok) { $bad++ }
+        '    {0,-46} want {1,-6} got {2,-6} {3}{4}' -f $flagVectors[$i].n, $flagVectors[$i].e, $verdicts[$i], $flagVectors[$i].w,
+            $(if ($ok) { '' } else { '   !! DIFFERS' })
+    }
+
+    '  cleared again:'
+    foreach ($i in 0..($clearVectors.Count - 1)) {
+        $got = $verdicts[$flagVectors.Count + $i]
+        $ok = $got -eq $clearVectors[$i].e
+        if (-not $ok) { $bad++ }
+        '    {0} want {1,-6} got {2,-6}{3}' -f $clearVectors[$i].t, $clearVectors[$i].e, $got,
+            $(if ($ok) { '' } else { '   !! DIFFERS' })
+    }
+
+    '  {0} of {1} vectors as expected   {2}' -f
+        ($flagVectors.Count + $clearVectors.Count - $bad), ($flagVectors.Count + $clearVectors.Count),
+        $(if ($bad -eq 0) { 'OK' } else { '!! ' + $bad + ' differing' })
+}
+
+''
+'--- what the library holds today (reported, no floor) ---'
+# Numbers, not judgements. They are meant to fall, and the day one of them reaches zero is a
+# repair rather than a regression - which is exactly what a threshold here could not express.
+'  seasons with release names         {0,4}' -f @($rows | Where-Object { $_.Finding -like '*Staffel*' -or $_.Finding -like '*Season*' }).Count
+'  DuckTales / He-Man                 {0,4}' -f ((Count 'DuckTales*') + (Count 'He-Man*'))
+'  Tenjo Tenge / Starfire             {0,4}' -f ((Count 'Tenjo.Tenge*') + (Count 'Starfire*'))
+'  Lost / die.planeten                {0,4}' -f ((Count 'Lost.S*') + (Count 'die.planeten*'))

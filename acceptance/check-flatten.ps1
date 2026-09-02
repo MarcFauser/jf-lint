@@ -109,24 +109,87 @@ function Tally($rows, $rank) {
 $loud = Tally $route.Rows 0
 $quiet = Tally $route.Rows 1
 ''
-# A floor of 1, not of 10/200 as when this was written. The two groups age in opposite
-# directions and only one of them is a promise worth keeping.
+# The two groups age in opposite directions and only one of them is a promise worth keeping.
 #
 # Rank 0 is "Jellyfin read the episodes wrong", and that is a METADATA state: it goes away when
 # the entries are identified properly, without a single folder moving. Measured 2026-08-23 it
 # was 14 series / 261 folders and rank 1 was 90 / 4,002; on 2026-08-24, after the metadata
-# sweeps, it is 2 / 45 against 100 / 4,172. Twelve series moved from the first group to the
-# second - the library got better, and the old floor would have called that a failure.
+# sweeps, 2 / 45 against 100 / 4,172; on 2026-09-02, after Star Trek TNG was flattened, it
+# reached 0 - and the floor of 1 went red for the one reason a check must never go red.
+#
+# The instruction for that day was written down when the floor was last lowered: "replaced by a
+# made-up case rather than lowered again: a floor of 0 cannot fail." That is the block below;
+# the live number is reported here and judged nowhere.
 #
 # Rank 1 is the structure on disk and does not move unless somebody flattens folders, so its
 # floor stays where it was and keeps its meaning.
-#
-# When rank 0 reaches 0 this control has nothing left to prove and should be replaced by a
-# made-up case rather than lowered again: a floor of 0 cannot fail.
-'  rank 0, Jellyfin got it wrong : {0,3} series, {1,4} folders   {2}' -f $loud.Series, $loud.Folders,
-    $(if ($loud.Series -ge 1 -and $loud.Folders -ge 1) { 'OK' } else { '!! at least 1 series and 1 folder expected' })
+'  rank 0, Jellyfin got it wrong : {0,3} series, {1,4} folders   (reported, no floor)' -f $loud.Series, $loud.Folders
 '  rank 1, merely untidy         : {0,3} series, {1,4} folders   {2}' -f $quiet.Series, $quiet.Folders,
     $(if ($quiet.Series -ge 50 -and $quiet.Folders -ge 2000) { 'OK' } else { '!! at least 50 series and 2000 folders expected' })
+
+''
+'--- the two ranks on an invented library ---'
+# Finish() is where the split happens and it is a pure function: candidate seasons in, releases
+# in, rows out. So the rank 0 branch can be exercised without the library holding a broken
+# series - and the de-duplication with it, which is the part the file header calls "easy to
+# break silently".
+#
+# The made-up release deliberately sits at the PARENT of the made-up season, which is the exact
+# shape that made the rule necessary: that release has the per-episode structure too, so
+# without the exclusion the same series would be reported in both groups.
+$synthetic = {
+    param($dll)
+    Set-StrictMode -Version Latest
+    $ErrorActionPreference = 'Stop'
+    Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
+    Add-Type -Path $dll
+
+    $scan = [JfLint.Scans.PerEpisodeFolderScan]
+    $bind = [System.Reflection.BindingFlags]'NonPublic,Static,Public'
+    $finish = $scan.GetMethod('Finish', $bind)
+    $candType = $scan.GetNestedType('Candidate', 'NonPublic')
+    $relType = $scan.GetNestedType('Release', 'NonPublic')
+    if (-not $finish) { throw 'Finish not found' }
+    if (-not $candType -or -not $relType) { throw 'Candidate/Release not found' }
+
+    # The open generic by NAME, in a single-quoted string: a type literal would need the
+    # backtick escaped, and this scriptblock is passed through ToString() where that is one
+    # more place for it to be eaten. Built inline rather than in a helper - a function defined
+    # in here does not see the enclosing $script: scope, and the only symptom was "you cannot
+    # call a method on a null-valued expression" from Invoke, which names nothing.
+    $listOpen = [System.Type]::GetType('System.Collections.Generic.List`1')
+
+    $seasons = [Activator]::CreateInstance($listOpen.MakeGenericType($candType))
+    $null = $seasons.Add([Activator]::CreateInstance($candType, @('Erfundene Serie', 'Season 1', '/m/Erfundene.S01.Release/Season 1', 'id-1')))
+    $null = $seasons.Add([Activator]::CreateInstance($candType, @('Erfundene Serie', 'Season 2', '/m/Erfundene.S01.Release/Season 2', 'id-2')))
+
+    $releases = [Activator]::CreateInstance($listOpen.MakeGenericType($relType))
+    # The same folder the broken season sits in - must NOT be reported a second time.
+    $null = $releases.Add([Activator]::CreateInstance($relType, @('Erfundene Serie', '/m/Erfundene.S01.Release', [int]9)))
+    $null = $releases.Add([Activator]::CreateInstance($relType, @('Andere Serie', '/m/Andere.S02.Release', [int]7)))
+
+    $lang = [JfLint.Session]::Open('en').Lang
+    $out = @($finish.Invoke($null, @($seasons, $releases, $lang)))
+    $out | Where-Object { -not $_.IsPlaceholder } | ForEach-Object {
+        [pscustomobject]@{ Rank = $_.Rank; Series = $_.Series; Folder = $_.JellyfinFolder; Finding = $_.Finding }
+    }
+}
+
+$rs3 = [runspacefactory]::CreateRunspace()
+$rs3.ApartmentState = 'STA'; $rs3.ThreadOptions = 'ReuseThread'; $rs3.Open()
+$ps3 = [powershell]::Create(); $ps3.Runspace = $rs3
+$null = $ps3.AddScript($synthetic.ToString()).AddArgument($dll)
+$made = @($ps3.Invoke())
+foreach ($e in $ps3.Streams.Error) { "  ERROR: $e" }
+$ps3.Dispose(); $rs3.Close()
+
+$madeLoud = @($made | Where-Object { $_.Rank -eq 0 })
+$madeQuiet = @($made | Where-Object { $_.Rank -eq 1 })
+foreach ($m in $made) { '    rank {0}  {1,-16} {2}' -f $m.Rank, $m.Series, $m.Folder }
+'  a broken series reaches rank 0 : {0}' -f $(if ($madeLoud.Count -eq 1 -and $madeLoud[0].Series -eq 'Erfundene Serie') { 'OK' } else { '!! ' + $madeLoud.Count + ' row(s)' })
+'  its folder is the release      : {0}' -f $(if ($madeLoud.Count -eq 1 -and $madeLoud[0].Folder -eq '/m/Erfundene.S01.Release') { 'OK' } else { '!! ' + (($madeLoud | ForEach-Object { $_.Folder }) -join ', ') })
+'  an untidy release reaches rank 1: {0}' -f $(if ($madeQuiet.Count -eq 1 -and $madeQuiet[0].Series -eq 'Andere Serie') { 'OK' } else { '!! ' + (($madeQuiet | ForEach-Object { $_.Series }) -join ', ') })
+'  and the broken one is NOT there : {0}' -f $(if (@($madeQuiet | Where-Object { $_.Series -eq 'Erfundene Serie' }).Count -eq 0) { 'OK' } else { '!! reported in both groups' })
 
 # The one that breaks quietly: a series must be in exactly ONE group. The rank 0 releases
 # have the structure as well, so they are excluded from rank 1 by hand - and nothing else

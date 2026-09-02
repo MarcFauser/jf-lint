@@ -355,6 +355,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   - The per-band folders are now keyed by path rather than by name, so "the lowest one" is the
     same folder on every run — two release folders under different roots can share a name, and
     the count beside a band is over distinct names for the same reason.
+- **Four checks no longer go red because the library got better.** A full sweep on 2026-09-02
+  ended 43 green, 4 red, 2 skipped — and every one of the four was pinned to something that had
+  since been repaired or deliberately changed.
+  - **`check-filetitle`** held four families of real titles as its positive control. Measured
+    that day, with 175 findings still coming back: `DuckTales` 0, `He-Man` 0, `Tenjo.Tenge` 0,
+    `Starfire` 0, `Lost.S` 0, and the one survivor, `die.planeten` with 5, was carrying its
+    family's floor of 5 on its own. The control moved onto the rule: **fifteen invented
+    vectors** through `LooksLikeAFileName` and `Cleared`, the way `check-evidence.ps1` already
+    does it for the sibling predicate. The three "must be ABSENT" families stay — they can only
+    go red on a real false alarm — and the four live numbers are now printed with no floor.
+  - **`check-flatten`**'s rank 0 reached zero when Star Trek TNG was flattened. The instruction
+    for that day had been written down when its floor was last lowered — *"replaced by a made-up
+    case rather than lowered again: a floor of 0 cannot fail"* — and that is what it got:
+    `Finish()` is a pure function, so two invented seasons and two invented releases exercise
+    both ranks and, more to the point, the de-duplication the file header calls "easy to break
+    silently". Proved by removing that exclusion: the invented case reported the series in both
+    groups while the live check beside it stayed green, because the library no longer holds a
+    rank 0 series for it to notice with.
+  - **`check-invisible`** wanted at least 100 episodes with a dangling parent and measured 65,
+    down from 375, because orphaned entries were removed. The floor is 1 now: what the check is
+    really asking is whether the prefilter still selects anything, which only zero answers.
+  - **`probe-ask-dialog`** compared the restart button against `*(2)`. The count was given a
+    warning sign on 2026-09-01, deliberately and with its reason in `ShowPlayingCount`, and the
+    probe had been red for eleven commits. It now builds the expectation from the same language
+    key — so rewording the button cannot turn it red — and asserts the count and the sign
+    separately, since a check built from the file cannot notice the file losing something.
+    Proved by removing the sign from `en.json`: the composed line stayed green and the separate
+    one went red.
+- **`Assert-FreshBuild` says why the cache could not be rebuilt.** A running instance holds the
+  compiled config open, `ConfigLoader` swallows that write failure by design ("it just leaves no
+  cache behind"), and the warm-up then exits 0 having written nothing. The message named neither
+  the running tool nor the lock and suggested a manual run that would have failed the same
+  silent way; it now names the process ids and says to close them. Found by the check above
+  going red for a reason that had nothing to do with it.
 - **Every acceptance script that loads the assembly now refuses a stale build.** Eleven of
   them did not: `check-lang`, `probe-explorer-argument`, `probe-grid-keys`,
   `probe-group-heading`, `probe-group-order`, `probe-head-trim`, `probe-history-store`,

@@ -80,13 +80,24 @@ else {
     $folgen = [int]$m.Groups[3].Value
     '  ok      the scan reported its own numbers: {0} of {1} series, {2} episodes' -f $kandidaten, $serien, $folgen
 
-    # The guard that survives a repair. 375 episodes and 29 series measured on 2026-08-30;
-    # zero here means the prefilter stopped selecting, which no row count would reveal.
-    if ($folgen -ge 100) { '  ok      {0} episodes with a missing or dangling parent (375 measured)' -f $folgen }
-    else { '  FAILED  only {0} such episodes - the ParentId field is not arriving' -f $folgen; $fail++ }
+    # The guard that survives a repair - and the floor is 1, not the 100 and 5 it was written
+    # with. Both numbers count a DEFECT in the library, so they are meant to fall: 375 episodes
+    # and 29 series on 2026-08-30, 65 and 7 on 2026-09-02 after orphaned entries were removed.
+    # The check went red for the one reason a check must never go red, and the numbers were the
+    # only thing that had changed.
+    #
+    # What is actually being asked here is whether the prefilter still SELECTS - the scan's own
+    # remark says so ("with nothing wrong this check reports no rows, and then an empty result
+    # and a prefilter that silently stopped selecting look exactly alike"). Only zero answers
+    # that, so only zero fails. The magnitude is printed and judged nowhere.
+    #
+    # The day the library holds none of these at all, this stops being answerable from live data
+    # and needs an invented case, the way check-flatten's rank 0 got one on 2026-09-02.
+    if ($folgen -ge 1) { '  ok      {0} episodes with a missing or dangling parent (375 on 2026-08-30, falling)' -f $folgen }
+    else { '  FAILED  no such episodes at all - the ParentId field is not arriving, or the library is finally clean' ; $fail++ }
 
-    if ($kandidaten -ge 5) { '  ok      {0} candidate series (29 measured)' -f $kandidaten }
-    else { '  FAILED  only {0} candidate series, expected at least 5' -f $kandidaten; $fail++ }
+    if ($kandidaten -ge 1) { '  ok      {0} candidate series (29 on 2026-08-30, falling)' -f $kandidaten }
+    else { '  FAILED  no candidate series at all - the prefilter selected nothing' ; $fail++ }
 
     # 3. The prefilter has to actually filter. Verifying every series would work and cost 64 s
     #    instead of 22; if this ratio ever approaches 1 the saving is gone and nobody would

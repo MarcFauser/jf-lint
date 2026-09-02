@@ -154,9 +154,25 @@ function Update-ConfigCache([string]$Dll) {
 
     $cacheTime = if (Test-Path -LiteralPath $cache) { (Get-Item -LiteralPath $cache).LastWriteTimeUtc } else { [datetime]::MinValue }
     if ($cacheTime -lt $built) {
-        throw ("the config cache did not rebuild - cache {0}, dll {1:HH:mm:ss}. Run jf-lint.exe by hand and read what it says." -f
+        # Almost always the same cause, and the tool is silent about it BY DESIGN: a running
+        # instance has the compiled config loaded as a module, Windows locks the file, and
+        # ConfigLoader.Compile catches the IOException and carries on from memory - "it just
+        # leaves no cache behind", says the comment there. So the warm-up exits 0 having written
+        # nothing, and "run jf-lint.exe by hand" would send the reader to a run that fails the
+        # same way without saying so.
+        $holders = @(Get-Process -Name 'jf-lint' -ErrorAction SilentlyContinue)
+        $why = if ($holders.Count -gt 0) {
+            ' jf-lint is running (PID ' + (($holders | ForEach-Object { $_.Id }) -join ', ') +
+            ') and holds the compiled config open, so nothing could be written. Close it and run this again.'
+        }
+        else {
+            ' Run jf-lint.exe by hand and read what it says.'
+        }
+
+        throw ("the config cache did not rebuild - cache {0}, dll {1:HH:mm:ss}.{2}" -f
             $(if ($cacheTime -eq [datetime]::MinValue) { 'missing' } else { $cacheTime.ToLocalTime().ToString('HH:mm:ss') }),
-            (Get-Item -LiteralPath $Dll).LastWriteTime)
+            (Get-Item -LiteralPath $Dll).LastWriteTime,
+            $why)
     }
 
     Write-Host '  cache rebuilt'

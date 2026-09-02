@@ -231,8 +231,23 @@ $r.Lines | ForEach-Object { '  | ' + $_ }
 ''
 '  progress in the row             : {0}' -f $(if ($r.Progress -eq '00:23:23 / 00:42:58') { 'OK  ' + $r.Progress } else { '!! ' + $r.Progress })
 '  with no times it stays empty    : {0}' -f $(if ($r.ProgressWhenUnknown -eq '[]') { 'OK' } else { '!! ' + $r.ProgressWhenUnknown })
-'  button with nothing playing     : {0}' -f $r.LabelZero
-'  button with two                 : {0}' -f $(if ($r.LabelTwo -like '*(2)') { 'OK  ' + $r.LabelTwo } else { '!! ' + $r.LabelTwo })
+# The label is COMPOSED from a language key, so the expectation is composed from the same key.
+# It was pinned to '*(2)' before, which went red on 2026-09-01 the moment the count was given a
+# warning sign - a deliberate change, with its reason written into ShowPlayingCount, and the
+# probe stayed red for eleven commits saying nothing anybody acted on. Rewording the button must
+# not do that again.
+#
+# But a check built from the file cannot notice the file losing something, so the two properties
+# the key exists FOR are asserted on their own: the count, and the sign that stops it reading as
+# a plain number. Delete either from en.json and this goes red while the composed line does not.
+$lang = Get-Content (Join-Path $root 'lang\en.json') -Raw | ConvertFrom-Json
+$playingLabel = [string]$lang.ToolbarRestartPlaying -f [string]$lang.ToolbarRestart, 2
+$warnSign = [char]0x26A0
+
+'  button with nothing playing     : {0}' -f $(if ($r.LabelZero -eq $lang.ToolbarRestart) { 'OK  ' + $r.LabelZero } else { '!! ' + $r.LabelZero + ' - expected ' + $lang.ToolbarRestart })
+'  button with two                 : {0}' -f $(if ($r.LabelTwo -eq $playingLabel) { 'OK  ' + $r.LabelTwo } else { '!! ' + $r.LabelTwo + ' - expected ' + $playingLabel })
+'  ... and it names the count      : {0}' -f $(if ($r.LabelTwo -match '2') { 'OK' } else { '!! no 2 in ' + $r.LabelTwo })
+'  ... and carries the warning     : {0}' -f $(if ($r.LabelTwo.Contains($warnSign)) { 'OK' } else { '!! no U+26A0 in ' + $r.LabelTwo })
 $moved = @($r.RingOffsets -split ' -> ')
 '  ring is there at once, no Tab   : {0}' -f $(if ($r.RingOpacity -eq 1 -and $r.RingOn -like '*Cancel*') { 'OK  on ' + $r.RingOn } else { '!! opacity ' + $r.RingOpacity + ' on ' + $r.RingOn })
 '  ... and it spins                : {0}' -f $(if ($moved.Count -eq 2 -and $moved[0] -ne $moved[1]) { 'OK  ' + $r.RingOffsets } else { '!! standing still: ' + $r.RingOffsets })
