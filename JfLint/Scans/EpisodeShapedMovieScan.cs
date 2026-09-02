@@ -37,18 +37,28 @@ namespace JfLint.Scans;
 /// and cannot say how large the subset is.</b>
 /// </para>
 /// <para>
-/// No plugin route in front of it yet, and deliberately not:
-/// <see cref="PluginRoute.Fetch{T}"/> on a route that does not exist records a stage-3
-/// fallback, so every run would raise the warning banner and claim the plugin was broken.
+/// <b>Three computations agree on the 22, which is the only reason the fast route may
+/// REPLACE the walk rather than merely precede it.</b> Measured on 2026-09-03 once the user
+/// had installed plugin 11.18.0.0: <c>EpisodeShapedMovieDB</c> 22, <c>EpisodeShapedMovie</c>
+/// 22 in the same order, and the walk below the same 22 items. The plugin computed them from
+/// its own port of the pattern, this from the pattern here.
 /// </para>
 /// <para>
-/// <b>The routes exist but this server does not have them.</b> The plugin published
-/// <c>EpisodeShapedMovie</c> and <c>…DB</c> in 11.17.0.0 on 2026-09-03; measured the same
-/// hour, the server runs 11.16.0.0 and <c>/api-docs/openapi.json</c> knows neither route.
-/// That is not a lag to wait out - <c>autoUpdate</c> is off on purpose, so a plugin arrives
-/// when the user installs it. Wiring the fast stages needs the response shape READ from the
-/// running route rather than taken from a message, so it waits for that install; the check
-/// answers in 0.1 s meanwhile, which is why nothing is urgent about it.
+/// The response shape was READ from the running route rather than taken from the message
+/// that described it - and that was not pedantry: the field is <c>ItemId</c>, and a first
+/// comparison written against <c>Id</c> threw on every row while its final line still printed
+/// "identical", because two empty joins compare equal. A DTO from second hand fails exactly
+/// that quietly.
+/// </para>
+/// <para>
+/// <b>The stage order is the house pattern and it costs something here, which is worth
+/// knowing rather than discovering.</b> Measured through the tool, same 22 rows each time:
+/// stage 1 (the database route) 0.0 s, stage 2 (the plugin's <c>ILibraryManager</c> route)
+/// <b>6.6 s</b>, stage 3 (the walk below) <b>0.1 s</b>. So unlike every other paired check -
+/// where the walk is the expensive one, 38.7 MB and 15 s for the file-name titles - here the
+/// middle stage is the slow one and falling back to it is 60× worse than simply computing
+/// the answer locally. Left as it is: the chain is shared machinery, the tool says which
+/// route it used, and a check that is cheap either way is a poor reason to special-case it.
 /// </para>
 /// </remarks>
 public static class EpisodeShapedMovieScan
@@ -90,6 +100,59 @@ public static class EpisodeShapedMovieScan
         var lang = context.Session.Lang;
         var state = context.State;
 
+        var fallbacks = new List<ScanFallback>();
+        var fromPlugin = PluginRoute.Fetch<MovieFinding>(
+            context.Session.Client, "EpisodeShapedMovie", context.Options.FirstStage, fallbacks);
+        state.Fallbacks = fallbacks;
+        if (fromPlugin is not null)
+        {
+            state.Total = 1;
+            state.Done = 1;
+            return Finish(FromPlugin(fromPlugin, lang), lang);
+        }
+
+        return Finish(FromWalk(context, lang, state), lang);
+    }
+
+    /// <summary>Turns the plugin's answer into rows.</summary>
+    /// <param name="found">What the route returned.</param>
+    /// <param name="lang">The window's texts.</param>
+    /// <returns>The rows, ungrouped.</returns>
+    /// <remarks>
+    /// The marker comes from the plugin's own <c>Reasons</c> where it is there - it is their
+    /// finding, so their evidence - and falls back to matching here. Both are the same
+    /// pattern; the fallback matters only if the two ever drift, and then an empty marker is
+    /// a better symptom than a confident wrong one.
+    /// </remarks>
+    private static List<Row> FromPlugin(List<MovieFinding> found, Lang lang)
+        => found.Select(f =>
+        {
+            var path = f.Path ?? string.Empty;
+            var marker = (f.Reasons ?? [])
+                .FirstOrDefault(r => r.StartsWith("marker ", StringComparison.Ordinal))
+                ?.Substring("marker ".Length)
+                ?? EpisodeMarker.Match(Leaf(path)).Value.Trim('.', '_', ' ', '-');
+
+            return new Row
+            {
+                ItemId = f.ItemId ?? string.Empty,
+                Series = f.Name ?? string.Empty,
+                Finding = lang.T("TabEpisodeMovieFinding", marker),
+                JellyfinFolder = path,
+                Group = lang.T("TabEpisodeMovieGroup", Leaf(Parent(path))),
+                SortKey = Leaf(path)
+            };
+        }).ToList();
+
+    /// <summary>
+    /// The same finding computed here, for a server without the plugin.
+    /// </summary>
+    /// <param name="context">The session and progress.</param>
+    /// <param name="lang">The window's texts.</param>
+    /// <param name="state">Where to report progress.</param>
+    /// <returns>The rows, ungrouped.</returns>
+    private static List<Row> FromWalk(ScanContext context, Lang lang, ScanState state)
+    {
         // One flat query. The marker is in the name, so there is nothing per item to ask -
         // this is the cheapest check in the tool after the childless folders.
         var items = context.Session.Client.GetJson<ItemsResponse>(
@@ -137,7 +200,7 @@ public static class EpisodeShapedMovieScan
             });
         }
 
-        return Finish(rows, lang);
+        return rows;
     }
 
     /// <summary>Orders the rows and says so when there is nothing to show.</summary>
@@ -196,6 +259,27 @@ public static class EpisodeShapedMovieScan
     /// broken one - the same reason <see cref="FileTitleScan.HasReleaseEvidence"/> is public.
     /// </remarks>
     internal static bool ReadsAsEpisode(string fileName) => EpisodeMarker.IsMatch(fileName);
+
+    /// <summary>One finding from the plugin's own route.</summary>
+    /// <remarks>
+    /// The shared <c>LayoutFindingDto</c>, of which this kind fills five members - read off
+    /// the running route on 2026-09-03, not off the message that described it. The other
+    /// eight members come back as an explicit <c>null</c> rather than being absent, because
+    /// the plugin carries <c>JsonIgnoreCondition.Never</c>; <c>SeriesName</c> is one of them
+    /// and stays null on purpose, since a film has no series.
+    /// </remarks>
+    private sealed class MovieFinding
+    {
+        public string? ItemId { get; set; }
+
+        public string? ItemType { get; set; }
+
+        public string? Name { get; set; }
+
+        public string? Path { get; set; }
+
+        public IReadOnlyList<string>? Reasons { get; set; }
+    }
 
     private sealed class ItemsResponse
     {

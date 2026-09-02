@@ -89,32 +89,58 @@ else {
 '  {0} of {1} vectors as expected   {2}' -f
     ($vectors.Count - $bad), $vectors.Count, $(if ($bad -eq 0) { 'OK' } else { '!! ' + $bad + ' differing' })
 
-# What the library holds today, REPORTED and not asserted. The four folders are a repair
-# waiting to happen, so a floor here would turn a fix into a red run - the lesson the other
-# four checks learned on 2026-09-02.
-'--- what the library holds today (reported, no floor) ---'
+# The three stages against each other. This is the part that carries: the plugin computed its
+# rows from its own port of the pattern, the walk from the copy here, so agreement is two
+# implementations checking each other on every run - and disagreement says which one moved.
+'--- the three stages must agree ---'
 $scan = {
-    param($dll)
+    param($dll, $stage)
     Set-StrictMode -Version Latest
     $ErrorActionPreference = 'Stop'
     Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
     Add-Type -Path $dll
     $s = [JfLint.Session]::Open('en')
-    @($s.Run('episodemovie', [JfLint.ScanState]::new(), [JfLint.ScanOptions]::new())) |
+    $o = [JfLint.ScanOptions]::new()
+    $o.FirstStage = $stage
+    @($s.Run('episodemovie', [JfLint.ScanState]::new(), $o)) |
         Where-Object { -not $_.IsPlaceholder } |
-        ForEach-Object { [pscustomobject]@{ Group = $_.Group; Name = $_.Series } }
+        ForEach-Object { [pscustomobject]@{ Id = $_.ItemId; Group = $_.Group; Name = $_.Series; Finding = $_.Finding } }
 }
 
-$rs2 = [runspacefactory]::CreateRunspace()
-$rs2.ApartmentState = 'STA'; $rs2.ThreadOptions = 'ReuseThread'; $rs2.Open()
-$ps2 = [powershell]::Create(); $ps2.Runspace = $rs2
-$null = $ps2.AddScript($scan.ToString()).AddArgument($dll)
-$rows = @($ps2.Invoke())
-foreach ($e in $ps2.Streams.Error) { "  ERROR: $e" }
-$ps2.Dispose(); $rs2.Close()
+function Stage($n) {
+    $rs = [runspacefactory]::CreateRunspace()
+    $rs.ApartmentState = 'STA'; $rs.ThreadOptions = 'ReuseThread'; $rs.Open()
+    $ps = [powershell]::Create(); $ps.Runspace = $rs
+    $null = $ps.AddScript($scan.ToString()).AddArgument($dll).AddArgument($n)
+    $out = @($ps.Invoke())
+    foreach ($e in $ps.Streams.Error) { "  ERROR stage ${n}: $e" }
+    $ps.Dispose(); $rs.Close()
+    return , $out
+}
 
-'  {0} row(s) in {1} folder(s)' -f $rows.Count, (@($rows | Group-Object Group).Count)
-$rows | Group-Object Group | Sort-Object Count -Descending |
+$byStage = @{}
+foreach ($n in 1, 2, 3) {
+    $byStage[$n] = Stage $n
+    '  stage {0}: {1,3} row(s) in {2} folder(s)' -f $n, $byStage[$n].Count, (@($byStage[$n] | Group-Object Group).Count)
+}
+
+$keys = @{}
+foreach ($n in 1, 2, 3) { $keys[$n] = (($byStage[$n] | ForEach-Object { $_.Id }) -join ',') }
+foreach ($pair in @(@(1, 2), @(1, 3))) {
+    $same = $keys[$pair[0]] -eq $keys[$pair[1]]
+    if (-not $same) { $bad++ }
+    '  stage {0} = stage {1}: {2}{3}' -f $pair[0], $pair[1], $same, $(if ($same) { '' } else { '   !! DIFFERS' })
+}
+# Without this the line above passes on two empty strings - which is exactly how a comparison
+# written against the wrong field name looked when this check was first measured by hand.
+if ($keys[1].Length -eq 0) { '  !! the keys are empty - the comparison proved nothing'; $bad++ }
+else { '  keys are populated ({0} chars)   OK' -f $keys[1].Length }
+
+# What the library holds today, REPORTED and not asserted. The four folders are a repair
+# waiting to happen, so a floor here would turn a fix into a red run - the lesson the other
+# four checks learned on 2026-09-02.
+'--- what the library holds today (reported, no floor) ---'
+$byStage[1] | Group-Object Group | Sort-Object Count -Descending |
     ForEach-Object { '    {0,2}x  {1}' -f $_.Count, $_.Name }
 
 if ($bad -ne 0) { exit 1 }

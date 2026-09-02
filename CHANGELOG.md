@@ -69,11 +69,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     direction from `FileTitleScan.Evidence`, for a stated reason: a rule text belongs where it
     is executed first, and a pattern no local code calls is dead code that the next tidy-up
     removes — breaking the coupling exactly where it should hold.
-  - **No fast stage yet, and not by oversight.** The plugin published `EpisodeShapedMovie` and
-    `…DB` in 11.17.0.0; measured the same hour, this server runs 11.16.0.0 and the OpenAPI
-    knows neither route. `autoUpdate` is off on purpose, so wiring the fast stages waits until
-    the response shape can be *read* from the running route rather than taken from a message.
-    The local check answers in 0.1 s, so nothing about it is urgent.
+  - **All three stages wired and measured against each other**, once the user had installed
+    plugin 11.18.0.0: the database route, the plugin's library route and the walk all return
+    the same 22 rows in the same order. The plugin computed them from its own port of the
+    pattern and the walk from the copy here, so the agreement is two implementations checking
+    each other on every run — that is what makes the fast route trustworthy enough to
+    *replace* the walk rather than merely precede it.
+  - **The response shape was read off the running route, not taken from the message that
+    described it** — and that mattered: the field is `ItemId`, and a comparison first written
+    against `Id` threw on every row while still printing "identical", because two empty joins
+    compare equal.
+  - **Unusually, the middle stage is the slow one here**: stage 1 0.0 s, stage 2 **6.6 s**,
+    stage 3 **0.1 s**. Every other paired check has an expensive walk (38.7 MB and 15 s for
+    the file-name titles); this one is cheap either way, so a fallback to stage 2 is 60× worse
+    than simply computing it locally. Left as it is — the chain is shared machinery and the
+    tool says which route it used — but written down so nobody rediscovers it as a bug.
   - Fourteen vectors, both directions, both path separators; the library number is reported
     without a floor, because the four folders are a repair waiting to happen and a floor would
     turn the fix into a red run.
