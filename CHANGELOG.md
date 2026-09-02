@@ -355,6 +355,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   - The per-band folders are now keyed by path rather than by name, so "the lowest one" is the
     same folder on every run — two release folders under different roots can share a name, and
     the count beside a band is over distinct names for the same reason.
+- **Every acceptance script that loads the assembly now refuses a stale build.** Eleven of
+  them did not: `check-lang`, `probe-explorer-argument`, `probe-grid-keys`,
+  `probe-group-heading`, `probe-group-order`, `probe-head-trim`, `probe-history-store`,
+  `probe-removal-collect`, `probe-run-summary`, `probe-series-search-term`, `probe-tab-header`.
+  - They open no session, so the Roslyn clash never reached them — but they load `jf-lint.dll`
+    into the PowerShell process, which means the tool's own "a source file is newer than this
+    assembly" warning never runs for them either: that one fires when the EXE starts, and they
+    never start it. Edit a rule, forget to build, run the check, and it passes while describing
+    code nobody executes.
+  - Proved by making the guard fire rather than by seeing green: a source file's timestamp set
+    five minutes past the build made all three sampled probes exit 1 with "the build is older
+    than the sources", and the timestamp was put back. That they could not have refused before
+    is structural — the call appeared in none of the eleven.
 - **A probe run on its own no longer dies on a Roslyn version clash.** `Assert-FreshBuild`
   rebuilds the stale config cache itself instead of telling the reader to run the tool by
   hand, and twelve session-opening probes that never called it now do.

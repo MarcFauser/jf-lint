@@ -32,6 +32,12 @@ $dll = @(Get-ChildItem -LiteralPath $root -Recurse -Filter 'jf-lint.dll' -File |
 
 if ($dll.Count -eq 0) { '  FAILED  no jf-lint.dll - build first'; exit 1 }
 
+# Refuse to test a stale build: this loads the assembly directly, so the tool's own
+# "a source file is newer than this" warning never runs - that one fires when the EXE
+# starts, and this never starts it.
+. (Join-Path $PSScriptRoot 'assert-fresh-build.ps1')
+Assert-FreshBuild $dll[0].FullName
+
 $sb = {
     param($dllPath, $png)
     Set-StrictMode -Version Latest

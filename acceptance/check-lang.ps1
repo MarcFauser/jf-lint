@@ -42,6 +42,12 @@ else { '  de.json is complete  OK' }
 $dll = Join-Path $root 'JfLint\bin\Debug\net10.0-windows\jf-lint.dll'
 if (-not (Test-Path -LiteralPath $dll)) { throw "not built: $dll" }
 
+# Refuse to test a stale build: this loads the assembly directly, so the tool's own
+# "a source file is newer than this" warning never runs - that one fires when the EXE
+# starts, and this never starts it.
+. (Join-Path $PSScriptRoot 'assert-fresh-build.ps1')
+Assert-FreshBuild $dll
+
 # The literals, from the sources. Covers Lang.T("Foo") and lang.T("Foo", ...) alike.
 $fromSource = [System.Collections.Generic.List[string]]::new()
 foreach ($f in (Get-ChildItem (Join-Path $root 'JfLint') -Recurse -Filter '*.cs' |
