@@ -25,6 +25,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **`Flatten-EpisodeFolders.ps1` also handles releases whose FILES have no name of their own.**
+  It built the new name by replacing the episode token in the file name, so the release tags
+  survive — which needs the file to carry a token. Some groups ship a pure hash instead
+  (`tvs-sttng-dd20-dl-18p-bd-x264-103.mkv`) and put season, number, title and tags in the
+  FOLDER name. All seven Star Trek TNG seasons refused for that reason, 176 files.
+  - The fallback takes the folder name **verbatim**, and that keeps the rule rather than bending
+    it: nothing is composed, so nothing can be invented. It applies only when the folder carries
+    a season marker of its own; a bare `E05` would need a season inserted into a name this
+    branch has not otherwise examined, which is the guess the refusal exists to prevent.
+  - Checked with three fabricated cases, one of which had to fail — the shape a real release
+    cannot be relied on to produce. File-with-token unchanged (token replaced in place, title
+    added, case following the file), file-without-token takes the folder name, folder without
+    `Sxx` refused with exit 1. The scene `.nfo` still neutralises to `.txt` on both paths.
+  - Both double episodes came through the real 10.11.11 parser as doubles afterwards
+    (`S01E01E02` → S1 E1–E2, `S07E25E26` → S7 E25–E26), asked of the parser rather than assumed.
 - **The window title carries the total.** After the tool and the server URL it now says how
   many findings are still open — `Jellyfin Lint v1.6.0 - https://… - 6668 findings`. Fifteen
   tab headers cannot answer "did this evening help": one falls while another rises, and nobody

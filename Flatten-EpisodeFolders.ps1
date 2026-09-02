@@ -239,24 +239,45 @@ foreach ($dir in $dirs)
 
     # Find the episode token in the FILE name, with or without a season marker in front.
     $t = [regex]::Match($stem, '(?i)(?<![a-z])(?:(\d{1,2})\.)?(S(\d{2}))?E(\d{2,3})(?![\d])')
-    if (-not $t.Success) { $problems.Add("no episode token in file: $($video.Name)"); continue }
-    if ([int]$t.Groups[4].Value -ne $epNo) { $problems.Add("folder says E$epNo but file says E$($t.Groups[4].Value): $($video.Name)"); continue }
-
-    # Case follows the file, as the user asked.
-    $lower = $stem -ceq $stem.ToLowerInvariant()
-    $token = if ($lower) { 's{0:d2}e{1}' -f $Season, ([int]$epNo).ToString("d$width") }
-             else        { 'S{0:d2}E{1}' -f $Season, ([int]$epNo).ToString("d$width") }
-
-    # The whole match goes, including a redundant season marker like the "2." in
-    # "…live.2.e05" - s02 already says it.
-    $insert  = if ([string]::IsNullOrWhiteSpace($title)) { $token } else { "$token.$title" }
-    $newStem = $stem.Remove($t.Index, $t.Length).Insert($t.Index, $insert)
-
-    # An unchanged name is only suspicious when there WAS something to add. Without a title,
-    # and with the season already in the file name, the move up IS the whole change.
-    if ($newStem -eq $stem -and -not [string]::IsNullOrWhiteSpace($title))
+    if (-not $t.Success)
     {
-        $problems.Add("rename would change nothing: $($video.Name)"); continue
+        # Some groups give the file no name of its own. "tvs-sttng-dd20-dl-18p-bd-x264-103.mkv"
+        # is a hash with the episode buried in it, and everything that identifies the episode -
+        # season, number, title, tags - sits in the FOLDER name instead. There are then no
+        # release tags in the file worth preserving, and the folder name already IS the release
+        # name: the file simply takes it, unchanged. That keeps the rule the user set - only add
+        # what is missing, invent nothing - because nothing is composed here at all.
+        #
+        # Only when the folder carries a SEASON marker of its own. A folder with a bare "E05"
+        # would need a season inserted, and inserting one into a name this branch has not
+        # otherwise examined is exactly the guess the refusal exists to prevent.
+        if ($dir.Name -notmatch '(?i)(?<![a-z])S\d{2}E\d{2,3}(?![\d])')
+        {
+            $problems.Add("no episode token in file: $($video.Name)"); continue
+        }
+
+        $newStem = $dir.Name
+    }
+    else
+    {
+        if ([int]$t.Groups[4].Value -ne $epNo) { $problems.Add("folder says E$epNo but file says E$($t.Groups[4].Value): $($video.Name)"); continue }
+
+        # Case follows the file, as the user asked.
+        $lower = $stem -ceq $stem.ToLowerInvariant()
+        $token = if ($lower) { 's{0:d2}e{1}' -f $Season, ([int]$epNo).ToString("d$width") }
+                 else        { 'S{0:d2}E{1}' -f $Season, ([int]$epNo).ToString("d$width") }
+
+        # The whole match goes, including a redundant season marker like the "2." in
+        # "…live.2.e05" - s02 already says it.
+        $insert  = if ([string]::IsNullOrWhiteSpace($title)) { $token } else { "$token.$title" }
+        $newStem = $stem.Remove($t.Index, $t.Length).Insert($t.Index, $insert)
+
+        # An unchanged name is only suspicious when there WAS something to add. Without a title,
+        # and with the season already in the file name, the move up IS the whole change.
+        if ($newStem -eq $stem -and -not [string]::IsNullOrWhiteSpace($title))
+        {
+            $problems.Add("rename would change nothing: $($video.Name)"); continue
+        }
     }
 
     $plan.Add([pscustomobject]@{ From = $video.FullName; To = Join-Path $root "$newStem$($video.Extension)"; Size = $video.Length; Kind = 'video' })
