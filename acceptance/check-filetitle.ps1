@@ -60,16 +60,30 @@ $rows = Run 1
 # the two answers can drift apart while both still look plausible. So the two stages are
 # compared BY ID, not by count. 837 against 837 with different members would pass a count.
 $own = Run 3
-$onlyRoute = @(@($rows.Id) | Where-Object { $_ -notin @($own.Id) })
-$onlyOwn = @(@($own.Id) | Where-Object { $_ -notin @($rows.Id) })
 '--- the two stages against each other ---'
 '  route {0}, computed here {1}' -f $rows.Count, $own.Count
-'  only from the route {0}, only here {1}' -f $onlyRoute.Count, $onlyOwn.Count
-'  identical row by row    : {0}' -f $(if ($onlyRoute.Count -eq 0 -and $onlyOwn.Count -eq 0) { 'OK' } else { '!! they contradict each other' })
-$all = @($rows) + @($own)
-foreach ($id in @($onlyRoute + $onlyOwn) | Select-Object -First 6) {
-    $hit = @($all | Where-Object { $_.Id -eq $id })[0]
-    '    {0}  {1}' -f $id, $(if ($hit) { $hit.Name } else { '' })
+
+# BEFORE the comparison, not after it, and that placement was measured rather than reasoned.
+# Two empty sets compare equal, so a comparison that never happened would print OK - the hole
+# the plugin session found in seven of its ten pairs on 2026-09-03. Putting the guard after
+# the set arithmetic looked equivalent and is not: forcing one side empty made the script die
+# on `@($own.Id)` at the line above, because member access on an empty array is a StrictMode
+# error. It never reached the guard at all, and the operator would have seen a property
+# message instead of the reason.
+if ($rows.Count -eq 0 -or $own.Count -eq 0) {
+    '  !! one side returned nothing - the comparison proves nothing and is NOT a pass'
+}
+else {
+    $onlyRoute = @(@($rows.Id) | Where-Object { $_ -notin @($own.Id) })
+    $onlyOwn = @(@($own.Id) | Where-Object { $_ -notin @($rows.Id) })
+    '  only from the route {0}, only here {1}' -f $onlyRoute.Count, $onlyOwn.Count
+    '  identical row by row    : {0}' -f $(if ($onlyRoute.Count -eq 0 -and $onlyOwn.Count -eq 0) { 'OK' } else { '!! they contradict each other' })
+
+    $all = @($rows) + @($own)
+    foreach ($id in @($onlyRoute + $onlyOwn) | Select-Object -First 6) {
+        $hit = @($all | Where-Object { $_.Id -eq $id })[0]
+        '    {0}  {1}' -f $id, $(if ($hit) { $hit.Name } else { '' })
+    }
 }
 ''
 
