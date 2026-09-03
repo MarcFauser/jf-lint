@@ -442,12 +442,15 @@ public static class TabRegistry
             // a different KIND of finding, which is why they are groups and not one ranking.
             FirstGroupIsSevere = true,
 
-            // Measured 39.8 s on this library, which is more than twice what invisible (15.7 s)
-            // and titleshift (14.2 s) cost - and both of those are marked. It reads no titles
-            // and asks nothing per item, so the cost is the width alone: about 30,000 episodes
-            // in one round trip. Not marking it would have been an oversight rather than a
-            // judgement, and the flag means "not worth paying for on a run that just wants a
-            // window", which this plainly is.
+            // 16.6 s on this library, still above invisible (15.7 s) and titleshift (14.2 s),
+            // both of which are marked - so the flag stays, but only just.
+            //
+            // It was 39.8 s until the userId came out of the query. That number is left here
+            // because it is the useful half of the lesson: the first reading blamed the tool
+            // for "22 s of arithmetic" over 30,000 rows, and the arithmetic was never the
+            // cost. Splitting a measurement into transport and work before optimising either
+            // is what found it - and the user asking whether the machine had been slow at the
+            // time is what prompted the split.
             Slow = true,
 
             // The third tab with a list under it, and it needs one more than the other two: 83

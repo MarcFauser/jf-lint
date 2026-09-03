@@ -97,13 +97,29 @@ public static class SurplusEpisodeScan
         // One flat query over every episode, real and virtual alike. The virtual ones are the
         // point: they are what the provider says the season contains, so they carry the ceiling
         // this check measures against. Nothing here is asked per item.
-        var query = "/Items?Recursive=true&IncludeItemTypes=Episode"
-            + "&Fields=Path,ProviderIds,SeriesId,Overview&EnableImages=false&Limit=200000"
-            + (string.IsNullOrEmpty(context.Session.UserId)
-                ? string.Empty
-                : "&userId=" + context.Session.UserId);
-
-        var items = context.Session.Client.GetJson<ItemsResponse>(query).Items;
+        //
+        // NO userId, and that is worth 22 seconds - more than half the scan. Measured on
+        // 2026-09-03, three runs each, 30,858 episodes:
+        //
+        //     without userId                     16.6 s        with userId    39.8 s
+        //     userId + EnableTotalRecordCount    39.7 s        no help
+        //     userId + EnableUserData=false      43.9 s        WORSE
+        //
+        // So it is the user scoping itself, not the UserData fields hanging off it, and there
+        // is no flag that buys it back. The rows are identical either way - same 30,858, same
+        // 4,802 virtual, the same 190 findings, compared element by element and not merely
+        // counted.
+        //
+        // The price is named rather than hidden: a query without a user is answered from
+        // Folder.QueryRecursive's in-memory tree, so a deleted item can still come back in one.
+        // That is real - 22 deleted films did exactly that on this server the same day. It
+        // costs a false row, never a missed one, the tab's OK list can hold it, and "Clear
+        // cached folders" is the cure. episodemovie already queries this way for the same
+        // reason.
+        var items = context.Session.Client.GetJson<ItemsResponse>(
+                "/Items?Recursive=true&IncludeItemTypes=Episode"
+                + "&Fields=Path,ProviderIds,SeriesId,Overview&EnableImages=false&Limit=200000")
+            .Items;
 
         state.Total = Math.Max(items.Count, 1);
         state.Done = 0;

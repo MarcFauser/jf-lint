@@ -49,11 +49,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   - Known limit, stated in the tab: a season where **no** episode carries an id is invisible
     here, because then there is no ceiling to stand above. That is a mis-identified series and
     the no-provider-id tab's finding.
-  - Marked **slow**: 39.8 s here, against 15.7 for `invisible` and 14.2 for `titleshift`, both
-    of which already carry the flag. It reads no titles and asks nothing per item, so the cost
-    is width alone — about 30,000 episodes in one round trip. The number sat in the session's
-    own log while the tab was being written and went unread; the flag was forgotten rather than
-    weighed.
+  - Marked **slow**: 16.6 s here, still above `invisible` (15.7) and `titleshift` (14.2), both
+    of which already carry the flag — but only just. The number sat in the session's own log
+    while the tab was being written and went unread; the flag was forgotten rather than weighed.
+  - **The query drops the `userId`, which is worth 22 seconds — more than half the scan.** It
+    ran at 39.8 s until the user asked whether his machine had merely been slow at the time.
+    It had not; splitting the measurement into transport and work is what found this. Measured
+    three runs each over 30,858 episodes: 16.6 s without the user, 39.8 with,
+    `EnableTotalRecordCount=false` no help at 39.7, and `EnableUserData=false` actively
+    **worse** at 43.9. So it is the user scoping itself and no flag buys it back. The rows are
+    identical either way — same 30,858, same 4,802 virtual, the same 190 findings, compared
+    element by element rather than counted.
+    - The price is named in the code rather than hidden: a query without a user is answered
+      from the in-memory tree, so a deleted item can still appear in one — 22 deleted films did
+      exactly that on this server the same day. It costs a false row, never a missed one, the
+      OK list can hold it and "Clear cached folders" is the cure. `episodemovie` already
+      queries this way for the same reason.
+    - The first reading of the 39.8 s blamed the tool for "22 s of arithmetic" over 30,000
+      rows. The arithmetic was never the cost, and no amount of staring at the loop would have
+      shown that.
 
 ### Fixed
 - **A tab with an OK list could have written its decisions into another tab's file.** The window
