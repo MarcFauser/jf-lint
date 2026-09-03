@@ -437,10 +437,18 @@ public static class TabRegistry
             new("ColPath", nameof(Row.JellyfinFolder), 460, HeadTrim: true)
         ])
         {
-            // The first group is the one that is a real question. Season 0 comes second and is
-            // usually deliberate - it is not "less severe", it is a different KIND, which is why
-            // the two are groups rather than one ranked list.
+            // The first group is the one that is a real question. The described rows come
+            // second and are mostly the catalogue's own, missing an id - not "less severe" but
+            // a different KIND of finding, which is why they are groups and not one ranking.
             FirstGroupIsSevere = true,
+
+            // Measured 39.8 s on this library, which is more than twice what invisible (15.7 s)
+            // and titleshift (14.2 s) cost - and both of those are marked. It reads no titles
+            // and asks nothing per item, so the cost is the width alone: about 30,000 episodes
+            // in one round trip. Not marking it would have been an oversight rather than a
+            // judgement, and the flag means "not worth paying for on a run that just wants a
+            // window", which this plainly is.
+            Slow = true,
 
             // The third tab with a list under it, and it needs one more than the other two: 83
             // of its 192 rows are one deliberate arrangement, and without somewhere to put that

@@ -49,6 +49,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   - Known limit, stated in the tab: a season where **no** episode carries an id is invisible
     here, because then there is no ceiling to stand above. That is a mis-identified series and
     the no-provider-id tab's finding.
+  - Marked **slow**: 39.8 s here, against 15.7 for `invisible` and 14.2 for `titleshift`, both
+    of which already carry the flag. It reads no titles and asks nothing per item, so the cost
+    is width alone — about 30,000 episodes in one round trip. The number sat in the session's
+    own log while the tab was being written and went unread; the flag was forgotten rather than
+    weighed.
 
 ### Fixed
 - **A tab with an OK list could have written its decisions into another tab's file.** The window
