@@ -24,6 +24,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **"Films that are really episodes": the tab's own help text named the wrong repair.** It said
+  "the repair is a move, not a rename" and quoted a standing count of 22 findings. Both are
+  now false, and the second kind of wrong is the worse one: a help text that states a repair
+  sends the reader off to move tens of gigabytes.
+  - The repair is a **`tvshow.nfo`**, and nothing moves. Read at the Jellyfin 10.11.11 source:
+    in a mixed library `SeriesResolver.IsSeriesFolder` hands the **folder** path to
+    `IsVideoFile` instead of the child file's, so a folder called `…x264-AWARDS` never looks
+    like a video and the file-based branch cannot fire at all. That leaves a season sub-folder
+    or a `tvshow.nfo` — and the latter is four files instead of four moves.
+  - Carried out on this library on 2026-09-03: 22 films became 4 series, 4 seasons and 22
+    episodes, with images, without moving a file. The tab now reports 0.
+  - The remark about duplicate films was imprecise too. Whether the episodes inherit the
+    series' IMDb id does not depend on the season; it depends on whether the scene `.nfo`
+    beside the video **carries the same name as it** — on a Linux server that is
+    case-sensitive, which is exactly why one of the four folders had no ids at all.
+
 ### Changed
 - **"Title is a file name" now sees hyphen-separated release names**, not only dotted ones.
   `tvr-lots-s02e01` and `tmsf-highscore-s01e01` carry no dots at all and were invisible; on
