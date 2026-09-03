@@ -106,6 +106,12 @@ public static class ScanRegistry
             // HDR label is renamed, a misfiled film is moved.
             ["mediatags"] = new("mediatags", MediaTagScan.Run),
 
+            // One flat query over every episode, real and virtual, and then arithmetic - the
+            // virtual entries ARE the catalogue, so no provider has to be asked separately. It
+            // is the same width as titleshift, about 30,000 rows in one round trip, and unlike
+            // that one it reads no titles, so it is not marked slow.
+            ["surplus"] = new("surplus", SurplusEpisodeScan.Run),
+
             ["mismatch"] = new("mismatch", MismatchScan.Run),
             ["unassigned"] = new("unassigned", UnassignedScan.Run),
 

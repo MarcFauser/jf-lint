@@ -115,6 +115,25 @@ public sealed record TabDefinition(
     public OkPaneTexts? OkTexts { get; init; }
 
     /// <summary>
+    /// Gets which stored list this tab files its decisions into, or null when it has none.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The window used to pick the list with <c>tab.Key == "MixedQuality" ? … : …</c>, and the
+    /// comment beside that line already said what should happen instead: "a third list is an
+    /// entry in the registry rather than another arm of this expression". It is now, because a
+    /// third list arrived - and the old expression would have been worse than a compile error:
+    /// its ELSE branch was the mismatch list, so a new tab with OkColumns and no arm of its own
+    /// would silently have filed its decisions into another tab's file.
+    /// </para>
+    /// <para>
+    /// Held as a factory rather than an instance: the lists read a file when they load, and a
+    /// static table is built long before the window decides which tabs it is going to show.
+    /// </para>
+    /// </remarks>
+    public Func<IOkList>? OkListFactory { get; init; }
+
+    /// <summary>
     /// Gets the caption of this tab's own start button, or null when the check runs by
     /// itself with all the others.
     /// </summary>
@@ -282,7 +301,8 @@ public static class TabRegistry
                 "TabMismatchBtnUndoTip",
                 "TabMismatchOkLabel",
                 "TabMismatchReasonLabel",
-                "TabMismatchReasonTip")
+                "TabMismatchReasonTip"),
+            OkListFactory = () => MismatchOkList.Load()
         },
 
         // Not grouped: without an id there is nothing to group BY that is not already the
@@ -399,7 +419,52 @@ public static class TabRegistry
                 "TabMixedQualityBtnUndoTip",
                 "TabMixedQualityOkLabel",
                 "TabMixedQualityReasonLabel",
-                "TabMixedQualityReasonTip")
+                "TabMixedQualityReasonTip"),
+            OkListFactory = () => MixedQualityOkList.Load()
+        },
+
+        // Beside the missing-episode tab in spirit and deliberately NOT next to it in the list:
+        // that one asks what the catalogue has and the disk does not, this one the reverse. They
+        // are two ends of the same disagreement, but the missing tab is a shopping list and this
+        // is a judgement call, so it sits with the other judgement calls.
+        //
+        // Its finding has to name two numbers - the episode and the ceiling it stands above - so
+        // it takes the narrower series column and a wider finding, like the title-shift tab.
+        new("Surplus", "surplus", "TabSurplusHeader", "TabSurplusHint",
+        [
+            new("ColSeries", nameof(Row.Series), 260),
+            new("ColFinding", nameof(Row.Finding), 460),
+            new("ColPath", nameof(Row.JellyfinFolder), 460, HeadTrim: true)
+        ])
+        {
+            // The first group is the one that is a real question. Season 0 comes second and is
+            // usually deliberate - it is not "less severe", it is a different KIND, which is why
+            // the two are groups rather than one ranked list.
+            FirstGroupIsSevere = true,
+
+            // The third tab with a list under it, and it needs one more than the other two: 83
+            // of its 192 rows are one deliberate arrangement, and without somewhere to put that
+            // decision the 109 open questions sit underneath it.
+            OkColumns =
+            [
+                new("ColSeries", nameof(Row.Series), 260),
+                new("ColFinding", nameof(Row.Finding), 400),
+                new("ColReason", nameof(Row.Reason), 260),
+                new("ColSince", nameof(Row.Added), 90)
+            ],
+
+            // Its own wording again. "OK" would be as wrong here as on the mixed-quality tab,
+            // and for the mirror-image reason: nothing is being declared fine about the library.
+            // The decision is that the release and the catalogue count differently ON PURPOSE.
+            OkTexts = new(
+                "TabSurplusBtnMarkOk",
+                "TabSurplusBtnMarkOkTip",
+                "TabSurplusBtnUndo",
+                "TabSurplusBtnUndoTip",
+                "TabSurplusOkLabel",
+                "TabSurplusReasonLabel",
+                "TabSurplusReasonTip"),
+            OkListFactory = () => SurplusEpisodeOkList.Load()
         },
 
         // Its own widths rather than FindingColumns: the finding here has to name three

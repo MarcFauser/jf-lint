@@ -1070,12 +1070,13 @@ public partial class MainWindow : Window
         // the box that fills what is left, but the keyboard should go mark -> reason -> back,
         // which is the order the work happens in. The bar navigates locally so these three
         // numbers are read.
-        // Which list this tab files into. Two tabs, two files - the mismatch list is filed by
-        // an item's own folder path, the mixed-quality one by the series' grouping key, because
-        // there one row is nine folders. The wording comes from the tab, so a third list is an
-        // entry in the registry rather than another arm of this expression.
-        var mixed = string.Equals(tab.Key, "MixedQuality", StringComparison.Ordinal);
-        var okList = mixed ? MixedQualityOkList.Load() : (IOkList)MismatchOkList.Load();
+        // Which list this tab files into - now an entry in the registry, which is what the
+        // comment that stood here promised when there were two of them. The third one made the
+        // old expression actively dangerous rather than merely untidy: its ELSE branch was the
+        // mismatch list, so a new tab with OkColumns and no arm of its own would have written
+        // its decisions into another tab's file, silently and in the right format.
+        var okList = (tab.OkListFactory ?? throw new InvalidOperationException(
+            $"tab '{tab.Key}' has OkColumns but no OkListFactory"))();
         var texts = tab.OkTexts ?? throw new InvalidOperationException(
             $"tab '{tab.Key}' has OkColumns but no OkTexts");
 

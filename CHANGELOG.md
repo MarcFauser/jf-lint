@@ -24,7 +24,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **New tab "More episodes than the catalogue has".** Episodes that lie on the disk above
+  everything the provider knows for their season. Where a release splits a season into more
+  parts than the catalogue carries, the surplus files still find a slot — Jellyfin reads
+  `SxxExx` off the name — but nothing has anything to attach to them.
+  - **It exists because the judgement was the user's to make and had been made for him.** This
+    finding was measured, dismissed here as "release and catalogue count differently, not worth
+    a tab", and that was wrong: *"für mich ist das schon ein Fehler, ich muss mich ja nach
+    Jellyfin richten, und wenn das Release es falsch aufgeteilt hat, dann will ich das prüfen
+    und entscheiden."* A list of decisions is not the same thing as a list of defects.
+  - **Two groups, ranked by EVIDENCE rather than by season.** 190 rows here, of which 71 have
+    nothing attached at all and 119 carry a description. A described entry is one the catalogue
+    almost certainly does cover — what it lost is its id, so the ceiling stayed too low.
+    *Hoff the Record* S02 is the case that showed it: three of six episodes carry no id and
+    every one has a real German title and ~380 characters of overview.
+  - The first draft grouped by season 0 instead, on the assumption that S00 is where the
+    deliberate arrangements live. It is — 83 Voyager bonus rows — but the evidence grouping put
+    them in the weak group by itself and left the strong group with **zero** S00 rows without
+    being told to. A grouping that falls out of the data beats one that encodes what the author
+    expected.
+  - **An OK list per EPISODE**, the third in the tool. Voyager's 83 rows are 83 separate
+    judgements; rolling them into one series-level decision would hide an 84th arriving later.
+  - Known limit, stated in the tab: a season where **no** episode carries an id is invisible
+    here, because then there is no ceiling to stand above. That is a mis-identified series and
+    the no-provider-id tab's finding.
+
 ### Fixed
+- **A tab with an OK list could have written its decisions into another tab's file.** The window
+  picked the list with `tab.Key == "MixedQuality" ? mixedQuality : mismatch`, and the `else`
+  branch was a real list rather than a failure — so a third tab with `OkColumns` and no arm of
+  its own would have filed into the mismatch list, silently and in the right format. It is now
+  `OkListFactory` on the tab definition, which is what the comment beside that line had already
+  promised when there were two of them.
+- **The surplus rule shipped its first draft keyed on `SeasonId` and dropped rows in silence.**
+  That field is absent on 299 of this library's 30,858 episodes, among them every episode of
+  the four series the rule had been written for — so it missed its own control case while
+  confidently reporting 191 others. `SeriesId` is absent on none. The key is now series id plus
+  season number, the acceptance check asserts that keying directly, and the reason sits in the
+  code so the "more precise" field does not come back by feel.
 - **"Films that are really episodes": the tab's own help text named the wrong repair.** It said
   "the repair is a move, not a rename" and quoted a standing count of 22 findings. Both are
   now false, and the second kind of wrong is the worse one: a help text that states a repair
