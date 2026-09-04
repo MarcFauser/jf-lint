@@ -69,7 +69,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
       rows. The arithmetic was never the cost, and no amount of staring at the loop would have
       shown that.
 
+- **`Flatten-EpisodeFolders.ps1` learned `-SeasonMap`.** `@{ 14 = '2x1'; 15 = '2x2' }` sends
+  single episodes to another season while the release is being flattened, for the case where a
+  German release counts straight through (`S01E01`–`S01E21`) and the catalogue splits the same
+  episodes into seasons.
+  - **Because otherwise it is two operations, and the gap between them is where things rot.**
+    Flatten first, renumber afterwards, and every affected file is touched twice — with a state
+    in between in which any `episodedetails` NFO written by the first pass claims a number the
+    second pass has taken away. That is not hypothetical: it is what happened to *Danger Mouse
+    (1981)*, where 52 self-written NFOs had to be deleted afterwards.
+  - Width is now computed **per target season**, not per release, which is what the rule
+    "three digits only in the season that has more than 99 episodes" actually says.
+  - A key that matches no episode folder **refuses the whole run**. A typo there produces no
+    error otherwise — it produces one episode left behind, in a run that reports success.
+
 ### Fixed
+- **Two videos could claim the same `SxxExx` and the run would report success.** The collision
+  check compared target **paths**, and two files with the same episode number differ as paths
+  because the episode title is part of the name. Jellyfin still stacks them onto one episode —
+  the exact condition this script exists to undo. Now checked on the (season, episode) pair.
+  - **Found by deliberately breaking the new guard**, not by review: mapping an episode onto an
+    occupied slot in a synthetic fixture. Six of the seven cases behaved; the seventh walked
+    straight through and planned two files onto `S01E01`. The hole predates `-SeasonMap` — two
+    folders carrying the same `SxxExx` would always have done it — but the new switch makes it
+    reachable by an ordinary typo.
 - **A tab with an OK list could have written its decisions into another tab's file.** The window
   picked the list with `tab.Key == "MixedQuality" ? mixedQuality : mismatch`, and the `else`
   branch was a real list rather than a failure — so a third tab with `OkColumns` and no arm of

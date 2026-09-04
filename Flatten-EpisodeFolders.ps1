@@ -31,6 +31,16 @@
 .PARAMETER Season
     Season number for these episodes. Defaults to the Sxx found in the folder name.
 
+.PARAMETER SeasonMap
+    Sends single episodes to a different season, as @{ 14 = '2x1'; 15 = '2x2' } - the key is
+    the number the folder carries, the value is <season>x<episode> in the catalogue. Needed
+    when a German release counts straight through (S01E01..S01E21) while the catalogue splits
+    the same episodes into seasons. Without it that case is two operations - flatten first,
+    renumber afterwards - which touches every affected file twice and leaves a state in
+    between where any NFO written by the first pass claims a number the second pass removed.
+    A key that matches no episode folder refuses the whole run; a typo there would otherwise
+    look like a clean run that quietly left one episode behind.
+
 .PARAMETER Apply
     Actually move files. Without it the script only prints the plan.
 
@@ -55,6 +65,9 @@ param(
     [Parameter(ParameterSetName = 'Flatten')]
     [ValidateRange(0, 99)]
     [int]$Season = -1,
+
+    [Parameter(ParameterSetName = 'Flatten')]
+    [hashtable]$SeasonMap,
 
     [Parameter(ParameterSetName = 'Flatten')]
     [switch]$Apply,
@@ -207,11 +220,50 @@ if ($Season -lt 0)
 $dirs = @(Get-ChildItem -LiteralPath $root -Directory | Where-Object Name -ne 'Subs' | Sort-Object Name)
 if ($dirs.Count -eq 0) { throw "no episode folders under '$rootName'" }
 
-# Episode count decides the width, and only for THIS season.
 $episodeFolders = @($dirs | Where-Object { $_.Name -match '(?i)(?<![a-z])E(\d{2,3})(?![\d])' })
-$width = if ($episodeFolders.Count -gt 99) { 3 } else { 2 }
+
+function Get-FolderEpisodeNumber([string]$name)
+{
+    return [int]([regex]::Match($name, '(?i)(?<![a-z])E(\d{2,3})(?![\d])').Groups[1].Value)
+}
+
+# -SeasonMap: source episode number -> target season and number. Validated in full before
+# anything is planned, because a bad entry here does not produce an error later - it
+# produces a file that stays where it was, in a run that reports success.
+$targets = @{}
+if ($SeasonMap)
+{
+    $known = @{}
+    foreach ($d in $episodeFolders) { $known[(Get-FolderEpisodeNumber $d.Name)] = $d.Name }
+
+    foreach ($key in $SeasonMap.Keys)
+    {
+        # @{14='2x1'} gives an Int32 key, @{'14'='2x1'} a String. Same episode either way.
+        $from = 0
+        if (-not [int]::TryParse([string]$key, [ref]$from)) { throw "-SeasonMap: '$key' is not an episode number" }
+        $m = [regex]::Match([string]$SeasonMap[$key], '^(\d{1,2})x(\d{1,3})$')
+        if (-not $m.Success) { throw "-SeasonMap[$key]: expected '<season>x<episode>', got '$($SeasonMap[$key])'" }
+        if (-not $known.ContainsKey($from)) { throw "-SeasonMap[$key]: no episode folder carries E$from" }
+        $targets[$from] = [pscustomobject]@{ Season = [int]$m.Groups[1].Value; Episode = [int]$m.Groups[2].Value }
+    }
+}
+
+# Episode count decides the width, per TARGET season - the user's rule is three digits only
+# in the season that really has more than 99 episodes, not across the release.
+$widthBySeason = @{}
+foreach ($d in $episodeFolders)
+{
+    $n = Get-FolderEpisodeNumber $d.Name
+    $s = if ($targets.ContainsKey($n)) { $targets[$n].Season } else { $Season }
+    if (-not $widthBySeason.ContainsKey($s)) { $widthBySeason[$s] = 0 }
+    $widthBySeason[$s]++
+}
+foreach ($s in @($widthBySeason.Keys)) { $widthBySeason[$s] = if ($widthBySeason[$s] -gt 99) { 3 } else { 2 } }
+
+$seasonsUsed = [System.Collections.Generic.HashSet[int]]::new()
 
 $plan     = [System.Collections.Generic.List[object]]::new()
+$claims   = [System.Collections.Generic.List[object]]::new()
 $skipped  = [System.Collections.Generic.List[string]]::new()
 $problems = [System.Collections.Generic.List[string]]::new()
 
@@ -225,6 +277,12 @@ foreach ($dir in $dirs)
         continue
     }
     $epNo  = [int]$m.Groups[1].Value
+
+    $tgtSeason = $Season
+    $tgtEpNo   = $epNo
+    if ($targets.ContainsKey($epNo)) { $tgtSeason = $targets[$epNo].Season; $tgtEpNo = $targets[$epNo].Episode }
+    $width = $widthBySeason[$tgtSeason]
+    $null  = $seasonsUsed.Add($tgtSeason)
 
     # No title is not an error. Some releases put nothing but tags after the episode token
     # - "Chicago.Fire.S01E01.German.DL.1080p…" - and then there is simply nothing to rescue:
@@ -256,6 +314,13 @@ foreach ($dir in $dirs)
             $problems.Add("no episode token in file: $($video.Name)"); continue
         }
 
+        # This branch takes the FOLDER name verbatim, and that name still carries the old
+        # season and number - there is nothing here that could honour a remap.
+        if ($targets.ContainsKey($epNo))
+        {
+            $problems.Add("-SeasonMap cannot be applied to '$($video.Name)': the file has no episode token of its own"); continue
+        }
+
         $newStem = $dir.Name
     }
     else
@@ -264,8 +329,8 @@ foreach ($dir in $dirs)
 
         # Case follows the file, as the user asked.
         $lower = $stem -ceq $stem.ToLowerInvariant()
-        $token = if ($lower) { 's{0:d2}e{1}' -f $Season, ([int]$epNo).ToString("d$width") }
-                 else        { 'S{0:d2}E{1}' -f $Season, ([int]$epNo).ToString("d$width") }
+        $token = if ($lower) { 's{0:d2}e{1}' -f $tgtSeason, ([int]$tgtEpNo).ToString("d$width") }
+                 else        { 'S{0:d2}E{1}' -f $tgtSeason, ([int]$tgtEpNo).ToString("d$width") }
 
         # The whole match goes, including a redundant season marker like the "2." in
         # "…live.2.e05" - s02 already says it.
@@ -281,6 +346,7 @@ foreach ($dir in $dirs)
     }
 
     $plan.Add([pscustomobject]@{ From = $video.FullName; To = Join-Path $root "$newStem$($video.Extension)"; Size = $video.Length; Kind = 'video' })
+    $claims.Add([pscustomobject]@{ Season = $tgtSeason; Episode = $tgtEpNo; Name = $video.Name })
 
     foreach ($file in Get-ChildItem -LiteralPath $dir.FullName -File | Where-Object { $_.FullName -ne $video.FullName })
     {
@@ -326,6 +392,18 @@ foreach ($dir in $dirs)
 # ---------------------------------------------------------------- validate
 
 foreach ($dupe in @($plan | Group-Object To | Where-Object Count -gt 1)) { $problems.Add("target collision: $(Split-Path $dupe.Name -Leaf)") }
+
+# Two videos on the same SxxExx do NOT collide as paths - the episode title is part of the
+# name, so the two files differ. Jellyfin still stacks them onto one episode, which is the
+# very thing this script exists to undo. Found on 2026-09-04 by deliberately mapping an
+# episode onto an occupied slot: the run reported success and planned two files on S01E01.
+foreach ($clash in @($claims | Group-Object { 'S{0:d2}E{1:d3}' -f $_.Season, $_.Episode } | Where-Object Count -gt 1))
+{
+    # Grouped on a 3-digit key so 1 and 01 cannot drift apart; reported at the natural width.
+    $first = @($clash.Group)[0]
+    $problems.Add(('two videos claim S{0:d2}E{1:d2}: ' -f $first.Season, $first.Episode) +
+                  (@($clash.Group | ForEach-Object Name) -join ', '))
+}
 foreach ($hit in @($plan | Where-Object { Test-Path -LiteralPath $_.To })) { $problems.Add("target exists: $(Split-Path $hit.To -Leaf)") }
 
 Write-Host ''
@@ -334,9 +412,27 @@ Write-Host "Release : $rootName" -ForegroundColor Cyan
 # StrictMode - which killed the run BEFORE it could print why the plan was empty. A header
 # must never be able to hide the diagnosis it is supposed to introduce.
 $videoCount = @($plan | Where-Object Kind -eq 'video').Count
-$header = 'Season {0}, {1} episode folder(s), {2} file(s), episode numbers {3} digits' -f
-    $Season, $videoCount, $plan.Count, $width
+# Read the seasons off what was PLANNED, not off $Season - with a -SeasonMap there is more
+# than one, and $width no longer survives the loop as a single value either.
+$sorted = @($seasonsUsed | Sort-Object)
+$seasonText = switch ($sorted.Count)
+{
+    0       { "Season $Season" }
+    1       { "Season $($sorted[0])" }
+    default { 'Seasons ' + ($sorted -join ', ') }
+}
+$digits = if ($sorted.Count -eq 0) { '2' }
+          else { (@($sorted | ForEach-Object { $widthBySeason[$_] } | Sort-Object -Unique)) -join '/' }
+$header = '{0}, {1} episode folder(s), {2} file(s), episode numbers {3} digits' -f
+    $seasonText, $videoCount, $plan.Count, $digits
 Write-Host $header -ForegroundColor Cyan
+
+if ($targets.Count -gt 0)
+{
+    $shown = @($targets.Keys | Sort-Object | ForEach-Object {
+        'E{0} -> S{1:d2}E{2:d2}' -f $_, $targets[$_].Season, $targets[$_].Episode })
+    Write-Host ('Remapped by -SeasonMap: ' + ($shown -join '   ')) -ForegroundColor Cyan
+}
 
 if ($skipped.Count -gt 0)
 {
