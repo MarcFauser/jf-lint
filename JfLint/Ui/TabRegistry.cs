@@ -497,6 +497,27 @@ public static class TabRegistry
 
         new("Subs", "subtitles", "TabSubsHeader", "TabSubsHint", FindingColumns)
         { ScanButtonKey = "TabSubsScan", ScanNoticeKey = "StScanFolders" },
+
+        // Behind a button for the same reason as the two above, and for a different cost: not
+        // the disk but a few hundred pages on themoviedb.org. After the first run the parts
+        // lists are on disk and the tab is as cheap as any other.
+        // Its FIRST group is the severe one and that is a claim worth making: a film that
+        // carries a collection id while sitting outside that very collection is Jellyfin
+        // contradicting itself, whereas not owning part three of a trilogy is a fact about the
+        // shelf rather than a fault in it.
+        new("Collections", "collections", "TabCollectionsHeader", "TabCollectionsHint",
+        [
+            new("ColCollection", nameof(CollectionRow.Collection), 300),
+            new("ColMissingPart", nameof(CollectionRow.Subject), 380),
+            new("ColStock", nameof(CollectionRow.Stock), 70),
+            new("ColPath", nameof(CollectionRow.Path), 460, HeadTrim: true)
+        ])
+        {
+            ScanButtonKey = "TabCollectionsScan",
+            ScanNoticeKey = "StScanCollections",
+            FirstGroupIsSevere = true
+        },
+
         new("Stale", "stale", "TabStaleHeader", "TabStaleHint", FindingColumns) { Slow = true },
 
         // Next to "gone from disk" because it is the same question from the other side: there

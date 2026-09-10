@@ -24,6 +24,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **New tab "Incomplete collections".** Two questions about a film series, answered from two
+  different places — which is why it needed measuring before it could be built.
+  - **Top group, and it is the severe one: a film that carries a collection id while sitting
+    outside that very collection.** Purely local, instant, and it is Jellyfin contradicting
+    itself. Four rows here, all of one collection — the sort of thing that stays invisible
+    because the film and the collection each look perfectly fine on their own page.
+  - **Bottom group: parts of the series you do not own.** 637 rows across 420 collections.
+  - **Jellyfin cannot answer the second one at all**, and that was worth establishing before
+    writing a line: `POST /Items/RemoteSearch/BoxSet` returns `Name`, `ProviderIds` and
+    `ImageUrl` and no member list, and `api.themoviedb.org/3/collection/{id}` without a key
+    answers 401. Jellyfin only ever files the films it HAS; the full cast of a collection is
+    never loaded. So the parts list is read from the collection's public page — a deliberate
+    outside dependency rather than an oversight.
+  - **Hence the button and the cache.** First run 294.1 s for 420 collections, second run
+    **5.4 s** with the same 641 rows — factor 54. Entries are re-fetched after 30 days, which
+    is short enough that an announced sequel turns up within a month. The cache is written
+    every 25 pages rather than at the end, because a cache saved once at the finish loses all
+    of it to a closed window and makes the second attempt as expensive as the first.
+  - **Not every collection without a box set is a defect.** The TMDb Box Sets plugin creates
+    one only once two of its films are here, so a single owned film out of five has no box set
+    at all — and that is the interesting row. The group is therefore keyed on the collection id
+    the films carry, not on the box sets that exist.
+  - **The acceptance check asserts the PARSER on invented pages and only reports the library**,
+    per the rule that a check betting on a defect goes red when the user fixes it — every
+    number here falls the moment a missing sequel is bought. Eight cases; the sharp one is two
+    film cards with a real title between them, because with a single card a greedy and a lazy
+    bound cannot be told apart. Broken deliberately to prove it fires: with a greedy bound the
+    first card takes the second card's title *and* the second row disappears into the
+    de-duplication, so the tab would name the wrong film while the count looked plausible.
+  - Two of the 420 collections answer 404 — deleted at TMDB. They are skipped with a warning,
+    and a stale cached list is kept over none, so one unreachable page cannot silently drop a
+    series from the tab.
+  - The biggest findings were cross-checked before shipping, because a finding that is too
+    large is usually a measurement error: "James Bond 1/27" survived it — the library really
+    holds one Bond film, and none of Goldfinger, Skyfall, Casino Royale, Spectre or six other
+    titles searched by name.
+
 ### Fixed
 - **Jellyfin 12: movies are fetched with a user context, series without one.** The unscoped
   query was answering short — 1691 of 2342 films, with Jellyfin's own `/Items/Counts` naming

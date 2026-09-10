@@ -112,6 +112,14 @@ public static class ScanRegistry
             // that one it reads no titles, so it is not marked slow.
             ["surplus"] = new("surplus", SurplusEpisodeScan.Run),
 
+            // The only check that asks something OUTSIDE Jellyfin, and it was measured before
+            // it was built: no route here can name the films of a TMDB collection - the box-set
+            // search returns Name, ProviderIds and ImageUrl, and the TMDB API without a key
+            // answers 401. Jellyfin only ever files the films it HAS. So the parts list is read
+            // from the collection's public page and kept on disk for thirty days, which is why
+            // this one sits behind a button: minutes on the first run, instant afterwards.
+            ["collections"] = new("collections", IncompleteCollectionScan.Run),
+
             ["mismatch"] = new("mismatch", MismatchScan.Run),
             ["unassigned"] = new("unassigned", UnassignedScan.Run),
 

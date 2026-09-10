@@ -24,6 +24,11 @@ jf-lint-history.db-shm
 # Personal "checked, this mismatch is fine" list of tab 4 (written by the tool).
 Jellyfin-Lint-MismatchOk.json
 
+# The parts lists of the TMDB collections. A cache, not a source: it is rebuilt by
+# re-fetching, holds nothing that was decided here, and would otherwise put 223 KB of
+# somebody else's catalogue into the history.
+Jellyfin-Lint-TmdbCollections.json
+
 # Leftovers from earlier names of these two files. The code does not read them any
 # more; they are listed only so a working copy that still has one cannot commit it.
 jf-lint-state.json
