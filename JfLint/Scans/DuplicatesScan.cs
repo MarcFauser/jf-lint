@@ -117,7 +117,7 @@ public static class DuplicatesScan
         if (movies is null)
         {
             state.Phase = lang.T("PhaseRows");
-            movies = MoviesOverHttp(client);
+            movies = MoviesOverHttp(client, context.Session.UserId);
         }
 
         // Derived, never taken on trust from whichever stage answered. The PowerShell
@@ -432,6 +432,7 @@ public static class DuplicatesScan
     /// Works the movie duplicates out over plain HTTP.
     /// </summary>
     /// <param name="client">The server.</param>
+    /// <param name="userId">Whose view. Required on Jellyfin 12, see the remarks.</param>
     /// <returns>The duplicate movies.</returns>
     /// <remarks>
     /// Identity is the provider id, never name plus year: the user owns distinct films that
@@ -439,11 +440,19 @@ public static class DuplicatesScan
     /// <c>PrimaryVersionId</c> would say which copies are already linked as alternate
     /// versions - like the key above it is a column on <c>BaseItemEntity</c> and absent from
     /// <c>BaseItemDto</c>, so over HTTP that distinction is simply not available.
+    /// The user context is not optional. Without it Jellyfin 12 answers a movie library
+    /// short: 1691 of 2342 films server-wide, measured 2026-09-10, with Jellyfin's own
+    /// /Items/Counts agreeing on 2342. This tab paid the full price for that, because a
+    /// duplicate needs BOTH copies to show up - 45 identity groups instead of 101, 92 films
+    /// instead of 216. It is not the type filter: the same library queried UNTYPED without a
+    /// user loses the same entries. The filter does have a separate defect - without a user,
+    /// BoxSets come back for IncludeItemTypes=Movie - and passing the user settles that too.
     /// </remarks>
-    private static List<DupMovie> MoviesOverHttp(JellyfinClient client)
+    private static List<DupMovie> MoviesOverHttp(JellyfinClient client, string userId)
     {
         var items = client.GetJson<ItemsResponse<MovieItem>>(
-            "/Items?Recursive=true&IncludeItemTypes=Movie&Fields=Path,ProviderIds,Width,Height&EnableImages=false&Limit=200000").Items;
+            "/Items?Recursive=true&IncludeItemTypes=Movie&Fields=Path,ProviderIds,Width,Height&EnableImages=false&Limit=200000"
+            + (string.IsNullOrEmpty(userId) ? string.Empty : "&userId=" + userId)).Items;
 
         return items
             .Where(m => !string.IsNullOrEmpty(m.Path))

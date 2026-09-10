@@ -136,10 +136,10 @@ public static class MismatchScan
         var client = context.Session.Client;
         var lang = context.Session.Lang;
 
-        var items = client.GetJson<ItemsResponse>(
-                "/Items?Recursive=true&IncludeItemTypes=Series,Movie&Fields=Path,OriginalTitle"
-                + "&EnableImages=false&Limit=100000")
-            .Items
+        // Series without a user context, movies with one - see Fetch for why they cannot
+        // share a query on Jellyfin 12.
+        var items = Fetch(client, "Series", null)
+            .Concat(Fetch(client, "Movie", context.Session.UserId))
             .Where(i => !string.IsNullOrEmpty(i.Path) && !string.IsNullOrEmpty(i.Name))
             .ToList();
 
@@ -234,6 +234,36 @@ public static class MismatchScan
     /// a fix, when the flat list is still stale and this is what says the item is already
     /// done, which is exactly when this tab is open.
     /// </remarks>
+    /// <summary>
+    /// Fetches one item type, with or without a user context.
+    /// </summary>
+    /// <param name="client">The server.</param>
+    /// <param name="type">The single <c>IncludeItemTypes</c> value.</param>
+    /// <param name="userId">The user, or <c>null</c> for the unmerged view.</param>
+    /// <returns>The items of that type.</returns>
+    /// <remarks>
+    /// Series and movies cannot share one query on Jellyfin 12. Dropping the user context
+    /// pulls the two in OPPOSITE directions, measured per library on 2026-09-10 (untyped,
+    /// with ParentId): Movies 1738 without against 2066 with, Anime Movies 315 against 436 -
+    /// both LOSE entries - while Series gains 33146 against 26186 and Anime Series 13003
+    /// against 10789. This check needs both halves: the series SPLIT across release folders,
+    /// which only the unmerged view shows and which is the whole point of comparing a folder
+    /// against a name, and the COMPLETE movies, 651 of which the unscoped query drops.
+    /// The loss is NOT the type filter: the same movie library queried UNTYPED without a
+    /// user loses the same 486 entries (1427 of 1913 either way). The filter has a separate
+    /// defect beside it - without a user, BoxSets come back for IncludeItemTypes=Movie, and
+    /// their path points into Jellyfin's own data directory, so every one of them would land
+    /// here as a folder that disagrees with its name. Asking with a user for movies settles
+    /// both, and it is faster, not slower: fewer rows come back.
+    /// A server-wide untyped count hides all of this, because the series surplus outweighs
+    /// the movie loss - so this is measured per library, never globally.
+    /// </remarks>
+    private static List<Item> Fetch(JellyfinClient client, string type, string? userId)
+        => client.GetJson<ItemsResponse>(
+            "/Items?Recursive=true&IncludeItemTypes=" + type
+            + "&Fields=Path,OriginalTitle&EnableImages=false&Limit=100000"
+            + (string.IsNullOrEmpty(userId) ? string.Empty : "&userId=" + userId)).Items;
+
     private static Dictionary<string, string> UserNames(JellyfinClient client, string userId)
     {
         var map = new Dictionary<string, string>(StringComparer.Ordinal);

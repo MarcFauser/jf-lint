@@ -24,6 +24,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **Jellyfin 12: movies are fetched with a user context, series without one.** The unscoped
+  query was answering short — 1691 of 2342 films, with Jellyfin's own `/Items/Counts` naming
+  2342 as the truth. Three checks read that number: "Name vs folder" examined 651 films it
+  never showed to anyone, the HTTP fallback of the duplicates tab found 45 identity groups
+  instead of 101 (a duplicate needs BOTH copies to appear), and "without a provider id"
+  happened to be unharmed because all 651 carry ids.
+  - **Dropping the user context pulls the two item kinds in OPPOSITE directions**, measured
+    per library on 2026-09-10, untyped, with `ParentId`: Movies 1738 against 2066 and Anime
+    Movies 315 against 436 — both LOSE entries — while Series gains 33146 against 26186 and
+    Anime Series 13003 against 10789, the unmerged view with one row per release folder. The
+    mismatch check needs both halves at once, so a shared `Series,Movie` query cannot be
+    right for either; it is now two queries.
+  - **It is not the type filter**, which was the obvious explanation and is refuted: the same
+    movie library queried UNTYPED without a user loses the same 486 entries, 1427 of 1913
+    either way. The filter has a separate defect beside it — without a user, BoxSets come
+    back for `IncludeItemTypes=Movie`, 158 in Movies and 201 server-wide, while `Folder` is
+    filtered out correctly. Their path points into Jellyfin's own data directory, so each
+    would have landed in "Name vs folder" as a folder disagreeing with its name.
+  - **A server-wide untyped count hides all of it**: 153689 without a user against 39739 with
+    one, because the series surplus outweighs the movie loss. That reading is what a
+    neighbouring session arrived at, and it is why this is now measured per library and never
+    globally.
+  - No trade-off: the scoped query is *faster*, 1832–2119 ms against 2465–2551 ms, because
+    fewer rows come back. Verified by a row that the tab could not previously reach — *Sailor
+    Moon Super S: The Fabulous 9 Get Together!* — and by the absence of BoxSet rows.
+  - `LayoutScan` fetches only Series, Season and Episode and is untouched; episode counts are
+    identical with and without a user (30921 either way).
+
 ### Added
 - **New tab "More episodes than the catalogue has".** Episodes that lie on the disk above
   everything the provider knows for their season. Where a release splits a season into more
