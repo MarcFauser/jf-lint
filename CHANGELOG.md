@@ -25,6 +25,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **New check on the layout tab: series that Jellyfin 12 will silently merge by NAME.** Zero
+  rows here today, which is the point — it is a guard for the day it happens, not a report on
+  a defect that exists.
+  - **New in v12.** `Series.CreatePresentationUniqueKey` used to fall back to the item's own
+    id when a series had no cross-folder identity; it now falls back to the name (read at tag
+    `v12.0`, `MediaBrowser.Controller/Entities/TV/Series.cs` lines 87–89 and 121–127:
+    `"series-" + Name.ToLowerInvariant()`). Two different series sharing a name become one
+    tile, with no error and no log line.
+  - **TMDB does not protect against it.** Lines 187–200 insert only Imdb, Tvdb and Custom into
+    the user-data keys. A series carrying only `tmdbid` has exactly one key, which is not
+    "more than one", so it takes the name branch — while looking perfectly well identified.
+  - **Measured on this library the same day: 1,621 series, 11 without any of the three,
+    0 colliding names.** What keeps it safe is the standing rule to set all three ids — 1,610
+    of 1,621 carry an Imdb id. Ten of the eleven carry no provider id at all and are already
+    on the "no provider id" tab.
+  - **The precondition is per library**, because the whole branch sits inside
+    `if (…EnableAutomaticSeriesGrouping)` — on for Series, Anime Series and Collections, off
+    for the other five. Checking globally would report rows that cannot happen.
+  - **The comparer is measured, not chosen.** CA1305/CA1307/CA1308 are errors here, so
+    `ToLowerInvariant` is out; of the three ways to compare without it, only
+    `InvariantCultureIgnoreCase` reproduces the same equivalence. "Straße" against "STRAẞE" is
+    the pair that separates them — lower-casing calls it equal, `ToUpperInvariant` and
+    `OrdinalIgnoreCase` both call it different, and either would miss a real merge. The
+    codebase already documents that trap from the other side in `MismatchScan`.
+  - **The probe asserts the rule on 19 invented cases and only reports the library**, per the
+    rule that a check betting on a defect goes red when the library is healthy — and here it
+    *is* healthy, so an assertion on rows would have been red from birth. Both halves were
+    broken deliberately: making Tmdb protect flips two id vectors, and swapping the comparer
+    for `OrdinalIgnoreCase` flips the sharp-S pair *and* the agreement line.
+  - It costs one extra request (`/Library/VirtualFolders`) and one series fetch of about 1,600
+    rows; the layout scan still finishes in 2.4 s. Deliberately outside the `Kinds` table:
+    there is no plugin route for it, and adding one would drag the 30,000-row episode fetch
+    into every run.
 - **New tab "Incomplete collections".** Two questions about a film series, answered from two
   different places — which is why it needed measuring before it could be built.
   - **Top group, and it is the severe one: a film that carries a collection id while sitting

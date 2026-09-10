@@ -138,6 +138,8 @@
   "TabOrphanHint": "Two directions of the same fault. Top: media folders that sit on the disks but no library covers - Jellyfin never looks at them. Only the names listed under MediaFolders in the config are looked for; anything else (backups, ebooks, VMs) is left alone. Level \"Base\" = the whole folder is in no library, \"Quality\" = the base folder is partly covered, this sub-folder is not. Bottom: paths a library still points at that are gone from the disk - Jellyfin walks into them on every scan and logs exceptions. Paths outside the mapped shares are not checked.",
   "TabLayoutEmpty": "— nothing found —",
   "TabLayoutGroup": "{0} — {1} folders",
+  "TabLayoutGroupNameMerge": "\"{0}\" — {1} series that Jellyfin 12 collapses into one",
+  "TabLayoutNameMerge": "No Imdb, Tvdb or Custom id: Jellyfin 12 groups this series by its name, and {0} entries carry the same one. An Imdb or Tvdb id in the tvshow.nfo separates them again.",
   "TabLayoutHeader": "Phantom seasons",
   "TabLayoutHint": "When every episode sits in its own release folder, Jellyfin takes each of those folders for a season and the series ends up with dozens of them. The cure is to flatten: videos one level up, empty folders gone. Double-click opens the folder.",
   "TabDupEpisodeEmpty": "— nothing found —",

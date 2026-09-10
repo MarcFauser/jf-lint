@@ -49,7 +49,13 @@ public static class LayoutScan
 
         state.Fallbacks = fallbacks;
 
-        if (found.Count < Kinds.Length)
+        // Outside the Kinds table on purpose: there is no plugin route for it, and putting it
+        // in there would make found.Count fall short every single run and drag the whole
+        // 30,000-row episode fetch of ComputeMissing along with it. This one asks for series
+        // only - about 1,600 rows - so it can simply always run.
+        found["SeriesNameMerge"] = NameMergeCandidates(context);
+
+        if (found.Count - 1 < Kinds.Length)
         {
             state.Phase = lang.T("PhaseRows");
             ComputeMissing(context, found);
@@ -178,6 +184,27 @@ public static class LayoutScan
                         f.ItemId ?? string.Empty, f.ItemType ?? string.Empty,
                         f.Name ?? string.Empty, f.Path ?? string.Empty, null)
                 ]
+            });
+        }
+
+        // Its own group on the Layout tab rather than a tab of its own: it is a structural
+        // fault like the others there, and on a healthy library it has no rows at all. Grouped
+        // by the colliding NAME, because the pair is the finding - a single row would say
+        // nothing.
+        foreach (var f in found["SeriesNameMerge"]
+                     .OrderBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase)
+                     .ThenBy(f => f.Path, StringComparer.CurrentCultureIgnoreCase))
+        {
+            rows.Add(new Row
+            {
+                TabKey = "Layout",
+                Group = lang.T("TabLayoutGroupNameMerge", f.Name ?? string.Empty, f.GroupSize ?? 0),
+                GroupFormat = lang.T("TabLayoutGroupNameMerge", f.Name ?? string.Empty, GroupHeading.CountSlot),
+                GroupTotal = f.GroupSize ?? 0,
+                Series = f.SeriesName ?? string.Empty,
+                Finding = lang.T("TabLayoutNameMerge", f.GroupSize ?? 0),
+                SortKey = "0",
+                JellyfinFolder = f.Path ?? string.Empty
             });
         }
 
@@ -450,13 +477,143 @@ public static class LayoutScan
         Path = item.Path
     };
 
-    private static List<Item> Fetch(JellyfinClient client, string type)
+    /// <summary>
+    /// Finds series that Jellyfin 12 will silently collapse into one by NAME.
+    /// </summary>
+    /// <param name="context">The session.</param>
+    /// <returns>One finding per series of every colliding name group.</returns>
+    /// <remarks>
+    /// <para>
+    /// New in Jellyfin 12. <c>Series.CreatePresentationUniqueKey</c> used to fall back to the
+    /// item's own id when a series had no cross-folder identity; it now falls back to the NAME
+    /// (read at tag <c>v12.0</c>, <c>MediaBrowser.Controller/Entities/TV/Series.cs</c> lines
+    /// 87-89 and 121-127: <c>"series-" + Name.ToLowerInvariant()</c>). Two different series
+    /// that share a name therefore become one tile, with no error and no log line.
+    /// </para>
+    /// <para>
+    /// <b>Only three ids protect against it</b>, and TMDB is not one of them: lines 187-200 of
+    /// the same file insert Imdb, Tvdb and Custom into the user-data keys, and nothing else. A
+    /// series carrying only <c>tmdbid</c> has exactly one key, which is not "more than one", so
+    /// it takes the name branch. That is why the user's standing rule - always set three ids -
+    /// is what keeps this library safe: measured 2026-09-10, 1,610 of 1,621 series carry an
+    /// Imdb id, 11 carry none of the three, and none of those 11 share a name.
+    /// </para>
+    /// <para>
+    /// <b>The precondition is per library.</b> The whole branch sits inside
+    /// <c>if (LibraryManager.GetLibraryOptions(this).EnableAutomaticSeriesGrouping)</c>, and it
+    /// is off for five of this server's eight libraries - so a candidate in Doku or Misc is not
+    /// one at all. Checking it globally would report rows that cannot happen.
+    /// </para>
+    /// <para>
+    /// <b>Grouped with InvariantCultureIgnoreCase, and that is measured rather than picked.</b>
+    /// Jellyfin builds the key with <c>ToLowerInvariant</c>, which CA1308 forbids here. Of the
+    /// three ways to compare without lower-casing, only this one reproduces the same
+    /// equivalence: for "Straße" against "STRAẞE", lower-casing says equal, and
+    /// <c>ToUpperInvariant</c> and <c>OrdinalIgnoreCase</c> both say different. The codebase
+    /// already documents that trap from the other side in MismatchScan - ẞ maps down to ß but
+    /// not up.
+    /// </para>
+    /// </remarks>
+    private static List<LayoutFinding> NameMergeCandidates(ScanContext context)
+    {
+        var client = context.Session.Client;
+        var roots = GroupingRoots(client);
+        if (roots.Count == 0)
+        {
+            return [];
+        }
+
+        var candidates = Fetch(client, "Series", "Path,ProviderIds")
+            .Where(s => !string.IsNullOrWhiteSpace(s.Name) && !string.IsNullOrEmpty(s.Path))
+            .Where(s => roots.Any(r => s.Path!.StartsWith(r, StringComparison.Ordinal)))
+            .Where(s => IsCandidate(s.ProviderIds))
+            .ToList();
+
+        return candidates
+            .GroupBy(s => s.Name!, NameKey)
+            .Where(g => g.Count() > 1)
+            .SelectMany(g => g.Select(s => new LayoutFinding
+            {
+                Kind = "SeriesNameMerge",
+                ItemId = s.Id,
+                ItemType = "Series",
+                Name = s.Name,
+                SeriesName = s.Name,
+                Path = s.Path,
+                GroupSize = g.Count()
+            }))
+            .ToList();
+    }
+
+    /// <summary>
+    /// The comparer that reproduces Jellyfin's grouping key.
+    /// </summary>
+    /// <remarks>
+    /// Jellyfin builds <c>"series-" + Name.ToLowerInvariant()</c>, which CA1308 forbids here,
+    /// so the same equivalence has to be reached without lower-casing. Which comparer does
+    /// that is MEASURED, not chosen: over eight pairs on 2026-09-10, only
+    /// <c>InvariantCultureIgnoreCase</c> agreed with lower-casing everywhere. "Straße" against
+    /// "STRAẞE" is the pair that separates them - lower-casing calls it equal, while
+    /// <c>ToUpperInvariant</c> and <c>OrdinalIgnoreCase</c> both call it different, and each of
+    /// those would silently miss a real merge.
+    /// Held as a field rather than written at the call site so the check and the acceptance
+    /// probe cannot drift apart: the probe asserts THIS object.
+    /// </remarks>
+    internal static readonly StringComparer NameKey = StringComparer.InvariantCultureIgnoreCase;
+
+    /// <summary>
+    /// The candidate rule alone: does this series lack every id that would protect it?
+    /// </summary>
+    /// <param name="providerIds">The series' provider ids, or null when it carries none.</param>
+    /// <returns>True when Jellyfin 12 would group it by name.</returns>
+    /// <remarks>
+    /// Only Imdb, Tvdb and Custom count - the three that <c>Series.GetUserDataKeys</c> inserts
+    /// (v12.0, lines 187-200). <b>Tmdb is deliberately not among them</b>, which is the whole
+    /// point: a series identified only by TMDB looks perfectly well-identified and still takes
+    /// the name branch.
+    /// An empty value counts as absent, and that is not pedantry: Jellyfin sends
+    /// <c>key=""</c> to mean "this provider was asked at all", and the server's own
+    /// <c>TryGetProviderId</c> rejects a blank the same way. Counting it would hide a real
+    /// candidate behind an id that is not there.
+    /// </remarks>
+    internal static bool IsCandidate(IReadOnlyDictionary<string, string>? providerIds)
+        => !Present(providerIds, "Imdb") && !Present(providerIds, "Tvdb") && !Present(providerIds, "Custom");
+
+    private static bool Present(IReadOnlyDictionary<string, string>? ids, string key)
+        => ids is not null && ids.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value);
+
+    /// <summary>Lists the library roots whose options have automatic series grouping on.</summary>
+    /// <param name="client">The server.</param>
+    /// <returns>The server-side paths, or an empty list when none has it.</returns>
+    private static List<string> GroupingRoots(JellyfinClient client)
+    {
+        try
+        {
+            return client.GetJson<List<VirtualFolder>>("/Library/VirtualFolders")
+                .Where(v => v.LibraryOptions?.EnableAutomaticSeriesGrouping == true)
+                .SelectMany(v => v.Locations ?? [])
+                .Where(p => !string.IsNullOrEmpty(p))
+                .ToList();
+        }
+        catch (System.Net.Http.HttpRequestException ex)
+        {
+            if (JellyfinClient.IsAuthFailure(ex))
+            {
+                throw;
+            }
+
+            Log.Warn("could not read the library options (" + ex.Message + ") - skipping the name-merge check");
+            return [];
+        }
+    }
+
+    private static List<Item> Fetch(JellyfinClient client, string type, string fields = "Path,ParentId")
     {
         try
         {
             return client.GetJson<ItemsResponse>(
                 "/Items?Recursive=true&IncludeItemTypes=" + type
-                + "&Fields=Path,ParentId&EnableImages=false&Limit=200000").Items;
+                + "&Fields=" + fields + "&EnableImages=false&Limit=200000").Items;
         }
         catch (System.Net.Http.HttpRequestException ex)
         {
@@ -526,5 +683,21 @@ public static class LayoutScan
         public string? SeriesName { get; set; }
 
         public string? ParentId { get; set; }
+
+        public Dictionary<string, string>? ProviderIds { get; set; }
+    }
+
+    private sealed class VirtualFolder
+    {
+        public string? Name { get; set; }
+
+        public List<string>? Locations { get; set; }
+
+        public LibraryOptions? LibraryOptions { get; set; }
+    }
+
+    private sealed class LibraryOptions
+    {
+        public bool EnableAutomaticSeriesGrouping { get; set; }
     }
 }

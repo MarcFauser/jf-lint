@@ -138,6 +138,8 @@
   "TabOrphanHint": "Zwei Richtungen desselben Fehlers. Oben: Medienordner, die auf den Festplatten liegen, aber von keiner Bibliothek erfasst werden - Jellyfin sieht sie gar nicht. Gesucht wird nach den Namen aus MediaFolders in der Konfiguration; was dort fehlt (Backups, eBooks, VMs) bleibt außen vor. Ebene „Basis\" = der ganze Ordner ist in keiner Bibliothek, „Auflösung\" = der Basisordner ist teilweise erfasst, dieser Unterordner nicht. Unten: Pfade, die in einer Bibliothek stehen, die es auf der Platte aber nicht mehr gibt - Jellyfin sucht dort bei jedem Scan vergeblich und protokolliert Ausnahmen. Pfade außerhalb der zugeordneten Freigaben werden nicht geprüft.",
   "TabLayoutEmpty": "— nichts gefunden —",
   "TabLayoutGroup": "{0} — {1} Ordner",
+  "TabLayoutGroupNameMerge": "„{0}“ — {1} Serien, die Jellyfin 12 zu einer zusammenzieht",
+  "TabLayoutNameMerge": "Keine Imdb-, Tvdb- oder Custom-Id: Jellyfin 12 gruppiert diese Serie nach ihrem Namen, und {0} Einträge tragen denselben. Eine Imdb- oder Tvdb-Id in der tvshow.nfo trennt sie wieder.",
   "TabLayoutHeader": "Phantom-Staffeln",
   "TabLayoutHint": "Liegt jede Episode in einem eigenen Release-Ordner, hält Jellyfin jeden dieser Ordner für eine Staffel - die Serie bekommt dann Dutzende davon. Abhilfe ist Flachmachen: die Videos eine Ebene hoch, die leeren Ordner weg. Doppelklick öffnet den Ordner.",
   "TabDupEpisodeEmpty": "— nichts gefunden —",
