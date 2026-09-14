@@ -41,6 +41,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     name and not the new one, and over all 284 planned names it found none.
 
 ### Added
+- **New tab "Media segments": segment markers weighed against the runtime of their own file.**
+  Segment timings come from a community database and belong to whichever cut that contributor
+  had. Where that is not the cut on this disk, they land outside the file — and one of the two
+  shapes this takes actually costs the viewer the episode.
+  - **The severe group is a `Preview` running from 0.0 s to the last second of the item.** A
+    client offering "skip preview" would skip the whole episode. Measured on this library:
+    **81 rows**, all `Preview`, all exactly `0.0 → runtime`, concentrated in four series
+    (*Off Campus*, *Star Trek: Lower Decks*, *Star Trek: Strange New Worlds*, *The Rookie*) —
+    every episode of them, which is what a systematic import fault looks like.
+  - **The quiet group reaches past the end of the file**: 978 rows, from 2.0 s over to 1330.0 s
+    over. 833 of them overshoot by more than 30 s, and they cluster hard (*Dragonball Z* 291,
+    *One Piece* 177, *The Good Wife* 152) — the signature of segments matched to a different
+    release rather than of individual mistakes.
+  - **Two seconds of tolerance, and the threshold is deliberately generous.** An outro that runs
+    to the very last frame is correct, and the two tick counts come from different measurements
+    of the same thing. A false finding on a correct outro is the more expensive error: it teaches
+    its reader to ignore the tab. Nothing at all was found between 0 and 2 s.
+  - **Items with no runtime are counted and said out loud** (206 here, virtual entries) rather
+    than silently skipped. A tab that is empty because nothing *could* be judged reads exactly
+    like a tab that is empty because everything is fine, and only one of those is an all-clear.
+  - Asks no segment provider and needs no plugin — it is arithmetic between two numbers the
+    server already holds. Costs one request per episode and movie, because `/MediaSegments/{id}`
+    is the only route there is and no query returns them in bulk; parallelised like the
+    local-image check, measured at 113 s over 33,000 items, hence marked slow.
 - **New check on the layout tab: series that Jellyfin 12 will silently merge by NAME.** Zero
   rows here today, which is the point — it is a guard for the day it happens, not a report on
   a defect that exists.

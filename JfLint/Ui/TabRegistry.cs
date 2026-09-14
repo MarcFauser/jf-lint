@@ -498,6 +498,23 @@ public static class TabRegistry
         new("Subs", "subtitles", "TabSubsHeader", "TabSubsHint", FindingColumns)
         { ScanButtonKey = "TabSubsScan", ScanNoticeKey = "StScanFolders" },
 
+        // Its own columns, because the finding IS the arithmetic: two boundaries against a
+        // runtime. A path and a sentence would hide exactly the numbers one wants to see.
+        // Marked slow for the same reason as localimage - one request per episode and movie.
+        // First group severe on purpose: a segment covering the whole item makes a client skip
+        // the episode, while one overshooting the end only proves the timings are off.
+        new("Segments", "segments", "TabSegmentsHeader", "TabSegmentsHint",
+        [
+            new("ColType", nameof(SegmentRow.Kind), 90),
+            new("ColTitleName", nameof(SegmentRow.Title), 420),
+            new("ColSegStart", nameof(SegmentRow.Start), 80),
+            new("ColSegEnd", nameof(SegmentRow.End), 80),
+            new("ColSegRuntime", nameof(SegmentRow.Runtime), 80),
+            new("ColSegOver", nameof(SegmentRow.Over), 80),
+            new("ColFile", nameof(SegmentRow.File), 300, HeadTrim: true)
+        ])
+        { FirstGroupIsSevere = true, Slow = true },
+
         // Behind a button for the same reason as the two above, and for a different cost: not
         // the disk but a few hundred pages on themoviedb.org. After the first run the parts
         // lists are on disk and the tab is as cheap as any other.

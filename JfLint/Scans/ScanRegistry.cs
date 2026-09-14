@@ -127,5 +127,11 @@ public static class ScanRegistry
             // 13,000 directories over SMB. In the PowerShell tool it sits behind a button for
             // that reason, and it will here too once there are buttons.
             ["subtitles"] = new("subtitles", SubtitleScan.Run),
+
+            // One request per episode and movie, because /MediaSegments/{id} is the only route
+            // there is - no query returns segments in bulk. Same shape as localimage, same
+            // parallelism. It asks no segment provider and needs no plugin: the fault is
+            // arithmetic between two numbers the server already holds.
+            ["segments"] = new("segments", MediaSegmentScan.Run),
         };
 }
