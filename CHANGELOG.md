@@ -41,6 +41,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     name and not the new one, and over all 284 planned names it found none.
 
 ### Added
+- **Media segments: a fourth group for two segments covering the same seconds.** Free in
+  request terms — the segments of an item are already in hand from the pass that checks them
+  against the runtime, so this costs no extra call.
+  - **90 colliding pairs**, and they fall into two unrelated shapes. **Intro / Recap: 31
+    pairs**, up to **128 s**, concentrated in a few series — *The Night Agent* S02 has eight
+    episodes with a 63–99 s collision, *Fallout* S02E03 has 128 s starting at 0.0. **Outro /
+    Preview: 59 pairs**, median 6.9 s, the ordinary case of one side rounding a shared
+    boundary differently.
+  - **Segments already reported as covering the whole item are left out of this pass**, and
+    that is the design decision worth recording. Such a segment overlaps every neighbour by
+    construction, so including it would restate an existing finding once per neighbour.
+    Measured by hand before the check existed: of 7 colliding pairs in a 527-item sample, 6
+    had a whole-item Preview on one side and exactly one was independent. Reporting all seven
+    would have been six parts noise.
+  - A segment reaching past the end **does** take part — reaching past the end and colliding
+    with a neighbour are two facts about it, not one.
+  - Half a second of tolerance, and deliberately less than the two seconds used for the
+    overshoot: an outro beginning exactly where a preview ends shares a boundary rather than a
+    second, so that arithmetic lands on zero anyway. Seven pairs sit under 2 s, so the
+    threshold is doing real work rather than sitting in empty space.
+  - The old `Past end` column is now `Conflict (s)` — it carries whichever number is wrong for
+    the group, seconds past the end or seconds of collision.
 - **New tab "Media segments": segment markers weighed against the runtime of their own file.**
   Segment timings come from a community database and belong to whichever cut that contributor
   had. Where that is not the cut on this disk, they land outside the file — and one of the two
