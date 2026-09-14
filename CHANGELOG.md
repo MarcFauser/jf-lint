@@ -41,6 +41,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     name and not the new one, and over all 284 planned names it found none.
 
 ### Added
+- **Media segments: colliding pairs are split by whether the two segments are the SAME kind.**
+  That distinction is the whole point of the group, and the first cut missed it.
+  - **Two entries both calling themselves `Intro` — 0–45 s against 0–55 s — are two SOURCES
+    disagreeing** about where the intro is. Two different kinds touching is a classification
+    or rounding question instead. Same fault arithmetic, different meaning, different fix.
+  - **Zero rows in the new group today, and that is the expected reading**: SkipMe.db
+    contributes nothing (see its own section), so only one source is supplying segments and
+    there is nothing for it to disagree with. It is a guard for the day a second one starts.
+  - **Which sources cannot be named.** `MediaSegmentDto` carries an id, a type and the two
+    boundaries — no provider — and `/MediaSegments/{itemId}` is the only route there is. The
+    tab can say that two sources disagree; it cannot say who they were.
+  - The empty group was proven able to fire rather than assumed: inverting the comparison for
+    one run put all 90 pairs into it, with the heading and the rank ordering correct.
 - **Media segments: a fourth group for two segments covering the same seconds.** Free in
   request terms — the segments of an item are already in hand from the pass that checks them
   against the runtime, so this costs no extra call.

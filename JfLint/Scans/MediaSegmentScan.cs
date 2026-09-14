@@ -235,7 +235,7 @@ public static class MediaSegmentScan
             if (end <= start)
             {
                 groupKey = "TabSegmentsGroupDegenerate";
-                rank = 3;
+                rank = 4;
                 over = 0;
             }
             else if (end - start >= WholeItemShare * runtime)
@@ -249,7 +249,7 @@ public static class MediaSegmentScan
             else if (end > runtime + OvershootToleranceSeconds)
             {
                 groupKey = "TabSegmentsGroupBeyondEnd";
-                rank = 2;
+                rank = 3;
                 over = end - runtime;
 
                 // Still a real boundary, so it takes part in the overlap pass: reaching past
@@ -336,9 +336,19 @@ public static class MediaSegmentScan
                     continue;
                 }
 
+                // Same type is the interesting case and a different fault from the rest: two
+                // entries both calling themselves Intro are two SOURCES disagreeing about
+                // where the intro is - 0-45 s against 0-55 s - rather than one boundary being
+                // off. Two different types touching is a classification or rounding question.
+                //
+                // WHICH sources cannot be said here: MediaSegmentDto carries an id, a type and
+                // the two boundaries, and no provider. So the tab can report that two sources
+                // disagree, not who they were.
+                var sameType = string.Equals(a.Kind, b.Kind, StringComparison.OrdinalIgnoreCase);
+
                 bad.Add(new SegmentRow(
-                    Group: "TabSegmentsGroupOverlap",
-                    Rank: 1,
+                    Group: sameType ? "TabSegmentsGroupRivalSources" : "TabSegmentsGroupOverlap",
+                    Rank: sameType ? 1 : 2,
                     Kind: a.Kind + " / " + b.Kind,
                     Title: title,
                     Start: Seconds(Math.Max(a.Start, b.Start)),
