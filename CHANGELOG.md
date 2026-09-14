@@ -24,6 +24,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **`Flatten-EpisodeFolders.ps1` wrote the episode title twice** when the file already carried
+  it. The title was rescued from the folder name and inserted after the episode token, which is
+  right for a group that names its files `ind-storagewars-s01e01` and wrong for one that repeats
+  the whole release name in the file:
+  `…S12E01.Ein.Lager.zum.Geburtstag.Ein.Lager.zum.Geburtstag.GERMAN.DOKU…`
+  - **"Is there a title to add" is not a property of the folder** — it is the difference between
+    the two names. The check now looks at what follows the episode token in the *file* and skips
+    the insert when the title is already there; the "rename would change nothing" guard was
+    widened to match, because for those files the move up one level really is the whole change.
+  - **Found on 2026-09-14 in 3 of 14 seasons of one series.** The other eleven came from a group
+    whose file names are bare, so the defect was invisible in every season but those three — and
+    would have been invisible entirely in a release from a single group.
+  - Verified in both directions before applying: a scan for a repeated word-run matches the old
+    name and not the new one, and over all 284 planned names it found none.
+
 ### Added
 - **New check on the layout tab: series that Jellyfin 12 will silently merge by NAME.** Zero
   rows here today, which is the point — it is a guard for the day it happens, not a report on

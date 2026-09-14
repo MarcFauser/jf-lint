@@ -332,14 +332,27 @@ foreach ($dir in $dirs)
         $token = if ($lower) { 's{0:d2}e{1}' -f $tgtSeason, ([int]$tgtEpNo).ToString("d$width") }
                  else        { 'S{0:d2}E{1}' -f $tgtSeason, ([int]$tgtEpNo).ToString("d$width") }
 
+        # Some groups put the whole release name in the FILE, title included, while
+        # others give it a bare hash and keep everything in the folder. Rescuing the
+        # folder's title into a file that already carries it writes it twice:
+        # "…S12E01.Ein.Lager.zum.Geburtstag.Ein.Lager.zum.Geburtstag.GERMAN.DOKU…"
+        # Found on 2026-09-14 in three of fourteen seasons of one series, where the
+        # remaining eleven came from a group that names files "ind-storagewars-s01e01".
+        # So "is there a title to add" is not a property of the FOLDER alone - it is
+        # the difference between the two names.
+        $after    = $stem.Substring($t.Index + $t.Length).TrimStart('.')
+        $hasTitle = -not [string]::IsNullOrWhiteSpace($title) -and
+                    $after.StartsWith($title, [StringComparison]::OrdinalIgnoreCase)
+        $nothingToAdd = [string]::IsNullOrWhiteSpace($title) -or $hasTitle
+
         # The whole match goes, including a redundant season marker like the "2." in
         # "…live.2.e05" - s02 already says it.
-        $insert  = if ([string]::IsNullOrWhiteSpace($title)) { $token } else { "$token.$title" }
+        $insert  = if ($nothingToAdd) { $token } else { "$token.$title" }
         $newStem = $stem.Remove($t.Index, $t.Length).Insert($t.Index, $insert)
 
-        # An unchanged name is only suspicious when there WAS something to add. Without a title,
-        # and with the season already in the file name, the move up IS the whole change.
-        if ($newStem -eq $stem -and -not [string]::IsNullOrWhiteSpace($title))
+        # An unchanged name is only suspicious when there WAS something to add. Without a
+        # title - or with one the file already has - the move up IS the whole change.
+        if ($newStem -eq $stem -and -not $nothingToAdd)
         {
             $problems.Add("rename would change nothing: $($video.Name)"); continue
         }
