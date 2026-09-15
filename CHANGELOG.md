@@ -60,6 +60,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     key at all, where nothing was examined. The last renders a dash, because a guard that cannot
     fire must not look like a clean bill of health. `TableRows` (JFLint 11.27/12.27) is read as
     **nullable** on purpose — defaulting an absent field to 0 would mark all 28 relations hollow.
+  - **Three relations came out hollow, and the third one is the argument for the group.**
+    `BaseItemMetadataFields` and `BaseItemTrailerTypes` are predictable from the missing items;
+    `AccessSchedules → Users` is not, because it has nothing to do with them. Hollowness is a
+    property of the table rather than of the damage, so it has to be measured, not derived.
+  - **Two tables hold orphans that `foreign_key_check` can never reach**, because they declare no
+    foreign key at all: `TrickplayInfos` 1,616 of 29,802 and `MediaSegments` 505 of 16,458 — 2,121
+    rows, bringing the total to 204,927 across twelve relations. The "nothing was checked" group
+    did not report a fault on its first run; it reported that nobody was looking, and there was
+    something to look at.
   - **Cross-checked three ways**: `pragma_foreign_key_check`, a `NOT EXISTS` query and the plugin
     route agree to the digit on all ten counts. The type control matters here and is not
     optional — a `blob`-typed `ItemId` would report a whole table as orphaned; all eleven came

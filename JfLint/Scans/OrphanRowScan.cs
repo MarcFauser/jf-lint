@@ -79,9 +79,13 @@ public sealed record OrphanRow(
 /// not have failed; or the table declares no foreign key at all and was never examined, in
 /// which case it may hold any number of dangling ids and this route will never say so. Each
 /// gets its own group. On this server <c>AncestorIds.ParentItemId</c> is the first kind - a
-/// real finding over 251,970 rows - while <c>BaseItemMetadataFields</c> and
-/// <c>BaseItemTrailerTypes</c> are the second, and reading their zeros as health would be
-/// reading an empty table as a clean one.
+/// real finding over 251,970 rows - while <c>BaseItemMetadataFields</c>,
+/// <c>BaseItemTrailerTypes</c> and <c>AccessSchedules</c> are the second, and reading their
+/// zeros as health would be reading an empty table as a clean one. That third one is the reason
+/// the group is worth having rather than a footnote: it points at <c>Users</c> rather than at
+/// <c>BaseItems</c>, so anyone predicting which relations would come out hollow by thinking
+/// about the missing items would have missed it. The state is a property of the TABLE, not of
+/// the damage.
 /// </para>
 /// <para>
 /// The hollow case needs <c>TableRows</c>, which plugin 11.27/12.27 added. Against an older
