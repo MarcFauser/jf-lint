@@ -515,6 +515,22 @@ public static class TabRegistry
         ])
         { FirstGroupIsSevere = true, Slow = true },
 
+        // Beside the segment tab because both read a table rather than a file, and both report
+        // arithmetic the UI cannot show: a row count has no place in a path-and-sentence layout.
+        // Not marked slow - the database half answers in about a second, and the library half is
+        // the fallback rather than the normal case.
+        // First group severe on purpose: a duplicated image row grows without bound and is paid
+        // for on every save, while a missing blurhash costs one decode per scan and nothing else.
+        new("Images", "images", "TabImagesHeader", "TabImagesHint",
+        [
+            new("ColTitleName", nameof(ImageRow.Title), 380),
+            new("ColType", nameof(ImageRow.ItemType), 100),
+            new("ColImgType", nameof(ImageRow.ImageType), 110),
+            new("ColImgRows", nameof(ImageRow.Rows), 70),
+            new("ColFile", nameof(ImageRow.File), 420, HeadTrim: true)
+        ])
+        { FirstGroupIsSevere = true },
+
         // Behind a button for the same reason as the two above, and for a different cost: not
         // the disk but a few hundred pages on themoviedb.org. After the first run the parts
         // lists are on disk and the tab is as cheap as any other.

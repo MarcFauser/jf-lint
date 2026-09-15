@@ -41,6 +41,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     name and not the new one, and over all 284 planned names it found none.
 
 ### Added
+- **New tab "Image rows": what the database says about its own images, which is not what the
+  API shows.** Three checks out of one plugin route (`ImageInfo` / `ImageInfoDB`, new in JFLint
+  12.25.0.0): images described by several database rows, images without width or height, and
+  images without a blurhash.
+  - **The duplicate check is why the route exists.** `BaseItemDto.ImageTags` is a dictionary
+    keyed by image type, so over HTTP a row that exists 65,536 times is indistinguishable from
+    one that exists once. Nothing on the read path folds them either — `BaseItemMapper` does a
+    plain `Select` over the entity's images and every row carries its own primary key — so they
+    accumulate silently and are paid for on every save. In jellyfin/jellyfin#17192 one movie had
+    262,144 rows for four real images, and clearing them made that library's scan fast again.
+  - **A finding is one IMAGE, not one row**, and the `Rows` column says how many rows it covers.
+    That distinction cost an afternoon: 70 findings beside a `COUNT(*)` of 75 looked like five
+    missing rows and was nothing of the sort.
+  - **Measured on this library: 1 duplicate, 1 without dimensions, 70 without a blurhash** — the
+    last group being, without exception, SVG logos the encoder cannot read (jellyfin#12106, not
+    #10375; no path contains a `|`). Each of those is decoded again on every library scan,
+    because `ImageNeedsRefresh` gives up before it looks at the file.
+  - **The blurhash count was wrong twice before it was right.** `Blurhash` is a `byte[]`, and in
+    SQLite a blob never compares equal to a text literal, so `WHERE Blurhash = ''` matched
+    nothing and reported a clean `0`. The control that settles it is the same condition against
+    a TEXT column, which does match — that is what separates a type error from a typo. See the
+    `sqlite-abfragen` skill.
+  - Both halves of the route agree row for row on this library (1.4 s against 14.6 s), including
+    `Path` in the comparison key.
+  - **Documented limit:** an image row whose item no longer exists is invisible to both halves.
+    `PRAGMA foreign_key_check` puts a number on it — 11,920 such rows in this table alone, and
+    202,806 across ten tables, all of them pointing at `BaseItems`.
+
 - **Media segments: colliding pairs are split by whether the two segments are the SAME kind.**
   That distinction is the whole point of the group, and the first cut missed it.
   - **Two entries both calling themselves `Intro` — 0–45 s against 0–55 s — are two SOURCES

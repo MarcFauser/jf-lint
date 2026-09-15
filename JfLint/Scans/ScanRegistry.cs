@@ -133,5 +133,10 @@ public static class ScanRegistry
             // parallelism. It asks no segment provider and needs no plugin: the fault is
             // arithmetic between two numbers the server already holds.
             ["segments"] = new("segments", MediaSegmentScan.Run),
+
+            // One plugin route for all three image checks, and the only one of them that HTTP
+            // cannot answer in bulk is the duplicate count: ImageTags is a dictionary keyed by
+            // image type, so a row that exists many times looks like one that exists once.
+            ["images"] = new("images", ImageScan.Run),
         };
 }
