@@ -531,6 +531,31 @@ public static class TabRegistry
         ])
         { FirstGroupIsSevere = true },
 
+        // Directly beside the image tab because it names that tab's blind spot: an image row
+        // whose item is gone is invisible there, and 11,920 of them are. This one asks the
+        // question for every foreign key in the database at once.
+        //
+        // The four groups are four different statements and must not read alike: rows whose
+        // parent is missing, a relation checked over a populated table, a relation whose table
+        // is EMPTY so the check could not have failed, and one with no foreign key where nothing
+        // was checked at all. The last renders a dash rather than a zero on purpose - a guard
+        // that cannot fire has no business looking like a clean bill of health.
+        //
+        // Slow until measured. The pragma walks every child row of every constrained table and
+        // looks its parent up, so the cost scales with the declared relations rather than with
+        // the findings - and every stored runtime figure in this repo predates 2026-09-10, when
+        // the server moved onto a hard disk. There is no valid comparison to inherit.
+        new("Orphans", "orphans", "TabOrphansHeader", "TabOrphansHint",
+        [
+            new("ColOrphanTable", nameof(OrphanRow.Table), 210),
+            new("ColOrphanColumn", nameof(OrphanRow.Column), 170),
+            new("ColOrphanParent", nameof(OrphanRow.Parent), 150),
+            new("ColOrphanRows", nameof(OrphanRow.Rows), 90),
+            new("ColOrphanTableRows", nameof(OrphanRow.TableRows), 110),
+            new("ColOrphanKeys", nameof(OrphanRow.Keys), 110)
+        ])
+        { FirstGroupIsSevere = true, Slow = true },
+
         // Behind a button for the same reason as the two above, and for a different cost: not
         // the disk but a few hundred pages on themoviedb.org. After the first run the parts
         // lists are on disk and the tab is as cheap as any other.

@@ -138,5 +138,10 @@ public static class ScanRegistry
             // cannot answer in bulk is the duplicate count: ImageTags is a dictionary keyed by
             // image type, so a row that exists many times looks like one that exists once.
             ["images"] = new("images", ImageScan.Run),
+
+            // One plugin route again, and this one has no library twin that COULD exist: the
+            // rows it reports are defined by their parent being gone, so ILibraryManager has
+            // nothing to return for any of them.
+            ["orphans"] = new("orphans", OrphanRowScan.Run),
         };
 }

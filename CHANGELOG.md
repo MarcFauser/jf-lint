@@ -41,6 +41,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     name and not the new one, and over all 284 planned names it found none.
 
 ### Added
+- **New tab "Orphaned rows": every foreign key in Jellyfin's database, and how many of its rows
+  point at an item that is gone.** One plugin route (`OrphanRowsDB`, new in JFLint 11.26.0.0 /
+  12.26.0.0), and it has no `ILibraryManager` twin that *could* exist — these rows are defined
+  by their parent being absent, so there is nothing for the library side to return. That is an
+  exemption with a reason rather than a cost saving, unlike `MediaInfo`.
+  - **Read the second number, not the first.** Measured on this server: 202,806 orphaned rows,
+    and behind them **10,997 distinct missing items** beside the 165,075 that still exist — 6.2 %
+    of what the database once held. The union of the ten per-table item sets came out 0.15 %
+    above its largest member and at 24 % of their sum, so the sets are *nested*: every table lost
+    the same items, and the row counts are merely how many children an item normally has.
+  - **What was lost were leaves.** `AncestorIds` declares two foreign keys, both to `BaseItems`,
+    and only one is violated — `ItemId` 23,313 times, `ParentItemId` **not once in 251,970 rows**.
+    With `BaseItems.ParentId` and `.OwnerId` also clean, nothing that vanished had a surviving
+    descendant or was itself an ancestor.
+  - **A zero has three meanings and the groups keep them apart**: checked over a populated table;
+    a foreign key over an *empty* table, where the check could not have failed; and no foreign
+    key at all, where nothing was examined. The last renders a dash, because a guard that cannot
+    fire must not look like a clean bill of health. `TableRows` (JFLint 11.27/12.27) is read as
+    **nullable** on purpose — defaulting an absent field to 0 would mark all 28 relations hollow.
+  - **Cross-checked three ways**: `pragma_foreign_key_check`, a `NOT EXISTS` query and the plugin
+    route agree to the digit on all ten counts. The type control matters here and is not
+    optional — a `blob`-typed `ItemId` would report a whole table as orphaned; all eleven came
+    back `text`.
+  - Marked slow until measured on this machine: the pragma walks every child row of every
+    constrained table, and every stored runtime figure in this repo predates the move to a hard
+    disk on 2026-09-10. First run: 2.9–4.1 s for 39 relations.
 - **New tab "Image rows": what the database says about its own images, which is not what the
   API shows.** Three checks out of one plugin route (`ImageInfo` / `ImageInfoDB`, new in JFLint
   12.25.0.0): images described by several database rows, images without width or height, and
