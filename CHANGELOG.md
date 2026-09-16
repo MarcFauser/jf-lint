@@ -24,6 +24,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Escape empties a search box** — the global one and every tab's own filter, wired in one
+  place so there is no box that behaves differently from the rest. The text goes through the
+  same `Clear()` as the cross inside the box, so both routes re-filter identically.
+  - **Only while the caret is in the box**, and that is the shape of the wiring rather than a
+    test inside it: the handler hangs on the `TextBox`, so a key pressed anywhere else never
+    reaches it.
+  - **An empty box lets Escape through.** Escape is the key a dialog closes on; a box with
+    nothing to clear must not consume it, or the first modal window put in front of one of
+    these inherits a dead key.
+  - **Plain Escape only.** `Ctrl+Esc` opens the Start menu and `Shift+Esc` is the task manager
+    in some shells — swallowing either to empty a text box would take a system shortcut away
+    from the desktop. The decision sits in `SearchBox.ShouldClear` so it can be asserted
+    without a window, the same reason `GridKeys.JumpTarget` has its own type.
+  - `acceptance\probe-search-escape.ps1`, ten checks, seven of them controls. Verified sharp by
+    deliberately dropping the modifier test: exactly the three shell-shortcut checks failed.
+
 ### Fixed
 - **`Flatten-EpisodeFolders.ps1` wrote the episode title twice** when the file already carried
   it. The title was rescued from the folder name and inserted after the episode token, which is

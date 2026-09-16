@@ -2,6 +2,7 @@
 
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 
 namespace JfLint.Ui;
 
@@ -33,4 +34,34 @@ public static class SearchBox
     /// <returns>True while the pattern is broken.</returns>
     public static bool GetIsInvalid(DependencyObject element)
         => (bool)element.GetValue(IsInvalidProperty);
+
+    /// <summary>
+    /// Whether a key press should empty the box.
+    /// </summary>
+    /// <param name="key">The key that was pressed.</param>
+    /// <param name="modifiers">What was held down with it.</param>
+    /// <param name="text">What the box holds right now.</param>
+    /// <returns>True to clear it and keep the key; false to let the key go on.</returns>
+    /// <remarks>
+    /// <para>
+    /// Its own function so the decision can be asserted without a window, the same reason
+    /// <see cref="GridKeys.JumpTarget"/> has one. "Only while the caret is in the box" is not
+    /// checked here at all - the handler hangs on the box, so a key pressed anywhere else
+    /// never reaches this.
+    /// </para>
+    /// <para>
+    /// PLAIN Escape only. <c>Ctrl+Esc</c> opens the Start menu and <c>Shift+Esc</c> is the
+    /// task manager in some shells; swallowing either to empty a text box would take a system
+    /// shortcut away from the desktop.
+    /// </para>
+    /// <para>
+    /// An EMPTY box says no, and that is the half worth keeping. Escape is the key a dialog
+    /// closes on, so a box with nothing to clear must let it through rather than consume it -
+    /// otherwise the first modal window put in front of one of these inherits a dead key.
+    /// </para>
+    /// </remarks>
+    public static bool ShouldClear(Key key, ModifierKeys modifiers, string? text)
+        => key == Key.Escape
+           && modifiers == ModifierKeys.None
+           && !string.IsNullOrEmpty(text);
 }

@@ -264,6 +264,22 @@ public partial class MainWindow : Window
         _searchBoxes.Add(box);
         _regexStateKey[box] = "RegexSearch." + stateKey;
 
+        // Escape empties the box. "Only while the caret is in it" is the shape of this rather
+        // than a test inside it: the handler hangs on the box, so a key pressed anywhere else
+        // never arrives. Clearing goes through Clear() like the cross does, so both routes
+        // raise the same TextChanged and re-filter the same way. Which presses count is
+        // SearchBox.ShouldClear, where it can be asserted without a window.
+        box.PreviewKeyDown += (_, e) =>
+        {
+            if (!SearchBox.ShouldClear(e.Key, Keyboard.Modifiers, box.Text))
+            {
+                return;
+            }
+
+            box.Clear();
+            e.Handled = true;
+        };
+
         box.Loaded += (_, _) =>
         {
             if (box.Template.FindName("PART_Clear", box) is Button clear)
