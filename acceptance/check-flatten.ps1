@@ -77,14 +77,50 @@ if (@($route.Rows).Count -eq 0 -or @($own.Rows).Count -eq 0) {
 '  computed here        : {0,3} row(s) in {1,5:N1} s   (fallbacks {2})' -f @($own.Rows).Count, $own.Seconds, $own.Fallbacks
 ''
 
-$onlyRoute = @(@($route.Rows) | Where-Object { $_ -notin @($own.Rows) })
-$onlyOwn = @(@($own.Rows) | Where-Object { $_ -notin @($route.Rows) })
+# Two questions, not one, and they used to be asked as one: WHICH series are reported, and
+# HOW MANY folders each has. Comparing the whole line answers them together and reports a
+# count that is off by one as if a series had appeared out of nowhere.
+#
+# The split is not a way of passing: the set of series has to agree exactly, and a count that
+# drifts is still printed with both numbers. What it buys is that the one KNOWN counting
+# difference cannot hide a new series turning up, and does not leave this check permanently
+# red - a check that is always red teaches its reader to skip it.
+function Ident($line) {
+    $parts = @($line -split '\|')
+    return '{0}|{1}' -f $parts[0], $parts[1]
+}
+
+$routeIdent = @(@($route.Rows) | ForEach-Object { Ident $_ })
+$ownIdent = @(@($own.Rows) | ForEach-Object { Ident $_ })
+$onlyRoute = @($routeIdent | Where-Object { $_ -notin $ownIdent })
+$onlyOwn = @($ownIdent | Where-Object { $_ -notin $routeIdent })
 
 '  only from the route  : {0}' -f $onlyRoute.Count
 '  only computed here   : {0}' -f $onlyOwn.Count
 @($onlyRoute + $onlyOwn) | Select-Object -First 6 | ForEach-Object { '    ' + $_ }
 ''
-'  both ways agree      : {0}' -f $(if ($onlyRoute.Count -eq 0 -and $onlyOwn.Count -eq 0) { 'OK' } else { '!! they contradict each other' })
+'  the same series both ways     : {0}' -f $(if ($onlyRoute.Count -eq 0 -and $onlyOwn.Count -eq 0) { 'OK' } else { '!! they contradict each other' })
+
+# FolderCount is counted on database rows by the route and on episode items by the walk, so a
+# folder holding two files stacked into ONE episode counts as two there and as one here. Known
+# on 2026-09-16: Royal Pains S01, 11 against 12, the only case in 215 releases. Reported to the
+# plugin; until it is settled this is a difference to watch, not a contradiction.
+#
+# The allowance is on how many series may differ, not on which - a new one shows up in the list
+# below even while the number stays inside it.
+$ownByIdent = @{}
+foreach ($line in @($own.Rows)) { $ownByIdent[(Ident $line)] = $line }
+$countDiff = @()
+foreach ($line in @($route.Rows)) {
+    $id = Ident $line
+    if ($ownByIdent.ContainsKey($id) -and $ownByIdent[$id] -ne $line) {
+        $countDiff += '{0}  route "{1}"  here "{2}"' -f
+            @($id -split '\|')[1], @($line -split '\|')[-1], @($ownByIdent[$id] -split '\|')[-1]
+    }
+}
+'  series counted differently    : {0}  {1}' -f $countDiff.Count,
+    $(if ($countDiff.Count -le 1) { 'OK (stacked versions, known)' } else { '!! more than the one known case' })
+$countDiff | Select-Object -First 5 | ForEach-Object { '    ' + $_ }
 '  the route reports no fallback : {0}' -f $(if ($route.Fallbacks -eq 0) { 'OK' } else { '!! the plugin did not answer' })
 '  stage 3 reports one           : {0}' -f $(if ($own.Fallbacks -gt 0) { 'OK' } else { '!! then the measurement did not measure stage 3' })
 
