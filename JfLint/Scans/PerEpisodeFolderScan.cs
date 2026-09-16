@@ -53,13 +53,26 @@ public static class PerEpisodeFolderScan
         var fallbacks = new List<ScanFallback>();
         var found = PluginRoute.Fetch<Finding>(
             context.Session.Client, "PerEpisodeFolder", context.Options.FirstStage, fallbacks);
-        state.Fallbacks = fallbacks;
 
         var seasons = found is not null
             ? found.Select(f => new Candidate(f.SeriesName, f.Name, f.Path, f.ItemId)).ToList()
             : FromWalk(context, lang);
 
-        var releases = FromEpisodePaths(context, lang);
+        var unflattened = PluginRoute.Fetch<Unflattened>(
+            context.Session.Client, "UnflattenedRelease", context.Options.FirstStage, fallbacks,
+            "?minFolders=" + MinFoldersPerRelease.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+        var releases = unflattened is not null
+            ? unflattened
+                .Where(r => !string.IsNullOrEmpty(r.Folder))
+                .Select(r => new Release(r.SeriesName, r.Folder!, r.FolderCount))
+                .ToList()
+            : FromEpisodePaths(context, lang);
+
+        // After BOTH, not after the first: the two halves fall back independently, and a list
+        // assigned early would still be the same reference - but that is a property of List<T>
+        // rather than something the reader should have to know.
+        state.Fallbacks = fallbacks;
 
         state.Total = 1;
         state.Done = 1;
@@ -118,13 +131,24 @@ public static class PerEpisodeFolderScan
     /// </para>
     /// <para>
     /// The threshold is a knob, not a truth. At three folders per release the reference
-    /// library gives 273 releases across 104 series; at two it would also catch the small
-    /// releases, at the price of every two-part season looking like one.
+    /// library gave 215 releases on 2026-09-16; at two it would also catch the small releases,
+    /// at the price of every two-part season looking like one. The route is asked with the
+    /// same number rather than with its own default, so the two stages cannot drift.
+    /// </para>
+    /// <para>
+    /// <b>A library root is not a release.</b> Nothing in the rule above says so, and one of
+    /// them passed it: a resolution folder directly under a library location held three series
+    /// that happen to keep a single episode, which is three per-episode folders with a common
+    /// parent and therefore a release by the letter of the criterion. It was reported as one
+    /// row covering 29 series. The plugin route locks the roots out, so the fallback has to as
+    /// well - otherwise stage 1 and stage 3 differ by exactly this one row and the tab tells a
+    /// different story depending on whether the plugin answered.
     /// </para>
     /// </remarks>
     private static List<Release> FromEpisodePaths(ScanContext context, Lang lang)
     {
         context.State.Phase = lang.T("TabFlattenPhaseFolders");
+        var roots = LibraryRoots(context.Session.Client);
 
         var items = context.Session.Client.GetJson<ItemsResponse>(
             "/Items?Recursive=true&IncludeItemTypes=Episode&Fields=Path"
@@ -167,10 +191,49 @@ public static class PerEpisodeFolderScan
         }
 
         return perRelease
-            .Where(r => r.Value.Folders >= MinFoldersPerRelease)
+            .Where(r => r.Value.Folders >= MinFoldersPerRelease && !roots.Contains(Trim(r.Key)))
             .Select(r => new Release(r.Value.Series, r.Key, r.Value.Folders))
             .ToList();
     }
+
+    /// <summary>
+    /// The paths the libraries are rooted at, as the server spells them.
+    /// </summary>
+    /// <param name="client">The server.</param>
+    /// <returns>The locations of every library, empty when they could not be read.</returns>
+    /// <remarks>
+    /// Empty on failure means the lock is off, and an absent filter passes everything rather
+    /// than nothing - so the failure is said out loud instead of being counted as "no roots
+    /// found". The alternative, abandoning the whole tab because one auxiliary query failed,
+    /// costs more than the one row it would save.
+    /// </remarks>
+    private static HashSet<string> LibraryRoots(JellyfinClient client)
+    {
+        try
+        {
+            return client.GetJson<List<VirtualFolder>>("/Library/VirtualFolders")
+                .SelectMany(v => v.Locations ?? [])
+                .Where(p => !string.IsNullOrEmpty(p))
+                .Select(Trim)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        }
+        catch (System.Net.Http.HttpRequestException ex)
+        {
+            if (JellyfinClient.IsAuthFailure(ex))
+            {
+                throw;
+            }
+
+            Log.Warn("could not read the library roots (" + ex.Message
+                     + ") - a library root may be reported as a release");
+            return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        }
+    }
+
+    /// <summary>Drops a trailing separator so two spellings of one folder compare equal.</summary>
+    /// <param name="path">The path to trim.</param>
+    /// <returns>The path without its trailing separator.</returns>
+    private static string Trim(string path) => path.TrimEnd('/', '\\');
 
     /// <summary>
     /// Rolls the folders up to one row per series.
@@ -202,9 +265,17 @@ public static class PerEpisodeFolderScan
             })
             .ToList();
 
+        // Grouped on the folder name where the series is unknown, not on the empty string: a
+        // null series is not a series every nameless release shares. Grouping them together
+        // would fold them into ONE row carrying the SUM of their folders and pointing at
+        // whichever folder came first - a plausible number about a folder that is not the one
+        // the work is in. Neither half reports a nameless release today (0 of 215 on
+        // 2026-09-16, route and walk agreeing), so this is a guard and not a fix.
         rows.AddRange(releases
             .Where(r => !broken.Contains(r.Folder))
-            .GroupBy(r => r.Series ?? string.Empty, StringComparer.Ordinal)
+            .GroupBy(
+                r => string.IsNullOrWhiteSpace(r.Series) ? Leaf(r.Folder) : r.Series!,
+                StringComparer.Ordinal)
             .Select(g => new Row
             {
                 Series = g.Key,
@@ -291,6 +362,16 @@ public static class PerEpisodeFolderScan
     /// </remarks>
     private const int MinFoldersPerRelease = 3;
 
+    /// <summary>The last segment of a path, for a release with no series name on it.</summary>
+    /// <param name="path">The release folder.</param>
+    /// <returns>Its folder name.</returns>
+    private static string Leaf(string path)
+    {
+        var trimmed = Trim(path);
+        var cut = trimmed.LastIndexOfAny(['/', '\\']);
+        return cut >= 0 && cut < trimmed.Length - 1 ? trimmed[(cut + 1)..] : trimmed;
+    }
+
     private sealed record Candidate(string? Series, string? Name, string? Path, string? Id);
 
     /// <summary>A release folder that holds one folder per episode.</summary>
@@ -298,6 +379,35 @@ public static class PerEpisodeFolderScan
     /// <param name="Folder">The release folder - where the flattening starts.</param>
     /// <param name="Folders">How many per-episode folders it holds.</param>
     private sealed record Release(string? Series, string Folder, int Folders);
+
+    /// <summary>
+    /// One release from <c>UnflattenedRelease</c>, which has a shape of its own.
+    /// </summary>
+    /// <remarks>
+    /// Not the shared finding layout, and deliberately so: the row is a <b>folder</b>, not an
+    /// item. There is no id to open, because a release folder that Jellyfin resolved correctly
+    /// is not an item at all - which is exactly the class the season half could never see.
+    /// <para>
+    /// <c>FolderCount</c> is counted on the database's rows, so a folder holding two files
+    /// stacked into one episode counts as two there and as one over HTTP. Measured 2026-09-16:
+    /// one release of 215 differs by that (Royal Pains S01, 11 against 12), and no release
+    /// changes sides over it. Left alone rather than smoothed over - the number means "files
+    /// per folder", and that the two stages answer it differently is a finding for the plugin.
+    /// </para>
+    /// </remarks>
+    private sealed class Unflattened
+    {
+        public string? Folder { get; set; }
+
+        public string? SeriesName { get; set; }
+
+        public int FolderCount { get; set; }
+    }
+
+    private sealed class VirtualFolder
+    {
+        public List<string>? Locations { get; set; }
+    }
 
     /// <summary>One finding from the plugin, of the shared layout shape.</summary>
     private sealed class Finding

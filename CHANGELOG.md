@@ -24,6 +24,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **"One folder per episode" asks the plugin for its second half too.** The release side used
+  to be computed here always — one `/Items` walk pulling every episode with its path, 29.8 MB
+  over the wire to produce a few hundred rows. It now goes through
+  `GET /JFLint/UnflattenedReleaseDB?minFolders=3` with the usual three-stage fallback, and the
+  walk stays as stage 3.
+  - **0.4 s against 44.4 s** for the whole tab, measured 2026-09-16 on the reference library
+    (91 rows either way). The old figure of 33 s for the walk alone was taken before the
+    server moved to a HDD; both numbers here come from the same run.
+  - **The threshold is passed to the route rather than left to its default.** A knob the
+    caller does not set is a knob the plugin may turn later, and then stage 1 and stage 3
+    answer different questions while both look healthy.
+  - **The library-root lock is in the fallback as well.** Without it the two stages differ by
+    exactly one row: a resolution folder directly under a library location held three series
+    that keep a single episode, which satisfies the criterion to the letter and was reported
+    as one release covering 29 series. Measured the same day: 216 without the lock, 215 with
+    it, and 215 from the route.
+  - **One release still counts differently, and it is left that way.** `FolderCount` is
+    counted on database rows, so a folder holding two files stacked into one episode counts
+    as two there and as one over HTTP — Royal Pains S01, 11 against 12, the only such case in
+    215. Both sides were asked directly: the episode carries two `MediaSources`
+    (`teil-1`/`teil-2`), and `ItemsByPathDB` shows two `Episode` rows in that one folder. No
+    release changes sides over it. Reported to the plugin rather than smoothed over here.
+  - **A release with no series name no longer joins the others.** `Finish` grouped on
+    `Series ?? ""`, which folds every nameless release into one row carrying the sum of their
+    folders and pointing at whichever came first. It now groups on the release folder's name.
+    Neither stage produces a nameless release today (0 of 215, route and walk agreeing), so
+    this is a guard and not a fix.
+
 ### Added
 - **Escape empties a search box** — the global one and every tab's own filter, wired in one
   place so there is no box that behaves differently from the rest. The text goes through the

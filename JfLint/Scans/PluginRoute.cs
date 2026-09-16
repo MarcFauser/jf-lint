@@ -33,9 +33,17 @@ public static class PluginRoute
     /// <param name="kind">The route's base name, without the <c>DB</c> suffix.</param>
     /// <param name="firstStage">Where to start: 1 the database route, 2 the library one, 3 skip both.</param>
     /// <param name="fallbacks">Where to note a route that had to be given up on.</param>
+    /// <param name="query">A query string including its <c>?</c>, appended to both halves.</param>
     /// <returns>The rows, or null when the plugin answered neither.</returns>
+    /// <remarks>
+    /// The query goes to <b>both</b> halves, and that is the point of passing it at all rather
+    /// than letting each route use its own default. A knob the caller leaves unset is a knob
+    /// the plugin may turn later, and then stage 1 and stage 3 answer different questions while
+    /// both look healthy - the same shape of divergence as a filter the fallback does not have.
+    /// </remarks>
     public static List<T>? Fetch<T>(
-        JellyfinClient client, string kind, int firstStage, List<ScanFallback> fallbacks)
+        JellyfinClient client, string kind, int firstStage, List<ScanFallback> fallbacks,
+        string query = "")
     {
         if (firstStage >= 3)
         {
@@ -49,7 +57,7 @@ public static class PluginRoute
         {
             try
             {
-                var rows = client.GetJson<List<T>>("/JFLint/" + route);
+                var rows = client.GetJson<List<T>>("/JFLint/" + route + query);
                 if (!string.Equals(route, kind + "DB", StringComparison.Ordinal))
                 {
                     fallbacks.Add(new ScanFallback(kind, 2, reason));
