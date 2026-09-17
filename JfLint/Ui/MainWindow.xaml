@@ -82,6 +82,21 @@
             <GradientStop Color="#FFC9E9F7" Offset="1"/>
         </LinearGradientBrush>
 
+        <!--
+            A tab whose scan is still running. Amber rather than another shade of blue,
+            because it has to be told apart from "holds findings" at a glance and not on
+            comparison - the two appear side by side in the same strip, and a tab that is
+            still counting must not read as a tab that has counted.
+
+            It is also the one tint that is TEMPORARY, which is the argument for the warmer
+            colour rather than against it: it is gone in thirty seconds and it is the only
+            thing in the strip that answers "why is this number still zero".
+        -->
+        <LinearGradientBrush x:Key="Jf_Tab_Loading" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#FFFEF6DC" Offset="0"/>
+            <GradientStop Color="#FFF7E3A1" Offset="1"/>
+        </LinearGradientBrush>
+
         <SolidColorBrush x:Key="Jf_Purple_Solid" Color="{StaticResource Jf_Purple}"/>
         <SolidColorBrush x:Key="Jf_Blue_Solid" Color="{StaticResource Jf_Blue}"/>
 
@@ -500,6 +515,22 @@
                             <Trigger Property="Tag" Value="hits">
                                 <Setter TargetName="Shell" Property="Background" Value="{StaticResource Jf_Tab_Hits}"/>
                                 <Setter TargetName="Shell" Property="BorderBrush" Value="#FFA8D8EC"/>
+                            </Trigger>
+                            <!--
+                                AFTER the hits trigger and BEFORE hover, which is the whole
+                                ordering decision: while a tab is still counting, its old
+                                number is stale, so "still working" has to win over "held
+                                something last time". The mouse still wins over both - where
+                                the reader is beats what the tab is doing.
+
+                                One tag rather than a second property, because the tag is
+                                already the single place the strip's colour is decided. Two
+                                sources for one colour is how a tab ends up amber and blue
+                                depending on which of them wrote last.
+                            -->
+                            <Trigger Property="Tag" Value="loading">
+                                <Setter TargetName="Shell" Property="Background" Value="{StaticResource Jf_Tab_Loading}"/>
+                                <Setter TargetName="Shell" Property="BorderBrush" Value="#FFE3C44F"/>
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Shell" Property="Background" Value="{StaticResource Jf_Tab_Hover}"/>

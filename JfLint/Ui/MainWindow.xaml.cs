@@ -591,6 +591,7 @@ public partial class MainWindow : Window
         foreach (var tab in TabRegistry.For(scanKey))
         {
             _pages[tab.Key].ShowMessage(Lang.T("StLoading"));
+            _pages[tab.Key].SetLoading(true);
         }
 
         Task.Run(() => _session.Run(scanKey, state))
@@ -602,6 +603,16 @@ public partial class MainWindow : Window
     private void FinishScan(string scanKey, Task<IReadOnlyList<IScanRow>> task)
     {
         _running.Remove(scanKey, out var state);
+
+        // Cleared for EVERY tab of this scan and before anything else, because a failed scan
+        // is still a finished one - the same reason the bookkeeping below no longer sits
+        // behind an early return. A tint that only comes off on the success path would leave
+        // a dead server's tabs amber for the rest of the session, which reads as "still
+        // working" and is the opposite of what happened.
+        foreach (var tab in TabRegistry.For(scanKey))
+        {
+            _pages[tab.Key].SetLoading(false);
+        }
 
         // A failed scan is still a FINISHED scan, and the bookkeeping below has to run either
         // way. It used to sit behind an early return: the tab got its message and the method
@@ -2825,6 +2836,7 @@ public partial class MainWindow : Window
         private SearchQuery _query = SearchQuery.Empty;
         private int _matches;
         private bool _viewStale;
+        private bool _loading;
         private IReadOnlyList<string> _splitGroups = [];
         private int[] _splitTotals = [];
         private int[] _splitMatches = [];
@@ -3103,8 +3115,33 @@ public partial class MainWindow : Window
             // Tint the tab when it holds something, from the number the header SHOWS - so a
             // search lights up the tabs with hits and leaves the rest plain. The two log tabs
             // are out: TakesGlobalSearch is the same distinction, made once.
+            //
+            // "Still counting" is decided HERE and not where the scan starts, and that is the
+            // point of putting it in this method: the tag is written again on every filter
+            // change, so a tag set elsewhere would be wiped the moment somebody typed in the
+            // search box while a scan was running - the tint would vanish halfway through for
+            // no reason the reader could see.
             var shown = Needle.Length == 0 ? total : _matches;
-            item.Tag = TakesGlobalSearch && shown > 0 ? "hits" : null;
+            item.Tag = _loading ? "loading"
+                : TakesGlobalSearch && shown > 0 ? "hits"
+                : null;
+        }
+
+        /// <summary>
+        /// Says whether this tab's scan is still running, and repaints the header.
+        /// </summary>
+        /// <param name="running">True while the scan is on its way.</param>
+        /// <remarks>
+        /// The number in the header is left alone on purpose. A tab that says "(38)" while it
+        /// recounts is showing the LAST answer, which is true until the new one arrives; the
+        /// tint is what says not to trust it yet. Blanking it instead would replace a stale
+        /// number with no number, and "(0)" would be worse still - that is a measurement, and
+        /// nothing has been measured.
+        /// </remarks>
+        internal void SetLoading(bool running)
+        {
+            _loading = running;
+            UpdateHeader();
         }
 
         /// <summary>

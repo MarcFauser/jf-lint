@@ -25,6 +25,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **A tab still counting is tinted amber.** Fifteen tabs come back at different speeds and
+  the strip said nothing about which of them had answered yet — a tab reading "(0)" looked
+  like a measurement when it was a tab that had not started. It now carries its own colour
+  while its scan runs, and the number beside it is left alone: a stale count is true until
+  the new one arrives, and the tint is what says not to trust it yet. Blanking it would
+  replace a stale number with none, and "(0)" would be worse — that is a measurement, and
+  nothing has been measured.
+  - **Decided in the one place that already decides the strip's colour**, not where the scan
+    starts. The tag is rewritten on every filter change, so a tag set elsewhere would be
+    wiped the moment somebody typed in the search box mid-scan — the tint would vanish
+    halfway through for no reason the reader could see.
+  - **Cleared for every tab of the scan and before anything else**, because a failed scan is
+    still a finished one. A tint that only came off on the success path would leave a dead
+    server's tabs amber for the rest of the session, which reads as "still working".
+  - Amber rather than another blue: it sits in the same strip as "holds findings" and has to
+    be told apart at a glance, not on comparison.
+  - `probe-tab-loading.ps1` proves all three parts — set (16 tabs at once), cleared (0 left),
+    and **painted**. The last is what a typo breaks silently, so it is asked in both
+    directions plus a control: an unstyled tag must fall back to idle, or a trigger firing on
+    anything would pass.
 - **A tab for files folded onto an episode they are not.** Jellyfin 12 stacks several files
   onto one episode by itself, and it does not only do that to two versions of one episode:
   where a release numbers its files in a form the parser cannot read — `…-201`, `…-202` — it
