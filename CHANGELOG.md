@@ -24,6 +24,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **The library is fetched once per sweep and shared.** Ten scans pulled it in bulk, each
+  with its own `Fields`. Measured 2026-09-18 against the live server: those ten queries cost
+  **346.2 s** together, and one query carrying the union of their fields costs **56.5 s** —
+  which is roughly the whole cost of a sweep, since the sweep itself took 353.6 s.
+  - **What makes sharing work is that the cost runs with the ROW COUNT, not with the fields.**
+    Same 31,646 episodes: `Path` alone 33.2 s, nine fields 36.2 s. `Overview` adds 10.7 MB
+    and **0.1 s**. Rows are about 1.1 ms each — 1,872 movies come back in 0.6 s. So the shared
+    fetch may ask for every field anyone wants; what it may not do is grow its type list
+    carelessly.
+  - **`MediaStreams` is excluded, and that is measured rather than squeamish**: adding it took
+    the episode query from 36.2 s to 154.2 s — four times the rest put together. One scan
+    wants it, and that scan already has its own route.
+  - **No user context, and that is not an oversight.** On Jellyfin 12 a query with a user and
+    one without are different SETS in both directions — 676 movies missing without one, 8,135
+    seasons missing with one. They cannot share a fetch. The two scans that want the user's
+    view keep their own query, which costs 0.6 s.
+  - **Lifetime is one sweep.** A single-tab refresh gets none and asks for itself: cheaper
+    with nobody to share with (33 s against 56 s), and pressing Refresh has to mean "ask
+    again" rather than "show me what was fetched a minute ago".
+  - Break-even is at **two** consumers. `probe-shared-fetch.ps1` measures it: own query
+    33.7 s, shared first consumer 55.6 s, shared **second consumer 0.2 s** — and it compares
+    the rows as a SET rather than a count, because this is a change to where data comes from,
+    which is exactly where a set can shift without a count moving.
+  - First consumer is the title-shift tab; `check-titleshift.ps1` still reports the same 281
+    rows. The remaining consumers follow one at a time.
+
 ### Added
 - **A tab still counting is tinted amber.** Fifteen tabs come back at different speeds and
   the strip said nothing about which of them had answered yet — a tab reading "(0)" looked

@@ -140,9 +140,13 @@ public sealed class Session : IDisposable
     /// <param name="key">Its key in <see cref="ScanRegistry"/>.</param>
     /// <param name="state">Progress, which the caller watches while this runs.</param>
     /// <param name="options">Per-run overrides, or null for the defaults.</param>
+    /// <param name="shared">
+    /// The sweep's shared library fetch, or null when this scan runs on its own.
+    /// </param>
     /// <returns>Its rows.</returns>
     /// <exception cref="ArgumentException">There is no scan by that name.</exception>
-    public IReadOnlyList<IScanRow> Run(string key, ScanState state, ScanOptions? options = null)
+    public IReadOnlyList<IScanRow> Run(
+        string key, ScanState state, ScanOptions? options = null, Scans.LibrarySnapshot? shared = null)
     {
         if (!ScanRegistry.All.TryGetValue(key, out var scan))
         {
@@ -151,7 +155,7 @@ public sealed class Session : IDisposable
         }
 
         var watch = Stopwatch.StartNew();
-        var rows = scan.Run(new ScanContext(this, state, options ?? new ScanOptions()));
+        var rows = scan.Run(new ScanContext(this, state, options ?? new ScanOptions(), shared));
         watch.Stop();
 
         // Said out loud, here rather than in each scan. A run that quietly took the slow
@@ -184,7 +188,20 @@ public sealed class Session : IDisposable
 /// <param name="Session">The connection, settings and texts.</param>
 /// <param name="State">Where to report progress.</param>
 /// <param name="Options">Per-run overrides.</param>
-public sealed record ScanContext(Session Session, ScanState State, ScanOptions Options);
+/// <param name="Shared">
+/// The library fetched once for this sweep, or null when this scan runs on its own.
+/// </param>
+/// <remarks>
+/// <para>
+/// <see cref="Shared"/> is null for a single-tab refresh, and that is the design rather than
+/// a gap. There is nobody to share the fetch with, so the scan's own narrow query is cheaper
+/// than the snapshot's wide one - 33 s against 56 s on the reference library. And pressing
+/// Refresh has to mean "ask again": a scan reading a snapshot taken a minute ago would show
+/// the answer the button was pressed to replace.
+/// </para>
+/// </remarks>
+public sealed record ScanContext(
+    Session Session, ScanState State, ScanOptions Options, Scans.LibrarySnapshot? Shared = null);
 
 /// <summary>
 /// Per-run overrides, all with the value the window uses.

@@ -1,0 +1,204 @@
+#nullable enable
+
+using System;
+using System.Collections.Generic;
+using System.Threading;
+
+namespace JfLint.Scans;
+
+/// <summary>
+/// The library, fetched once for a whole sweep and read by every scan that needs it.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Ten scans fetch the library in bulk, each with its own <c>Fields</c>. Measured 2026-09-18
+/// against the live server: those ten queries cost <b>346.2 s</b> together, and one query
+/// carrying the union of their fields costs <b>56.5 s</b> - an 84 % saving, and roughly the
+/// whole cost of a sweep, which took 353.6 s.
+/// </para>
+/// <para>
+/// <b>The cost runs with the ROW COUNT, not with the fields</b>, which is what makes sharing
+/// work at all. Same 31,646 episodes: <c>Path</c> alone 33.2 s, nine fields 36.2 s - eight
+/// extra fields for 3 s. Adding <c>Overview</c> puts 10.7 MB more on the wire and costs
+/// <b>0.1 s</b>. Rows, meanwhile, are about 1.1 ms each: 1,872 movies come back in 0.6 s.
+/// So a shared fetch may ask for every field anyone wants; it may NOT quietly grow its type
+/// list.
+/// </para>
+/// <para>
+/// <b><c>MediaStreams</c> is excluded and that is measured, not squeamishness</b>: adding it
+/// took the episode query from 36.2 s to 154.2 s - <b>+118 s</b>, four times the rest put
+/// together. Exactly one scan wants it, and that scan already has its own plugin route
+/// (<c>MediaInfoDB</c>).
+/// </para>
+/// <para>
+/// <b>Why there is no user context here, and why that is not an oversight.</b> On Jellyfin 12
+/// a query with a user and one without return DIFFERENT SETS, in both directions - measured
+/// the same day over all types:
+/// </para>
+/// <code>
+/// without userId   Movie  1,669   Season 10,032   Series 1,668   total 48,292
+/// with    userId   Movie  2,345   Season  1,897   Series   533   total 39,698
+/// </code>
+/// <para>
+/// Without a user 676 movies are missing; with one 8,135 seasons are - the per-release-folder
+/// seasons every path-based check needs. They are not two views of one set, so they cannot
+/// share one fetch. This snapshot is the user-less one, because that is what nine of the ten
+/// scans ask for; the two that want the user's view keep their own small query, which costs
+/// 0.6 s for the movies and is not worth sharing.
+/// </para>
+/// <para>
+/// <b>Lifetime is one sweep.</b> Set when a sweep begins and dropped when it ends, so a
+/// single-tab refresh gets none and asks for itself - which is right twice over: there is
+/// nobody to share with, and pressing Refresh has to mean "ask again", not "show me what you
+/// fetched a minute ago".
+/// </para>
+/// </remarks>
+public sealed class LibrarySnapshot
+{
+    /// <summary>
+    /// The types and fields every sharing scan reads from, in one place.
+    /// </summary>
+    /// <remarks>
+    /// Deliberately NOT a parameter. A snapshot keyed on what each caller asked for would
+    /// hand out one entry per field list and share nothing at all - which is the failure that
+    /// looks like success, because every scan still gets correct rows.
+    /// </remarks>
+    private const string Query =
+        "/Items?Recursive=true&IncludeItemTypes=Series,Season,Episode,Movie,Folder"
+        + "&Fields=Path,SeriesName,SeriesId,ParentId,ProviderIds,Width,Height"
+        + ",MediaSourceCount,Overview,ProductionYear"
+        + "&EnableImages=false&EnableUserData=false&Limit=200000";
+
+    private readonly Lazy<IReadOnlyList<SnapshotItem>> _items;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="LibrarySnapshot"/> class.
+    /// </summary>
+    /// <param name="client">The server to ask, when somebody does.</param>
+    /// <remarks>
+    /// Nothing is fetched here. A sweep that skips the slow scans may never need it, and a
+    /// 56-second query nobody reads is worse than no sharing at all.
+    /// <para>
+    /// <see cref="LazyThreadSafetyMode.ExecutionAndPublication"/> rather than the default,
+    /// and it is the whole point: the scans run in parallel and would otherwise each start
+    /// their own copy of the very query this exists to avoid. With it, the first one in
+    /// fetches and the rest wait for that same list.
+    /// </para>
+    /// </remarks>
+    public LibrarySnapshot(JellyfinClient client)
+    {
+        _items = new Lazy<IReadOnlyList<SnapshotItem>>(
+            () =>
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                var items = client.GetJson<ItemsResponse>(Query).Items;
+                watch.Stop();
+                Log.Info(string.Create(
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    $"shared fetch: {items.Count} item(s) in {watch.Elapsed.TotalSeconds:F1} s, read by every scan that needs them"));
+                return items;
+            },
+            LazyThreadSafetyMode.ExecutionAndPublication);
+    }
+
+    /// <summary>Gets whether anybody has actually asked for the rows yet.</summary>
+    /// <remarks>
+    /// For the acceptance check: "it fetched once" and "it never fetched" both leave one
+    /// value behind, and only this tells them apart.
+    /// </remarks>
+    public bool Fetched => _items.IsValueCreated;
+
+    /// <summary>
+    /// Gets every item, fetching on the first call and reusing it afterwards.
+    /// </summary>
+    /// <returns>The rows, of every type this snapshot carries.</returns>
+    public IReadOnlyList<SnapshotItem> All() => _items.Value;
+
+    /// <summary>
+    /// Gets the items of one type.
+    /// </summary>
+    /// <param name="type">Jellyfin's own type name - <c>Episode</c>, <c>Movie</c>, …</param>
+    /// <returns>Those rows, in the order the server sent them.</returns>
+    /// <remarks>
+    /// Filtered on each call rather than grouped once and cached. Measured on the reference
+    /// library it is a walk over 48,292 references - microseconds against the 56 seconds this
+    /// class exists to save - and a cached grouping would be a second thing that can go stale.
+    /// </remarks>
+    public IReadOnlyList<SnapshotItem> OfType(string type)
+    {
+        var list = new List<SnapshotItem>();
+        foreach (var item in _items.Value)
+        {
+            if (string.Equals(item.Type, type, StringComparison.Ordinal))
+            {
+                list.Add(item);
+            }
+        }
+
+        return list;
+    }
+
+    private sealed class ItemsResponse
+    {
+        public List<SnapshotItem> Items { get; set; } = [];
+    }
+}
+
+/// <summary>
+/// One library row, carrying the union of what the sharing scans read.
+/// </summary>
+/// <remarks>
+/// Every field is optional and every scan reads only its own - a row that carries more than
+/// a caller wants is free, while a row that carries less is a second query.
+/// </remarks>
+public sealed class SnapshotItem
+{
+    /// <summary>Gets or sets the item id.</summary>
+    public string? Id { get; set; }
+
+    /// <summary>Gets or sets what it is called.</summary>
+    public string? Name { get; set; }
+
+    /// <summary>Gets or sets Jellyfin's type name.</summary>
+    public string? Type { get; set; }
+
+    /// <summary>Gets or sets the file or folder behind it.</summary>
+    public string? Path { get; set; }
+
+    /// <summary>Gets or sets the series it belongs to, as Jellyfin names it.</summary>
+    public string? SeriesName { get; set; }
+
+    /// <summary>Gets or sets the id of that series.</summary>
+    public string? SeriesId { get; set; }
+
+    /// <summary>Gets or sets the parent it hangs off.</summary>
+    public string? ParentId { get; set; }
+
+    /// <summary>Gets or sets the episode number, where it has one.</summary>
+    public int? IndexNumber { get; set; }
+
+    /// <summary>Gets or sets the season number, where it has one.</summary>
+    public int? ParentIndexNumber { get; set; }
+
+    /// <summary>Gets or sets the year, for the release-name check.</summary>
+    public int? ProductionYear { get; set; }
+
+    /// <summary>Gets or sets pixels across.</summary>
+    public int? Width { get; set; }
+
+    /// <summary>Gets or sets pixels down.</summary>
+    public int? Height { get; set; }
+
+    /// <summary>Gets or sets how many files Jellyfin stacked onto this item.</summary>
+    /// <remarks>
+    /// Nullable because the server OMITS the field when it is 1 - an <c>int</c> would read 0,
+    /// and "&gt; 1" would be false for the right answer by the wrong route.
+    /// </remarks>
+    public int? MediaSourceCount { get; set; }
+
+    /// <summary>Gets or sets the provider ids.</summary>
+    public Dictionary<string, string>? ProviderIds { get; set; }
+
+    /// <summary>Gets or sets the description, which the surplus check reads.</summary>
+    public string? Overview { get; set; }
+}

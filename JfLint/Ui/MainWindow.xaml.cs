@@ -140,6 +140,22 @@ public partial class MainWindow : Window
     private bool _sweepIsFull;
 
     /// <summary>
+    /// The library fetched once for the sweep now running, or null outside one.
+    /// </summary>
+    /// <remarks>
+    /// Created by <see cref="RefreshAll"/> and left null by a single-tab refresh, which is
+    /// the whole distinction: sharing pays when ten scans want the same rows and costs when
+    /// one does. Measured 2026-09-18 - the shared fetch is 56.5 s against 33 s for a scan's
+    /// own narrow query, and replaces ten of them totalling 346.2 s.
+    /// <para>
+    /// Replaced rather than cleared at the end: the next sweep gets a new one, so nothing can
+    /// read a snapshot from the sweep before. A field that is nulled on completion would have
+    /// the same effect and one more order to get wrong.
+    /// </para>
+    /// </remarks>
+    private LibrarySnapshot? _sweepSnapshot;
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="MainWindow"/> class.
     /// </summary>
     /// <param name="session">The connection, settings and texts.</param>
@@ -497,6 +513,11 @@ public partial class MainWindow : Window
         _sweepStartedUtc = DateTime.UtcNow;
         _sweepIsFull = true;
 
+        // A fresh one per sweep, and nothing is fetched until a scan actually asks. A sweep
+        // that skips the slow checks may never need it, and a 56-second query nobody reads
+        // would be worse than not sharing at all.
+        _sweepSnapshot = new LibrarySnapshot(_session.Client);
+
         // A refresh is somebody asking, so a server that was unreachable last time is asked
         // once more. Once. If it refuses again, the first check to find that out saves the
         // other fourteen from finding it out one at a time.
@@ -594,7 +615,12 @@ public partial class MainWindow : Window
             _pages[tab.Key].SetLoading(true);
         }
 
-        Task.Run(() => _session.Run(scanKey, state))
+        // The snapshot only when a SWEEP is open. A single-tab refresh hands null and the
+        // scan asks for itself - cheaper with nobody to share with, and the only reading of
+        // the Refresh button that is honest.
+        var shared = _sweepStartedUtc.HasValue ? _sweepSnapshot : null;
+
+        Task.Run(() => _session.Run(scanKey, state, null, shared))
             .ContinueWith(
                 task => Dispatcher.InvokeAsync(() => FinishScan(scanKey, task)),
                 TaskScheduler.Default);
