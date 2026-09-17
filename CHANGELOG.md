@@ -24,6 +24,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **The duplicates fallback counts FILES again, not items.** Jellyfin 12 hides alternate
+  versions from every object-model query, so two files stacked onto one episode arrived as
+  one item and the second was invisible. Measured 2026-09-17: the route reported 42 rows
+  stage 3 could not see, among them `Akte.X.S01E01…-FuN` beside its `…Repack-FuN`, and the
+  Buck Rogers `alternate.cut` pairs. After the change the fallback misses **nothing** the
+  route reports.
+  - **Two queries, not one.** Asking for `MediaSources` on every episode costs 205 s against
+    45 s. `MediaSourceCount` rides along in the bulk query for free (45.7 against 44.6 s) and
+    only the handful carrying it need the second call — 22 items in one request here.
+  - **The field is ABSENT when it is 1**, so it is `int?`. An `int` would read 0 and `> 1`
+    would still be false: right answer, wrong reason, and it would stop being right the day
+    the server starts sending the field.
+  - **A source only counts when its own file name names the item's number**, and that
+    condition is the whole point. Jellyfin also stacks files that are not the same episode:
+    `9-1-1` S02E01 carries **18** sources, `…-201` through `…-218` — the entire season in one
+    item. Without the condition the fallback invented 18 duplicates of an episode that has
+    one file. The split is clean in both directions: of the 80 files behind the 22 stacked
+    items, 42 name the item's number and the route reports **all** of them; 38 do not, and
+    the route reports **none**.
+  - The item's own file is always kept, confirmed or not — a release group that numbers its
+    files `-201` must not lose a real episode to this rule.
+  - Stage 3 now also carries file **size**, which it never had: it comes from the source.
+- **The remaining gap is named rather than closed.** The fallback still reports 102 rows the
+  route does not, all from grouping by series NAME — distinct series sharing a title, e.g.
+  `Doctor.Who.2005` against `Doctor.Who.2023` and `Danger.Mouse.1981` against `…2015`. There
+  is no HTTP fix: `SeriesPresentationUniqueKey` is not in the DTO. It grows with the library,
+  which now holds 36 items named "Die Simpsons", 28 "One Piece" and 26 "Doctor Who".
+
 ### Changed
 - **"One folder per episode" asks the plugin for its second half too.** The release side used
   to be computed here always — one `/Items` walk pulling every episode with its path, 29.8 MB
