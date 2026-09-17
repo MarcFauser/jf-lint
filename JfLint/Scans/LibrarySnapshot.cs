@@ -40,11 +40,31 @@ namespace JfLint.Scans;
 /// with    userId   Movie  2,345   Season  1,897   Series   533   total 39,698
 /// </code>
 /// <para>
-/// Without a user 676 movies are missing; with one 8,135 seasons are - the per-release-folder
-/// seasons every path-based check needs. They are not two views of one set, so they cannot
-/// share one fetch. This snapshot is the user-less one, because that is what nine of the ten
-/// scans ask for; the two that want the user's view keep their own small query, which costs
-/// 0.6 s for the movies and is not worth sharing.
+/// <b>That is TWO mechanisms, not one</b>, both keyed on the same <c>User is null</c> test and
+/// pulling opposite ways - which is why the server-wide total looks like "without a user you
+/// get more" and hides the movie loss completely. Read at tag v12.1 on 2026-09-18:
+/// </para>
+/// <code>
+/// // Folder.CollapseBoxSetItems, line 1303 - reached ONLY when there is no user
+/// return (queryHasMovies || queryHasSeries) &amp;&amp; AllowBoxSetCollapsing(query);
+///
+/// // BaseItemRepository.EnableGroupByPresentationUniqueKey, line 213
+/// if (query.User is null) { return false; }
+/// </code>
+/// <para>
+/// The first never reads <c>EnableGroupingMoviesIntoCollections</c>, which is OFF on this
+/// server - so without a user 203 collections REPLACE their 676 member films, and the box-set
+/// rows that turn up under <c>IncludeItemTypes=Movie</c> are those same collections, not a
+/// separate type-filter defect. The second is why seasons and series stay unmerged: every
+/// release folder keeps its own row.
+/// </para>
+/// <para>
+/// <b>Only the first is a defect for us, and the query settles it</b> - see
+/// <c>collapseBoxSetItems=false</c> below. Measured: the movie rows then match the user's view
+/// by HASH over id, type, path and name, while the 1,668 series rows come back byte-identical
+/// with and without the flag. The unmerged seasons are exactly what every path-based check
+/// needs, so this snapshot stays user-less on purpose - and is now correct for movies too,
+/// which is what lets a movie scan read it at all.
 /// </para>
 /// <para>
 /// <b>Lifetime is one sweep.</b> Set when a sweep begins and dropped when it ends, so a
@@ -62,12 +82,20 @@ public sealed class LibrarySnapshot
     /// Deliberately NOT a parameter. A snapshot keyed on what each caller asked for would
     /// hand out one entry per field list and share nothing at all - which is the failure that
     /// looks like success, because every scan still gets correct rows.
+    /// <para>
+    /// <b><c>collapseBoxSetItems=false</c> is load-bearing, not tidiness.</b> Without it this
+    /// query returns 1,669 movies and 203 collection folders in their place; with it, 2,345
+    /// movies and no collection folders - and every other row byte-identical. It is spelled
+    /// out rather than relied upon because the server's own default is the opposite whenever
+    /// there is no user, and because a reader who does not know that would take it for a
+    /// redundant line and delete it.
+    /// </para>
     /// </remarks>
     private const string Query =
         "/Items?Recursive=true&IncludeItemTypes=Series,Season,Episode,Movie,Folder"
         + "&Fields=Path,SeriesName,SeriesId,ParentId,ProviderIds,Width,Height"
         + ",MediaSourceCount,Overview,ProductionYear"
-        + "&EnableImages=false&EnableUserData=false&Limit=200000";
+        + "&EnableImages=false&EnableUserData=false&collapseBoxSetItems=false&Limit=200000";
 
     private readonly Lazy<IReadOnlyList<SnapshotItem>> _items;
 

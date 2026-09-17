@@ -37,10 +37,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   - **`MediaStreams` is excluded, and that is measured rather than squeamish**: adding it took
     the episode query from 36.2 s to 154.2 s — four times the rest put together. One scan
     wants it, and that scan already has its own route.
-  - **No user context, and that is not an oversight.** On Jellyfin 12 a query with a user and
-    one without are different SETS in both directions — 676 movies missing without one, 8,135
-    seasons missing with one. They cannot share a fetch. The two scans that want the user's
-    view keep their own query, which costs 0.6 s.
+  - **No user context, and the box-set trap that comes with it is closed.** On Jellyfin 12 a
+    query with a user and one without are different SETS in both directions, for two unrelated
+    reasons that both hang off `User is null`. Without a user, `Folder.CollapseBoxSetItems`
+    (v12.1, line 1303) never reads `EnableGroupingMoviesIntoCollections` — which is off on this
+    server — so 203 collections come back **in place of** their 676 member films. With a user,
+    `EnableGroupByPresentationUniqueKey` merges 10,032 seasons down to 1,897 and 1,668 series
+    to 533, and the per-release-folder rows every path check needs are gone.
+  - **`collapseBoxSetItems=false` settles the first without touching the second**, so the fetch
+    stays user-less and is still right about movies — which is what lets a movie scan read it
+    at all. Compared as a HASH over id, type, path and name: the snapshot's 2,345 movies match
+    the user's view exactly, the other 46,420 rows are unchanged, and it costs nothing (54.6 s
+    against 56.0 s). `probe-collapse-boxsets.ps1` asserts it and issues the un-flagged query
+    itself as the negative control — without that line the check would be green on a library
+    with no collections too, and prove nothing.
   - **Lifetime is one sweep.** A single-tab refresh gets none and asks for itself: cheaper
     with nobody to share with (33 s against 56 s), and pressing Refresh has to mean "ask
     again" rather than "show me what was fetched a minute ago".
