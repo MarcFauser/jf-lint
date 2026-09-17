@@ -73,6 +73,13 @@ public static class ScanRegistry
             ["episodemovie"] = new("episodemovie", EpisodeShapedMovieScan.Run),
 
         ["flatten"] = new("flatten", PerEpisodeFolderScan.Run),
+
+            // One bulk query plus one small second call for the handful of stacked items -
+            // MediaSourceCount rides along in the first for free. Its own key rather than a
+            // second tab off the duplicates pass, because it answers the opposite question
+            // about the same files and the two are useful at different times.
+            ["folded"] = new("folded", FoldedEpisodeScan.Run),
+
             ["childless"] = new("childless", ChildlessFolderScan.Run),
 
             // One request per movie and series - about 12 ms each, so a few seconds in

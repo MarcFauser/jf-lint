@@ -470,25 +470,6 @@ public static class DuplicatesScan
     }
 
     /// <summary>
-    /// The season and episode a file NAMES, or null when it names none.
-    /// </summary>
-    /// <param name="path">The file.</param>
-    /// <returns>Season and episode as the name spells them.</returns>
-    private static (int Season, int Episode)? NumberInName(string path)
-    {
-        var leaf = path.Split('/', '\\').LastOrDefault() ?? string.Empty;
-        var m = SeasonEpisode.Match(leaf);
-        return m.Success
-            ? (int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture),
-               int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture))
-            : null;
-    }
-
-    private static readonly System.Text.RegularExpressions.Regex SeasonEpisode = new(
-        @"[sS](\d{1,3})[eE](\d{1,3})",
-        System.Text.RegularExpressions.RegexOptions.Compiled);
-
-    /// <summary>
     /// Resolves the episodes that carry more than one media source into their files.
     /// </summary>
     /// <param name="client">The server.</param>
@@ -496,95 +477,35 @@ public static class DuplicatesScan
     /// <returns>Item id to its files, empty when nothing is stacked.</returns>
     /// <remarks>
     /// <para>
-    /// <b>A source is only taken when its own file name names the item's number.</b> That
-    /// condition is not decoration: Jellyfin's automatic stacking also merges files that are
-    /// NOT the same episode. Measured 2026-09-17 on <c>9-1-1</c> season 2, where E01 carries
-    /// <b>18</b> sources - <c>…-201</c> through <c>…-218</c>, the entire season folded into
-    /// one item. Attributing the item's number to all of them invented 18 duplicates of an
-    /// episode that has exactly one file.
+    /// The fetch and the rule live in <see cref="StackedSources"/>, because the folded-episode
+    /// tab needs the OTHER half of the same answer. Two copies of that rule could drift, and
+    /// then the two tabs would disagree about the same file while both looked right.
     /// </para>
     /// <para>
-    /// The split is clean in both directions, which is why this is a rule and not a guess:
-    /// of the 80 files behind the 22 stacked items, <b>42 name the item's own number and the
-    /// route reports every one of them; 38 do not, and the route reports none of them</b>.
-    /// No exception either way.
-    /// </para>
-    /// <para>
-    /// The item's OWN file is always kept, confirmed or not - it exists, and dropping it
-    /// because a release group numbers its files <c>-201</c> would lose a real episode. Only
-    /// the ADDITIONAL sources have to earn their place.
-    /// </para>
-    /// <para>
-    /// Chunked, because the ids go into the query string: 22 of them are fine and a library
-    /// where every episode is stacked would not be. A failure here is NOT fatal - the result
-    /// then simply lacks the hidden files, which is the behaviour this method replaced, so
-    /// the tab degrades to the old answer instead of to no answer.
+    /// Taken here: <see cref="StackedSources.Stack.Belonging"/> - the sources whose own file
+    /// name names the item's number, plus the item's own file whatever it is called. The rest
+    /// are different episodes Jellyfin folded together and are not duplicates of anything.
     /// </para>
     /// </remarks>
     private static Dictionary<string, List<EpisodeFile>> StackedFiles(
         JellyfinClient client, List<EpisodeItem> items)
     {
+        var stacks = StackedSources.Fetch(
+            client, items.Where(e => e.MediaSourceCount > 1).Select(e => e.Id ?? string.Empty));
+
         var result = new Dictionary<string, List<EpisodeFile>>(StringComparer.Ordinal);
-        var ids = items
-            .Where(e => e.MediaSourceCount > 1 && !string.IsNullOrEmpty(e.Id))
-            .Select(e => e.Id!)
-            .ToList();
-        if (ids.Count == 0)
+        foreach (var (id, stack) in stacks)
         {
-            return result;
-        }
+            var files = stack.Belonging
+                .Select(f => new EpisodeFile(f.Path, f.Size, f.Width, f.Height))
+                .ToList();
 
-        for (var offset = 0; offset < ids.Count; offset += 100)
-        {
-            var slice = string.Join(",", ids.Skip(offset).Take(100));
-            List<EpisodeItem> detailed;
-            try
+            // Only worth recording when it actually adds something. One file means the
+            // ordinary path through FilesOf, and an entry here would only be the same
+            // answer by a longer route.
+            if (files.Count > 1)
             {
-                detailed = client.GetJson<ItemsResponse<EpisodeItem>>(
-                    "/Items?Ids=" + slice + "&Fields=MediaSources&EnableImages=false").Items;
-            }
-            catch (HttpRequestException ex)
-            {
-                if (JellyfinClient.IsAuthFailure(ex))
-                {
-                    throw;
-                }
-
-                Log.Warn("could not read media sources (" + ex.Message
-                         + ") - stacked alternate versions will be missing from this tab");
-                return result;
-            }
-
-            foreach (var item in detailed)
-            {
-                if (item.Id is null || item.MediaSources is null || !item.IndexNumber.HasValue)
-                {
-                    continue;
-                }
-
-                var own = items.FirstOrDefault(x => string.Equals(x.Id, item.Id, StringComparison.Ordinal));
-                var ownPath = own?.Path ?? item.Path ?? string.Empty;
-                var wanted = (Season: item.ParentIndexNumber ?? 0, Episode: item.IndexNumber.Value);
-
-                var files = item.MediaSources
-                    .Where(s => !string.IsNullOrEmpty(s.Path))
-                    .Where(s => string.Equals(s.Path, ownPath, StringComparison.OrdinalIgnoreCase)
-                                || NumberInName(s.Path!) == wanted)
-                    .Select(s =>
-                    {
-                        var video = s.MediaStreams?
-                            .FirstOrDefault(t => string.Equals(t.Type, "Video", StringComparison.Ordinal));
-                        return new EpisodeFile(s.Path!, s.Size, video?.Width, video?.Height);
-                    })
-                    .ToList();
-
-                // Only worth recording when it actually adds something. One file means the
-                // ordinary path through FilesOf, and an entry here would only be the same
-                // answer by a longer route.
-                if (files.Count > 1)
-                {
-                    result[item.Id] = files;
-                }
+                result[id] = files;
             }
         }
 
@@ -736,26 +657,6 @@ public static class DuplicatesScan
         /// it would stop being right the day the server starts sending it.
         /// </remarks>
         public int? MediaSourceCount { get; set; }
-
-        public List<MediaSourceInfo>? MediaSources { get; set; }
-    }
-
-    private sealed class MediaSourceInfo
-    {
-        public string? Path { get; set; }
-
-        public long? Size { get; set; }
-
-        public List<MediaStreamInfo>? MediaStreams { get; set; }
-    }
-
-    private sealed class MediaStreamInfo
-    {
-        public string? Type { get; set; }
-
-        public int? Width { get; set; }
-
-        public int? Height { get; set; }
     }
 
     private sealed class MovieItem

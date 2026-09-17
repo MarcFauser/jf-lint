@@ -24,6 +24,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **A tab for files folded onto an episode they are not.** Jellyfin 12 stacks several files
+  onto one episode by itself, and it does not only do that to two versions of one episode:
+  where a release numbers its files in a form the parser cannot read — `…-201`, `…-202` — it
+  can fold an entire season onto its first one. Those episodes then have **no entry at all**:
+  no title, no position, no way to start them, and they are not duplicates either. On the
+  reference library that is 9-1-1 seasons 1–3, **38 episodes out of reach**.
+  - **Deliberately not a general "folded" tab.** Measured 2026-09-17 across all 22 stacked
+    items: of the 80 files behind them, **42 are already in the duplicates tab** — checked as
+    a set, path by path, not as an equal count. Listing them again would make the tab half
+    redundant on the day it was born. What is left is the half no tab showed.
+  - **The rule lives in one place** (`StackedSources`) because the two tabs need opposite
+    halves of the same answer. A source belongs to the item when its own file name names the
+    item's season and episode; the item's own file always belongs, whatever it is called.
+    Two copies of that rule could drift, and then the tabs would disagree about one file
+    while both looked right.
+  - **No "checked & OK" list, and that is a decision.** The finding says these episodes
+    cannot be played individually, which is broken rather than a judgement — unlike "no
+    better release is coming". Today the tab holds one series, and one series is not a class;
+    should a case turn up that is meant to stay, the list is one entry in the tab registry.
+  - **It explains 26 rows in the missing-episode tab.** 9-1-1 is listed there with 28
+    missing, and 26 of those are lying on the disk. Without this tab that reads as a download
+    gap; the fix is a rename.
+  - The acceptance check asserts the split **synthetically** and only reports the live count.
+    This tab is meant to empty, and a floor on a number that is supposed to reach zero goes
+    red for the one reason a check must never go red.
+
 ### Fixed
 - **The duplicates fallback counts FILES again, not items.** Jellyfin 12 hides alternate
   versions from every object-model query, so two files stacked onto one episode arrived as

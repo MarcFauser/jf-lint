@@ -341,6 +341,17 @@ public static class TabRegistry
             FindingColumns),
         new("Flatten", "flatten", "TabFlattenHeader", "TabFlattenHint", FindingColumns)
         { FirstGroupIsSevere = true, Slow = true },
+
+        // Beside the flatten tab because both are about a layout Jellyfin read differently
+        // than it is meant - but this one costs episodes rather than tidiness: the files it
+        // lists have no item at all. Grouped by series and ordered by how many are out of
+        // reach there, which is the size of the job.
+        //
+        // No OkColumns, and that is a decision rather than an omission: "cannot be played
+        // individually" is broken, not a judgement call like "no better release is coming".
+        // The scan writes down what would have to turn up for that to change.
+        new("Folded", "folded", "TabFoldedHeader", "TabFoldedHint", FindingColumns)
+        { FirstGroupIsSevere = true, Slow = true },
         // Next to the title tab because it is the same kind of damage from the other side:
         // there a scene file supplied the NAME, here it supplies the PICTURE.
         new("LocalImage", "localimage", "TabLocalImageHeader", "TabLocalImageHint", FindingColumns)
