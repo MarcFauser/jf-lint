@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [2.1.0](#210---2026-09-18) - 2026-09-18
 - [1.6.0](#160---2026-08-23) - 2026-08-23
 - [1.5.0](#150---2026-07-31) - 2026-07-31
 - [1.4.3](#143---2026-07-31) - 2026-07-31
@@ -23,6 +24,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [2.1.0] - 2026-09-18
+
+The first numbered release since 1.6.0 on 2026-08-23. Everything below had piled up behind a
+version the running app still reported as `1.6.0`: **72 commits**, and `<Version>` in the
+`.csproj` never moved, so there was no way to tell from the window which build was running.
+There are no git tags in this repository at all, which is the other half of the same gap.
+Numbered 2.1.0 at the user's request, for the amount of optimisation work in it.
+
+### Added
+- **The rows of the two log tabs can be copied.** `Ctrl+C` already worked in every grid, the
+  app log included — both inherit `ClipboardCopyMode=IncludeHeader` from `Grid_Base`, and
+  `OnGridPreviewKeyDown` claims Ctrl+D, Home, End and Tab but never Ctrl+C. What was missing
+  was any way to find that out: `BuildTab` attached the context menu inside the findings
+  branch only, so the app log had **no menu at all**, and the server log had one whose two
+  entries are both dead on a log row — `Copy diagnosis` hangs off `RowFacts.IsActionable` and
+  `Remove` off a removable item.
+  - **The entry runs `ApplicationCommands.Copy` against the grid instead of formatting
+    anything itself**, so it *is* Ctrl+C — same rows, same columns, same clipboard mode — and
+    cannot drift away from it. A second implementation would have been a second thing to keep
+    in step.
+  - That also means WPF decides for itself whether the entry is live, which is why
+    `UpdateRowMenu` now skips any entry carrying a command: writing `IsEnabled` there would
+    pin it to that moment and break the coupling permanently.
+  - **`CommandTarget` is required, and it is the part that is easy to miss.** A context menu
+    lives in its own popup window, so a routed command with no target goes to whatever holds
+    keyboard focus — never the grid the menu was opened on.
+  - **The log tabs get that one entry and nothing else**, through
+    `RowMenuEntry.FindingsOnly`. Two permanently greyed lines would train the reader to
+    ignore a menu that does mean something on every other tab.
+  - The right-button handler moved up out of the findings branch with it. Without it the menu
+    opens on the row under the cursor and copies the one that was selected before.
 
 ### Changed
 - **The library is fetched once per sweep and shared.** Ten scans pulled it in bulk, each

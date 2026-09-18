@@ -13,7 +13,7 @@
 
          It continues that tool's numbering instead of restarting at 1.0: same tool, same
          repository, same CHANGELOG. A rewritten implementation is not a new product. -->
-    <Version>1.6.0</Version>
+    <Version>2.1.0</Version>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- Off. It was load-bearing while the Add-Type route existed; it is a style choice now,

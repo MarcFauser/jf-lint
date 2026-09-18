@@ -1014,8 +1014,11 @@ public partial class MainWindow : Window
         // be two places to type and two answers to reconcile. The TextBox is still built for
         // them because it is what the filter reads from - it is simply never shown, and the
         // needle for those tabs comes from the global one.
-        var ownBox = tab.Key is "AppLog" or "Log";
-        if (ownBox)
+        // The two log tabs, named once and read twice: they get their own filter box, and
+        // their rows are log lines rather than findings, which decides the row menu below.
+        // The server log has a ScanKey like any findings tab, so that is not the test.
+        var isLog = tab.Key is "AppLog" or "Log";
+        if (isLog)
         {
             DockPanel.SetDock(filter, Dock.Top);
             layout.Children.Add(filter);
@@ -1044,6 +1047,14 @@ public partial class MainWindow : Window
         // Every tab, grouped or not - the handler returns straight away for an ungrouped one.
         grid.Sorting += OnGridSorting;
 
+        // Both of these for EVERY tab, the two log tabs included. Copying rows is the one
+        // action that means something on all of them, and the app log had no menu at all -
+        // Ctrl+C worked there from the start and there was no way to find that out. The
+        // right-button handler has to come with it: without it the menu opens on the row
+        // under the cursor and copies the one that was selected before.
+        grid.ContextMenu = BuildRowMenu(grid, findings: !isLog);
+        grid.PreviewMouseRightButtonDown += OnGridRightButtonDown;
+
         TabPage page;
         if (tab.ScanKey is null)
         {
@@ -1063,14 +1074,12 @@ public partial class MainWindow : Window
         {
             grid.MouseDoubleClick += OnRowDoubleClick;
             grid.SelectionChanged += (_, _) => UpdateButtons();
-            grid.ContextMenu = BuildRowMenu();
-            grid.PreviewMouseRightButtonDown += OnGridRightButtonDown;
             item.Header = Lang.T(tab.HeaderKey);
             page = new TabPage(
                 // The mode of the box this tab actually reads from: its own when it has one,
                 // the global box otherwise - the same box its needle comes from.
                 tab, Lang.T(tab.HeaderKey), item, grid, message, warning, filter,
-                () => IsRegexOn(ownBox ? filter : Search_Global),
+                () => IsRegexOn(isLog ? filter : Search_Global),
                 (GroupStyle)FindResource("Group_Findings"),
                 (GroupStyle)FindResource("Group_Findings_Sub"),
                 okPane);
@@ -1082,7 +1091,7 @@ public partial class MainWindow : Window
             }
         }
 
-        if (ownBox)
+        if (isLog)
         {
             WireSearchBox(filter, "SearchTab", "SearchTabTip", tab.Key);
             filter.TextChanged += (_, _) => page.ApplyFilterAndCount();
@@ -1114,7 +1123,9 @@ public partial class MainWindow : Window
 
         grid.MouseDoubleClick += OnRowDoubleClick;
         grid.SelectionChanged += (_, _) => UpdateButtons();
-        grid.ContextMenu = BuildRowMenu();
+        // findings: it holds findings rows, so it gets every entry - the copy one included,
+        // which it never had either.
+        grid.ContextMenu = BuildRowMenu(grid, findings: true);
         grid.PreviewMouseRightButtonDown += OnGridRightButtonDown;
         grid.PreviewKeyDown += OnGridPreviewKeyDown;
         grid.GotKeyboardFocus += OnGridGotFocus;
@@ -1308,6 +1319,10 @@ public partial class MainWindow : Window
     /// <summary>
     /// The right-click menu for one grid, built from <see cref="RowMenu.Entries"/>.
     /// </summary>
+    /// <param name="grid">The grid it belongs to, as the copy command's target.</param>
+    /// <param name="findings">
+    /// False for the two log tabs, which only get the entries that can act on a log row.
+    /// </param>
     /// <returns>The menu, not yet attached.</returns>
     /// <remarks>
     /// <para>
@@ -1321,15 +1336,32 @@ public partial class MainWindow : Window
     /// covered by an implicit style in the constructor; menus cannot be, which is why this
     /// line has to be here and not there.
     /// </para>
+    /// <para>
+    /// <b>That same popup is why the copy entry needs an explicit
+    /// <see cref="MenuItem.CommandTarget"/>.</b> A routed command with no target goes to the
+    /// keyboard-focused element, and while a context menu is open that is not the grid - so
+    /// the entry would be greyed out or copy from somewhere else entirely.
+    /// </para>
     /// </remarks>
-    private ContextMenu BuildRowMenu()
+    private ContextMenu BuildRowMenu(DataGrid grid, bool findings)
     {
         var menu = new ContextMenu { LayoutTransform = _zoom };
         foreach (var entry in RowMenu.Entries)
         {
             if (entry is null)
             {
-                menu.Items.Add(new Separator());
+                // Filtering entries out would otherwise leave a separator at the top or two
+                // in a row, so one is only added after something it can separate.
+                if (menu.Items.Count > 0 && menu.Items[menu.Items.Count - 1] is not Separator)
+                {
+                    menu.Items.Add(new Separator());
+                }
+
+                continue;
+            }
+
+            if (entry.FindingsOnly && !findings)
+            {
                 continue;
             }
 
@@ -1339,8 +1371,27 @@ public partial class MainWindow : Window
                 InputGestureText = entry.GestureKey is null ? string.Empty : Lang.T(entry.GestureKey),
                 Tag = entry
             };
-            item.Click += OnRowMenuClick;
+
+            if (entry.Key == "CopyRows")
+            {
+                // The command itself, not a handler of our own: the entry then IS Ctrl+C,
+                // including which rows and columns it takes and the ClipboardCopyMode the
+                // grid style sets. A second implementation would be a second thing to keep
+                // in step with the first.
+                item.Command = ApplicationCommands.Copy;
+                item.CommandTarget = grid;
+            }
+            else
+            {
+                item.Click += OnRowMenuClick;
+            }
+
             menu.Items.Add(item);
+        }
+
+        while (menu.Items.Count > 0 && menu.Items[menu.Items.Count - 1] is Separator)
+        {
+            menu.Items.RemoveAt(menu.Items.Count - 1);
         }
 
         menu.Opened += (sender, _) => UpdateRowMenu(sender as ContextMenu);
@@ -1364,6 +1415,14 @@ public partial class MainWindow : Window
         var rows = SelectedRows();
         foreach (var item in menu.Items.OfType<MenuItem>())
         {
+            // An entry backed by a command keeps its own enabled state - CanExecute already
+            // answers "is there a selection to copy". Assigning IsEnabled here would pin it
+            // to whatever it was at that moment and break the coupling for good.
+            if (item.Command is not null)
+            {
+                continue;
+            }
+
             item.IsEnabled = (item.Tag as RowMenuEntry)?.Key switch
             {
                 "CopyDiag" => rows.Any(RowFacts.IsActionable),

@@ -38,6 +38,8 @@
   "ColTitleName": "Title / name",
   "ColType": "Type",
   "ColVideos": "Videos",
+  "CtxCopyRows": "Copy rows",
+  "CtxCopyRowsGesture": "Ctrl+C",
   "CtxCopyDiag": "Copy diagnosis",
   "CtxCopyDiagGesture": "Ctrl+D",
   "CtxRemoveOrphan": "Remove orphaned entry from Jellyfin…",
