@@ -296,7 +296,14 @@ foreach ($dir in $dirs)
     $stem  = $video.BaseName
 
     # Find the episode token in the FILE name, with or without a season marker in front.
-    $t = [regex]::Match($stem, '(?i)(?<![a-z])(?:(\d{1,2})\.)?(S(\d{2}))?E(\d{2,3})(?![\d])')
+    #
+    # The lookbehind bars a DIGIT as well as a letter, and that is not tidiness. The optional
+    # "(\d{1,2})\." at the front is there to swallow a redundant season marker (…live.2.e05),
+    # and with only [a-z] barred the match may start INSIDE a number: in
+    # "tribes.of.europa.2021.s01e01.german…" it began at the "21", read it as that marker, and
+    # planned "tribes.of.europa.20s01e01.german…" - a year cut in half, on 15 files, in a run
+    # that reported no problem at all. Caught by the dry run on 2026-09-18.
+    $t = [regex]::Match($stem, '(?i)(?<![a-z0-9])(?:(\d{1,2})\.)?(S(\d{2}))?E(\d{2,3})(?![\d])')
     if (-not $t.Success)
     {
         # Some groups give the file no name of its own. "tvs-sttng-dd20-dl-18p-bd-x264-103.mkv"
