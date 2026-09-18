@@ -187,10 +187,27 @@ $sb = {
     }
 
     try {
-        [System.Windows.Clipboard]::Clear()
+        # A sentinel rather than Clear(), and a wait rather than a single read. Measured:
+        # Clear() immediately before the copy makes the run FLICKER - one run in three came
+        # back with an empty clipboard and a green build, because the clipboard has one
+        # owner at a time and WPF's copy swallows the failure to take it. The sentinel is
+        # the same control without the contention: if it is still there afterwards, the
+        # copy did nothing.
+        $sentinel = 'PROBE-SENTINEL-' + [guid]::NewGuid().ToString('N')
+        $null = Restore ([System.Windows.DataObject]::new([System.Windows.DataFormats]::Text, $sentinel))
+
         [System.Windows.Input.ApplicationCommands]::Copy.Execute($null, $appLog)
         Pump $window
-        $out.Copied = [System.Windows.Clipboard]::GetText()
+
+        $got = $sentinel
+        for ($wait = 1; $wait -le 20 -and $got -eq $sentinel; $wait++) {
+            Start-Sleep -Milliseconds 50
+            try { $got = [System.Windows.Clipboard]::GetText() } catch { }
+            Pump $window
+        }
+
+        $out.Copied = if ($got -eq $sentinel) { '' } else { $got }
+        $out.SentinelSurvived = ($got -eq $sentinel)
     }
     finally {
         $out.Restored = Restore $saved
