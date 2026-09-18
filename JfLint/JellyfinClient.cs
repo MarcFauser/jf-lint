@@ -30,6 +30,49 @@ namespace JfLint;
 public sealed class JellyfinClient : IDisposable
 {
     /// <summary>
+    /// Append to every user-less query that includes movies, or it silently returns box sets
+    /// instead of their member films.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// On Jellyfin 12 a query without a user runs into <c>Folder.CollapseBoxSetItems</c>, whose
+    /// no-user branch never reads the server setting that is supposed to govern this:
+    /// </para>
+    /// <code>
+    /// // v12.1, Folder.cs line 1303 - reached ONLY when there is no user
+    /// return (queryHasMovies || queryHasSeries) &amp;&amp; AllowBoxSetCollapsing(query);
+    ///
+    /// // line 1291 - and "has movies" is true for an UNTYPED query as well
+    /// bool queryHasMovies = query.IncludeItemTypes.Length == 0
+    ///                       || query.IncludeItemTypes.Contains(BaseItemKind.Movie);
+    /// </code>
+    /// <para>
+    /// <c>EnableGroupingMoviesIntoCollections</c> is off on this server, and the code never gets
+    /// there. Measured 2026-09-18: <c>IncludeItemTypes=Movie</c> without a user returns 1,872
+    /// rows - 1,669 films plus 203 collection folders standing in for the 676 that are missing.
+    /// With this flag: 2,345 films, no collection folders, and hash-identical to the user's view
+    /// over id, type, path and name.
+    /// </para>
+    /// <para>
+    /// <b>It is a constant rather than ten literals because the reason belongs in one place</b> -
+    /// and it is spelled out at sites where it is redundant today, because whether a query is
+    /// affected depends on what else it happens to carry. <c>AllowBoxSetCollapsing</c> has 34
+    /// conditions, 27 of them reachable as query parameters (<c>isPlayed</c>, <c>genres</c>,
+    /// <c>years</c>, <c>tags</c>, …), and <c>ItemsController</c> line 457 switches the collapse
+    /// off by itself for <c>ids</c> and <c>searchTerm</c>. A query that carries one of those is
+    /// accidentally safe, and removing that filter later would lose 676 films for a reason
+    /// nobody would connect to the edit.
+    /// </para>
+    /// <para>
+    /// <b>What this does NOT replace is the user.</b> Series and season merging is a different
+    /// mechanism - <c>EnableGroupByPresentationUniqueKey</c> returns false when there is no user -
+    /// and the flag leaves it alone: 1,668 series rows with it and without it. Where a scan
+    /// passes a user today, it keeps doing so.
+    /// </para>
+    /// </remarks>
+    public const string NoBoxSetCollapse = "&collapseBoxSetItems=false";
+
+    /// <summary>
     /// How long a TCP connection may take to come up before the attempt is abandoned.
     /// </summary>
     /// <remarks>

@@ -133,7 +133,8 @@ public static class OrphanedExtrasScan
         try
         {
             owners = client.GetJson<OwnersResponse>(
-                    "/Items?Recursive=true&IncludeItemTypes=Series,Movie&Fields=Path&EnableImages=false&Limit=100000")
+                    "/Items?Recursive=true&IncludeItemTypes=Series,Movie&Fields=Path&EnableImages=false&Limit=100000"
+                    + JellyfinClient.NoBoxSetCollapse)
                 .Items.Where(o => !string.IsNullOrEmpty(o.Path)).ToList();
         }
         catch (System.Net.Http.HttpRequestException ex)

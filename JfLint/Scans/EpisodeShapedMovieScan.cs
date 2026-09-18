@@ -157,7 +157,8 @@ public static class EpisodeShapedMovieScan
         // this is the cheapest check in the tool after the childless folders.
         var items = context.Session.Client.GetJson<ItemsResponse>(
                 "/Items?Recursive=true&IncludeItemTypes=Movie"
-                + "&Fields=Path&EnableImages=false&Limit=200000")
+                + "&Fields=Path&EnableImages=false&Limit=200000"
+                + JellyfinClient.NoBoxSetCollapse)
             .Items;
 
         state.Total = Math.Max(items.Count, 1);

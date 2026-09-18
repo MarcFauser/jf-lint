@@ -52,7 +52,8 @@ public static class StalePathScan
         // without 'Folder', 13 with it.
         var response = context.Session.Client.GetJson<ItemsResponse>(
             "/Items?Recursive=true&IncludeItemTypes=Series,Season,Episode,Movie,Folder&Fields=Path"
-            + "&EnableImages=false&Limit=200000");
+            + "&EnableImages=false&Limit=200000"
+            + JellyfinClient.NoBoxSetCollapse);
 
         // Items without a path are virtual provider entries - the "missing episodes" the
         // first tab is about. They cannot be stale; there is nothing to be stale.

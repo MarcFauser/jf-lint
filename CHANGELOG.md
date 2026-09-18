@@ -60,8 +60,64 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     which is exactly where a set can shift without a count moving.
   - First consumer is the title-shift tab; `check-titleshift.ps1` still reports the same 281
     rows. The remaining consumers follow one at a time.
+- **Ten more queries were short 676 films and carried 203 collection folders instead.** The same
+  Jellyfin 12 behaviour as above, in every other user-less query that includes movies:
+  `badrelease`, `childless`, `episodemovie`, `filetitle`, `localimage`, `segments`, `mediatags`,
+  `orphanextras`, `stale` and `yearmismatch`. Nothing downstream could have noticed — every row
+  they got was a real row, there were simply a fifth fewer films and 203 folders no check
+  expects.
+  - **Six of those run over plain HTTP today; four normally answer from a plugin route**
+    (`childless`, `episodemovie`, `filetitle`, `mediatags`), so for them the fix lands in a
+    fallback that does not run here day to day. That is worth having rather than skipping: the
+    fallback is what a server without the plugin uses, and an untested branch is how the
+    duplicate tabs were dead for weeks.
+  - **The 203 collection folders were a predicted false-positive risk, not a measured one, and
+    the first tab checked disproves it for itself.** `StalePathScan.Translate` leaves a path no
+    mapping covers null and never looks at it — *"Jellyfin's own data directory … calling them
+    gone would be a false alarm"* — and the collection folders live exactly there. The missing
+    676 films are measured and are reason enough on their own; what the extra rows would have
+    done in the other nine is not established here.
+  - **The tenth was found by a neighbouring session, not by this one.** The search here looked
+    for `Movie` in the type list; `Folder.cs` line 1291 reads
+    `IncludeItemTypes.Length == 0 || Contains(Movie)`, so an **untyped** query counts as a movie
+    query too. That is `ChildlessFolderScan`, and measured it matters: `ParentId` with
+    `Recursive=true` goes from 1,739 to 2,069 rows, while `ParentId` **without** `Recursive` is
+    unaffected at 1,991 either way.
+  - **`JellyfinClient.NoBoxSetCollapse` rather than eleven literals**, because the reason belongs
+    in one place — and it is spelled out where it is redundant today. Whether a query is affected
+    depends on what else it carries: `AllowBoxSetCollapsing` has 34 conditions, 27 of them
+    reachable as query parameters, and `ItemsController` line 457 switches the collapse off by
+    itself for `ids` and `searchTerm`. A query that happens to carry `years` or `isPlayed` is
+    accidentally safe, and removing that filter later would lose 676 films for a reason nobody
+    would connect to the edit.
+  - **What was deliberately NOT done:** swapping the user for the flag in the four scans that
+    already pass one. Three of those would be safe, but `IncompleteCollectionScan` would not —
+    `ParentId=<collection>` without a user **and** without `Recursive` returns **0** members, so
+    every collection would read as complete. Adding the flag can only make a query right or
+    leave it alone; removing the user can make it wrong, and the two do not belong in one change.
+    It also buys nothing: the user costs 0.6 s against 0.5 s on 2,345 movie rows.
 
 ### Added
+- **`check-boxset-flag.ps1`** — a source check, because this defect is invisible in a result set.
+  It asserts that no user-less `/Items` query which includes movies is missing the flag, and it
+  first runs **nine invented queries** through the same classifier, of which four must come out
+  at risk and five must not. Without that, "0 findings" would be a statement about the script.
+  - **Its three exemptions are measured, and the third is verified rather than asserted.** `Ids=`
+    and `ParentId`-without-`Recursive` are exempt because they were measured equal; a *dynamic*
+    `IncludeItemTypes` cannot be judged at the query at all, so the check locates every file
+    building one — the file list is derived, not maintained — and requires every call site
+    passing `Movie` to also pass a user. A file with no locatable call site fails the check
+    rather than passing it quietly.
+- **`probe-boxset-spotcheck.ps1`** — exercises the branch that was actually changed. Four of the
+  ten scans answer from a plugin route, so `ScanOptions.FirstStage = 3` forces the plain-HTTP
+  path and the run is compared against the route **as a set of rows**. The plugin computes the
+  same finding inside the server over `InternalItemsQuery`, which never passes through
+  `Folder.QueryRecursive` and so was never subject to the collapse — agreement is therefore
+  evidence both ways: the fallback is fixed and the route never needed fixing.
+  - It issues the un-flagged query itself first and requires 203 collection folders back, since
+    "no collection rows" is also what a probe that never looked reports. It does **not** assert
+    that a tab found something: a check that bets on the library being broken goes red when the
+    user tidies up, and `stale` reports 0 rows today.
 - **A tab still counting is tinted amber.** Fifteen tabs come back at different speeds and
   the strip said nothing about which of them had answered yet — a tab reading "(0)" looked
   like a measurement when it was a tab that had not started. It now carries its own colour

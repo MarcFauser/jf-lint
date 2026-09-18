@@ -67,7 +67,8 @@ public static class YearMismatchScan
         // One query, no per-item calls: everything needed is a field on the item.
         var items = context.Session.Client.GetJson<ItemsResponse>(
                 "/Items?Recursive=true&IncludeItemTypes=Movie,Series" +
-                "&Fields=Path,ProductionYear,EndDate&EnableImages=false&Limit=100000")
+                "&Fields=Path,ProductionYear,EndDate&EnableImages=false&Limit=100000" +
+                JellyfinClient.NoBoxSetCollapse)
             .Items;
 
         state.Total = Math.Max(items.Count, 1);

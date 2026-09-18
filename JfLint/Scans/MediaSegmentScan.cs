@@ -121,7 +121,8 @@ public static class MediaSegmentScan
         var items = client.GetJson<ItemsResponse>(
                 "/Items?Recursive=true&IncludeItemTypes=Episode,Movie&IsMissing=false"
                 + "&Fields=RunTimeTicks,Path,SeriesName,ParentIndexNumber,IndexNumber"
-                + "&EnableImages=false&Limit=100000")
+                + "&EnableImages=false&Limit=100000"
+                + JellyfinClient.NoBoxSetCollapse)
             .Items
             .Where(i => !string.IsNullOrEmpty(i.Id))
             .ToList();

@@ -121,7 +121,8 @@ public static class ChildlessFolderScan
         var below = client.GetJson<ItemsResponse>(
             "/Items?ParentId=" + library.ItemId
             + "&Recursive=true&Fields=ParentId&EnableImages=false"
-            + "&EnableUserData=false&Limit=200000").Items;
+            + "&EnableUserData=false&Limit=200000"
+            + JellyfinClient.NoBoxSetCollapse).Items;
 
         var parentOf = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var item in below.Where(i => !string.IsNullOrEmpty(i.Id)

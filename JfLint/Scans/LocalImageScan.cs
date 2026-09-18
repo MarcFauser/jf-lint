@@ -91,7 +91,7 @@ public static class LocalImageScan
 
         var items = client.GetJson<ItemsResponse>(
                 "/Items?Recursive=true&IncludeItemTypes=Movie,Series&Fields=Path" +
-                "&EnableImages=false&Limit=100000")
+                "&EnableImages=false&Limit=100000" + JellyfinClient.NoBoxSetCollapse)
             .Items
             .Where(i => !string.IsNullOrEmpty(i.Id))
             .ToList();

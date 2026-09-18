@@ -126,7 +126,8 @@ public static class FileTitleScan
         // in the library, which is why the tab has a button rather than running at startup.
         var items = context.Session.Client.GetJson<ItemsResponse>(
                 "/Items?Recursive=true&IncludeItemTypes=Series,Season,Episode,Movie"
-                + "&Fields=Path,ProviderIds&EnableImages=false&Limit=200000")
+                + "&Fields=Path,ProviderIds&EnableImages=false&Limit=200000"
+                + JellyfinClient.NoBoxSetCollapse)
             .Items
             .Where(i => !string.IsNullOrWhiteSpace(i.Name))
             .ToList();

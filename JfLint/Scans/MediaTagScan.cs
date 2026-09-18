@@ -96,7 +96,8 @@ public static class MediaTagScan
             ? fast.Select(Adapt).ToList()
             : context.Session.Client.GetJson<ItemsResponse>(
                     "/Items?Recursive=true&IncludeItemTypes=Movie,Episode" +
-                    "&Fields=Path,MediaStreams,SeriesName&EnableImages=false&Limit=200000")
+                    "&Fields=Path,MediaStreams,SeriesName&EnableImages=false&Limit=200000" +
+                    JellyfinClient.NoBoxSetCollapse)
                 .Items;
 
         state.Total = Math.Max(items.Count, 1);

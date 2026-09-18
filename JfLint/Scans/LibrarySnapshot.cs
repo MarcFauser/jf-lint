@@ -83,19 +83,19 @@ public sealed class LibrarySnapshot
     /// hand out one entry per field list and share nothing at all - which is the failure that
     /// looks like success, because every scan still gets correct rows.
     /// <para>
-    /// <b><c>collapseBoxSetItems=false</c> is load-bearing, not tidiness.</b> Without it this
-    /// query returns 1,669 movies and 203 collection folders in their place; with it, 2,345
-    /// movies and no collection folders - and every other row byte-identical. It is spelled
-    /// out rather than relied upon because the server's own default is the opposite whenever
-    /// there is no user, and because a reader who does not know that would take it for a
-    /// redundant line and delete it.
+    /// <b><see cref="JellyfinClient.NoBoxSetCollapse"/> is load-bearing, not tidiness.</b>
+    /// Without it this query returns 1,669 movies and 203 collection folders in their place;
+    /// with it, 2,345 movies and no collection folders - and every other row byte-identical.
+    /// The reason lives on the constant, so that all eleven call sites share one explanation
+    /// rather than eleven copies of a literal nobody dares delete.
     /// </para>
     /// </remarks>
     private const string Query =
         "/Items?Recursive=true&IncludeItemTypes=Series,Season,Episode,Movie,Folder"
         + "&Fields=Path,SeriesName,SeriesId,ParentId,ProviderIds,Width,Height"
         + ",MediaSourceCount,Overview,ProductionYear"
-        + "&EnableImages=false&EnableUserData=false&collapseBoxSetItems=false&Limit=200000";
+        + "&EnableImages=false&EnableUserData=false&Limit=200000"
+        + JellyfinClient.NoBoxSetCollapse;
 
     private readonly Lazy<IReadOnlyList<SnapshotItem>> _items;
 

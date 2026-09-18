@@ -116,7 +116,8 @@ public static class BadReleaseScan
         // what one pass answers would double a request that already returns 27,000 rows.
         var items = context.Session.Client.GetJson<ItemsResponse>(
                 "/Items?Recursive=true&IncludeItemTypes=Movie,Episode" +
-                "&Fields=Path,ProductionYear&EnableImages=false&Limit=200000")
+                "&Fields=Path,ProductionYear&EnableImages=false&Limit=200000" +
+                JellyfinClient.NoBoxSetCollapse)
             .Items;
 
         state.Total = Math.Max(items.Count, 1);
