@@ -63,6 +63,31 @@ $cases = @(
                 'some.show.1999.e07.german.dl.1080p.web.x264-grp.mkv'
         }
         Expect = 'some.show.1999.s03e07.The.Title.german.dl.1080p.web.x264-grp.mkv'
+    },
+    @{
+        # A season marker SEPARATED from the episode by one character. Without it being part
+        # of the match, the old "s01." survives next to the new "S01E01" and the name carries
+        # the season twice. Measured on Aldnoah.Zero, 2026-09-19.
+        Name = 'split season marker is absorbed'
+        Release = 'Aldnoah.Zero.2014.S01.German.DL.AC3.ANiME.1080p.BluRay.x264-3MiNA'
+        Folders = @{
+            'Aldnoah.Zero.S01E01.Prinzessin.von.Vers.German.2015.ANiME.DL.1080p.BluRay.x264-3MiNA' =
+                '3MiNA-Aldnoah.Zero-s01.e01_BluRay1080p.mkv'
+        }
+        Expect = '3MiNA-Aldnoah.Zero-S01E01.Prinzessin.von.Vers_BluRay1080p.mkv'
+    },
+    @{
+        # The limit of the above, and it has to be asserted or "absorb the season marker"
+        # quietly grows into "absorb anything before the episode". Here the s01 and the e01
+        # are not a pair - something else sits between them - so only the e01 is the token
+        # and the name keeps its s01.
+        Name = 'but not across a word'
+        Release = 'Other.Show.S04.German.DL.1080p.WEB-GRP'
+        Folders = @{
+            'Other.Show.S04E01.Title.German.DL.1080p.WEB-GRP' =
+                'other.show.s01.extra.e01.1080p.mkv'
+        }
+        Expect = 'other.show.s01.extra.s04e01.Title.1080p.mkv'
     }
 )
 

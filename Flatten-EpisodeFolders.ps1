@@ -303,7 +303,13 @@ foreach ($dir in $dirs)
     # "tribes.of.europa.2021.s01e01.german…" it began at the "21", read it as that marker, and
     # planned "tribes.of.europa.20s01e01.german…" - a year cut in half, on 15 files, in a run
     # that reported no problem at all. Caught by the dry run on 2026-09-18.
-    $t = [regex]::Match($stem, '(?i)(?<![a-z0-9])(?:(\d{1,2})\.)?(S(\d{2}))?E(\d{2,3})(?![\d])')
+    #
+    # The season marker may be SEPARATED from the episode by one character: 3MiNA writes
+    # "…-s01.e01_BluRay1080p". Without the "[.\-_]?" the match starts at the "e01" and the
+    # "s01." in front of it survives, so the new name carries the season TWICE -
+    # "…-s01.S01E01.Prinzessin.von.Vers_…". One character, and only one: "show.s01.extra.e01"
+    # must NOT tie the two together, because there the s01 belongs to whatever sits between.
+    $t = [regex]::Match($stem, '(?i)(?<![a-z0-9])(?:(\d{1,2})\.)?(S(\d{2})[.\-_]?)?E(\d{2,3})(?![\d])')
     if (-not $t.Success)
     {
         # Some groups give the file no name of its own. "tvs-sttng-dd20-dl-18p-bd-x264-103.mkv"
