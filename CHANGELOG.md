@@ -41,6 +41,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   - `noid` was green throughout, and by luck: of the 678 hidden films not one lacks a
     provider id, so the tab could not notice. Measured, with 5 visible films without one as
     the control.
+  - `check-boxset-flag` now judges `powershell\jf-lint.ps1` as well. The guard was written on
+    2026-09-18 and looked only at `JfLint\`, so the drift it exists to prevent had already
+    happened eight days earlier in the half it does not read. Its classifier needed one line
+    for the PowerShell spelling of a dynamic type (interpolation rather than concatenation)
+    and six more synthetic vectors, so it is proven on that syntax rather than assumed to
+    handle it. A statement's span is grown by continuation and `+=` on the same variable
+    instead of a fixed line window: too wide a window picks up the neighbouring statement's
+    `userId` and exempts a query that nobody guarded. Broken deliberately in both directions -
+    dropping a flag and passing `$null` where a user belongs - and each break was caught by
+    the check that names it.
 
 - The flatten tab rolls a series' release folders into one row and states their SUM, but the
   diagnosis (Ctrl+D) named only the first folder. "18 episode folders instead of files" next to
