@@ -25,6 +25,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The flatten tab rolls a series' release folders into one row and states their SUM, but the
+  diagnosis (Ctrl+D) named only the first folder. "18 episode folders instead of files" next to
+  a release that holds ten is a plausible number about the wrong place. The diagnosis now lists
+  every folder the number was added up from, as `Path`, `Path2`, `Path3`, each with its own
+  `Windows` line. Both ranks are affected and both are fixed; the folder the row points at is
+  now the ordinally first rather than whichever the grouping happened to yield, so it is the
+  same on every run.
+
 ## [2.1.0] - 2026-09-18
 
 The first numbered release since 1.6.0 on 2026-08-23. Everything below had piled up behind a

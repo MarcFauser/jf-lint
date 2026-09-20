@@ -252,16 +252,29 @@ public static class PerEpisodeFolderScan
 
         var rows = seasons
             .GroupBy(s => s.Series ?? string.Empty, StringComparer.Ordinal)
-            .Select(g => new Row
+            .Select(g =>
             {
-                // The season's id, because that is what the route hands back and it opens the
-                // folder Jellyfin actually made. There is no series id in the shared DTO.
-                ItemId = g.First().Id ?? string.Empty,
-                Series = g.Key,
-                Finding = lang.T("TabFlattenFinding", g.Count()),
-                JellyfinFolder = Parent(g.First().Path),
-                Rank = 0,
-                SortKey = SortKey(g.Count())
+                // Ordered rather than g.First(): this row's count is the SUM over these folders,
+                // so which one it points at must not depend on enumeration order, and the others
+                // have to read in an order the eye can follow - S02 before S03.
+                var ordered = g.OrderBy(s => Parent(s.Path), StringComparer.Ordinal).ToList();
+                var folders = ordered
+                    .Select(s => Parent(s.Path))
+                    .Distinct(StringComparer.Ordinal)
+                    .ToList();
+
+                return new Row
+                {
+                    // The season's id, because that is what the route hands back and it opens
+                    // the folder Jellyfin actually made. There is no series id in the shared DTO.
+                    ItemId = ordered[0].Id ?? string.Empty,
+                    Series = g.Key,
+                    Finding = lang.T("TabFlattenFinding", g.Count()),
+                    JellyfinFolder = folders[0],
+                    MoreFolders = folders.Skip(1).ToList(),
+                    Rank = 0,
+                    SortKey = SortKey(g.Count())
+                };
             })
             .ToList();
 
@@ -276,16 +289,21 @@ public static class PerEpisodeFolderScan
             .GroupBy(
                 r => string.IsNullOrWhiteSpace(r.Series) ? Leaf(r.Folder) : r.Series!,
                 StringComparer.Ordinal)
-            .Select(g => new Row
+            .Select(g =>
             {
-                Series = g.Key,
-                Finding = lang.T("TabFlattenFinding", g.Sum(r => r.Folders)),
+                var ordered = g.OrderBy(r => r.Folder, StringComparer.Ordinal).ToList();
+                return new Row
+                {
+                    Series = g.Key,
+                    Finding = lang.T("TabFlattenFinding", ordered.Sum(r => r.Folders)),
 
-                // The release folder itself: unlike a season item, that IS where the work
-                // starts, and its parent is only the resolution folder.
-                JellyfinFolder = g.First().Folder,
-                Rank = 1,
-                SortKey = SortKey(g.Sum(r => r.Folders))
+                    // The release folder itself: unlike a season item, that IS where the work
+                    // starts, and its parent is only the resolution folder.
+                    JellyfinFolder = ordered[0].Folder,
+                    MoreFolders = ordered.Skip(1).Select(r => r.Folder).ToList(),
+                    Rank = 1,
+                    SortKey = SortKey(ordered.Sum(r => r.Folders))
+                };
             }));
 
         var brokenCount = rows.Count(r => r.Rank == 0);

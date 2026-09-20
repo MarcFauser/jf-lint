@@ -150,6 +150,18 @@ public sealed class Row : IScanRow
     public string JellyfinFolder { get; set; } = string.Empty;
 
     /// <summary>
+    /// Gets or sets the further paths this row's number counts, beyond <see cref="JellyfinFolder"/>.
+    /// </summary>
+    /// <remarks>
+    /// Empty on every row whose finding is about one folder, which is most of them. A row that
+    /// rolls several folders up - one series, several release folders - states their SUM, and a
+    /// sum next to a single path is a plausible number about a folder that does not hold that
+    /// many. The grid still shows the first; the diagnosis prints all of them, so the reader can
+    /// see what the number was added up from.
+    /// </remarks>
+    public IReadOnlyList<string> MoreFolders { get; set; } = [];
+
+    /// <summary>
     /// Gets or sets what a "checked &amp; OK" decision about this row is filed under.
     /// </summary>
     /// <remarks>

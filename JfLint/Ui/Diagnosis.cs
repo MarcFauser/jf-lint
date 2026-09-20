@@ -247,19 +247,52 @@ public static class Diagnosis
             return text.ToString();
         }
 
-        text.AppendLine();
-        text.Append("Path    : " + row.JellyfinFolder);
+        PathPair(text, "Path", row.JellyfinFolder, context);
 
-        // Only when it is not already a Windows path. The disk-based checks produce those,
-        // and printing the same string twice under two headings reads as a mapping failure.
-        if (!IsWindowsPath(row.JellyfinFolder))
+        // Every folder the finding's number was added up from, not only the first. A row that
+        // rolls several release folders into one series states their SUM; with a single path
+        // under it, the reader opens that folder, counts something else, and the tool looks
+        // wrong about both. Numbered from 2 because the first pair is the row's own path.
+        var n = 2;
+        foreach (var more in row.MoreFolders)
         {
-            text.AppendLine();
-            text.Append("Windows : " + (context.ToWindowsPath(row.JellyfinFolder) ?? "(no path mapping)"));
+            PathPair(text, "Path" + n.ToString(CultureInfo.InvariantCulture), more, context);
+            n++;
         }
 
         return text.ToString();
     }
+
+    /// <summary>Appends one path and, unless it already is one, its Windows translation.</summary>
+    /// <param name="text">The diagnosis being built.</param>
+    /// <param name="label">The field name, without padding or colon.</param>
+    /// <param name="path">The path as Jellyfin stores it.</param>
+    /// <param name="context">The window's path mapping.</param>
+    private static void PathPair(StringBuilder text, string label, string path, DiagnosisContext context)
+    {
+        text.AppendLine();
+        text.Append(Field(label) + path);
+
+        // Only when it is not already a Windows path. The disk-based checks produce those,
+        // and printing the same string twice under two headings reads as a mapping failure.
+        if (IsWindowsPath(path))
+        {
+            return;
+        }
+
+        text.AppendLine();
+        text.Append(Field("Windows") + (context.ToWindowsPath(path) ?? "(no path mapping)"));
+    }
+
+    /// <summary>The field name padded so every colon in a block sits in one column.</summary>
+    /// <param name="name">The field name.</param>
+    /// <returns>The name, padded, with its colon.</returns>
+    /// <remarks>
+    /// Eight is what the existing labels already use - <c>Path</c> and <c>Windows</c> were
+    /// written out with their spaces. Computed here because <c>Path10</c> is longer than both
+    /// and would otherwise push its colon out of line without anyone editing this file.
+    /// </remarks>
+    private static string Field(string name) => name.PadRight(8) + ": ";
 
     private static string Extra(ExtraRow row, DiagnosisContext context)
     {

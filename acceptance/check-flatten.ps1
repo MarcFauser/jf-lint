@@ -157,11 +157,16 @@ $quiet = Tally $route.Rows 1
 # made-up case rather than lowered again: a floor of 0 cannot fail." That is the block below;
 # the live number is reported here and judged nowhere.
 #
-# Rank 1 is the structure on disk and does not move unless somebody flattens folders, so its
-# floor stays where it was and keeps its meaning.
+# Rank 1 kept its floor that day, on the reasoning that "the structure on disk does not move
+# unless somebody flattens folders". True, and beside the point: flattening folders is what this
+# tab is FOR, and it has been going on ever since - 2026-09-19 sixty-six releases, 2026-09-20 ten
+# more. The floor of 50/2000 came due on 2026-09-20 at 36 series / 1,347 folders, for the one
+# reason a check must never go red. It is the same bet on a defect as rank 0, one day slower.
+#
+# So both are reported and neither is judged. What judges the rule is the invented library below,
+# which nobody can tidy away.
 '  rank 0, Jellyfin got it wrong : {0,3} series, {1,4} folders   (reported, no floor)' -f $loud.Series, $loud.Folders
-'  rank 1, merely untidy         : {0,3} series, {1,4} folders   {2}' -f $quiet.Series, $quiet.Folders,
-    $(if ($quiet.Series -ge 50 -and $quiet.Folders -ge 2000) { 'OK' } else { '!! at least 50 series and 2000 folders expected' })
+'  rank 1, merely untidy         : {0,3} series, {1,4} folders   (reported, no floor)' -f $quiet.Series, $quiet.Folders
 
 ''
 '--- the two ranks on an invented library ---'
@@ -196,18 +201,30 @@ $synthetic = {
     $listOpen = [System.Type]::GetType('System.Collections.Generic.List`1')
 
     $seasons = [Activator]::CreateInstance($listOpen.MakeGenericType($candType))
+    # Two seasons in ONE release, then a third in a SECOND - so the row has to list the second
+    # folder AND must not list the first one twice.
     $null = $seasons.Add([Activator]::CreateInstance($candType, @('Erfundene Serie', 'Season 1', '/m/Erfundene.S01.Release/Season 1', 'id-1')))
     $null = $seasons.Add([Activator]::CreateInstance($candType, @('Erfundene Serie', 'Season 2', '/m/Erfundene.S01.Release/Season 2', 'id-2')))
+    $null = $seasons.Add([Activator]::CreateInstance($candType, @('Erfundene Serie', 'Season 3', '/m/Erfundene.S02.Release/Season 3', 'id-3')))
 
     $releases = [Activator]::CreateInstance($listOpen.MakeGenericType($relType))
     # The same folder the broken season sits in - must NOT be reported a second time.
     $null = $releases.Add([Activator]::CreateInstance($relType, @('Erfundene Serie', '/m/Erfundene.S01.Release', [int]9)))
+    # TWO releases of one series - the ordinary case for a show with several seasons. They are
+    # one row, because the tab is a per-series overview; but the row's number is their SUM, so
+    # it has to carry BOTH folders or the number stands next to a folder that does not hold it.
     $null = $releases.Add([Activator]::CreateInstance($relType, @('Andere Serie', '/m/Andere.S02.Release', [int]7)))
+    $null = $releases.Add([Activator]::CreateInstance($relType, @('Andere Serie', '/m/Andere.S03.Release', [int]4)))
 
     $lang = [JfLint.Session]::Open('en').Lang
     $out = @($finish.Invoke($null, @($seasons, $releases, $lang)))
     $out | Where-Object { -not $_.IsPlaceholder } | ForEach-Object {
-        [pscustomobject]@{ Rank = $_.Rank; Series = $_.Series; Folder = $_.JellyfinFolder; Finding = $_.Finding }
+        # More as a joined string: it crosses a runspace boundary, and a list that arrives as
+        # one wrapped object would compare equal to nothing without saying why.
+        [pscustomobject]@{
+            Rank = $_.Rank; Series = $_.Series; Folder = $_.JellyfinFolder; Finding = $_.Finding
+            More = (@($_.MoreFolders) -join ';')
+        }
     }
 }
 
@@ -224,8 +241,27 @@ $madeQuiet = @($made | Where-Object { $_.Rank -eq 1 })
 foreach ($m in $made) { '    rank {0}  {1,-16} {2}' -f $m.Rank, $m.Series, $m.Folder }
 '  a broken series reaches rank 0 : {0}' -f $(if ($madeLoud.Count -eq 1 -and $madeLoud[0].Series -eq 'Erfundene Serie') { 'OK' } else { '!! ' + $madeLoud.Count + ' row(s)' })
 '  its folder is the release      : {0}' -f $(if ($madeLoud.Count -eq 1 -and $madeLoud[0].Folder -eq '/m/Erfundene.S01.Release') { 'OK' } else { '!! ' + (($madeLoud | ForEach-Object { $_.Folder }) -join ', ') })
-'  an untidy release reaches rank 1: {0}' -f $(if ($madeQuiet.Count -eq 1 -and $madeQuiet[0].Series -eq 'Andere Serie') { 'OK' } else { '!! ' + (($madeQuiet | ForEach-Object { $_.Series }) -join ', ') })
+'  an untidy release reaches rank 1: {0}' -f $(if (@($madeQuiet | Where-Object { $_.Series -eq 'Andere Serie' }).Count -ge 1) { 'OK' } else { '!! ' + (($madeQuiet | ForEach-Object { $_.Series }) -join ', ') })
 '  and the broken one is NOT there : {0}' -f $(if (@($madeQuiet | Where-Object { $_.Series -eq 'Erfundene Serie' }).Count -eq 0) { 'OK' } else { '!! reported in both groups' })
+
+# Two releases of one series stay ONE row - the tab is a per-series overview and a reader
+# wants "this show is untidy" once. But the row's number is their SUM, and a sum next to a
+# single path is a plausible number about a folder that holds seven of eleven. So the row has
+# to carry every folder it added up; the diagnosis prints them as Path, Path2, Path3.
+$andere = @($madeQuiet | Where-Object { $_.Series -eq 'Andere Serie' })
+'  two releases = one summed row  : {0}' -f $(
+    if ($andere.Count -eq 1 -and $andere[0].Finding -match '\b11\b') { 'OK' }
+    else { '!! ' + (($andere | ForEach-Object { '{0} -> {1}' -f (Split-Path $_.Folder -Leaf), $_.Finding }) -join ' | ') })
+'  and it carries BOTH folders    : {0}' -f $(
+    if ($andere.Count -eq 1 -and $andere[0].Folder -eq '/m/Andere.S02.Release' -and
+        $andere[0].More -eq '/m/Andere.S03.Release') { 'OK' }
+    else { '!! ' + (($andere | ForEach-Object { '{0} + [{1}]' -f $_.Folder, $_.More }) -join ' | ') })
+
+# The same shape one group up, where the folders are the seasons' PARENTS: the second release
+# has to appear, and the first must not appear twice just because two seasons sit in it.
+'  rank 0 lists the 2nd release   : {0}' -f $(
+    if ($madeLoud.Count -eq 1 -and $madeLoud[0].More -eq '/m/Erfundene.S02.Release') { 'OK' }
+    else { '!! ' + (($madeLoud | ForEach-Object { '{0} + [{1}]' -f $_.Folder, $_.More }) -join ' | ') })
 
 # The one that breaks quietly: a series must be in exactly ONE group. The rank 0 releases
 # have the structure as well, so they are excluded from rank 1 by hand - and nothing else
