@@ -27,6 +27,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The PowerShell half of five scans still asked Jellyfin 12 the way Jellyfin 10 answered. A
+  user-less query that includes movies gets 204 collection folders handed to it in place of
+  678 films, whose paths point into Jellyfin's own data directory. `/Items/Counts` settles
+  which is true - 2,345 movies and 1,674 series - and only a query that is user-less for
+  series and either user-scoped or `collapseBoxSetItems=false` for movies matches both.
+  Each site now mirrors whatever its C# counterpart does, because the two commits that fixed
+  the C# side chose differently and for good reasons: `mismatch`, `noid` and `duplicates`
+  pass a user for the movie half (a user on the series half would collapse 1,674 rows to 533
+  and hide the split across release folders that those tabs are about), while the orphaned-
+  extras and stale-path queries take the flag. `check-csharp-batch mismatch` had reported 61
+  rows against 72 since 2026-09-10 and is identical row by row again.
+  - `noid` was green throughout, and by luck: of the 678 hidden films not one lacks a
+    provider id, so the tab could not notice. Measured, with 5 visible films without one as
+    the control.
+
 - The flatten tab rolls a series' release folders into one row and states their SUM, but the
   diagnosis (Ctrl+D) named only the first folder. "18 episode folders instead of files" next to
   a release that holds ten is a plausible number about the wrong place. The diagnosis now lists

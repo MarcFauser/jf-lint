@@ -3665,7 +3665,11 @@ function Show-MissingWpf
             {
                 $owners = @()
                 try {
-                    $owners = @((Invoke-RestMethod -Uri "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Series,Movie&Fields=Path&EnableImages=false&Limit=100000" -Headers $headers -ErrorAction Stop).Items | Where-Object { $_.Path })
+                    # collapseBoxSetItems=false, mirroring OrphanedExtrasScan. Without it a
+                    # user-less query that includes movies gets 204 collection folders in
+                    # place of 678 films - and an owner that never arrives cannot claim its
+                    # extra, so the extra is reported as orphaned when it is not.
+                    $owners = @((Invoke-RestMethod -Uri "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Series,Movie&Fields=Path&EnableImages=false&Limit=100000&collapseBoxSetItems=false" -Headers $headers -ErrorAction Stop).Items | Where-Object { $_.Path })
                 } catch { }
                 $sfCache  = @{}
                 $attached = [System.Collections.Generic.HashSet[string]]::new()
@@ -3797,9 +3801,34 @@ function Show-MissingWpf
                 if ($a.Length -ge $b.Length) { $a.Contains($b) } else { $b.Contains($a) }
             }
 
+            # Series without a user context, movies WITH one - on Jellyfin 12 the two cannot
+            # share a query, because dropping the user pulls them in opposite directions.
+            # Measured server-wide 2026-09-20: Series 1674 either way, but Movie 1667 without
+            # a user against 2345 with. The 678 missing films are replaced by 204 BoxSet
+            # folders whose Path points into Jellyfin's own data directory, so every one of
+            # them would land here as a folder that disagrees with its name.
+            # /Items/Counts settles which is true: MovieCount 2345, SeriesCount 1674 - and
+            # only the split matches BOTH. A user on the series half would not: it collapses
+            # them to 533 and hides exactly the SPLIT across release folders that comparing a
+            # folder against a name is about.
+            #
+            # The C# half was split for this on 2026-09-10 (05e9efc) and this one was not, so
+            # check-csharp-batch reported 61 rows against 72 for ten days.
+            $fetch = {
+                param($type, $user)
+                $q = "$ServerUrl/Items?Recursive=true&IncludeItemTypes=$type" +
+                     "&Fields=Path,OriginalTitle&EnableImages=false&Limit=100000"
+                if ($user) { $q += "&userId=$user" }
+                # Assigned before @(): Invoke-RestMethod hands a JSON array along as ONE
+                # object, so the wrapper would wrap it a second time instead of unwrapping -
+                # .Count 1 over hundreds of rows, and every guard on "> 0" stays green.
+                $r = Invoke-RestMethod -Uri $q -Headers $headers -ErrorAction Stop
+                @($r.Items)
+            }
             $items = @()
             try {
-                $items = @((Invoke-RestMethod -Uri "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Series,Movie&Fields=Path,OriginalTitle&EnableImages=false&Limit=100000" -Headers $headers -ErrorAction Stop).Items | Where-Object { $_.Path -and $_.Name })
+                $items = @(@(& $fetch 'Series' $null) + @(& $fetch 'Movie' $UserId) |
+                    Where-Object { $_.Path -and $_.Name })
             } catch { }
             # id -> user-scoped (UI) name, for the comparison column. Merged series collapse
             # under a userId, so only survivors/movies get an entry; others stay blank.
@@ -3896,9 +3925,24 @@ function Show-MissingWpf
 
             # No userId - deliberately, exactly like the mismatch scan: merged and orphaned
             # entries stay visible that way, and those are the ones worth seeing here.
+            # Split for the same reason as the mismatch tab, and mirroring NoProviderIdScan:
+            # without a user this loses 678 films and gains 204 BoxSet folders. Here the cost
+            # is worse than a wrong row - a film that never arrives cannot be reported as
+            # having no provider id, so the tab would be quietly short.
+            $fetch = {
+                param($type, $user)
+                $q = "$ServerUrl/Items?Recursive=true&IncludeItemTypes=$type" +
+                     "&Fields=Path,ProviderIds,ProductionYear&EnableImages=false&Limit=100000"
+                if ($user) { $q += "&userId=$user" }
+                # Assigned before @() - see the mismatch scan for what the wrapper does to a
+                # response that Invoke-RestMethod hands along as one object.
+                $r = Invoke-RestMethod -Uri $q -Headers $headers -ErrorAction Stop
+                @($r.Items)
+            }
             $items = @()
             try {
-                $items = @((Invoke-RestMethod -Uri "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Series,Movie&Fields=Path,ProviderIds,ProductionYear&EnableImages=false&Limit=100000" -Headers $headers -ErrorAction Stop).Items | Where-Object { $_.Path -and $_.Name })
+                $items = @(@(& $fetch 'Series' $null) + @(& $fetch 'Movie' $UserId) |
+                    Where-Object { $_.Path -and $_.Name })
             } catch { }
             $State.Total = [Math]::Max($items.Count, 1)
             $State.Done = 0
@@ -4647,7 +4691,11 @@ function Show-MissingWpf
             # without them the scan reported the dead series but not the twelve dead folders
             # under it - which is what made the removal fail. Measured 2026-08-01 on one
             # stale series: 1 item found without 'Folder', 13 with it.
-            $response = Invoke-RestMethod -Uri "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Series,Season,Episode,Movie,Folder&Fields=Path&Limit=200000" -Headers $headers -ErrorAction Stop
+            # collapseBoxSetItems=false, mirroring StalePathScan. Without it 678 films are
+            # replaced by 204 collection folders whose Path points into Jellyfin's own data
+            # directory - which is not a media folder, so each would be judged against a disk
+            # location it never had.
+            $response = Invoke-RestMethod -Uri "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Series,Season,Episode,Movie,Folder&Fields=Path&Limit=200000&collapseBoxSetItems=false" -Headers $headers -ErrorAction Stop
             # Items without a path are virtual provider entries (the "missing episodes" the
             # first tab is about). They cannot be stale - there is nothing to be stale.
             $items = @($response.Items | Where-Object {
@@ -5032,7 +5080,15 @@ function Show-MissingWpf
             if (-not $found.ContainsKey('DuplicateMovie'))
             {
                 $State.Phase = $Lang.PhaseRows
-                $mv = @((Invoke-RestMethod -Uri "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Movie&Fields=Path,ProviderIds,Width,Height&EnableImages=false&Limit=200000" -Headers $headers).Items)
+                # With a user, mirroring DuplicatesScan.MoviesOverHttp. Without one the query
+                # answers with 1667 films instead of 2345 and 204 BoxSet folders in their
+                # place - and a duplicate needs BOTH copies present to be seen at all, so the
+                # loss is squared: the C# side measured 45 identity groups instead of 101 and
+                # 92 films instead of 216 before it was corrected.
+                $dupQuery = "$ServerUrl/Items?Recursive=true&IncludeItemTypes=Movie&Fields=Path,ProviderIds,Width,Height&EnableImages=false&Limit=200000"
+                if ($UserId) { $dupQuery += "&userId=$UserId" }
+                $dupResponse = Invoke-RestMethod -Uri $dupQuery -Headers $headers
+                $mv = @($dupResponse.Items)
                 $mv = & $fill $mv @('Id', 'Name', 'Path', 'ProductionYear', 'ProviderIds', 'Width', 'Height')
                 $real = @($mv | Where-Object { $_.Path })
                 $key = {
