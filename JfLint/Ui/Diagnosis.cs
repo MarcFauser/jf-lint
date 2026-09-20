@@ -247,16 +247,16 @@ public static class Diagnosis
             return text.ToString();
         }
 
-        PathPair(text, "Path", row.JellyfinFolder, context);
+        PathPair(text, string.Empty, row.JellyfinFolder, context);
 
         // Every folder the finding's number was added up from, not only the first. A row that
         // rolls several release folders into one series states their SUM; with a single path
         // under it, the reader opens that folder, counts something else, and the tool looks
-        // wrong about both. Numbered from 2 because the first pair is the row's own path.
+        // wrong about both. Numbered from 2 because the first pair carries no index.
         var n = 2;
         foreach (var more in row.MoreFolders)
         {
-            PathPair(text, "Path" + n.ToString(CultureInfo.InvariantCulture), more, context);
+            PathPair(text, n.ToString(CultureInfo.InvariantCulture), more, context);
             n++;
         }
 
@@ -265,13 +265,20 @@ public static class Diagnosis
 
     /// <summary>Appends one path and, unless it already is one, its Windows translation.</summary>
     /// <param name="text">The diagnosis being built.</param>
-    /// <param name="label">The field name, without padding or colon.</param>
+    /// <param name="index">The pair's number as text, or empty for the first pair.</param>
     /// <param name="path">The path as Jellyfin stores it.</param>
     /// <param name="context">The window's path mapping.</param>
-    private static void PathPair(StringBuilder text, string label, string path, DiagnosisContext context)
+    /// <remarks>
+    /// BOTH labels carry the index, or neither does. Numbering only the path - Path, Path2,
+    /// Path3 above an unchanging Windows - reads as though the Windows line belonged to the
+    /// block rather than to the path directly above it, which is the one thing these pairs
+    /// exist to make obvious. The first pair stays bare because most rows have exactly one
+    /// folder, and a lone "Path1" promises a "Path2" that never comes.
+    /// </remarks>
+    private static void PathPair(StringBuilder text, string index, string path, DiagnosisContext context)
     {
         text.AppendLine();
-        text.Append(Field(label) + path);
+        text.Append(Field("Path" + index) + path);
 
         // Only when it is not already a Windows path. The disk-based checks produce those,
         // and printing the same string twice under two headings reads as a mapping failure.
@@ -281,7 +288,7 @@ public static class Diagnosis
         }
 
         text.AppendLine();
-        text.Append(Field("Windows") + (context.ToWindowsPath(path) ?? "(no path mapping)"));
+        text.Append(Field("Windows" + index) + (context.ToWindowsPath(path) ?? "(no path mapping)"));
     }
 
     /// <summary>The field name padded so every colon in a block sits in one column.</summary>

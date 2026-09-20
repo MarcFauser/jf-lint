@@ -59,6 +59,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `Windows` line. Both ranks are affected and both are fixed; the folder the row points at is
   now the ordinally first rather than whichever the grouping happened to yield, so it is the
   same on every run.
+  - Both labels of a pair carry the index, or neither does: `Path` / `Windows`, then `Path2` /
+    `Windows2`. The first shipped version numbered only the path and left every Windows line
+    unnumbered, which reads as though the translation belonged to the block rather than to the
+    path directly above it — the one thing the pairs exist to make obvious. The first pair
+    stays bare, because most rows have a single folder and a lone `Path1` promises a `Path2`
+    that never comes.
 
 ## [2.1.0] - 2026-09-18
 
