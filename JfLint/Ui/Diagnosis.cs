@@ -207,9 +207,13 @@ public static class Diagnosis
         text.AppendLine("File     : " + row.File);
         text.AppendLine("Title    : " + row.Title);
 
-        // Both numbers empty IS the finding: Jellyfin derives season and episode from the file
-        // name, so what this tab reports is a naming pattern it could not read.
-        text.AppendLine("Numbers  : season=(none)  episode=" + row.EpisodeLabel);
+        // Jellyfin derives season and episode from the file name, so what this tab reports is
+        // a naming pattern it could not read. Only the episode is measured: the tab SELECTS on
+        // a missing season, so that half is a constant. Printed bare it sat next to a real
+        // value and read exactly like one - and a reader who takes it for a measurement
+        // concludes the file name was unreadable when the episode number may be right there.
+        text.AppendLine(
+            "Numbers  : season=(none - this tab selects on that)  episode=" + row.EpisodeLabel);
         text.AppendLine("Windows  : " + (windows ?? "(no path mapping)"));
         text.AppendLine("Jellyfin : " + serverFolder);
         text.AppendLine("SeriesIds: " + ProviderIds(series));

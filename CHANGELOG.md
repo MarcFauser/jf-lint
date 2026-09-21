@@ -56,6 +56,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   agree on which part they are, since a silent swap there would exchange two halves of an
   episode with nothing downstream able to notice.
 
+### Changed
+
+- The "Episode without season" diagnosis printed `season=(none)` as though it had been
+  measured. It never was: the tab selects on a missing season, so that half is a constant
+  sitting next to `episode=`, which is a real value - and the two read exactly alike. A
+  reader who takes it for a measurement concludes Jellyfin could not parse the file name at
+  all, when the episode number may be right there. It now says
+  `season=(none - this tab selects on that)`, in both halves of the tool, and the comment
+  above it no longer claims both numbers were parsed.
+
+  Noticed while checking a Kyle XY report that turned out to be stale: the ten rows were
+  items Jellyfin had created but not yet assigned, minutes after the release was flattened.
+  Re-running the tab's own query afterwards returned zero rows server-wide, with an injected
+  season-less item as a positive control to show the filter was still sharp.
+
 ### Fixed
 
 - The PowerShell half of five scans still asked Jellyfin 12 the way Jellyfin 10 answered. A

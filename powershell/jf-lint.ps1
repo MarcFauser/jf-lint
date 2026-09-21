@@ -2077,8 +2077,12 @@ function Show-MissingWpf
         }
         # Tab 2 rows: a present episode Jellyfin could not put in a season. Jellyfin derives
         # season/episode from the FILE NAME, so what matters here is how the files are named -
-        # hence the file, the parsed numbers (both empty is the whole problem), how many files
-        # of the series are affected and a few sibling names to show the naming pattern.
+        # hence the file, the parsed numbers, how many files of the series are affected and a
+        # few sibling names to show the naming pattern.
+        #
+        # Of those numbers only the EPISODE is measured. The tab selects on a missing season,
+        # so that half is a constant; printed bare it sat beside a real value and read exactly
+        # like one.
         function Get-EpisodeDiagnosis($row, $libs)
         {
             if (-not $row) { return $null }
@@ -2094,7 +2098,7 @@ function Show-MissingWpf
             $lines.Add(('[Episode without season] Series: {0} ({1} file(s) affected)' -f $row.Series, $row.SeriesCount))
             $lines.Add(('File     : {0}' -f $row.File))
             $lines.Add(('Title    : {0}' -f $row.Title))
-            $lines.Add(('Numbers  : season=(none)  episode={0}' -f $row.EpisodeLabel))
+            $lines.Add(('Numbers  : season=(none - this tab selects on that)  episode={0}' -f $row.EpisodeLabel))
             $lines.Add(('Windows  : {0}' -f $(if ($win) { $win } else { '(no path mapping)' })))
             $lines.Add(('Jellyfin : {0}' -f $serverFolder))
             $sIdText = if ($series -and $series.ProviderIds) { (($series.ProviderIds.PSObject.Properties | ForEach-Object { '{0}={1}' -f $_.Name, $_.Value }) -join ', ') } else { '' }
