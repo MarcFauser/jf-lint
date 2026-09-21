@@ -27,6 +27,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `Flatten-EpisodeFolders.ps1` leaves two kinds of folder alone instead of refusing on
+  them, and reports both rather than skipping silently - "left alone" and "was not there"
+  must not look the same.
+
+  A folder holding a `.ignore` file is the user's own marker: the folder NAME carries the
+  note (`# S01E08 (und evtl. weitere) bei Disney+ geschnitten!`) and the empty `.ignore`
+  keeps Jellyfin out. Measured on the server: 0 items under two such folders, against 43
+  as a positive control for the release they sit in.
+
+  A folder from Jellyfin's extras list is the server's own business. The list is not
+  invented here, it is `ExtraRuleType.DirectoryName` - compared case-insensitively but
+  otherwise exactly: `trailers backdrops theme-music behind the scenes deleted scenes
+  interviews scenes samples shorts featurettes extras extra other clips`. Gargoyles S01
+  carries a `theme-music` folder with a theme track; serverwide there are 498 of those.
+
+  Both refusals were correct as far as they went - the folders hold no video, and that is
+  what the guard tests. They were also guaranteed to return with the next release, because
+  nothing about them is going to change. The guard against a genuinely broken episode
+  folder is untouched and still refuses exactly as before.
+
 - `Flatten-EpisodeFolders.ps1` learned `-MultiPart`, for one episode spread over several
   files - a two-parter the catalogue lists under a single number. Until now the script
   refused those outright: its guard counts every video as its own claim on an episode

@@ -329,7 +329,19 @@ $seasonsUsed = [System.Collections.Generic.HashSet[int]]::new()
 $plan     = [System.Collections.Generic.List[object]]::new()
 $claims   = [System.Collections.Generic.List[object]]::new()
 $skipped  = [System.Collections.Generic.List[string]]::new()
+$ignored  = [System.Collections.Generic.List[string]]::new()
+$extraDir = [System.Collections.Generic.List[string]]::new()
 $problems = [System.Collections.Generic.List[string]]::new()
+
+# Jellyfin recognises extras ONLY by these folder names - ExtraRuleType.DirectoryName,
+# compared case-insensitively but otherwise exactly. They hold no episode and never did;
+# refusing on them means refusing on a folder the server itself treats as special.
+# Source: jellyfin-mediathek skill, chapter jellyfin-dateinamen.
+$jellyfinExtraFolders = @(
+    'trailers', 'backdrops', 'theme-music', 'behind the scenes', 'deleted scenes',
+    'interviews', 'scenes', 'samples', 'shorts', 'featurettes', 'extras', 'extra',
+    'other', 'clips'
+)
 
 # A multi-part episode needs one decision a single folder cannot make: all its files must
 # share ONE stack key, so whatever title ends up in the name has to be identical across
@@ -430,6 +442,23 @@ if ($partSet.Count -gt 0)
 
 foreach ($dir in $dirs)
 {
+    # A folder carrying an .ignore file is not ours to touch. The user marks notes to himself
+    # that way - the folder NAME is the note ("# S01E08 bei Disney+ geschnitten!") and the
+    # empty .ignore keeps Jellyfin out of it. Without this the run refuses on a folder that
+    # holds no video and is not supposed to, and the refusal returns with every new release.
+    if (Test-Path -LiteralPath (Join-Path $dir.FullName '.ignore'))
+    {
+        $ignored.Add($dir.Name)
+        continue
+    }
+
+    # An extras folder is the server's own business, not a broken episode folder.
+    if ($jellyfinExtraFolders -contains $dir.Name.ToLowerInvariant())
+    {
+        $extraDir.Add($dir.Name)
+        continue
+    }
+
     $m = [regex]::Match($dir.Name, '(?i)(?<![a-z])(?:S\d{2})?E(\d{2,3})(?![\d])')
     if (-not $m.Success)
     {
@@ -823,6 +852,19 @@ if ($skipped.Count -gt 0)
 {
     Write-Host 'Skipped (no episode number - specials/OVAs belong in their own S00 folder):' -ForegroundColor Yellow
     $skipped | ForEach-Object { "    $_" }
+}
+
+# Reported, not silent: "left alone" and "was not there" must not look the same.
+if ($ignored.Count -gt 0)
+{
+    Write-Host 'Left alone (.ignore present - your own marker folders):' -ForegroundColor Yellow
+    $ignored | ForEach-Object { "    $_" }
+}
+
+if ($extraDir.Count -gt 0)
+{
+    Write-Host "Left alone (Jellyfin extras folder - the server reads these itself):" -ForegroundColor Yellow
+    $extraDir | ForEach-Object { "    $_" }
 }
 
 if ($problems.Count -gt 0)
