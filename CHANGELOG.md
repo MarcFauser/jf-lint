@@ -25,6 +25,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `Flatten-EpisodeFolders.ps1` learned `-MultiPart`, for one episode spread over several
+  files - a two-parter the catalogue lists under a single number. Until now the script
+  refused those outright: its guard counts every video as its own claim on an episode
+  number, and two claims on one number stopped the whole run. That guard was built against
+  two *different* episodes landing on one number and is worth keeping, so the part number
+  simply joins its key. Everything else keeps part 0 and groups exactly as before; two
+  parts carrying the same number still collide.
+
+  Jellyfin has supported this since long before it was documented - a maintainer called it
+  impossible in jellyfin/jellyfin#8750 in 2022 before a user found the feature and wrote
+  the missing docs. Measured against v12.1: `MovieResolver` dispatches `tvshows` to
+  `ResolveVideos<Episode>`, which sets `AdditionalParts` for episodes exactly as for
+  movies, and `StackResolver` runs before the version grouping, so a stack wins over the
+  alternate-version merge. The stacking rule wants the marker LAST, after every release
+  tag, so `…-1080p-part1.mkv` stacks while `…-part1-1080p.mkv` does not.
+
+  Two things the naive version got wrong, both caught by deliberately breaking the guards
+  on synthetic releases: the file's own marker (`…s02e06a`) has to be cut out with the
+  token, or it ends up glued to the title as `…Der.Wurma-1080p`; and the title has to be
+  decided once for the whole episode, because the parts must share a stack key character
+  for character. Parts that agree on a title keep it; parts that differ get both, joined in
+  part order - the provider lists such an episode the same way. Folder and file must agree
+  on which part they are, since a silent swap there would exchange two halves of an episode
+  with nothing downstream able to notice.
+
 ### Fixed
 
 - The PowerShell half of five scans still asked Jellyfin 12 the way Jellyfin 10 answered. A

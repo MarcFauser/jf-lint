@@ -41,6 +41,22 @@
     A key that matches no episode folder refuses the whole run; a typo there would otherwise
     look like a clean run that quietly left one episode behind.
 
+.PARAMETER MultiPart
+    Episode numbers that are ONE episode spread over several files - a two-parter the
+    catalogue lists under a single number, as -MultiPart 6. Their folders must each carry a
+    "Teil N" / "Part N", and every file a matching marker right behind the episode token
+    ("...s02e06a"). The parts are then named "...-partN" with the marker LAST, which is what
+    Jellyfin's stacking rule requires, and they end up as one entry with additional parts.
+
+    Never guessed, because two videos on one episode number are far more often a mistake
+    than a two-parter - that refusal stays exactly as sharp as it was.
+
+    All parts must share one stack key character for character, so the title is decided once
+    for the whole episode: if every part carries the same one it is used, and if they differ
+    they are joined in part order - "Teil.1.Der.Wurm" plus "Teil.2.Brennendes.Inferno"
+    becomes "Der.Wurm.Brennendes.Inferno" on both files. Nothing is composed that was not in
+    the folder names; the provider lists such an episode the same way.
+
 .PARAMETER Apply
     Actually move files. Without it the script only prints the plan.
 
@@ -51,6 +67,7 @@
 .EXAMPLE
     .\Flatten-EpisodeFolders.ps1 -Path '\\server\share\Show.S02.German...'
     .\Flatten-EpisodeFolders.ps1 -Path '...' -Apply
+    .\Flatten-EpisodeFolders.ps1 -Path '...' -MultiPart 6 -Apply
     .\Flatten-EpisodeFolders.ps1 -Undo '.\tmp\flatten-Show.S02...-20260802-011530.json'
 
 .NOTES
@@ -68,6 +85,9 @@ param(
 
     [Parameter(ParameterSetName = 'Flatten')]
     [hashtable]$SeasonMap,
+
+    [Parameter(ParameterSetName = 'Flatten')]
+    [int[]]$MultiPart,
 
     [Parameter(ParameterSetName = 'Flatten')]
     [switch]$Apply,
@@ -146,6 +166,30 @@ function Get-EpisodeTitle([string]$folderName, [int]$tokenEnd)
         if ($i -ge 0 -and $i -lt $cut) { $cut = $i }
     }
     return $rest.Substring(0, $cut).Trim('.')
+}
+
+# One episode spread over several FILES - a two-parter the catalogue lists under a single
+# number. Jellyfin stacks those into one entry carrying "additional parts", but only when
+# the files sit in ONE folder and differ solely by a trailing part marker. Measured against
+# v12.1 on 2026-09-21: Emby.Naming's VideoFileStackingRules accept cd|dvd|part|pt|disc|disk
+# plus a digit or a-d, and the marker must be the LAST thing before the extension - so
+# "…-part1-1080p.mkv" does NOT stack while "…-1080p-part1.mkv" does. Everything in front of
+# it is the stack key and has to match character for character across the parts.
+#
+# Opt-in through -MultiPart, never guessed. Two videos on one episode number are far more
+# often a mistake than a two-parter, and that refusal is worth keeping sharp.
+function Get-FolderPartNumber([string]$folderName)
+{
+    $m = [regex]::Match($folderName, '(?i)(?<![a-z])(?:Teil|Part|Pt)[. _-]*(\d+)(?![\d])')
+    if ($m.Success) { return [int]$m.Groups[1].Value }
+    return 0
+}
+
+function Get-TitleWithoutPart([string]$title, [int]$part)
+{
+    # "Teil.1.Der.Wurm" -> "Der.Wurm";  "Mit.den.eigenen.Waffen.Teil.1" -> "Mit.den.eigenen.Waffen"
+    $rx = '(?i)(?<![a-z])(?:Teil|Part|Pt)[. _-]*' + $part + '(?![\d])'
+    return ([regex]::Replace($title, $rx, '')).Trim('.', ' ', '-', '_')
 }
 
 function Get-SubtitleLanguage([System.IO.FileInfo]$file)
@@ -267,6 +311,56 @@ $claims   = [System.Collections.Generic.List[object]]::new()
 $skipped  = [System.Collections.Generic.List[string]]::new()
 $problems = [System.Collections.Generic.List[string]]::new()
 
+# A multi-part episode needs one decision a single folder cannot make: all its files must
+# share ONE stack key, so whatever title ends up in the name has to be identical across
+# every part. Each folder holds only its own half of it, so the title is decided here, once,
+# for all parts together - and only what is left after the part marker is dropped counts.
+#
+# Two cases, and neither invents anything:
+#   all parts agree ("Der.grosse.Fall.Teil.1" / ".Teil.2")   -> that one title
+#   they differ     ("Teil.1.Der.Wurm" / "Teil.2.Brennendes.Inferno")
+#                                                            -> both, joined in part order
+# The joined form is what the provider itself shows for such an episode - Scorpion S02E06
+# is listed as "(1) Der Wurm / (2) Brennendes Inferno" - so nothing is composed that was not
+# already in the folder names. Sorting by part number is what makes it reproducible; the
+# order Get-ChildItem happens to return is not a fact about the episode.
+$partSet   = [System.Collections.Generic.HashSet[int]]::new()
+$partTitle = @{}
+if ($MultiPart) { foreach ($e in $MultiPart) { $null = $partSet.Add($e) } }
+if ($partSet.Count -gt 0)
+{
+    $partsOf = @{}
+    foreach ($dir in $dirs)
+    {
+        $pm = [regex]::Match($dir.Name, '(?i)(?<![a-z])(?:S\d{2})?E(\d{2,3})(?![\d])')
+        if (-not $pm.Success) { continue }
+        $pe = [int]$pm.Groups[1].Value
+        if (-not $partSet.Contains($pe)) { continue }
+        $pn = Get-FolderPartNumber $dir.Name
+        if ($pn -eq 0) { $problems.Add("-MultiPart E${pe}: no 'Teil N'/'Part N' in folder: $($dir.Name)"); continue }
+        if (-not $partsOf.ContainsKey($pe)) { $partsOf[$pe] = [System.Collections.Generic.List[object]]::new() }
+        $partsOf[$pe].Add([pscustomobject]@{
+            Part  = $pn
+            Title = Get-TitleWithoutPart (Get-EpisodeTitle $dir.Name ($pm.Index + $pm.Length)) $pn })
+    }
+    # A lone part is not a stack - and silently flattening it would put a "-part1" on a file
+    # that has no sibling, which is worse than refusing.
+    foreach ($pe in @($partsOf.Keys))
+    {
+        $found = @($partsOf[$pe])
+        if ($found.Count -lt 2) { $problems.Add("-MultiPart E${pe}: only one part folder found"); continue }
+        $titles  = @($found | Sort-Object Part | ForEach-Object Title | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+        $distinct = @($titles | Sort-Object -Unique)
+        $partTitle[$pe] = switch ($distinct.Count)
+        {
+            0       { '' }
+            1       { $distinct[0] }
+            default { $titles -join '.' }
+        }
+    }
+    foreach ($pe in $partSet) { if (-not $partsOf.ContainsKey($pe)) { $problems.Add("-MultiPart E${pe}: no folder claims this episode") } }
+}
+
 foreach ($dir in $dirs)
 {
     $m = [regex]::Match($dir.Name, '(?i)(?<![a-z])(?:S\d{2})?E(\d{2,3})(?![\d])')
@@ -289,6 +383,17 @@ foreach ($dir in $dirs)
     # the file keeps its own name and only moves up a level. Refusing those would refuse the
     # easiest case of all.
     $title = Get-EpisodeTitle $dir.Name ($m.Index + $m.Length)
+
+    # For a part of a multi-part episode the title is not this folder's own - it is the one
+    # all parts agreed on above, which may well be empty. Taking the folder's title here
+    # would give each part a different stack key and undo the whole point.
+    $isPart = $partSet.Contains($epNo) -and $partTitle.ContainsKey($epNo)
+    $partNo = 0
+    if ($isPart)
+    {
+        $partNo = Get-FolderPartNumber $dir.Name
+        $title  = $partTitle[$epNo]
+    }
 
     $videos = @(Get-ChildItem -LiteralPath $dir.FullName -File | Where-Object Extension -in '.mkv', '.mp4', '.avi')
     if ($videos.Count -ne 1) { $problems.Add("expected 1 video in '$($dir.Name)', found $($videos.Count)"); continue }
@@ -327,6 +432,14 @@ foreach ($dir in $dirs)
             $problems.Add("no episode token in file: $($video.Name)"); continue
         }
 
+        # This branch takes the FOLDER name verbatim, and two part folders have two different
+        # names - so the parts could never share a stack key. Refuse instead of producing two
+        # entries that merely look renamed.
+        if ($isPart)
+        {
+            $problems.Add("-MultiPart E${epNo}: file has no episode token of its own: $($video.Name)"); continue
+        }
+
         # This branch takes the FOLDER name verbatim, and that name still carries the old
         # season and number - there is nothing here that could honour a remap.
         if ($targets.ContainsKey($epNo))
@@ -353,7 +466,31 @@ foreach ($dir in $dirs)
         # remaining eleven came from a group that names files "ind-storagewars-s01e01".
         # So "is there a title to add" is not a property of the FOLDER alone - it is
         # the difference between the two names.
-        $after    = $stem.Substring($t.Index + $t.Length).TrimStart('.')
+        # A part file carries a marker of its own right behind the episode token -
+        # "…s02e06a-1080p". It has to go, for two separate reasons: left in place it would
+        # end up between token and title ("…s02e06.Der.Wurma-1080p"), and it would keep the
+        # two names apart so they could never form a single stack.
+        $cutLen = $t.Length
+        if ($isPart)
+        {
+            $fm = [regex]::Match($stem.Substring($t.Index + $t.Length), '^[.\-_]?([a-d]|[1-9])(?![a-z0-9])')
+            if (-not $fm.Success)
+            {
+                $problems.Add("-MultiPart E${epNo}: no part marker behind the episode token: $($video.Name)"); continue
+            }
+            # Folder and file have to agree, exactly as they do for the episode number above -
+            # a file whose marker contradicts its folder is the one case where a silent rename
+            # would swap two halves of an episode, and nothing downstream could notice.
+            $mark   = $fm.Groups[1].Value.ToLowerInvariant()
+            $fileNo = if ($mark -cmatch '[a-d]') { [int][char]$mark - 96 } else { [int]$mark }
+            if ($fileNo -ne $partNo)
+            {
+                $problems.Add("-MultiPart E${epNo}: folder says part $partNo, file says $fileNo`: $($video.Name)"); continue
+            }
+            $cutLen += $fm.Length
+        }
+
+        $after    = $stem.Substring($t.Index + $cutLen).TrimStart('.')
         $hasTitle = -not [string]::IsNullOrWhiteSpace($title) -and
                     $after.StartsWith($title, [StringComparison]::OrdinalIgnoreCase)
         $nothingToAdd = [string]::IsNullOrWhiteSpace($title) -or $hasTitle
@@ -361,18 +498,22 @@ foreach ($dir in $dirs)
         # The whole match goes, including a redundant season marker like the "2." in
         # "…live.2.e05" - s02 already says it.
         $insert  = if ($nothingToAdd) { $token } else { "$token.$title" }
-        $newStem = $stem.Remove($t.Index, $t.Length).Insert($t.Index, $insert)
+        $newStem = $stem.Remove($t.Index, $cutLen).Insert($t.Index, $insert)
 
         # An unchanged name is only suspicious when there WAS something to add. Without a
         # title - or with one the file already has - the move up IS the whole change.
-        if ($newStem -eq $stem -and -not $nothingToAdd)
+        if ($newStem -eq $stem -and -not $nothingToAdd -and -not $isPart)
         {
             $problems.Add("rename would change nothing: $($video.Name)"); continue
         }
+
+        # Last of all, after every release tag: the stacking rule only fires when the marker
+        # is the final thing before the extension. "…-part1-1080p.mkv" does not stack.
+        if ($isPart) { $newStem = "$newStem-part$partNo" }
     }
 
     $plan.Add([pscustomobject]@{ From = $video.FullName; To = Join-Path $root "$newStem$($video.Extension)"; Size = $video.Length; Kind = 'video' })
-    $claims.Add([pscustomobject]@{ Season = $tgtSeason; Episode = $tgtEpNo; Name = $video.Name })
+    $claims.Add([pscustomobject]@{ Season = $tgtSeason; Episode = $tgtEpNo; Part = $partNo; Name = $video.Name })
 
     foreach ($file in Get-ChildItem -LiteralPath $dir.FullName -File | Where-Object { $_.FullName -ne $video.FullName })
     {
@@ -423,11 +564,16 @@ foreach ($dupe in @($plan | Group-Object To | Where-Object Count -gt 1)) { $prob
 # name, so the two files differ. Jellyfin still stacks them onto one episode, which is the
 # very thing this script exists to undo. Found on 2026-09-04 by deliberately mapping an
 # episode onto an occupied slot: the run reported success and planned two files on S01E01.
-foreach ($clash in @($claims | Group-Object { 'S{0:d2}E{1:d3}' -f $_.Season, $_.Episode } | Where-Object Count -gt 1))
+#
+# The part number joins the key so that -MultiPart, and only -MultiPart, can put two videos
+# on one episode. Everything else keeps Part = 0 and groups exactly as before, so the guard
+# is not one bit weaker than it was; two parts carrying the SAME number still collide.
+foreach ($clash in @($claims | Group-Object { 'S{0:d2}E{1:d3}P{2:d2}' -f $_.Season, $_.Episode, $_.Part } | Where-Object Count -gt 1))
 {
     # Grouped on a 3-digit key so 1 and 01 cannot drift apart; reported at the natural width.
     $first = @($clash.Group)[0]
-    $problems.Add(('two videos claim S{0:d2}E{1:d2}: ' -f $first.Season, $first.Episode) +
+    $where = if ($first.Part -gt 0) { ' part {0}' -f $first.Part } else { '' }
+    $problems.Add(('two videos claim S{0:d2}E{1:d2}{2}: ' -f $first.Season, $first.Episode, $where) +
                   (@($clash.Group | ForEach-Object Name) -join ', '))
 }
 foreach ($hit in @($plan | Where-Object { Test-Path -LiteralPath $_.To })) { $problems.Add("target exists: $(Split-Path $hit.To -Leaf)") }
