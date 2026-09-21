@@ -47,10 +47,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   on synthetic releases: the file's own marker (`…s02e06a`) has to be cut out with the
   token, or it ends up glued to the title as `…Der.Wurma-1080p`; and the title has to be
   decided once for the whole episode, because the parts must share a stack key character
-  for character. Parts that agree on a title keep it; parts that differ get both, joined in
-  part order - the provider lists such an episode the same way. Folder and file must agree
-  on which part they are, since a silent swap there would exchange two halves of an episode
-  with nothing downstream able to notice.
+  for character. Parts that agree on a title keep it; parts that differ get all of them,
+  numbered and separated in part order - "1.Der.Wurm.-.2.Brennendes.Inferno" - so the halves
+  stay readable as halves instead of blurring into one long title nobody can split again.
+  The provider lists such an episode the same way, as "(1) ... / (2) ...". Both the digits
+  and the dash were measured against the live server: the episode still resolves to S02E06
+  and keeps the provider's title, so neither upsets the episode parser. Folder and file must
+  agree on which part they are, since a silent swap there would exchange two halves of an
+  episode with nothing downstream able to notice.
 
 ### Fixed
 

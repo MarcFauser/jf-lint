@@ -53,9 +53,10 @@
 
     All parts must share one stack key character for character, so the title is decided once
     for the whole episode: if every part carries the same one it is used, and if they differ
-    they are joined in part order - "Teil.1.Der.Wurm" plus "Teil.2.Brennendes.Inferno"
-    becomes "Der.Wurm.Brennendes.Inferno" on both files. Nothing is composed that was not in
-    the folder names; the provider lists such an episode the same way.
+    they are numbered and joined in part order - "Teil.1.Der.Wurm" plus
+    "Teil.2.Brennendes.Inferno" becomes "1.Der.Wurm.-.2.Brennendes.Inferno" on both files, so
+    the two halves stay readable as two. Nothing is composed that was not in the folder
+    names; the provider lists such an episode the same way, as "(1) ... / (2) ...".
 
 .PARAMETER Apply
     Actually move files. Without it the script only prints the plan.
@@ -349,13 +350,18 @@ if ($partSet.Count -gt 0)
     {
         $found = @($partsOf[$pe])
         if ($found.Count -lt 2) { $problems.Add("-MultiPart E${pe}: only one part folder found"); continue }
-        $titles  = @($found | Sort-Object Part | ForEach-Object Title | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
-        $distinct = @($titles | Sort-Object -Unique)
+        $named    = @($found | Sort-Object Part | Where-Object { -not [string]::IsNullOrWhiteSpace($_.Title) })
+        $distinct = @($named | ForEach-Object Title | Sort-Object -Unique)
         $partTitle[$pe] = switch ($distinct.Count)
         {
             0       { '' }
             1       { $distinct[0] }
-            default { $titles -join '.' }
+            # Differing titles are numbered and separated, "1.Der.Wurm.-.2.Brennendes.Inferno",
+            # so the two halves stay readable as two. Run together they blur into one long
+            # title nobody can split again. Both forms were measured against the live server
+            # on 2026-09-21: the episode still resolves to S02E06 and keeps the provider's
+            # title, so neither the digits nor the dash upset the episode parser.
+            default { (@($named | ForEach-Object { '{0}.{1}' -f $_.Part, $_.Title }) -join '.-.') }
         }
     }
     foreach ($pe in $partSet) { if (-not $partsOf.ContainsKey($pe)) { $problems.Add("-MultiPart E${pe}: no folder claims this episode") } }
