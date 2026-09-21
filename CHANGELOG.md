@@ -43,6 +43,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   alternate-version merge. The stacking rule wants the marker LAST, after every release
   tag, so `…-1080p-part1.mkv` stacks while `…-part1-1080p.mkv` does not.
 
+  A split episode arrives in one of two shapes, and `-MultiPart` now handles both. **A** is
+  one folder per part with the marker in the folder name (`…S02E06.Teil.1.Der.Wurm…`), each
+  holding a single video whose own marker is a bare letter (`…s02e06a`). **B** is ONE folder
+  holding several videos with the marker in the file name
+  (`tvr-royal-pains-s01e01-teil-1-720p.mkv`) - what a group produces when it splits a
+  double-length pilot. How many folders claim the episode decides the shape; guessing from
+  file names instead would misread A, where a trailing letter could be anything.
+
+  Shape B brought two consequences that are not obvious. Companion files had to learn which
+  half they belong to: a subtitle naming one (`…teil-2.srt`) follows it, while the group's
+  .nfo belongs to the release and must lose the `-partN` it would otherwise inherit from the
+  first half - and be compared against a stem with the marker removed, or `…-720p.txt` looks
+  unrelated to `…-teil-1-720p` and gets its whole old name appended. A companion naming a
+  part with no video is refused rather than filed somewhere plausible. And the header's
+  count was quietly wrong: it counted videos and called them folders, which was harmless
+  while the two were always equal. It now says "12 episode folder(s) holding 13 video(s)",
+  and only when they actually differ.
+
   Two things the naive version got wrong, both caught by deliberately breaking the guards
   on synthetic releases: the file's own marker (`…s02e06a`) has to be cut out with the
   token, or it ends up glued to the title as `…Der.Wurma-1080p`; and the title has to be

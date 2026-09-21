@@ -179,11 +179,30 @@ function Get-EpisodeTitle([string]$folderName, [int]$tokenEnd)
 #
 # Opt-in through -MultiPart, never guessed. Two videos on one episode number are far more
 # often a mistake than a two-parter, and that refusal is worth keeping sharp.
+# A split episode arrives in one of two shapes, and which one decides where the part number
+# has to be read from:
+#
+#   A  one folder per part, "…S02E06.Teil.1.Der.Wurm…" / "…Teil.2.Brennendes.Inferno…",
+#      each holding a single video whose own marker is a bare letter ("…s02e06a")
+#   B  ONE folder, several videos, the marker in the FILE name
+#      ("tvr-royal-pains-s01e01-teil-1-720p.mkv")
+#
+# B is what a group produces when it splits a double-length pilot; A when it treats the
+# halves as separate episodes that the catalogue happens to list under one number.
 function Get-FolderPartNumber([string]$folderName)
 {
     $m = [regex]::Match($folderName, '(?i)(?<![a-z])(?:Teil|Part|Pt)[. _-]*(\d+)(?![\d])')
     if ($m.Success) { return [int]$m.Groups[1].Value }
     return 0
+}
+
+function Get-FilePartMarker([string]$stem)
+{
+    # The separator in FRONT is part of the match on purpose: cutting "teil-1" out of
+    # "…s01e01-teil-1-720p" without it leaves "…s01e01--720p" with a doubled dash.
+    $m = [regex]::Match($stem, '(?i)[. _-](?:Teil|Part|Pt|CD|Dis[ck])[. _-]*(\d+)(?![\d])')
+    if (-not $m.Success) { return $null }
+    return [pscustomobject]@{ Number = [int]$m.Groups[1].Value; Index = $m.Index; Length = $m.Length }
 }
 
 function Get-TitleWithoutPart([string]$title, [int]$part)
@@ -327,44 +346,86 @@ $problems = [System.Collections.Generic.List[string]]::new()
 # order Get-ChildItem happens to return is not a fact about the episode.
 $partSet   = [System.Collections.Generic.HashSet[int]]::new()
 $partTitle = @{}
+$partShape = @{}
 if ($MultiPart) { foreach ($e in $MultiPart) { $null = $partSet.Add($e) } }
 if ($partSet.Count -gt 0)
 {
-    $partsOf = @{}
+    $foldersOf = @{}
     foreach ($dir in $dirs)
     {
         $pm = [regex]::Match($dir.Name, '(?i)(?<![a-z])(?:S\d{2})?E(\d{2,3})(?![\d])')
         if (-not $pm.Success) { continue }
         $pe = [int]$pm.Groups[1].Value
         if (-not $partSet.Contains($pe)) { continue }
-        $pn = Get-FolderPartNumber $dir.Name
-        if ($pn -eq 0) { $problems.Add("-MultiPart E${pe}: no 'Teil N'/'Part N' in folder: $($dir.Name)"); continue }
-        if (-not $partsOf.ContainsKey($pe)) { $partsOf[$pe] = [System.Collections.Generic.List[object]]::new() }
-        $partsOf[$pe].Add([pscustomobject]@{
-            Part  = $pn
-            Title = Get-TitleWithoutPart (Get-EpisodeTitle $dir.Name ($pm.Index + $pm.Length)) $pn })
+        if (-not $foldersOf.ContainsKey($pe)) { $foldersOf[$pe] = [System.Collections.Generic.List[object]]::new() }
+        $foldersOf[$pe].Add($dir)
     }
-    # A lone part is not a stack - and silently flattening it would put a "-part1" on a file
-    # that has no sibling, which is worse than refusing.
-    foreach ($pe in @($partsOf.Keys))
+
+    # How many FOLDERS claim the episode decides the shape, and the shape decides where the
+    # part number is read from. Guessing from the file names instead would misread shape A,
+    # where a bare trailing letter is the marker and could be anything.
+    foreach ($pe in @($foldersOf.Keys))
     {
-        $found = @($partsOf[$pe])
-        if ($found.Count -lt 2) { $problems.Add("-MultiPart E${pe}: only one part folder found"); continue }
-        $named    = @($found | Sort-Object Part | Where-Object { -not [string]::IsNullOrWhiteSpace($_.Title) })
-        $distinct = @($named | ForEach-Object Title | Sort-Object -Unique)
-        $partTitle[$pe] = switch ($distinct.Count)
+        $ds = @($foldersOf[$pe])
+        if ($ds.Count -gt 1)
         {
-            0       { '' }
-            1       { $distinct[0] }
-            # Differing titles are numbered and separated, "1.Der.Wurm.-.2.Brennendes.Inferno",
-            # so the two halves stay readable as two. Run together they blur into one long
-            # title nobody can split again. Both forms were measured against the live server
-            # on 2026-09-21: the episode still resolves to S02E06 and keeps the provider's
-            # title, so neither the digits nor the dash upset the episode parser.
-            default { (@($named | ForEach-Object { '{0}.{1}' -f $_.Part, $_.Title }) -join '.-.') }
+            # --- shape A: one folder per part, marker in the FOLDER name ---
+            $named = [System.Collections.Generic.List[object]]::new()
+            $bad = $false
+            foreach ($d in $ds)
+            {
+                $pn = Get-FolderPartNumber $d.Name
+                if ($pn -eq 0) { $problems.Add("-MultiPart E${pe}: no 'Teil N'/'Part N' in folder: $($d.Name)"); $bad = $true; continue }
+                $dm = [regex]::Match($d.Name, '(?i)(?<![a-z])(?:S\d{2})?E(\d{2,3})(?![\d])')
+                $named.Add([pscustomobject]@{
+                    Part  = $pn
+                    Title = Get-TitleWithoutPart (Get-EpisodeTitle $d.Name ($dm.Index + $dm.Length)) $pn })
+            }
+            if ($bad) { continue }
+            $partShape[$pe] = 'folders'
+            $withTitle = @($named | Sort-Object Part | Where-Object { -not [string]::IsNullOrWhiteSpace($_.Title) })
+            $distinct  = @($withTitle | ForEach-Object Title | Sort-Object -Unique)
+            $partTitle[$pe] = switch ($distinct.Count)
+            {
+                0       { '' }
+                1       { $distinct[0] }
+                # Differing titles are numbered and separated, "1.Der.Wurm.-.2.Brennendes.Inferno",
+                # so the two halves stay readable as two. Run together they blur into one long
+                # title nobody can split again. Both forms were measured against the live server
+                # on 2026-09-21: the episode still resolves to S02E06 and keeps the provider's
+                # title, so neither the digits nor the dash upset the episode parser.
+                default { (@($withTitle | ForEach-Object { '{0}.{1}' -f $_.Part, $_.Title }) -join '.-.') }
+            }
+        }
+        else
+        {
+            # --- shape B: one folder, several videos, marker in the FILE name ---
+            # Here the title question does not arise: one folder means one title, and every
+            # part takes it. That is also why B cannot produce a differing-title join.
+            $d  = $ds[0]
+            $vs = @(Get-ChildItem -LiteralPath $d.FullName -File | Where-Object Extension -in '.mkv', '.mp4', '.avi')
+            if ($vs.Count -lt 2)
+            {
+                # One part is not a stack. Putting "-part1" on a file with no sibling would be
+                # worse than refusing - it claims a second half that does not exist.
+                $problems.Add("-MultiPart E${pe}: only one video in '$($d.Name)' and no second part folder"); continue
+            }
+            $marks = @($vs | ForEach-Object { Get-FilePartMarker $_.BaseName })
+            if (@($marks | Where-Object { $null -eq $_ }).Count -gt 0)
+            {
+                $problems.Add("-MultiPart E${pe}: not every video in '$($d.Name)' carries a part marker"); continue
+            }
+            $nums = @($marks | ForEach-Object Number)
+            if (@($nums | Sort-Object -Unique).Count -ne $nums.Count)
+            {
+                $problems.Add("-MultiPart E${pe}: two videos claim the same part number in '$($d.Name)'"); continue
+            }
+            $partShape[$pe] = 'files'
+            $dm = [regex]::Match($d.Name, '(?i)(?<![a-z])(?:S\d{2})?E(\d{2,3})(?![\d])')
+            $partTitle[$pe] = Get-EpisodeTitle $d.Name ($dm.Index + $dm.Length)
         }
     }
-    foreach ($pe in $partSet) { if (-not $partsOf.ContainsKey($pe)) { $problems.Add("-MultiPart E${pe}: no folder claims this episode") } }
+    foreach ($pe in $partSet) { if (-not $foldersOf.ContainsKey($pe)) { $problems.Add("-MultiPart E${pe}: no folder claims this episode") } }
 }
 
 foreach ($dir in $dirs)
@@ -394,15 +455,24 @@ foreach ($dir in $dirs)
     # all parts agreed on above, which may well be empty. Taking the folder's title here
     # would give each part a different stack key and undo the whole point.
     $isPart = $partSet.Contains($epNo) -and $partTitle.ContainsKey($epNo)
+    $shapeB = $isPart -and $partShape[$epNo] -eq 'files'
     $partNo = 0
     if ($isPart)
     {
-        $partNo = Get-FolderPartNumber $dir.Name
-        $title  = $partTitle[$epNo]
+        # Shape A reads the part from the FOLDER; shape B from each file, further down.
+        if (-not $shapeB) { $partNo = Get-FolderPartNumber $dir.Name }
+        $title = $partTitle[$epNo]
     }
 
     $videos = @(Get-ChildItem -LiteralPath $dir.FullName -File | Where-Object Extension -in '.mkv', '.mp4', '.avi')
-    if ($videos.Count -ne 1) { $problems.Add("expected 1 video in '$($dir.Name)', found $($videos.Count)"); continue }
+
+    # Shape B is the ONE case where several videos in a folder are legitimate - they are the
+    # halves of a single episode. Every other folder holding two videos is the mistake this
+    # refusal was built for, and it stays refused exactly as before.
+    if (-not $shapeB -and $videos.Count -ne 1)
+    {
+        $problems.Add("expected 1 video in '$($dir.Name)', found $($videos.Count)"); continue
+    }
     $video = $videos[0]
     $stem  = $video.BaseName
 
@@ -476,8 +546,9 @@ foreach ($dir in $dirs)
         # "…s02e06a-1080p". It has to go, for two separate reasons: left in place it would
         # end up between token and title ("…s02e06.Der.Wurma-1080p"), and it would keep the
         # two names apart so they could never form a single stack.
-        $cutLen = $t.Length
-        if ($isPart)
+        $cutLen  = $t.Length
+        $cutMark = $null
+        if ($isPart -and -not $shapeB)
         {
             $fm = [regex]::Match($stem.Substring($t.Index + $t.Length), '^[.\-_]?([a-d]|[1-9])(?![a-z0-9])')
             if (-not $fm.Success)
@@ -495,6 +566,22 @@ foreach ($dir in $dirs)
             }
             $cutLen += $fm.Length
         }
+        elseif ($shapeB)
+        {
+            # Shape B: the number is the file's own - "…-teil-1-720p" - and no folder marker
+            # exists to contradict it. It need not sit next to the token either, which is why
+            # it is cut separately below instead of being folded into the token's length.
+            $cutMark = Get-FilePartMarker $stem
+            if (-not $cutMark)
+            {
+                $problems.Add("-MultiPart E${epNo}: no part marker in file: $($video.Name)"); continue
+            }
+            $partNo = $cutMark.Number
+            if ($cutMark.Index -lt ($t.Index + $t.Length) -and ($cutMark.Index + $cutMark.Length) -gt $t.Index)
+            {
+                $problems.Add("-MultiPart E${epNo}: part marker overlaps the episode token: $($video.Name)"); continue
+            }
+        }
 
         $after    = $stem.Substring($t.Index + $cutLen).TrimStart('.')
         $hasTitle = -not [string]::IsNullOrWhiteSpace($title) -and
@@ -503,8 +590,17 @@ foreach ($dir in $dirs)
 
         # The whole match goes, including a redundant season marker like the "2." in
         # "…live.2.e05" - s02 already says it.
-        $insert  = if ($nothingToAdd) { $token } else { "$token.$title" }
-        $newStem = $stem.Remove($t.Index, $cutLen).Insert($t.Index, $insert)
+        $insert = if ($nothingToAdd) { $token } else { "$token.$title" }
+
+        # Up to two cuts, applied back to front so the earlier index is still valid when the
+        # later one has already been removed.
+        $cuts = @([pscustomobject]@{ Index = $t.Index; Length = $cutLen; Insert = $insert })
+        if ($cutMark) { $cuts += [pscustomobject]@{ Index = $cutMark.Index; Length = $cutMark.Length; Insert = '' } }
+        $newStem = $stem
+        foreach ($c in @($cuts | Sort-Object Index -Descending))
+        {
+            $newStem = $newStem.Remove($c.Index, $c.Length).Insert($c.Index, $c.Insert)
+        }
 
         # An unchanged name is only suspicious when there WAS something to add. Without a
         # title - or with one the file already has - the move up IS the whole change.
@@ -521,16 +617,98 @@ foreach ($dir in $dirs)
     $plan.Add([pscustomobject]@{ From = $video.FullName; To = Join-Path $root "$newStem$($video.Extension)"; Size = $video.Length; Kind = 'video' })
     $claims.Add([pscustomobject]@{ Season = $tgtSeason; Episode = $tgtEpNo; Part = $partNo; Name = $video.Name })
 
-    foreach ($file in Get-ChildItem -LiteralPath $dir.FullName -File | Where-Object { $_.FullName -ne $video.FullName })
+    # Shape B: the remaining halves. They share this folder, its title and its episode number
+    # - only the part number differs, and each file carries its own. Handled here rather than
+    # by looping the whole block, so the single-video path above stays exactly as it was.
+    $partStems = @{}
+    if ($shapeB)
+    {
+        $partStems[$partNo] = [pscustomobject]@{ New = $newStem; Old = $stem }
+        foreach ($half in @($videos | Select-Object -Skip 1))
+        {
+            $hStem = $half.BaseName
+            $hT = [regex]::Match($hStem, '(?i)(?<![a-z0-9])(?:(\d{1,2})\.)?(S(\d{2})[.\-_]?)?E(\d{2,3})(?![\d])')
+            if (-not $hT.Success) { $problems.Add("-MultiPart E${epNo}: no episode token in file: $($half.Name)"); continue }
+            if ([int]$hT.Groups[4].Value -ne $epNo) { $problems.Add("-MultiPart E${epNo}: file says E$($hT.Groups[4].Value): $($half.Name)"); continue }
+            $hMark = Get-FilePartMarker $hStem
+            if (-not $hMark) { $problems.Add("-MultiPart E${epNo}: no part marker in file: $($half.Name)"); continue }
+            if ($hMark.Index -lt ($hT.Index + $hT.Length) -and ($hMark.Index + $hMark.Length) -gt $hT.Index)
+            {
+                $problems.Add("-MultiPart E${epNo}: part marker overlaps the episode token: $($half.Name)"); continue
+            }
+
+            $hLower = $hStem -ceq $hStem.ToLowerInvariant()
+            $hToken = if ($hLower) { 's{0:d2}e{1}' -f $tgtSeason, ([int]$tgtEpNo).ToString("d$width") }
+                      else         { 'S{0:d2}E{1}' -f $tgtSeason, ([int]$tgtEpNo).ToString("d$width") }
+            $hAfter = $hStem.Substring($hT.Index + $hT.Length).TrimStart('.')
+            $hHas   = -not [string]::IsNullOrWhiteSpace($title) -and
+                      $hAfter.StartsWith($title, [StringComparison]::OrdinalIgnoreCase)
+            $hInsert = if ([string]::IsNullOrWhiteSpace($title) -or $hHas) { $hToken } else { "$hToken.$title" }
+
+            $hCuts = @(
+                [pscustomobject]@{ Index = $hT.Index; Length = $hT.Length; Insert = $hInsert }
+                [pscustomobject]@{ Index = $hMark.Index; Length = $hMark.Length; Insert = '' })
+            $hNew = $hStem
+            foreach ($c in @($hCuts | Sort-Object Index -Descending))
+            {
+                $hNew = $hNew.Remove($c.Index, $c.Length).Insert($c.Index, $c.Insert)
+            }
+            $hNew = "$hNew-part$($hMark.Number)"
+
+            $plan.Add([pscustomobject]@{ From = $half.FullName; To = Join-Path $root "$hNew$($half.Extension)"; Size = $half.Length; Kind = 'video' })
+            $claims.Add([pscustomobject]@{ Season = $tgtSeason; Episode = $tgtEpNo; Part = $hMark.Number; Name = $half.Name })
+            $partStems[$hMark.Number] = [pscustomobject]@{ New = $hNew; Old = $hStem }
+        }
+    }
+
+    # In shape B a companion file belongs either to ONE half - a subtitle named "…teil-2…" -
+    # or to the release as a whole, like the group's .nfo. Both need a different stem from the
+    # one used above: the release-wide files must lose the "-partN" they would otherwise
+    # inherit from the first half, and they have to be compared against a stem with the marker
+    # removed, or "…-720p.txt" looks unrelated to "…-teil-1-720p" and gets its whole old name
+    # appended.
+    $compNew = $newStem
+    $compOld = $stem
+    if ($shapeB)
+    {
+        $compNew = $newStem.Substring(0, $newStem.Length - "-part$partNo".Length)
+        $compOld = $stem.Remove($cutMark.Index, $cutMark.Length)
+    }
+
+    # Every video is excluded, not just the first - in shape B the others are halves that
+    # already have their own plan entry, and leaving them in here would file them a second
+    # time as companion "extra" files.
+    $videoPaths = @($videos | ForEach-Object { $_.FullName })
+    foreach ($file in Get-ChildItem -LiteralPath $dir.FullName -File | Where-Object { $_.FullName -notin $videoPaths })
     {
         $ext = $file.Extension.ToLowerInvariant()
+
+        # Which half this companion belongs to: its own, if the name says so ("…teil-2.srt"),
+        # otherwise the release. A marker naming a part with no video is refused rather than
+        # quietly filed somewhere - that is a subtitle for a half that is not here.
+        $fNew = $compNew
+        $fOld = $compOld
+        if ($shapeB)
+        {
+            $fMark = Get-FilePartMarker $file.BaseName
+            if ($fMark)
+            {
+                if (-not $partStems.ContainsKey($fMark.Number))
+                {
+                    $problems.Add("-MultiPart E${epNo}: companion names part $($fMark.Number), which has no video: $($file.Name)"); continue
+                }
+                $fNew = $partStems[$fMark.Number].New
+                $fOld = $partStems[$fMark.Number].Old
+            }
+        }
+
         if ($ext -eq '.nfo')
         {
             # Two .nfo in one folder is common - the group's plus a tvmaze.nfo, or a duplicate
             # download - and both neutralise to .txt, so they need their own names just like
             # any other companion file.
-            $own = Get-OwnNameSuffix $file.BaseName $stem
-            $target = if (Test-IsSceneNfo $file.FullName) { "$newStem$own.txt" } else { "$newStem$own.nfo" }
+            $own = Get-OwnNameSuffix $file.BaseName $fOld
+            $target = if (Test-IsSceneNfo $file.FullName) { "$fNew$own.txt" } else { "$fNew$own.nfo" }
             $plan.Add([pscustomobject]@{ From = $file.FullName; To = Join-Path $root $target; Size = $file.Length; Kind = 'nfo' })
         }
         elseif ($ext -in $subtitleExtensions)
@@ -538,12 +716,12 @@ foreach ($dir in $dirs)
             $lang = Get-SubtitleLanguage $file
             if (-not $lang) { $problems.Add("cannot determine subtitle language: $($file.Name)"); continue }
             $forced = if ($file.BaseName -match '(?i)forced') { '.forced' } else { '' }
-            $plan.Add([pscustomobject]@{ From = $file.FullName; To = Join-Path $root "$newStem.$lang$forced$ext"; Size = $file.Length; Kind = "sub($lang)" })
+            $plan.Add([pscustomobject]@{ From = $file.FullName; To = Join-Path $root "$fNew.$lang$forced$ext"; Size = $file.Length; Kind = "sub($lang)" })
         }
         else
         {
-            $own = Get-OwnNameSuffix $file.BaseName $stem
-            $plan.Add([pscustomobject]@{ From = $file.FullName; To = Join-Path $root "$newStem$own$ext"; Size = $file.Length; Kind = 'extra' })
+            $own = Get-OwnNameSuffix $file.BaseName $fOld
+            $plan.Add([pscustomobject]@{ From = $file.FullName; To = Join-Path $root "$fNew$own$ext"; Size = $file.Length; Kind = 'extra' })
         }
     }
 
@@ -557,7 +735,22 @@ foreach ($dir in $dirs)
             $lang = Get-SubtitleLanguage $file
             if (-not $lang) { $problems.Add("cannot determine subtitle language: $($file.Name)"); continue }
             $forced = if ($file.BaseName -match '(?i)forced') { '.forced' } else { '' }
-            $plan.Add([pscustomobject]@{ From = $file.FullName; To = Join-Path $root "$newStem.$lang$forced$ext"; Size = $file.Length; Kind = "sub($lang)" })
+
+            # Same rule as for the companions above - a subtitle in Subs may name its half.
+            $sNew = $compNew
+            if ($shapeB)
+            {
+                $sMark = Get-FilePartMarker $file.BaseName
+                if ($sMark)
+                {
+                    if (-not $partStems.ContainsKey($sMark.Number))
+                    {
+                        $problems.Add("-MultiPart E${epNo}: subtitle names part $($sMark.Number), which has no video: $($file.Name)"); continue
+                    }
+                    $sNew = $partStems[$sMark.Number].New
+                }
+            }
+            $plan.Add([pscustomobject]@{ From = $file.FullName; To = Join-Path $root "$sNew.$lang$forced$ext"; Size = $file.Length; Kind = "sub($lang)" })
         }
     }
 }
@@ -590,6 +783,12 @@ Write-Host "Release : $rootName" -ForegroundColor Cyan
 # StrictMode - which killed the run BEFORE it could print why the plan was empty. A header
 # must never be able to hide the diagnosis it is supposed to introduce.
 $videoCount = @($plan | Where-Object Kind -eq 'video').Count
+# Folders and videos were always the same number - one video per folder - so counting videos
+# and calling them folders was harmless. Shape B ends that: two halves share a folder, and a
+# header reading "13 episode folder(s)" over twelve of them would measure one thing and name
+# another. Counted separately, and both are printed only when they actually differ.
+$folderCount = @($plan | Where-Object Kind -eq 'video' |
+                 ForEach-Object { Split-Path $_.From -Parent } | Sort-Object -Unique).Count
 # Read the seasons off what was PLANNED, not off $Season - with a -SeasonMap there is more
 # than one, and $width no longer survives the loop as a single value either.
 $sorted = @($seasonsUsed | Sort-Object)
@@ -601,8 +800,16 @@ $seasonText = switch ($sorted.Count)
 }
 $digits = if ($sorted.Count -eq 0) { '2' }
           else { (@($sorted | ForEach-Object { $widthBySeason[$_] } | Sort-Object -Unique)) -join '/' }
-$header = '{0}, {1} episode folder(s), {2} file(s), episode numbers {3} digits' -f
-    $seasonText, $videoCount, $plan.Count, $digits
+$header = if ($videoCount -eq $folderCount)
+{
+    '{0}, {1} episode folder(s), {2} file(s), episode numbers {3} digits' -f
+        $seasonText, $folderCount, $plan.Count, $digits
+}
+else
+{
+    '{0}, {1} episode folder(s) holding {2} video(s), {3} file(s), episode numbers {4} digits' -f
+        $seasonText, $folderCount, $videoCount, $plan.Count, $digits
+}
 Write-Host $header -ForegroundColor Cyan
 
 if ($targets.Count -gt 0)
