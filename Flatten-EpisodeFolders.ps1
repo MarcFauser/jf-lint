@@ -58,6 +58,30 @@
     the two halves stay readable as two. Nothing is composed that was not in the folder
     names; the provider lists such an episode the same way, as "(1) ... / (2) ...".
 
+.PARAMETER Variants
+    Episodes that exist TWICE - a broadcast version and an alternate cut, each in its own
+    folder - as @{ 1 = 'CGI-Neu'; 17 = 'Extended-+2min' }. The key is the episode number,
+    the value is the label for the ALTERNATE cut; the broadcast version is labelled
+    "Sendefassung". Both keep their files and end up as
+
+        …s19e01.Castrovalva.Teil.1-1080p-var-A-CGI-Neu.mkv
+        …s19e01.Castrovalva.Teil.1-1080p-var-B-Sendefassung.mkv
+
+    Jellyfin 12 merges files sharing S{season}E{episode} into one entry with a version
+    picker, and the picker shows what is left after the common prefix of all siblings is
+    removed - so everything before the -var- has to match character for character, and the
+    label has to come last. That is why the folder's own marker ("ALTERNATiVE.VERSiON") is
+    cut out of the title, and why "var-" carries a separator: with "var1-"/"var2-" the
+    common prefix collapses to nothing and the picker shows the whole file name.
+
+    Which folder holds the alternate cut is read from the marker in the FILE name
+    (.alt/.alternative/.ext/.ex), not from the folder - releases spell the folder marker
+    differently, the file marker is consistent. Exactly one of the two folders must carry
+    it, or the run refuses rather than guess.
+
+    A is the alternate cut on purpose: among files of equal resolution Jellyfin takes the
+    alphabetically first as the primary version.
+
 .PARAMETER Apply
     Actually move files. Without it the script only prints the plan.
 
@@ -89,6 +113,9 @@ param(
 
     [Parameter(ParameterSetName = 'Flatten')]
     [int[]]$MultiPart,
+
+    [Parameter(ParameterSetName = 'Flatten')]
+    [hashtable]$Variants,
 
     [Parameter(ParameterSetName = 'Flatten')]
     [switch]$Apply,
@@ -194,6 +221,34 @@ function Get-FolderPartNumber([string]$folderName)
     $m = [regex]::Match($folderName, '(?i)(?<![a-z])(?:Teil|Part|Pt)[. _-]*(\d+)(?![\d])')
     if ($m.Success) { return [int]$m.Groups[1].Value }
     return 0
+}
+
+# A release that ships an episode twice puts the two in SEPARATE folders, unlike a
+# two-parter, which shares one. Both names carry the same episode number, so the marker is
+# the only thing telling them apart - in the file name for the video and its companions, in
+# the folder name for the title.
+#
+# The forms are not invented here, they are the ones actually present in the three Doctor
+# Who releases this was built for: file ".alt" ".alternative" ".ext" ".ex", folder
+# "ALTERNATiVE.VERSiON" and "EXTENDED" (the lower-case i is the scene's own spelling, and
+# the match is case-insensitive anyway).
+function Get-FileVariantMarker([string]$stem)
+{
+    # The separator in FRONT belongs to the match for the same reason as in the part marker:
+    # cutting "alt" out of "…s19e01.alt-1080p" without it leaves a stray dot.
+    $m = [regex]::Match($stem, '(?i)[. _-](alt|alternative|ext|ex)(?=[. _-]|$)')
+    if ($m.Success) { return $m }
+    return $null
+}
+
+# The folder marker has to leave the TITLE, or the two names differ before the -var- and
+# Jellyfin shows the whole file name in the version picker instead of just the label.
+# Anchored at the end because that is where it sits once the title has been cut out of the
+# folder name; a marker anywhere else is not part of the title and needs no removing.
+function Get-TitleWithoutVariant([string]$title)
+{
+    if ([string]::IsNullOrWhiteSpace($title)) { return $title }
+    return ($title -replace '(?i)[. _-]*(ALTERNATIVE[. _-]*VERSION|EXTENDED[. _-]*VERSION|EXTENDED|ALTERNATIVE)[. _-]*$', '')
 }
 
 function Get-FilePartMarker([string]$stem)
@@ -309,6 +364,57 @@ if ($SeasonMap)
         if (-not $m.Success) { throw "-SeasonMap[$key]: expected '<season>x<episode>', got '$($SeasonMap[$key])'" }
         if (-not $known.ContainsKey($from)) { throw "-SeasonMap[$key]: no episode folder carries E$from" }
         $targets[$from] = [pscustomobject]@{ Season = [int]$m.Groups[1].Value; Episode = [int]$m.Groups[2].Value }
+    }
+}
+
+# -Variants: episode number -> label for the ALTERNATE cut. Validated in full up front for
+# the same reason as -SeasonMap: a bad entry here does not fail later, it produces a pair of
+# files that keep their old names in a run reporting success.
+#
+# Two folders carry the same episode number, and only one of them holds the alternate cut.
+# Which one is decided by the marker in the FILE name, not the folder: the folder says
+# "ALTERNATiVE.VERSiON" in one release and "EXTENDED" in another, while the file is
+# consistently ".alt"/".alternative"/".ext"/".ex".
+$variantOf = @{}
+if ($Variants)
+{
+    $byEpisode = @{}
+    foreach ($d in $episodeFolders)
+    {
+        $n = Get-FolderEpisodeNumber $d.Name
+        if (-not $byEpisode.ContainsKey($n)) { $byEpisode[$n] = [System.Collections.Generic.List[object]]::new() }
+        $byEpisode[$n].Add($d)
+    }
+
+    foreach ($key in $Variants.Keys)
+    {
+        $from = 0
+        if (-not [int]::TryParse([string]$key, [ref]$from)) { throw "-Variants: '$key' is not an episode number" }
+        $label = [string]$Variants[$key]
+        if ([string]::IsNullOrWhiteSpace($label)) { throw "-Variants[$key]: the label must not be empty" }
+        # The label ends up in a file name; anything Windows refuses there has to go now.
+        if ($label -match '[\\/:*?"<>|]') { throw "-Variants[$key]: '$label' contains a character a file name cannot hold" }
+        if (-not $byEpisode.ContainsKey($from)) { throw "-Variants[$key]: no episode folder carries E$from" }
+
+        $folders = @($byEpisode[$from])
+        if ($folders.Count -ne 2) { throw "-Variants[$key]: expected 2 folders for E$from, found $($folders.Count)" }
+
+        # Exactly one of the two must hold a marked video - otherwise there is no way to say
+        # which cut is which, and guessing is what this refusal exists to prevent.
+        $marked = @($folders | Where-Object {
+            $vs = @(Get-ChildItem -LiteralPath $_.FullName -File | Where-Object Extension -in '.mkv', '.mp4', '.avi')
+            $vs.Count -eq 1 -and (Get-FileVariantMarker $vs[0].BaseName) })
+        if ($marked.Count -ne 1)
+        {
+            throw "-Variants[$key]: E$from needs exactly one folder whose video carries a variant marker, found $($marked.Count)"
+        }
+
+        # A sorts before B, and Jellyfin picks the alphabetically first name as the primary
+        # version among files of equal resolution. The ALTERNATE cut therefore gets A - it is
+        # the one the user wants offered first - and the broadcast version B.
+        $plain = @($folders | Where-Object { $_.FullName -ne $marked[0].FullName })[0]
+        $variantOf[$marked[0].FullName] = [pscustomobject]@{ Slot = 'A'; Label = $label }
+        $variantOf[$plain.FullName]     = [pscustomobject]@{ Slot = 'B'; Label = 'Sendefassung' }
     }
 }
 
@@ -491,6 +597,16 @@ foreach ($dir in $dirs)
     # easiest case of all.
     $title = Get-EpisodeTitle $dir.Name ($m.Index + $m.Length)
 
+    # The two folders of a variant pair must agree on everything before the -var-, and the
+    # title is the one place where they do not: one folder reads "…Teil.1.ALTERNATiVE.VERSiON"
+    # where the other reads "…Teil.1". Cut here rather than further down, so every use of
+    # $title below - the stem, the comparison against what the file already carries - sees the
+    # same text for both cuts. In the third release the marker sits behind "German" instead
+    # and never reaches the title at all; that one comes out unchanged, which is why this is a
+    # removal and not a rewrite.
+    $variant = if ($variantOf.ContainsKey($dir.FullName)) { $variantOf[$dir.FullName] } else { $null }
+    if ($variant) { $title = Get-TitleWithoutVariant $title }
+
     # For a part of a multi-part episode the title is not this folder's own - it is the one
     # all parts agreed on above, which may well be empty. Taking the folder's title here
     # would give each part a different stack key and undo the whole point.
@@ -636,6 +752,24 @@ foreach ($dir in $dirs)
             }
         }
 
+        # The variant marker goes the same way and for the same reason as a part marker: left
+        # in place it would sit between token and title, and it would keep the two cuts apart
+        # where the whole point is that they agree up to the -var-. Only the marked folder has
+        # one; the broadcast version is marked by its absence and nothing is cut there.
+        $cutVar = $null
+        if ($variant -and $variant.Slot -eq 'A')
+        {
+            $cutVar = Get-FileVariantMarker $stem
+            if (-not $cutVar)
+            {
+                $problems.Add("-Variants E${epNo}: no variant marker in file: $($video.Name)"); continue
+            }
+            if ($cutVar.Index -lt ($t.Index + $t.Length) -and ($cutVar.Index + $cutVar.Length) -gt $t.Index)
+            {
+                $problems.Add("-Variants E${epNo}: variant marker overlaps the episode token: $($video.Name)"); continue
+            }
+        }
+
         $after    = $stem.Substring($t.Index + $cutLen).TrimStart('.')
         $hasTitle = -not [string]::IsNullOrWhiteSpace($title) -and
                     $after.StartsWith($title, [StringComparison]::OrdinalIgnoreCase)
@@ -649,6 +783,7 @@ foreach ($dir in $dirs)
         # later one has already been removed.
         $cuts = @([pscustomobject]@{ Index = $t.Index; Length = $cutLen; Insert = $insert })
         if ($cutMark) { $cuts += [pscustomobject]@{ Index = $cutMark.Index; Length = $cutMark.Length; Insert = '' } }
+        if ($cutVar)  { $cuts += [pscustomobject]@{ Index = $cutVar.Index;  Length = $cutVar.Length;  Insert = '' } }
         $newStem = $stem
         foreach ($c in @($cuts | Sort-Object Index -Descending))
         {
@@ -665,10 +800,29 @@ foreach ($dir in $dirs)
         # Last of all, after every release tag: the stacking rule only fires when the marker
         # is the final thing before the extension. "…-part1-1080p.mkv" does not stack.
         if ($isPart) { $newStem = "$newStem-part$partNo" }
+
+        # The variant suffix wants the same place for a different reason: Jellyfin's version
+        # picker strips the common prefix of all sibling files and shows the rest, so what
+        # distinguishes them has to come last or the label is buried. "var-" and not "var"
+        # because the prefix is pulled back to the last separator - with "var1-"/"var2-" it
+        # collapses to nothing and the picker shows the whole file name.
+        #
+        # A stack and a variant both need the final position and cannot have it at once. That
+        # combination does not occur in this library and is refused rather than silently given
+        # a name that stacks wrongly.
+        if ($variant)
+        {
+            if ($isPart)
+            {
+                $problems.Add("-Variants E${epNo}: cannot combine with -MultiPart - both need the last position in the name"); continue
+            }
+            $newStem = '{0}-var-{1}-{2}' -f $newStem, $variant.Slot, $variant.Label
+        }
     }
 
     $plan.Add([pscustomobject]@{ From = $video.FullName; To = Join-Path $root "$newStem$($video.Extension)"; Size = $video.Length; Kind = 'video' })
-    $claims.Add([pscustomobject]@{ Season = $tgtSeason; Episode = $tgtEpNo; Part = $partNo; Name = $video.Name })
+    $claims.Add([pscustomobject]@{ Season = $tgtSeason; Episode = $tgtEpNo; Part = $partNo
+                                   Variant = $(if ($variant) { $variant.Slot } else { '-' }); Name = $video.Name })
 
     # Shape B: the remaining halves. They share this folder, its title and its episode number
     # - only the part number differs, and each file carries its own. Handled here rather than
@@ -709,7 +863,8 @@ foreach ($dir in $dirs)
             $hNew = "$hNew-part$($hMark.Number)"
 
             $plan.Add([pscustomobject]@{ From = $half.FullName; To = Join-Path $root "$hNew$($half.Extension)"; Size = $half.Length; Kind = 'video' })
-            $claims.Add([pscustomobject]@{ Season = $tgtSeason; Episode = $tgtEpNo; Part = $hMark.Number; Name = $half.Name })
+            $claims.Add([pscustomobject]@{ Season = $tgtSeason; Episode = $tgtEpNo; Part = $hMark.Number
+                                           Variant = '-'; Name = $half.Name })
             $partStems[$hMark.Number] = [pscustomobject]@{ New = $hNew; Old = $hStem }
         }
     }
@@ -820,11 +975,16 @@ foreach ($dupe in @($plan | Group-Object To | Where-Object Count -gt 1)) { $prob
 # The part number joins the key so that -MultiPart, and only -MultiPart, can put two videos
 # on one episode. Everything else keeps Part = 0 and groups exactly as before, so the guard
 # is not one bit weaker than it was; two parts carrying the SAME number still collide.
-foreach ($clash in @($claims | Group-Object { 'S{0:d2}E{1:d3}P{2:d2}' -f $_.Season, $_.Episode, $_.Part } | Where-Object Count -gt 1))
+# The variant slot joins the key for the same reason as the part number: -Variants, and only
+# -Variants, may put two videos on one episode, and they are two CUTS of it rather than two
+# different episodes. Everything else carries '-' and groups exactly as before; two files
+# landing on the same slot still collide.
+foreach ($clash in @($claims | Group-Object { 'S{0:d2}E{1:d3}P{2:d2}V{3}' -f $_.Season, $_.Episode, $_.Part, $_.Variant } | Where-Object Count -gt 1))
 {
     # Grouped on a 3-digit key so 1 and 01 cannot drift apart; reported at the natural width.
     $first = @($clash.Group)[0]
     $where = if ($first.Part -gt 0) { ' part {0}' -f $first.Part } else { '' }
+    if ($first.Variant -ne '-') { $where += ' variant {0}' -f $first.Variant }
     $problems.Add(('two videos claim S{0:d2}E{1:d2}{2}: ' -f $first.Season, $first.Episode, $where) +
                   (@($clash.Group | ForEach-Object Name) -join ', '))
 }

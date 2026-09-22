@@ -109,6 +109,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   Re-running the tab's own query afterwards returned zero rows server-wide, with an injected
   season-less item as a positive control to show the filter was still sharp.
 
+- `Flatten-EpisodeFolders.ps1` learned `-Variants`, for an episode a release ships twice -
+  a broadcast version and an alternate cut, each in its own folder. The run refused those
+  outright before: two folders carrying the same episode number are two claims on one slot,
+  which is the mistake that guard was built for. The variant slot now joins its key, exactly
+  as the part number does for `-MultiPart`; everything else carries `-` and groups as before.
+
+  Jellyfin 12 merges files sharing `S{season}E{episode}` into one entry with a version
+  picker, and `BaseItem.GetMediaSourceName` shows what is left after the common prefix of all
+  siblings is stripped. So the distinguishing part has to come LAST and everything before it
+  has to match character for character - which the two folders do not: one reads
+  `…Teil.1.ALTERNATiVE.VERSiON`, the other `…Teil.1`. The folder marker is therefore cut out
+  of the title. The separator in `var-` is not decoration either: the prefix is pulled back
+  to the last separator, so `var1-`/`var2-` collapses it to nothing and the picker shows the
+  whole file name.
+
+  Which of the two folders holds the alternate cut is read from the FILE marker
+  (`.alt`/`.alternative`/`.ext`/`.ex`), not the folder - across three releases the folder
+  says `ALTERNATiVE.VERSiON` in two and `EXTENDED` in the third, while the file marker is
+  consistent. Exactly one of the pair must carry it, or the run refuses instead of guessing.
+  `A` goes to the alternate cut because Jellyfin takes the alphabetically first name as the
+  primary version among files of equal resolution.
+
+  Measured on Doctor Who 1963 S19, S23 and S26: 21 pairs, 42 files renamed and moved with
+  their subtitles, file count and byte total identical at both ends, 58 empty folders
+  removed. What the pairs actually differ in was established first, because equal runtime
+  does not mean equal content - S19E21 runs one second shorter and is cut differently
+  throughout (offset 10 s at 5 min, 28 s at 12 min), and S23E03 is 12 s *shorter* than the
+  broadcast version while still being the director's cut.
+
 ### Fixed
 
 - `Flatten-EpisodeFolders.ps1` picked the episode-number width from how MANY episodes a
