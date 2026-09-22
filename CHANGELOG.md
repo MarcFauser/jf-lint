@@ -111,6 +111,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `Flatten-EpisodeFolders.ps1` picked the episode-number width from how MANY episodes a
+  target season has, never from how LARGE their numbers are. A `-SeasonMap` sending one
+  folder to `S00E142` gave that season a single episode, so the width stayed 2 and the name
+  came out `S00E14` - a real slot belonging to a different special, with nothing to refuse
+  on. The widest number now decides as well as the count. Measured on three Doctor Who
+  releases: the header reads "episode numbers 2/3 digits" and the file lands as
+  `S00E142.Hereingeschneit`, while the twelve regular episodes beside it stay two digits.
+
+- `Flatten-EpisodeFolders.ps1` refused every Christmas special, and `-SeasonMap` could not
+  rescue it because the refusal fires first. The folder follows scene numbering and counts
+  the special as the last episode of its season (`S08E13`), while the file already carries
+  the catalogue number (`s00e142`); the guard compared the two, found E13 against E142 and
+  stopped the run. That comparison is what catches a file sitting in the wrong folder and
+  stays exactly as strict without a remap. With one, the user has said where the folder
+  goes, so the file may now carry EITHER number - the source, as a German release counting
+  straight through does, or the target, as a special does. A third number still refuses.
+  Measured across S02, S08 and S09: 283 files moved, folder count and byte total identical
+  at both ends, and the three specials sit at S00E2, S00E142 and S00E148 in Jellyfin.
+
 - The PowerShell half of five scans still asked Jellyfin 12 the way Jellyfin 10 answered. A
   user-less query that includes movies gets 204 collection folders handed to it in place of
   678 films, whose paths point into Jellyfin's own data directory. `/Items/Counts` settles

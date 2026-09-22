@@ -314,15 +314,26 @@ if ($SeasonMap)
 
 # Episode count decides the width, per TARGET season - the user's rule is three digits only
 # in the season that really has more than 99 episodes, not across the release.
+#
+# The COUNT alone is not enough. A -SeasonMap can send a single folder to S00E142, and a
+# season holding one episode would then be formatted two digits wide: "S00E14". The number
+# is wrong, nothing refuses, and the file lands on the slot of a different special. So the
+# widest NUMBER decides as well, not just how many episodes there are.
 $widthBySeason = @{}
+$maxEpBySeason = @{}
 foreach ($d in $episodeFolders)
 {
     $n = Get-FolderEpisodeNumber $d.Name
-    $s = if ($targets.ContainsKey($n)) { $targets[$n].Season } else { $Season }
-    if (-not $widthBySeason.ContainsKey($s)) { $widthBySeason[$s] = 0 }
+    $s = if ($targets.ContainsKey($n)) { $targets[$n].Season }  else { $Season }
+    $e = if ($targets.ContainsKey($n)) { $targets[$n].Episode } else { $n }
+    if (-not $widthBySeason.ContainsKey($s)) { $widthBySeason[$s] = 0; $maxEpBySeason[$s] = 0 }
     $widthBySeason[$s]++
+    if ($e -gt $maxEpBySeason[$s]) { $maxEpBySeason[$s] = $e }
 }
-foreach ($s in @($widthBySeason.Keys)) { $widthBySeason[$s] = if ($widthBySeason[$s] -gt 99) { 3 } else { 2 } }
+foreach ($s in @($widthBySeason.Keys))
+{
+    $widthBySeason[$s] = if ($widthBySeason[$s] -gt 99 -or $maxEpBySeason[$s] -gt 99) { 3 } else { 2 }
+}
 
 $seasonsUsed = [System.Collections.Generic.HashSet[int]]::new()
 
@@ -556,7 +567,20 @@ foreach ($dir in $dirs)
     }
     else
     {
-        if ([int]$t.Groups[4].Value -ne $epNo) { $problems.Add("folder says E$epNo but file says E$($t.Groups[4].Value): $($video.Name)"); continue }
+        # Without a remap the two numbers must agree - that check is what catches a file
+        # sitting in the wrong folder.
+        #
+        # With a -SeasonMap the user has said where this folder goes, and the file may carry
+        # EITHER number. A German release counting straight through has folder E14 and file
+        # e14; a Christmas special already carries its catalogue number, so the folder says
+        # E13 (scene numbering, last of the season) while the file says s00e142. Both are the
+        # user's instruction. Only a THIRD number is a contradiction, and that still refuses.
+        $fileEp  = [int]$t.Groups[4].Value
+        $allowed = if ($targets.ContainsKey($epNo)) { @($epNo, $tgtEpNo) } else { @($epNo) }
+        if ($allowed -notcontains $fileEp)
+        {
+            $problems.Add("folder says E$epNo but file says E${fileEp}: $($video.Name)"); continue
+        }
 
         # Case follows the file, as the user asked.
         $lower = $stem -ceq $stem.ToLowerInvariant()
