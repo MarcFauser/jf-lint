@@ -182,6 +182,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The "Title is the file name" tab missed release names with a one-word episode title,
+  `group-show-s01e04.Title`. Such a name has a single dot, which the dotted half of the rule
+  does not count, and the hyphen half demanded lower case across the WHOLE name, which the
+  title's capital letter breaks. Storage Wars Canada showed 22 of 36 episodes, missing every
+  one with a one-word title. The hyphen half now demands lower case only up to the first dot.
+  Measured over 45,779 titles, it adds 12 episodes, all release names (Lucifer, Divorce,
+  Manhattan), no season, and loses nothing; a German compound such as
+  `Kopf-An-Kopf-Rennen` is capitalised before any dot and stays out. The same predicate
+  feeds the one-folder-per-episode tab's fallback, where no season changes. The plugin runs
+  its own copy of this rule and answers first, so the tab changes once the plugin carries
+  the same line - until then `check-filetitle.ps1` reports the two stages apart by those
+  rows.
+
 - `assert-fresh-build.ps1` held the config cache against the dll alone, while the tool's
   `ConfigLoader.CacheIsFresh` holds it against the dll AND `jf-lint-config.csx`. After an
   edit to the config with no build after it, the check called the cache fresh, and the next

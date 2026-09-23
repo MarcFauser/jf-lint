@@ -140,6 +140,12 @@ $flagVectors = @(
     @{ n = 'Kopf-An-Kopf-Rennen';                           e = $false; w = 'the same with four pieces' },
     @{ n = 'Spider-Man';                                    e = $false; w = 'one hyphen is never enough' },
     @{ n = 'ai-mai-mi';                                     e = $true;  w = 'ACCEPTED false alarm: a lower-case title would read as a release' },
+
+    # 2026-09-23: the case test stops at the first dot. A one-word episode title behind a
+    # lower-case release part used to fall through both halves - one dot, and a capital letter.
+    @{ n = 'ind-storagewarscanada-s01e04.Ueberlistet';      e = $true;  w = 'one-word title behind a lower-case release' },
+    @{ n = 'ind-storagewarscanada-s01e30.Mini-Roy';         e = $true;  w = 'the same, and the title has a hyphen of its own' },
+    @{ n = 'Kopf-An-Kopf-Rennen.Teil.2';                    e = $false; w = 'capitalised BEFORE the dot - still a title' },
     @{ n = 'Mr.Robot.S03E02.German.AC3.DL.1080p.BluRay.x265-FuN'
                                                             e = $true;  w = 'dotted AND capitalised - the dotted half must stay case-blind' })
 
