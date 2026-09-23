@@ -182,6 +182,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `assert-fresh-build.ps1` held the config cache against the dll alone, while the tool's
+  `ConfigLoader.CacheIsFresh` holds it against the dll AND `jf-lint-config.csx`. After an
+  edit to the config with no build after it, the check called the cache fresh, and the next
+  `Session.Open` in a probe compiled in PowerShell's process and died with the Roslyn
+  mismatch (`Microsoft.CodeAnalysis 5.6.0.0 … does not match`) - the message the warm-up
+  exists to keep away. It now takes the later of the two, and says which one made the cache
+  stale. Set up for real (config newer than the cache, dll older): rebuilt and opened; the
+  same setup against the old comparison reached the Roslyn crash; a second run rebuilt
+  nothing.
+
 - `Flatten-EpisodeFolders.ps1` picked the episode-number width from how MANY episodes a
   target season has, never from how LARGE their numbers are. A `-SeasonMap` sending one
   folder to `S00E142` gave that season a single episode, so the width stayed 2 and the name

@@ -69,7 +69,7 @@ function Assert-FreshBuild([string]$Dll) {
 
     # The other stale artefact, and this one fails much later and much less clearly. The
     # config is compiled once into jf-lint-config.cache.dll. Is that cache missing or older
-    # than the dll, Session.Open compiles it with Roslyn - inside a PowerShell process that
+    # than the dll or the .csx, Session.Open compiles it with Roslyn - inside a PowerShell process that
     # has already loaded a different Microsoft.CodeAnalysis. The runspace then dies with
     # "the located assembly's manifest definition does not match the assembly reference",
     # which names neither the config nor the cache and sends the reader hunting for a version
@@ -84,7 +84,14 @@ function Assert-FreshBuild([string]$Dll) {
 }
 
 <#
-    Rebuilds the compiled config when it is older than the build, by running the tool once.
+    Rebuilds the compiled config when it is older than the build or the .csx, by running the
+    tool once.
+
+    Both inputs, because ConfigLoader.CacheIsFresh compares both, and its own remark says why
+    one is not enough. This function compared against the dll alone until 2026-09-23: after
+    an edit to the config with no build after it, it called the cache fresh, the tool did not,
+    and Session.Open compiled in this process and died with the Roslyn mismatch - the very
+    message this function exists to keep away.
 
     This used to throw and tell the reader to run jf-lint.exe by hand. That was the wrong half
     of the job: EVERY rebuild makes the cache stale - CacheIsFresh compares against the tool as
@@ -119,18 +126,26 @@ function Update-ConfigCache([string]$Dll) {
     $built = (Get-Item -LiteralPath $Dll).LastWriteTimeUtc
     $repoRoot = [System.IO.Path]::GetDirectoryName($sourceDir)
     $cache = Join-Path $repoRoot 'jf-lint-config.cache.dll'
+    $config = Join-Path $repoRoot 'jf-lint-config.csx'
+    $needed = $built
+    if (Test-Path -LiteralPath $config) {
+        $configTime = (Get-Item -LiteralPath $config).LastWriteTimeUtc
+        if ($configTime -gt $needed) { $needed = $configTime }
+    }
+
     $cacheTime = if (Test-Path -LiteralPath $cache) { (Get-Item -LiteralPath $cache).LastWriteTimeUtc } else { [datetime]::MinValue }
-    if ($cacheTime -ge $built) { return }
+    if ($cacheTime -ge $needed) { return }
 
     # The exe BESIDE this dll, not the newest one anywhere. The cache has to end up newer than
     # the assembly the caller is about to load, and warming with a Release exe while the probe
     # loads the Debug dll leaves it stale - run-all.ps1 hit exactly that on 2026-08-24.
     $exe = Join-Path ([System.IO.Path]::GetDirectoryName($Dll)) 'jf-lint.exe'
     if (-not (Test-Path -LiteralPath $exe)) {
-        throw ("the config cache is older than the build and there is no jf-lint.exe beside {0} to rebuild it with - run the tool once by hand" -f $Dll)
+        throw ("the config cache is older than the build or the config and there is no jf-lint.exe beside {0} to rebuild it with - run the tool once by hand" -f $Dll)
     }
 
-    Write-Host ('  config cache is older than the build - running "jf-lint.exe --scan paths" to rebuild it')
+    Write-Host ('  config cache is older than the {0} - running "jf-lint.exe --scan paths" to rebuild it' -f
+        $(if ($needed -gt $built) { 'config' } else { 'build' }))
 
     # Start-Process -Wait, not "& exe": jf-lint is a WinExe, and PowerShell does not wait for a
     # GUI-subsystem process. The call returns at once - its console output still arrives, which
@@ -153,7 +168,7 @@ function Update-ConfigCache([string]$Dll) {
     }
 
     $cacheTime = if (Test-Path -LiteralPath $cache) { (Get-Item -LiteralPath $cache).LastWriteTimeUtc } else { [datetime]::MinValue }
-    if ($cacheTime -lt $built) {
+    if ($cacheTime -lt $needed) {
         # Almost always the same cause, and the tool is silent about it BY DESIGN: a running
         # instance has the compiled config loaded as a module, Windows locks the file, and
         # ConfigLoader.Compile catches the IOException and carries on from memory - "it just
@@ -169,9 +184,10 @@ function Update-ConfigCache([string]$Dll) {
             ' Run jf-lint.exe by hand and read what it says.'
         }
 
-        throw ("the config cache did not rebuild - cache {0}, dll {1:HH:mm:ss}.{2}" -f
+        throw ("the config cache did not rebuild - cache {0}, dll {1:HH:mm:ss}, config {2}.{3}" -f
             $(if ($cacheTime -eq [datetime]::MinValue) { 'missing' } else { $cacheTime.ToLocalTime().ToString('HH:mm:ss') }),
             (Get-Item -LiteralPath $Dll).LastWriteTime,
+            $(if (Test-Path -LiteralPath $config) { (Get-Item -LiteralPath $config).LastWriteTime.ToString('HH:mm:ss') } else { 'missing' }),
             $why)
     }
 
