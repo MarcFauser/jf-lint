@@ -9,11 +9,15 @@
 
     <!-- The version, and the ONLY place it is written. AppInfo reads it back off the
          assembly, so the title bar and the log line cannot drift from it - the same rule the
-         PowerShell tool states in its own header for $script:Version.
+         PowerShell tool, removed in 2.2.0, stated in its own header for $script:Version.
 
          It continues that tool's numbering instead of restarting at 1.0: same tool, same
-         repository, same CHANGELOG. A rewritten implementation is not a new product. -->
-    <Version>2.1.0</Version>
+         repository, same CHANGELOG. A rewritten implementation is not a new product.
+
+         Raised with EVERY change that reaches the build, and the CHANGELOG gets the matching
+         heading in the same commit - the user's rule since 2026-09-23. Collecting weeks of work
+         under [Unreleased] meant the title bar said 2.1.0 over five days of new tabs and groups. -->
+    <Version>2.2.0</Version>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- Off. It was load-bearing while the Add-Type route existed; it is a style choice now,

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [2.2.0](#220---2026-09-23) - 2026-09-23
 - [2.1.0](#210---2026-09-18) - 2026-09-18
 - [1.6.0](#160---2026-08-23) - 2026-08-23
 - [1.5.0](#150---2026-07-31) - 2026-07-31
@@ -24,6 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [2.2.0] - 2026-09-23
+
+Everything since 2.1.0, released in one step because the version had not been raised along the
+way. From here on each change that reaches the build raises it in the same commit.
 
 ### Added
 
