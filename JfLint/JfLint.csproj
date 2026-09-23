@@ -75,8 +75,8 @@
 
   <!-- Roslyn, so the tool can compile ../jf-lint-config.csx at RUNTIME.
 
-       That file is the user's config and it is code, exactly like jf-lint-config.ps1 is
-       today: it does not only hold values, it enumerates the shares of a NAS and reads a
+       That file is the user's config and it is code, exactly like the PowerShell tool's
+       jf-lint-config.ps1 was: it does not only hold values, it enumerates the shares of a NAS and reads a
        marker file off each one. No data format can express that.
 
        It is deliberately NOT a <Compile Include>. The build never sees it - the tool reads

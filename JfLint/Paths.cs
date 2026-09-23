@@ -13,9 +13,10 @@ namespace JfLint;
 /// down in <c>JfLint\bin\Debug\net10.0-windows</c>. So the root is found by walking up until
 /// a directory holds both <c>lang\en.json</c> and <c>jf-lint.cmd</c>.
 /// <para>
-/// The PAIR is what makes it unambiguous, and it still is after the move to the root:
-/// <c>powershell\</c> has a <c>jf-lint.cmd</c> of its own and no <c>lang\</c> beside it, so
-/// a walk that passed through there would not stop.
+/// The PAIR is what makes it unambiguous: a directory holding only one of the two is not the
+/// root. It mattered while the retired PowerShell tool sat in <c>powershell\</c> with a
+/// <c>jf-lint.cmd</c> of its own and no <c>lang\</c> beside it; that folder was removed on
+/// 2026-09-23, and the rule stays because it costs nothing.
 /// </para>
 /// </remarks>
 public static class Paths

@@ -57,8 +57,8 @@ So the cost is paid once and the tool is then as fast as any other build.
 
 | in | out |
 |---|---|
-| the published output | `acceptance/` — it needs a live server and the other tool |
-| `lang\en.json`, `lang\de.json` | `powershell/` — the tool this replaced |
+| the published output | `acceptance/` — it needs a live server |
+| `lang\en.json`, `lang\de.json` | |
 | `jf-lint-config.template.csx` | `tmp/` |
 | `jf-lint.cmd` | `PORTING.md`, this file |
 | `README.md`, `CHANGELOG.md` | |

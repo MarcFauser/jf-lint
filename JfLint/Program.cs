@@ -138,11 +138,10 @@ public static class Program
     /// Runs one ported check from the command line and optionally writes its rows out.
     /// </summary>
     /// <remarks>
-    /// This exists for the acceptance harness, not for the finished tool: the rows go to a
-    /// file so <c>acceptance\check-csharp-*.ps1</c> can hold them against what the PowerShell
-    /// scriptblock produces from the same server. Comparing the two is the only thing that
-    /// says a check is ported - reading the C# and deciding it looks equivalent is what
-    /// produced most of the bugs this rewrite is meant to remove.
+    /// This exists for scripts, not for the window: the rows go to a file so a check or a probe
+    /// can read them without loading the assembly. It was built for the comparisons that held
+    /// every ported check against the PowerShell tool's rows from the same server - the only
+    /// thing that said a check was ported - until that tool was removed on 2026-09-23.
     /// </remarks>
     /// <param name="scan">Which check to run.</param>
     /// <param name="args">The full command line, for the check's own options.</param>

@@ -191,6 +191,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   throughout (offset 10 s at 5 min, 28 s at 12 min), and S23E03 is 12 s *shorter* than the
   broadcast version while still being the director's cut.
 
+### Removed
+
+- **The PowerShell tool** (`powershell\jf-lint.ps1` with its launcher, config template and
+  types) and the six `acceptance\check-csharp-*.ps1` scripts that compared it with the C#
+  tool row by row, together with `probe-log-exemption.ps1`, which tested a rule inside one of
+  them. The comparisons had done their job - every check had been shown to match
+  the tool it replaced - and keeping two implementations in step had become work of its own:
+  five PowerShell queries were found stale on 2026-09-20, only one of them visible to the
+  harness. `check-lang.ps1` and `check-boxset-flag.ps1` keep their C# half; the two box-set
+  probes read server and key from the tool's own config instead of the PowerShell one. The
+  pre-commit hook matches the C# sources only, and README.md describes the C# tool.
+  ARCHITECTURE.md, which describes the PowerShell tool, carries a note saying so. The files
+  are in the history.
+
 ### Fixed
 
 - The "Name ≠ folder" tab knew two spellings of a German umlaut and met a third. Ragnarök

@@ -1,22 +1,23 @@
-# Acceptance harness for the C# port
+# Acceptance harness
 
-These scripts run the PowerShell check and its C# port **against the same server, minutes
-apart**, then compare every field of every row. That comparison is the only thing that says
-a check is ported. Reading the C# and deciding it looks equivalent is what produced most of
-the defects this rewrite exists to remove — three of them were found here, and one had been
-live since the day the plugin was installed.
+These scripts judge the C# tool against a live server. Until 2026-09-23 the centre of it was a
+comparison: the PowerShell check and its C# port ran against the same server minutes apart and
+every field of every row was compared. That is what said a check was ported — three defects
+were found that way, one of them live since the day the plugin was installed. The PowerShell
+tool was removed on 2026-09-23 and the six comparison scripts with it; the history keeps both.
+
+What is left judges on invented inputs where it can — names and paths fed to the shipped
+code, which no repaired library can turn red — and reports the live library beside that.
 
 They are not unit tests and there is nothing to mock. They need a reachable Jellyfin, a
-filled-in `jf-lint-config.ps1`, and a built `csharp\jf-lint.exe`.
+filled-in `jf-lint-config.csx`, and a built `JfLint\bin\Debug\net10.0-windows\jf-lint.exe`.
 
 ## Running them
 
 ```powershell
 pwsh -File acceptance\run-all.ps1                         # everything, with a verdict
-pwsh -File acceptance\run-all.ps1 -Like csharp            # or a subset
-pwsh -File acceptance\check-csharp-log.ps1
-pwsh -File acceptance\check-csharp-batch.ps1              # all six of its checks
-pwsh -File acceptance\check-csharp-batch.ps1 mismatch     # or just one
+pwsh -File acceptance\run-all.ps1 -Like check             # or a subset
+pwsh -File acceptance\check-seasonyear.ps1                # or one script
 ```
 
 `run-all.ps1` warms the config cache first (see the next section, it does the rebuild for
@@ -88,24 +89,20 @@ If the rebuild itself fails, the probe says so and names what the tool printed. 
 jf-lint.cmd --scan unassigned --lang en    # cheapest scan there is; refreshes the cache
 ```
 
-| script | check |
-|---|---|
-| `check-csharp-log.ps1` | server log |
-| `check-csharp-duplicates.ps1` | duplicate movies and episodes |
-| `check-csharp-stale.ps1` | gone from disk, **including the removal victims and their order** |
-| `check-csharp-layout.ps1` | layout, across its three tabs |
-| `check-csharp-missing.ps1` | missing episodes |
-| `check-csharp-batch.ps1` | no season, orphaned extras, mismatch, no provider id, subtitles, unassigned |
-
-Each writes its rows to `..\tmp\csharp-<check>.json` and prints the comparison. The JSON is
-scratch — `tmp\` is gitignored, this directory is not.
+The six `check-csharp-*.ps1` comparisons — server log, duplicates, gone from disk, layout,
+missing episodes, and a batch of six more (no season, orphaned extras, mismatch, no provider
+id, subtitles, unassigned) — were removed with the PowerShell tool on 2026-09-23. Their work
+was done: each of those checks had been shown to match the tool it replaced, row for row.
+**Those tabs have no acceptance check of their own now.** When one of them is next changed,
+it gets one written the way `check-codectag.ps1` and `check-seasonyear.ps1` are: invented
+inputs through the shipped code first, the live library reported beside it.
 
 ## `check-lang.ps1` — the language files
 
 Rescued from the PowerShell tool's own tests, and rewritten for the half that survives it.
 Two of its four checks were about `jf-lint.ps1` — the `{{Key}}` placeholders in its XAML
-string and its `$Lang.Xxx` lookups — and those run only while that file is still there. The
-other two are about `lang\*.json` itself and hold for whatever reads them.
+string and its `$Lang.Xxx` lookups — and went with that file on 2026-09-23. The other two are
+about `lang\*.json` itself and hold for whatever reads them.
 
 For the C# it asks the **built assembly**, not the sources: tab headers, column headings,
 toolbar captions and menu labels are plain strings inside `TabRegistry`, `Toolbar` and
@@ -300,32 +297,18 @@ whose failure looks like a pass:
 
 ## What "passed" means, and what it does not
 
-The line to look for is **`every field of every row identical`**. Anything else is a
-finding, including a differing row *count*.
+`run-all.ps1` judges on the exit code and on `!!`, see "Running them". A script whose lines
+are all `ok` has passed; one that prints `!!` has not, whatever its exit code says.
 
-Three checks answer zero rows on this library — no season, orphaned extras, unassigned.
-**That is not a pass.** `0 == 0` proves a scan started and stopped, not that it builds the
-right row; their row building is unexercised until the library grows a case.
+A check over the live library that answers zero rows is **not** a pass. `0 == 0` proves a
+scan started and stopped, not that it builds the right row — which is why the checks written
+since the comparisons went feed invented inputs to the shipped code before they look at the
+library, and report the library without a floor.
 
-Two honest caveats:
+## The comparisons that were here until 2026-09-23
 
-* The **server keeps logging between the two runs**, so a difference in the newest log rows
-  can be a race rather than a defect. The script prints which rows differ, so that is
-  distinguishable — run it again if a single newest-timestamp row moves.
-* Comparisons use `-cne`, which is case-sensitive. `-ne` on strings is not, and would hide
-  exactly the kind of difference this is looking for.
-
-## Why they pull the scriptblock out of `jf-lint.ps1`
-
-Every script extracts the PowerShell scan from the shipping source by name rather than
-holding a copy, so the test can never run against something that drifted from what the
-user actually runs.
-
-**That is also what ends them.** When the C# replaces the PowerShell tool, the PowerShell
-half of each comparison goes away with it. Until then they are the acceptance test for
-every change to a check, which is why they live here instead of in the gitignored `tmp\`.
-
-The three older scripts still in `tmp\` — `check-xaml.ps1`, `check-scans.ps1`,
-`check-lang.ps1` — are **not** part of this: all three read `jf-lint.ps1` (its XAML
-here-string, its scriptblocks, its `{{Key}}` placeholders) and test the PowerShell tool.
-The C# has compiled XAML and no placeholders at all.
+They pulled the PowerShell scan out of `jf-lint.ps1` by name rather than holding a copy, so a
+test could never run against something that had drifted from what the user ran. That is also
+what ended them: the PowerShell half went with the tool. Keeping both tools in step had become
+the cost - on 2026-09-20 five of its queries were found stale, and only one of them had shown
+up as a difference. The six scripts are in the history, in the commit that removed them.

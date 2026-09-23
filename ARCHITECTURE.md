@@ -1,5 +1,11 @@
 # Architecture: jf-lint (Jellyfin Lint)
 
+> **This describes the PowerShell tool, which was removed on 2026-09-23.** The C# tool that
+> replaced it is described in [PORTING.md](PORTING.md) and [README.md](README.md). What is kept
+> here is the Jellyfin behaviour it records - queries, fields, and what they cost, measured
+> against the server - which still holds for whatever asks. The PowerShell files named below
+> are in the git history.
+
 PowerShell 7+ tooling that lists the episodes Jellyfin itself knows to be "missing" -
 read over the Jellyfin API, grouped by series and season, or alternatively in an
 interactive `Out-GridView` window or a WPF window with one tab per check.

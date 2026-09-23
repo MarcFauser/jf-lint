@@ -103,6 +103,28 @@ against 522 with one. Six of the seven findings disappear in that merge, and the
 then reports a healthy-looking child count. The cheap shortcut - asking the server for
 `ChildCount` - is only available *with* a user id, which is exactly why it cannot be used.
 
+## 2026-09-23 - one tool again
+
+The C# rewrite took the root on 2026-08-04 (its story is in `PORTING.md`), and the PowerShell
+tool moved into `powershell\` instead of being deleted, because it was half of the acceptance
+harness: six scripts ran each check in both tools against the same server and compared every
+field of every row. That comparison is what found the port's defects, and it was the right
+reason to keep the old tool.
+
+Seven weeks later it had become the opposite. The comparisons had proved their point, and
+what was left was keeping two implementations in step by hand. On 2026-09-20 five of the
+PowerShell queries turned out to be stale - and only one of the five had produced a difference
+a comparison could see; the other four agreed by accident of the library's contents. On the
+day it went, a fix to the "Name ≠ folder" tab (German umlauts in three spellings: Ragnarök,
+Ragnaroek, Ragnarok) had to be written twice. And every tab added since the port had no twin
+at all and was checked a better way: invented names through the shipped code, which cannot go
+red just because the library was tidied up.
+
+So the user decided it could go - it is in git if it is ever needed, and the double work
+stops. `powershell\` and the six comparison scripts were removed; the two checks that also read
+the PowerShell source kept their C# half, and the two probes that borrowed its config read the
+tool's own now.
+
 ## Things that were tried and dropped
 
 **Per-season totals.** Season headers showing `<missing> / <total>` would be nice. One query

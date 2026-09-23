@@ -10,8 +10,8 @@ namespace JfLint;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The same split the PowerShell version has, for the same reason: jf-lint-types.ps1
-/// declares, jf-lint-config.ps1 holds the values. Declaring every setting - including the
+/// The same split the PowerShell version had, for the same reason: jf-lint-types.ps1
+/// declared, jf-lint-config.ps1 held the values. Declaring every setting - including the
 /// optional ones nobody fills in - is the point, because an omitted property does not
 /// exist, and code reading one that does not exist cannot tell that from an empty value.
 /// </para>

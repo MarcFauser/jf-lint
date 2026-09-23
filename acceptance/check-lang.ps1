@@ -2,15 +2,14 @@
 <#
     The language files: does every key the tool asks for exist, and do the two files agree?
 
-    Rescued from the PowerShell tool's own tests, which is why it looks in two places. Its
-    original two checks were about jf-lint.ps1 - the {{Key}} placeholders in its XAML string
-    and its $Lang.Xxx lookups - and both die with that file. The other two are about the
-    lang\*.json files themselves and hold for whatever reads them.
+    Rescued from the PowerShell tool's own tests. Their two checks on jf-lint.ps1 - the {{Key}}
+    placeholders in its XAML string and its $Lang.Xxx lookups - went with that tool on
+    2026-09-23. The two about the lang\*.json files themselves hold for whatever reads them.
 
-    So the PowerShell half runs only while jf-lint.ps1 is still there, and the C# half asks
-    the built assembly rather than grepping it: the tab headers, column headings, toolbar
-    captions and menu labels are string literals in TABLES, not inside a Lang.T(...) call, so
-    a regex over the sources finds the 80 literal lookups and misses every one of those.
+    The C# half asks the built assembly rather than grepping it: the tab headers, column
+    headings, toolbar captions and menu labels are string literals in TABLES, not inside a
+    Lang.T(...) call, so a regex over the sources finds the literal lookups and misses every
+    one of those.
 
     Why it matters that this is checked at all: Lang.T answers a key it does not know with
     "{{Key}}". That is deliberate and much better than a blank - but it is only visible if
@@ -129,35 +128,9 @@ $missing = @($used | Where-Object { $_ -notin $enKeys })
 if ($missing) { '  !! asked for but not in en.json: {0}' -f ($missing -join ', ') }
 else { '  every key the C# asks for resolves in en.json  OK' }
 
-# Keys that exist and nothing asks for. Not an error - the PowerShell tool still uses many
-# of them - but the list is what says which ones can go with it.
+# Keys that exist and nothing asks for. Not an error, and reported rather than judged: many
+# were only ever used by the PowerShell tool, removed on 2026-09-23, and this list is what
+# says which ones could go with it. A key assembled at run time would not be seen here, so
+# the list is a lead, not a verdict.
 $unused = @($enKeys | Where-Object { $_ -notin $used -and $_ -ne '_comment' })
-'  {0} key(s) in en.json that the C# does not ask for (yet)' -f $unused.Count
-
-# ---- and the PowerShell tool, while it is still here ---------------------------------
-
-$psTool = Join-Path $root 'powershell\jf-lint.ps1'
-if (-not (Test-Path -LiteralPath $psTool))
-{
-    '  jf-lint.ps1 is gone - the placeholder and $Lang.* checks retired with it'
-    return
-}
-
-$script = Get-Content $psTool -Raw
-$placeholders = @([regex]::Matches($script, '\{\{(\w+)\}\}') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
-
-# The lookahead excludes METHOD calls. $Lang is a hashtable, so $Lang.ContainsKey($k) matches
-# a bare \$Lang\.(\w+) and was reported as a missing key by every run of the original version
-# of this script. A check that always prints one false "MISSING" line teaches its reader to
-# skip that line, which is worse than not checking.
-#
-# The \b is not decoration. Without it the engine simply BACKTRACKS until the lookahead is
-# happy: \w+ gives back the "y" and matches "ContainsKe", which is not followed by "(" - so
-# the same false positive comes back one character shorter, and the shorter name is the only
-# sign that anything is wrong.
-$lookups = @([regex]::Matches($script, '\$Lang\.(\w+)\b(?!\s*\()') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
-'  jf-lint.ps1: {0} XAML placeholders, {1} $Lang.* lookups' -f $placeholders.Count, $lookups.Count
-
-$missingPs = @(($placeholders + $lookups) | Sort-Object -Unique | Where-Object { $_ -notin $enKeys })
-if ($missingPs) { '  !! asked for by jf-lint.ps1 but not in en.json: {0}' -f ($missingPs -join ', ') }
-else { '  every key jf-lint.ps1 asks for resolves in en.json  OK' }
+'  {0} key(s) in en.json that the C# does not ask for' -f $unused.Count

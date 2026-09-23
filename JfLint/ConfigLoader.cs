@@ -40,7 +40,7 @@ public interface IUserConfig
 /// <para>
 /// The file is read as text and compiled at runtime - it is never a source file of this
 /// project and the build never sees it. That is the whole point: the config is code, the
-/// same way jf-lint-config.ps1 is code, and editing it takes effect on the next start
+/// same way the PowerShell tool's jf-lint-config.ps1 was, and editing it takes effect on the next start
 /// without rebuilding the tool. It also makes the extension free, because no build tool is
 /// ever handed the file - <c>.csx</c> is a name, not an instruction to anything.
 /// </para>

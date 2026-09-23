@@ -771,6 +771,21 @@ What the move actually cost, beyond the file names:
 lives only in the working directory has no way back to the last state that ran, and this one
 was wrong several times before it was right.
 
+### And then it went (2026-09-23)
+
+Seven weeks after the C# took the root, with the C# the tool in daily use, `powershell\` was
+removed together with the six comparison scripts - the "eventually" of the paragraph above,
+decided by the user. The comparisons had done their job: every check had been shown to match
+the tool it replaced. What remained was the cost of keeping two implementations in step. On
+2026-09-20 five of the PowerShell queries were found stale and only one of them had shown up
+as a difference; on 2026-09-23 the vowel fold for the "Name ≠ folder" tab had to be written
+twice. Tabs added since the port never had a twin; they are checked with invented inputs
+through the shipped code instead, which cannot go red because the library was tidied.
+
+What went with it: the PowerShell half of `check-lang.ps1` and of `check-boxset-flag.ps1`,
+the PowerShell pattern in the pre-commit hook, and the config the two box-set probes used to
+read - they take server and key from the tool's own config now. The files are in the history.
+
 ## Cross-platform: no
 
 Avalonia XPF is commercial, from EUR 9,500 per application. Avalonia UI is free but a UI

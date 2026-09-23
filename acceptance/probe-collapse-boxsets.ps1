@@ -32,8 +32,10 @@ $dll = Join-Path $root 'JfLint\bin\Debug\net10.0-windows\jf-lint.dll'
 . (Join-Path $PSScriptRoot 'assert-fresh-build.ps1')
 Assert-FreshBuild $dll
 
-. (Join-Path $root 'powershell\jf-lint-config.ps1')
-$cfg = GetConfig
+# Server and key from the tool's own config; the PowerShell tool and its config are gone.
+Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
+Add-Type -Path $dll
+$cfg = [JfLint.Session]::Open('en').Config
 $head = @{ Authorization = 'MediaBrowser Token="' + $cfg.ApiKey + '"' }
 $srv = $cfg.ServerUrl.TrimEnd('/')
 

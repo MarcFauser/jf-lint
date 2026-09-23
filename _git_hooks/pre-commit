@@ -1,14 +1,13 @@
 #!/bin/sh
-# Aborts the commit when one of the tools was changed but CHANGELOG.md
+# Aborts the commit when the tool was changed but CHANGELOG.md
 # is not committed alongside it.
 
 staged=$(git diff --cached --name-only)
 
-# Both tools, and the paths are anchored. The PowerShell one moved into powershell\ when
-# the C# rewrite took the root, and an anchored pattern that still said '^jf-lint\.ps1$'
-# would have stopped matching anything - silently, which is the worst way for a guard to
-# retire.
-echo "$staged" | grep -qE '^(powershell/jf-lint\.ps1|JfLint/.*\.(cs|xaml|csproj))$' || exit 0
+# The paths are anchored. The PowerShell tool used to be matched here as well; it was removed
+# on 2026-09-23, and its pattern with it - an anchored pattern for a file that no longer
+# exists matches nothing, silently, which is the worst way for a guard to retire.
+echo "$staged" | grep -qE '^JfLint/.*\.(cs|xaml|csproj)$' || exit 0
 
 # Is there a real change to CHANGELOG.md in this commit? Then we're good.
 if echo "$staged" | grep -q '^CHANGELOG\.md$'; then
@@ -18,7 +17,7 @@ fi
 echo "" >&2
 echo "  ABORT: a tool was changed but CHANGELOG.md was not." >&2
 echo "  -> Add an entry under [Unreleased] in CHANGELOG.md" >&2
-echo "  -> bump the version in the script's .NOTES block if needed" >&2
+echo "  -> bump <Version> in JfLint/JfLint.csproj if needed" >&2
 echo "" >&2
 echo "  Commit without a changelog on purpose? -> git commit --no-verify" >&2
 echo "" >&2

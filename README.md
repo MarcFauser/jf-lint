@@ -1,37 +1,33 @@
 # jf-lint (Jellyfin Lint)
 
-Lists the episodes Jellyfin knows are **missing** from your collection - the ones
-Jellyfin greys out in the UI when "Display missing episodes within seasons" is
-enabled on a TV library.
+A Windows tool that looks at a Jellyfin library the way a linter looks at code: one tab per
+check, each listing what is wrong and where. Missing episodes were the first check; today there
+are 29 checks filling 35 tabs - titles that are really file names, folders whose name and
+match disagree, duplicates, entries gone from disk, one folder per episode, bad releases,
+incomplete collections, the server log and more. Each tab explains itself in its hint.
 
-The script asks Jellyfin (via the API) for the virtual placeholder items
-(`LocationType = Virtual`) it created for every episode the metadata provider lists
-but that you don't have a file for, then prints them grouped by series and season -
-or in an interactive, sortable/filterable `Out-GridView` window.
-
-Specials (season 0) are excluded by default.
+It reads Jellyfin over its API and, where the JFLint plugin is installed, over the plugin's
+routes, which answer the heavier checks in a fraction of the time. Without the plugin the tool
+computes the same finding itself and says so in the tab.
 
 ## Requirements
 
-- PowerShell 7+
+- Windows, and the .NET SDK to build it (the tool targets `net10.0-windows`)
 - A Jellyfin API key (Dashboard -> API Keys)
-- "Display missing episodes within seasons" enabled on the TV library, and a
-  metadata refresh run, so the virtual items exist
+- Optional: the JFLint plugin on the server, for the fast routes and the removal actions
 
 ## Setup
 
 1. Copy the config template and fill in your values:
 
    ```powershell
-   Copy-Item jf-lint-config.template.ps1 jf-lint-config.ps1
+   Copy-Item jf-lint-config.template.csx jf-lint-config.csx
    ```
 
-   Set `ServerUrl` and `ApiKey`. Optionally pin a `UserId`/`UserName`; otherwise the
-   first administrator is used for the query. The real config is git-ignored.
-
-   Optional: to open an episode's folder in Explorer on double-click (WPF view),
-   implement `GetPathMappings()` in the config to map Jellyfin's server-side paths
-   to Windows paths (UNC or drive). See the template. Omit it to disable that.
+   `ServerUrl` and `ApiKey` are required; everything else may stay null. The config is C#,
+   compiled when the tool starts, so an edit takes effect on the next start without a build.
+   `GetPathMappings()` maps Jellyfin's server paths to Windows paths, so a double-click can
+   open a folder in Explorer - see the template. The real config is git-ignored.
 
 2. (Optional) Install the git hook that guards the changelog:
 
@@ -41,46 +37,28 @@ Specials (season 0) are excluded by default.
 
 ## Usage
 
-```powershell
-# Grouped console output, without specials
-./jf-lint.ps1
-
-# Window with collapsible per-series groups
-./jf-lint.ps1 -OutView WPF
-
-# Flat, sortable/filterable Out-GridView window
-./jf-lint.ps1 -OutView GridView
-
-# Include specials (season 0)
-./jf-lint.ps1 -OutView WPF -IncludeSpecials
+```bat
+jf-lint.cmd                                  rem the window; builds once if there is no exe
+build.cmd                                    rem build after a source change
 ```
 
-In the WPF view, a toolbar acts on the selected episode: open/copy its season
-folder, and open/copy the Jellyfin season URL. Double-clicking a row opens the
-folder too.
+The same exe answers on the command line, for scripts and checks:
 
-Double-click launcher: `jf-lint.cmd` opens the WPF view.
-
-## Why only episodes, not movies
-
-Jellyfin does **not** track missing movies (sequels / "part 2"). A series has a
-complete, numbered episode list from the provider, so Jellyfin can fill the gaps
-with virtual items. A movie has no such container: Jellyfin never pulls the full
-TMDB collection membership as a target set, so `IsMissing` for movies returns
-nothing and collections only list movies you already own. Finding missing sequels
-needs an external tool (TMDB collections, i.e. what Radarr does).
-
-## Parameters
-
-See the script's help for the full list:
-
-```powershell
-Get-Help ./jf-lint.ps1 -Detailed
+```bat
+jf-lint.cmd --scan mismatch                  rem one check; the log says how many rows
+jf-lint.cmd --scan mismatch --out rows.json  rem ... and the rows themselves, as JSON
+jf-lint.cmd --scan mismatch --diag           rem the copyable diagnosis of the first rows
+jf-lint.cmd --scan filetitle --stage 3       rem skip the plugin route, compute it here
 ```
 
-Key ones: `-OutView Console|GridView|WPF`, `-IncludeSpecials`,
-`-ServerUrl`/`-ApiKey`/`-ConfigPath`.
+`--lang en|de` picks the language, `--days N` how much server log the log check reads. The
+scan keys are the ones in `JfLint/Scans/ScanRegistry.cs`.
 
-## Notes
+## More
 
-- See [ARCHITECTURE.md](ARCHITECTURE.md) for design details.
+- [CHANGELOG.md](CHANGELOG.md) - what changed, per version
+- [HISTORY.md](HISTORY.md) - why the tool is built the way it is
+- [PORTING.md](PORTING.md) - the C# rewrite: the decisions and their measurements
+- [acceptance/README.md](acceptance/README.md) - the checks run against a live server
+- [ARCHITECTURE.md](ARCHITECTURE.md) - the PowerShell tool this replaced, removed on
+  2026-09-23; kept for the Jellyfin behaviour it records
