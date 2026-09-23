@@ -27,11 +27,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- **An "H.26x with a separator" tab.** Films and series whose folder or file names write the
-  codec with a separator between the h and the number - `.H.264`, `-h-265-`, `_h_266`,
-  `h 264`, in any mix. The last digit is open, so H.266 and whatever follows it are caught
-  without a change; a tab named after H.264 alone also undersold the H.265 it always found.
-  Such a name is unclean whether or not Jellyfin identified the entry;
+- **A "Codec with a separator" tab.** Films and series whose folder or file names write the
+  codec with a separator between the h or x and the number - `.H.264`, `-h-265-`, `_h_266`,
+  `x.265`, `[H.264]`, in any mix: the H.26x family and its x26x encoders. The last digit is
+  open, so H.266 and whatever follows it are caught without a change, and `x` with a
+  separator is in although no name carries it today (0 of 34,202 paths) - it is the same
+  fault the day one does. The guards say what may not stand next to the tag, a letter or
+  digit of any script in front and a digit behind, rather than listing what may: the
+  library holds only `.H.264-` and `.H.264.` today, and a list of those would miss `_h_264`
+  and `[H.264]`. The tab was first called "H.264 with a separator", which undersold the
+  H.265 it always found. Such a name is unclean whether or not Jellyfin identified the entry;
   in a series folder it can also break identification, because Jellyfin's expression for
   three-digit episode numbers reads the 264 as season 2, episode 64 and makes everything in
   front of it the series name. `h264` and `x264` without a separator are not reported. One
@@ -50,7 +55,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   rows are checked on invented names and paths, since the real ones are being renamed out of
   the tab; the live half compares stage 1 with stage 3 and reports an empty library as "not
   compared" rather than passing it. Forced red once on purpose with a single-separator
-  pattern and once with the old 264/265-only one (the H.266 and H.263 names caught it), and
+  pattern, once with the old 264/265-only one (the H.266 and H.263 names caught it) and once
+  with the old h-only, ASCII-guarded one (the x names and the umlaut names caught it), and
   the live half caught the collections root for real.
 
 - `Flatten-EpisodeFolders.ps1` leaves two kinds of folder alone instead of refusing on

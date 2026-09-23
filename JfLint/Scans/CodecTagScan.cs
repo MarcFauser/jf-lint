@@ -8,8 +8,8 @@ using System.Text.RegularExpressions;
 namespace JfLint.Scans;
 
 /// <summary>
-/// Films and series whose folder or file names write a codec of the H.26x family with a
-/// separator: <c>.H.264</c>, <c>-h-265-</c>, <c>_h_266</c>, <c>h 264</c>.
+/// Films and series whose folder or file names write a codec with a separator - the H.26x
+/// family or its x26x encoders: <c>.H.264</c>, <c>-h-265-</c>, <c>_h_266</c>, <c>x.265</c>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -33,18 +33,30 @@ namespace JfLint.Scans;
 public static class CodecTagScan
 {
     /// <summary>
-    /// A codec of the H.26x family written with a separator between the h and the number.
+    /// A codec written with a separator between the h or x and the number.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Any mix and any number of <c>.</c>, <c>-</c>, <c>_</c> and spaces in between, either
-    /// case. Not after a letter or digit, so <c>x264</c>, <c>h264</c> and a word ending in h
-    /// are left alone; not before a digit, so <c>h.2640</c> is not a codec. <c>x</c> with a
-    /// separator was measured too and is not asked for: 0 of 34,408 paths on 2026-09-23.
-    /// The last digit is left open on purpose: H.266 (VVC) is on its way into releases, and a
-    /// list of the numbers seen so far would miss it without a word.
+    /// case. Not after a letter or digit of any script, so <c>x264</c>, <c>h264</c> and a word
+    /// ending in h are left alone and an umlaut in front does not slip through the way it did
+    /// while the guard said <c>A-Za-z0-9</c>; not before a digit, so <c>h.2640</c> is not a
+    /// codec.
+    /// </para>
+    /// <para>
+    /// The guards say what may NOT stand next to the tag rather than listing what may: the
+    /// library holds only <c>.H.264-</c> and <c>.H.264.</c> today (39 names on 2026-09-23), but
+    /// a list of those would miss <c>_h_264</c>, <c>[H.264]</c> and a name that ends on the tag.
+    /// </para>
+    /// <para>
+    /// Two parts are there for names that do not exist yet. The last digit is open, because
+    /// H.266 (VVC) is on its way into releases and a list of the numbers seen so far would miss
+    /// it without a word. And <c>x</c> counts like <c>h</c>: 0 of 34,202 paths carried it with
+    /// a separator on 2026-09-23, and it is the same fault the day one does.
+    /// </para>
     /// </remarks>
     private static readonly Regex Tag = new(
-        @"(?<![A-Za-z0-9])[Hh][.\-_ ]+26[0-9](?![0-9])",
+        @"(?<![\p{L}\p{N}])[HhXx][.\-_ ]+26[0-9](?![0-9])",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private static readonly char[] Separators = ['/', '\\'];

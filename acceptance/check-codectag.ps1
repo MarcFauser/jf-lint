@@ -1,6 +1,6 @@
 #Requires -Version 7.0
 <#
-    The "H.26x with a separator" tab.
+    The "Codec with a separator" tab.
 
     Two halves, and only the first one judges:
 
@@ -55,15 +55,15 @@ $patternProbe = {
     $tag = [JfLint.Scans.CodecTagScan].GetField('Tag', $bind).GetValue($null)
     $must = @('Royal.Pains.S08.720p.WEB-DL.DD5.1.H.264-ViSUM', 'Film-h-265-GRP', 'A h.265 B',
               'A_h_264_B', 'A.H..264', 'A -h.265', 'Ends.With.H.264', 'H.265', 'Film.2027.H.266-VVC',
-              'Old.h_263.Rip')
-    $mustNot = @('Royal.Pains.S01.WEB.h264-P2P', 'x264', 'x.264', 'x-265', 'Show.h2645',
-                 'Which.264', 'H.2640', 'H.26', 'H264', 'AVC', '1080p', 'H.2660', 'x.266')
+              'Old.h_263.Rip', 'x.264', 'x-265', 'Anime.X_266', '[1080p H.264]', 'Show (h.265)')
+    $mustNot = @('Royal.Pains.S01.WEB.h264-P2P', 'x264', 'Show.h2645', 'Which.264', 'H.2640',
+                 'H.26', 'H264', 'AVC', '1080p', 'H.2660', 'Bäh.264', 'Graßx.265')
     foreach ($n in $must) { [pscustomobject]@{ Name = $n; Want = $true; Got = $tag.IsMatch($n) } }
     foreach ($n in $mustNot) { [pscustomobject]@{ Name = $n; Want = $false; Got = $tag.IsMatch($n) } }
 }
 $vectors = @(Invoke-Sta $patternProbe @($dll))
 $wrong = @($vectors | Where-Object { $_.Want -ne $_.Got })
-Report ('{0} names, tagged and untagged' -f $vectors.Count) ($vectors.Count -eq 23 -and $wrong.Count -eq 0) (
+Report ('{0} names, tagged and untagged' -f $vectors.Count) ($vectors.Count -eq 27 -and $wrong.Count -eq 0) (
     ($wrong | ForEach-Object { '{0} want {1} got {2}' -f $_.Name, $_.Want, $_.Got }) -join ' | ')
 
 ''
