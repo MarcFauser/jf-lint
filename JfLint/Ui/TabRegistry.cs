@@ -240,7 +240,7 @@ public static class TabRegistry
         [
             new("ColWhen", nameof(LogEntry.When), 90),
             new("ColLogLevel", nameof(LogEntry.Level), 70),
-            new("ColMessage", nameof(LogEntry.Text), 900)
+            new("ColMessage", nameof(LogEntry.Message), 900)
         ])
         { GroupBy = [], Monospace = true },
 

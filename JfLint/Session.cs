@@ -174,19 +174,36 @@ public sealed class Session : IDisposable
 
         // The key alone says nothing to someone looking at the window - "noid", "layout" - so
         // the tabs it fills go on the end, several for the scans that feed more than one. In
-        // English like the rest of the line; none when run from the console for a scan that
-        // fills no tab, which only the window's startup check rules out.
-        var tabs = Ui.TabRegistry.For(key).Select(t => "\"" + Lang.InEnglish.T(t.HeaderKey) + "\"").ToList();
-        var suffix = tabs.Count switch
-        {
-            0 => string.Empty,
-            1 => " - tab " + tabs[0],
-            _ => " - tabs " + string.Join(", ", tabs)
-        };
+        // English like the rest of the line, and in the window also as the tab strip names
+        // them where that differs - the console keeps English alone. A difference in case
+        // alone is none ("Missing episodes" / "Missing Episodes" helps nobody find the tab).
+        // None when run from the console for a scan that fills no tab, which only the
+        // window's startup check rules out.
+        var tabs = Ui.TabRegistry.For(key)
+            .Select(t => (English: Lang.InEnglish.T(t.HeaderKey), Here: Lang.T(t.HeaderKey)))
+            .ToList();
 
-        Log.Info(string.Create(
+        string Suffix(bool withHere)
+        {
+            var names = string.Join(", ", tabs.Select(t =>
+                "\"" + t.English + "\""
+                + (withHere && !string.Equals(t.English, t.Here, StringComparison.OrdinalIgnoreCase)
+                    ? " (" + Lang.Code + ": \"" + t.Here + "\")"
+                    : string.Empty)));
+            return tabs.Count switch
+            {
+                0 => string.Empty,
+                1 => " - tab " + names,
+                _ => " - tabs " + names
+            };
+        }
+
+        var head = string.Create(
             System.Globalization.CultureInfo.InvariantCulture,
-            $"scan '{key}' finished in {watch.Elapsed.TotalSeconds:F1} s, {rows.Count} row(s){suffix}"));
+            $"scan '{key}' finished in {watch.Elapsed.TotalSeconds:F1} s, {rows.Count} row(s)");
+        var english = head + Suffix(withHere: false);
+        var shown = head + Suffix(withHere: true);
+        Log.Info(english, string.Equals(english, shown, StringComparison.Ordinal) ? null : shown);
         return rows;
     }
 

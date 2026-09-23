@@ -129,9 +129,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - The "scan … finished in" line in the app log names the tab it filled:
-  `scan 'codectag' finished in 0.8 s, 7 row(s) - tab "H.26x with a separator"`. The key alone
+  `scan 'codectag' finished in 0.8 s, 7 row(s) - tab "Codec with a separator"`. The key alone
   ("noid", "layout") told someone reading the window nothing. A scan that feeds several tabs
-  lists all of them - `layout` gives three. In English, like every log line.
+  lists all of them - `layout` gives three. In English, like every log line; the app-log tab
+  adds the name the tab strip shows when the window runs in another language
+  (`"Codec with a separator" (de: "Codec mit Trenner")`), while the console and the crash
+  log keep the English line alone. A difference in case only is not shown. For that a log
+  entry now carries an optional window text beside its English one, and the tab's message
+  column shows that.
 
 - The "Episode without season" diagnosis printed `season=(none)` as though it had been
   measured. It never was: the tab selects on a missing season, so that half is a constant

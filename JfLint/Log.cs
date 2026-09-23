@@ -12,9 +12,18 @@ namespace JfLint;
 /// </summary>
 /// <param name="WhenUtc">When it was written.</param>
 /// <param name="Level">How bad it is.</param>
-/// <param name="Text">The message, always English.</param>
-public sealed record LogEntry(DateTime WhenUtc, LogLevel Level, string Text)
+/// <param name="Text">The message, always English - exactly what the console got.</param>
+/// <param name="Shown">
+/// The same message for the window when it adds names in the window's language, else null.
+/// </param>
+public sealed record LogEntry(DateTime WhenUtc, LogLevel Level, string Text, string? Shown = null)
 {
+    /// <summary>
+    /// Gets what the app-log tab shows: <see cref="Shown"/> where there is one, else the
+    /// English text.
+    /// </summary>
+    public string Message => Shown ?? Text;
+
     /// <summary>
     /// Gets the time of day for the window, in local time.
     /// </summary>
@@ -57,6 +66,12 @@ public enum LogLevel
 /// and nothing else. Always English, whatever the window is showing: a pasted log has to
 /// read the same for everyone.
 /// </para>
+/// <para>
+/// The window may show a line with more on it: names in its own language next to the
+/// English ones, so a reader can find the tab a line talks about (<see cref="LogEntry.Shown"/>).
+/// Added, never instead - the English name stays, and the console and the crash log keep
+/// the English text alone.
+/// </para>
 /// </remarks>
 public static class Log
 {
@@ -97,8 +112,12 @@ public static class Log
     }
 
     /// <summary>Writes an informational line.</summary>
-    /// <param name="text">The message.</param>
-    public static void Info(string text) => Write(LogLevel.Info, text);
+    /// <param name="text">The message, in English, for the console and the window.</param>
+    /// <param name="shown">
+    /// What the window shows instead, when it adds something in the window's language; null
+    /// when it would say the same.
+    /// </param>
+    public static void Info(string text, string? shown = null) => Write(LogLevel.Info, text, shown);
 
     /// <summary>Writes a warning: the result is correct, the route was not the good one.</summary>
     /// <param name="text">The message.</param>
@@ -108,7 +127,7 @@ public static class Log
     /// <param name="text">The message.</param>
     public static void Err(string text) => Write(LogLevel.Err, text);
 
-    private static void Write(LogLevel level, string text)
+    private static void Write(LogLevel level, string text, string? shown = null)
     {
         var tag = level switch
         {
@@ -122,7 +141,7 @@ public static class Log
         LogEntry entry;
         lock (Gate)
         {
-            entry = new LogEntry(DateTime.UtcNow, level, text);
+            entry = new LogEntry(DateTime.UtcNow, level, text, shown);
             Entries.Add(entry);
             if (level == LogLevel.Warn) { WarnCount++; }
             else if (level == LogLevel.Err) { ErrCount++; }
