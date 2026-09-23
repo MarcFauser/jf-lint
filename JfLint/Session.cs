@@ -172,9 +172,21 @@ public sealed class Session : IDisposable
                 fallback.Reason ?? "no answer"));
         }
 
+        // The key alone says nothing to someone looking at the window - "noid", "layout" - so
+        // the tabs it fills go on the end, several for the scans that feed more than one. In
+        // English like the rest of the line; none when run from the console for a scan that
+        // fills no tab, which only the window's startup check rules out.
+        var tabs = Ui.TabRegistry.For(key).Select(t => "\"" + Lang.InEnglish.T(t.HeaderKey) + "\"").ToList();
+        var suffix = tabs.Count switch
+        {
+            0 => string.Empty,
+            1 => " - tab " + tabs[0],
+            _ => " - tabs " + string.Join(", ", tabs)
+        };
+
         Log.Info(string.Create(
             System.Globalization.CultureInfo.InvariantCulture,
-            $"scan '{key}' finished in {watch.Elapsed.TotalSeconds:F1} s, {rows.Count} row(s)"));
+            $"scan '{key}' finished in {watch.Elapsed.TotalSeconds:F1} s, {rows.Count} row(s){suffix}"));
         return rows;
     }
 

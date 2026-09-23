@@ -122,6 +122,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The "scan … finished in" line in the app log names the tab it filled:
+  `scan 'codectag' finished in 0.8 s, 7 row(s) - tab "H.26x with a separator"`. The key alone
+  ("noid", "layout") told someone reading the window nothing. A scan that feeds several tabs
+  lists all of them - `layout` gives three. In English, like every log line.
+
 - The "Episode without season" diagnosis printed `season=(none)` as though it had been
   measured. It never was: the tab selects on a missing season, so that half is a constant
   sitting next to `episode=`, which is a real value - and the two read exactly alike. A
