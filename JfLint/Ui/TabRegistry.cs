@@ -390,7 +390,7 @@ public static class TabRegistry
         // Dolby Vision rows were cut off after "add “DV.HDR” to the fold…" - measured in the
         // first render, where the useful half of the sentence was the half that vanished.
         //
-        // Three groups, all repaired the same way - by editing the name - which is what makes
+        // Four groups, all repaired the same way - by editing the name - which is what makes
         // them one tab. Slow because it needs MediaStreams over every movie AND episode, about
         // 90 s; nothing else here reads that field.
         new("NameVsFile", "mediatags", "TabNameVsFileHeader", "TabNameVsFileHint",

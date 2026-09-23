@@ -52,6 +52,48 @@ public static class MediaTagScan
     private static readonly Regex Separators = new(@"[.\-_ +\[\]()]+", RegexOptions.Compiled);
 
     /// <summary>
+    /// The codec a name can claim, as the family Jellyfin reports for the stream.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A family, not a spelling: <c>x265</c>, <c>h265</c>, <c>H.265</c> and <c>HEVC</c> all
+    /// claim <c>hevc</c>, and <c>x264</c>, <c>h264</c>, <c>H.264</c> and <c>AVC</c> all claim
+    /// <c>h264</c> - the encoder and the standard are the same statement about the file. The
+    /// right-hand side is Jellyfin's <c>Codec</c>, ffprobe's <c>codec_name</c>, so there is
+    /// nothing to translate on that side.
+    /// </para>
+    /// <para>
+    /// Matched against the raw name rather than the delimiter-split tokens, because the split
+    /// takes <c>H.264</c> apart. The guards say what may NOT stand next to the claim, the same
+    /// way the codec-tag tab does: <c>AVCHD</c> and <c>2640</c> are not claims.
+    /// </para>
+    /// <para>
+    /// Measured against the whole library on 2026-09-23, 29,444 files with a video stream:
+    /// h264, hevc, mpeg4, av1, mpeg2video and vc1 occur, 29,025 names claim exactly one family
+    /// and 29,014 of those are right. <c>vvc</c> and <c>vp9</c> occur nowhere yet and are here
+    /// so the first one is not silently skipped.
+    /// </para>
+    /// </remarks>
+    private static readonly (string Family, Regex Pattern)[] CodecClaims =
+    [
+        ("h264", Claim(@"[xh][.\-_ ]*264|avc")),
+        ("hevc", Claim(@"[xh][.\-_ ]*265|hevc")),
+        ("vvc", Claim(@"[xh][.\-_ ]*266|vvc")),
+        ("av1", Claim("av1")),
+        ("mpeg4", Claim("xvid|divx")),
+        ("vp9", Claim("vp9")),
+        ("mpeg2video", Claim(@"mpeg[.\-_ ]?2")),
+        ("vc1", Claim(@"vc[.\-_ ]?1"))
+    ];
+
+    /// <summary>One codec claim pattern, guarded on both sides.</summary>
+    /// <param name="alternatives">The spellings, as a regex alternation.</param>
+    /// <returns>The compiled pattern.</returns>
+    private static Regex Claim(string alternatives) => new(
+        @"(?<![\p{L}\p{N}])(?:" + alternatives + @")(?![\p{L}\p{N}])",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    /// <summary>
     /// Which quality level a folder name stands for, and which levels cannot be told apart.
     /// </summary>
     /// <remarks>
@@ -105,6 +147,7 @@ public static class MediaTagScan
 
         var hdr = new List<Row>();
         var tier = new List<Row>();
+        var codecs = new List<CodecEntry>();
 
         foreach (var item in items)
         {
@@ -118,11 +161,15 @@ public static class MediaTagScan
 
             AddNameRow(hdr, item, video, lang);
             AddTierRow(tier, item, video, lang);
+            codecs.Add(new CodecEntry(item.Id ?? string.Empty, Label(item), item.Path, item.SeriesName is not null, video.Codec));
         }
+
+        hdr.AddRange(CodecRows(codecs, lang));
 
         var rows = new List<IScanRow>();
         rows.AddRange(Finish(hdr, "NameVsFile", "TabNameVsFileEmpty", lang,
-            "TabNameVsFileGroupHdrLies", "TabNameVsFileGroupResolution", "TabNameVsFileGroupHdrSilent"));
+            "TabNameVsFileGroupHdrLies", "TabNameVsFileGroupResolution", "TabNameVsFileGroupCodec",
+            "TabNameVsFileGroupHdrSilent"));
         rows.AddRange(Finish(tier, "QualityTier", "TabQualityTierEmpty", lang,
             "TabQualityTierGroupBetter", "TabQualityTierGroupWorse"));
         rows.AddRange(Finish(MixedQuality(items, context), "MixedQuality", "TabMixedQualityEmpty", lang,
@@ -310,7 +357,9 @@ public static class MediaTagScan
 
         if (!isHdr || hdrTokens.Count > 0) { return; }
 
-        Add(rows, item, 2, lang.T(
+        // Rank 3, not 2: the codec group sits between, because a wrong codec is a claim the
+        // file contradicts, while a silent name only says less.
+        Add(rows, item, 3, lang.T(
             "TabNameVsFileHdrSilent", video.VideoRangeType ?? "HDR", Suggest(video.VideoRangeType)));
 
         void Add(List<Row> target, Item entry, int rank, string finding) => target.Add(new Row
@@ -323,6 +372,153 @@ public static class MediaTagScan
             Rank = rank,
             SortKey = Label(entry)
         });
+    }
+
+    /// <summary>
+    /// The codec group: names whose codec claim the file contradicts.
+    /// </summary>
+    /// <param name="entries">Every file with a video stream.</param>
+    /// <param name="lang">The texts.</param>
+    /// <returns>Rows at rank 2, or one placeholder saying the codec was not delivered.</returns>
+    /// <remarks>
+    /// <para>
+    /// Folder and file are judged SEPARATELY for an episode, and that is measured rather than
+    /// tidy. Of 307 episodes whose folder and file claim different codecs, the file name was
+    /// right in 300 and the folder name wrong - <em>Die Simpsons</em> S13-S20 say x265 over 170
+    /// h264 files, <em>Gargoyles</em> S02 says x264 over 52 XviD files. The resolution rule
+    /// ("one right claim is enough") would have hidden every one of them.
+    /// </para>
+    /// <list type="bullet">
+    /// <item>A file name that claims one codec and holds another: one row per file.</item>
+    /// <item>A folder name wrong for MOST of its files: one row per folder, because it is
+    /// renamed once. A folder wrong only for a few is right - those files come from another
+    /// release (a crossover episode, a bonus special) and are not reported.</item>
+    /// <item>A movie is folder and file at once, so both halves count as one name and it gets
+    /// one row.</item>
+    /// <item>A name claiming two codecs (<c>x264.x265</c>) is skipped, as the resolution rule
+    /// skips two resolutions.</item>
+    /// </list>
+    /// <para>
+    /// When no entry carries a codec at all, the group says so instead of "nothing found". A
+    /// plugin route older than the one that reports the codec answers without the field, and a
+    /// zero there would read as a clean library.
+    /// </para>
+    /// </remarks>
+    private static List<Row> CodecRows(IReadOnlyList<CodecEntry> entries, Lang lang)
+    {
+        var rows = new List<Row>();
+        if (!entries.Any(e => !string.IsNullOrEmpty(e.Codec)))
+        {
+            rows.Add(new Row
+            {
+                TabKey = "NameVsFile",
+                Finding = lang.T("TabNameVsFileCodecUnknown"),
+                Rank = 2,
+                IsPlaceholder = true
+            });
+            return rows;
+        }
+
+        var byFolder = new Dictionary<string, List<CodecEntry>>(StringComparer.Ordinal);
+        foreach (var entry in entries)
+        {
+            if (string.IsNullOrEmpty(entry.Codec)) { continue; }
+
+            var (folderPath, folderName, fileName) = SplitName(entry.Path);
+            if (!entry.IsEpisode)
+            {
+                var claim = OneClaim(CodecClaimsOf(folderName).Concat(CodecClaimsOf(fileName)));
+                if (claim is { } c && !IsFamily(entry.Codec, c.Family))
+                {
+                    rows.Add(CodecRow(entry, entry.Path, lang.T("TabNameVsFileCodecName", c.Text, entry.Codec)));
+                }
+
+                continue;
+            }
+
+            if (OneClaim(CodecClaimsOf(fileName)) is { } fileClaim && !IsFamily(entry.Codec, fileClaim.Family))
+            {
+                rows.Add(CodecRow(entry, entry.Path, lang.T("TabNameVsFileCodecFile", fileClaim.Text, entry.Codec)));
+            }
+
+            if (!byFolder.TryGetValue(folderPath, out var files))
+            {
+                files = [];
+                byFolder[folderPath] = files;
+            }
+
+            files.Add(entry);
+        }
+
+        foreach (var (folderPath, files) in byFolder)
+        {
+            if (OneClaim(CodecClaimsOf(SplitName(files[0].Path).FolderName)) is not { } claim) { continue; }
+
+            var wrong = files
+                .Where(f => !IsFamily(f.Codec, claim.Family))
+                .OrderBy(f => f.Path, StringComparer.Ordinal)
+                .ToList();
+            if (wrong.Count * 2 <= files.Count) { continue; }
+
+            var actual = string.Join(", ", wrong
+                .Select(f => f.Codec!)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Order(StringComparer.Ordinal));
+            rows.Add(CodecRow(wrong[0], folderPath,
+                lang.T("TabNameVsFileCodecFolder", claim.Text, wrong.Count, files.Count, actual)));
+        }
+
+        return rows;
+
+        static Row CodecRow(CodecEntry entry, string path, string finding) => new()
+        {
+            TabKey = "NameVsFile",
+            ItemId = entry.Id,
+            Series = entry.Label,
+            Finding = finding,
+            JellyfinFolder = path,
+            Rank = 2,
+            SortKey = entry.Label
+        };
+    }
+
+    /// <summary>Every codec family a name claims, with the spelling it used.</summary>
+    /// <param name="name">A folder or file name.</param>
+    /// <returns>One entry per family, in table order.</returns>
+    private static IEnumerable<(string Family, string Text)> CodecClaimsOf(string name)
+    {
+        foreach (var (family, pattern) in CodecClaims)
+        {
+            var match = pattern.Match(name);
+            if (match.Success) { yield return (family, match.Value); }
+        }
+    }
+
+    /// <summary>The claim, when the name makes exactly one - by family, not by spelling.</summary>
+    /// <param name="claims">The claims of one name, or of folder and file together.</param>
+    /// <returns>The first spelling of the only family, or null for none or several.</returns>
+    private static (string Family, string Text)? OneClaim(IEnumerable<(string Family, string Text)> claims)
+    {
+        var list = claims.ToList();
+        return list.Select(c => c.Family).Distinct(StringComparer.Ordinal).Count() == 1 ? list[0] : null;
+    }
+
+    private static bool IsFamily(string? codec, string family)
+        => string.Equals(codec, family, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The containing folder and the two names that can carry a claim.</summary>
+    /// <param name="path">The item's path, either separator.</param>
+    /// <returns>The folder as given, its last segment, and the file name without extension.</returns>
+    private static (string FolderPath, string FolderName, string FileName) SplitName(string path)
+    {
+        var cut = path.LastIndexOfAny(['/', '\\']);
+        var folderPath = cut <= 0 ? string.Empty : path[..cut];
+        var file = path[(cut + 1)..];
+        var dot = file.LastIndexOf('.');
+        if (dot > 0) { file = file[..dot]; }
+
+        var folderName = folderPath[(folderPath.LastIndexOfAny(['/', '\\']) + 1)..];
+        return (folderPath, folderName, file);
     }
 
     /// <summary>What a resolution token in a name claims.</summary>
@@ -463,8 +659,10 @@ public static class MediaTagScan
     private static List<IScanRow> Finish(
         List<Row> rows, string tabKey, string emptyKey, Lang lang, params string[] groupKeys)
     {
+        // Placeholders are not findings: a group the scan already holds open with its own text -
+        // the codec group when the route delivers no codec - must still count 0.
         var titles = groupKeys
-            .Select((key, rank) => lang.T(key, rows.Count(r => r.Rank == rank)))
+            .Select((key, rank) => lang.T(key, rows.Count(r => r.Rank == rank && !r.IsPlaceholder)))
             .ToArray();
 
         var formats = groupKeys.Select(key => lang.T(key, GroupHeading.CountSlot)).ToArray();
@@ -472,8 +670,8 @@ public static class MediaTagScan
         var totals = new int[titles.Length];
         for (var rank = 0; rank < titles.Length; rank++)
         {
-            totals[rank] = rows.Count(r => r.Rank == rank);
-            if (totals[rank] == 0)
+            totals[rank] = rows.Count(r => r.Rank == rank && !r.IsPlaceholder);
+            if (!rows.Any(r => r.Rank == rank))
             {
                 rows.Add(new Row
                 {
@@ -539,6 +737,7 @@ public static class MediaTagScan
             new Stream
             {
                 Type = "Video",
+                Codec = row.Codec,
                 VideoRange = row.VideoRange,
                 VideoRangeType = row.VideoRangeType,
                 Width = row.Width,
@@ -546,6 +745,14 @@ public static class MediaTagScan
             }
         ]
     };
+
+    /// <summary>One file as the codec group sees it.</summary>
+    /// <param name="Id">The item id.</param>
+    /// <param name="Label">The series for an episode, else the film.</param>
+    /// <param name="Path">The item's path.</param>
+    /// <param name="IsEpisode">Whether folder and file are judged apart.</param>
+    /// <param name="Codec">Jellyfin's codec name, or null when the source did not deliver it.</param>
+    private sealed record CodecEntry(string Id, string Label, string Path, bool IsEpisode, string? Codec);
 
     private sealed class ItemsResponse
     {
@@ -578,6 +785,12 @@ public static class MediaTagScan
         public string? VideoRange { get; set; }
 
         public string? VideoRangeType { get; set; }
+
+        /// <summary>
+        /// The video codec, which routes before the one that added it do not send - null then,
+        /// and the codec group says so instead of reporting nothing.
+        /// </summary>
+        public string? Codec { get; set; }
     }
 
     private sealed class Item
@@ -600,6 +813,8 @@ public static class MediaTagScan
     private sealed class Stream
     {
         public string? Type { get; set; }
+
+        public string? Codec { get; set; }
 
         public string? VideoRange { get; set; }
 

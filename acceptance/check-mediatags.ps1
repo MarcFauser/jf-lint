@@ -81,8 +81,17 @@ Check 'no row lands outside the three tabs' `
     ((@($real | Where-Object { $_.TabKey -notin 'NameVsFile', 'QualityTier', 'MixedQuality' } | ForEach-Object { $_.TabKey }) | Select-Object -Unique) -join ', ')
 
 # Both directions have to exist in each tab, or the group split is not being exercised.
-Check 'the name tab has three groups' (@(@($hdr | ForEach-Object { $_.Group }) | Select-Object -Unique).Count -eq 3) `
-    ((@($hdr | ForEach-Object { $_.Group }) | Select-Object -Unique) -join ' | ')
+# The codec group is judged apart: until the JFLint plugin reports the codec it holds only a
+# placeholder saying so, and a count of groups would flip on the day the plugin arrives. Its
+# rules are checked on invented names in check-codecname.ps1.
+$codecTitle = 'The codec in the name is wrong'
+$older = @(@($hdr | Where-Object { $_.Group -notlike "$codecTitle*" } | ForEach-Object { $_.Group }) | Select-Object -Unique)
+Check 'the name tab has its three older groups' ($older.Count -eq 3) ($older -join ' | ')
+$codecRows = @($hdr | Where-Object { $_.Group -like "$codecTitle*" })
+$codecNote = @($rows | Where-Object { $_.TabKey -eq 'NameVsFile' -and $_.IsPlaceholder -and $_.Group -like "$codecTitle*" })
+Check 'the codec group is filled, or says it was not checked' (
+    $codecRows.Count -gt 0 -or ($codecNote.Count -eq 1 -and $codecNote[0].Finding -like '*not checked*')) (
+    '{0} rows, {1} placeholder(s): {2}' -f $codecRows.Count, $codecNote.Count, (($codecNote | ForEach-Object { $_.Finding }) -join ' | '))
 Check 'the tier tab has two groups' (@(@($tier | ForEach-Object { $_.Group }) | Select-Object -Unique).Count -eq 2) `
     ((@($tier | ForEach-Object { $_.Group }) | Select-Object -Unique) -join ' | ')
 

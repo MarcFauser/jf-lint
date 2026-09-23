@@ -27,6 +27,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **A codec group in "Name disagrees with the file".** Names whose codec claim the file
+  contradicts - `Fullmetal.Alchemist.The.Final.Alchemy…H265-WAYNE` over an h264 stream was the
+  case that asked for it. A claim is a family, not a spelling: x265, h265, H.265 and HEVC are
+  one claim, x264, h264, H.264 and AVC another, XviD/DivX, AV1, MPEG-2, VC-1, VP9 and H.266
+  the rest, compared against Jellyfin's own codec name. For an episode the folder and the file
+  are judged apart, and that is measured: of 307 episodes whose folder and file claim different
+  codecs, the file was right in 300 - *Die Simpsons* S13-S20 say x265 over h264, *Gargoyles*
+  S02 says x264 over XviD - and the resolution rule ("one right claim is enough") would have
+  hidden every one. So a wrong file name is a row per file, a folder wrong for MOST of its files
+  a row per folder, and a folder wrong for only a few is left alone, since those files come from
+  another release (a crossover episode, a bonus special). A movie is folder and file at once
+  and gets one row; a name claiming two codecs is skipped. The group sits between the
+  resolution and the silent-HDR groups. Measured on 2026-09-23 over HTTP: 23 rows - 2 films,
+  10 episode files, 11 folders - the same set an independent count of 29,444 files gave.
+  **The fast route does not carry the codec yet**: until the JFLint plugin reports it, the
+  group says "not checked" instead of a zero that would read as a clean library; the plugin
+  change has been handed to its session. `acceptance/check-codecname.ps1` judges the patterns
+  and the rules on invented names (18 checks: 22 names, 13 on the rows, 4 on a route without
+  the codec), with `-Live` it reports the real
+  library over HTTP; the majority rule was broken on purpose once and three checks went red.
+  `check-mediatags.ps1` now judges the codec group apart, so it does not flip when the plugin
+  arrives.
+
 - **A "Season before year" tab.** Series folders whose name puts the season in front of the
   year, `Lucifer.S01.2016…` instead of `Lucifer.2016.S01…`. Jellyfin cuts the series name at
   the year, looks the folder up as "Lucifer S01" and often finds nothing - and the "Year does
