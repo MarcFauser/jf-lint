@@ -27,6 +27,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **An "H.264 with a separator" tab.** Films and series whose folder or file names write the
+  codec with a separator between the h and the number - `.H.264`, `-h-265-`, `_h_264`,
+  `h 265`, in any mix. Such a name is unclean whether or not Jellyfin identified the entry;
+  in a series folder it can also break identification, because Jellyfin's expression for
+  three-digit episode numbers reads the 264 as season 2, episode 64 and makes everything in
+  front of it the series name. `h264` and `x264` without a separator are not reported. One
+  row per series or film with every affected release folder on it, as in the flatten tab -
+  folder names in the upper group, findings only in file names below. Stacked second parts
+  and extras count as files, since the database holds them as rows of their own.
+
+  Read through the plugin's path route in ONE call on the folder all libraries share: 0.8 s,
+  against 32.8 s for the tool's own `/Items` query. Not one call per library root, because
+  the route's library half costs about 32 s per call whatever it returns - 104 roots would
+  have made the fallback take the better part of an hour. The collections library is left
+  out of the roots: its location is Jellyfin's data directory, and kept in it shrank the
+  shared folder to `/`, which the route refuses.
+
+- **`check-codectag` in the acceptance suite.** The pattern, the common-ancestor rule and the
+  rows are checked on invented names and paths, since the real ones are being renamed out of
+  the tab; the live half compares stage 1 with stage 3 and reports an empty library as "not
+  compared" rather than passing it. Forced red once on purpose with a single-separator
+  pattern, and the live half caught the collections root for real.
+
 - `Flatten-EpisodeFolders.ps1` leaves two kinds of folder alone instead of refusing on
   them, and reports both rather than skipping silently - "left alone" and "was not there"
   must not look the same.

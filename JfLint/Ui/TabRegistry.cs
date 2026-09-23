@@ -368,6 +368,13 @@ public static class TabRegistry
         new("BadRelease", "badrelease", "TabBadReleaseHeader", "TabBadReleaseHint", FindingColumns)
         { FirstGroupIsSevere = true },
 
+        // Beside the bad-release tab because it reads the same thing - the scene name - but
+        // for a fault in the name itself: a codec written as .H.264 is unclean whether or not
+        // Jellyfin coped. Laid out like the flatten tab, one row per series or film with every
+        // affected release folder on it, because the repair is a rename per folder. Neither
+        // group is marked severe: the two are the same fault in two places.
+        new("CodecTag", "codectag", "TabCodecTagHeader", "TabCodecTagHint", FindingColumns),
+
         // Beside the bad-release tab because it is the same family - the name against the file
         // - but the opposite direction: there the name tells the truth about a poor source,
         // here the name is what is wrong while the file is fine. The badge Jellyfin shows is

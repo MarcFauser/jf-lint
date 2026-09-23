@@ -98,6 +98,11 @@ public static class ScanRegistry
             // them, see the scan's own remarks.
             ["badrelease"] = new("badrelease", BadReleaseScan.Run),
 
+            // ONE call to the plugin's path route on the folder all libraries share - about
+            // 34,000 rows - and a regex over folder and file names. Not per library root: the
+            // route's library half costs 32 s per call whatever it returns, see the scan.
+            ["codectag"] = new("codectag", CodecTagScan.Run),
+
             // One query over every episode, then a lookup table of title to position built in
             // memory. It is the widest query here after badrelease - about 25,000 rows with a
             // path - and still one round trip.
