@@ -67,11 +67,12 @@ public static class Diagnosis
     /// </summary>
     /// <param name="rows">What the user selected.</param>
     /// <param name="context">The server and the path mapping.</param>
+    /// <param name="tabLine">The line naming the tab the rows came from, see <see cref="TabLine"/>; null for none.</param>
     /// <returns>
     /// The text, how many blocks it holds, and what to call the first one; null when no row
     /// could be described.
     /// </returns>
-    public static Result? Build(IEnumerable<object?> rows, DiagnosisContext context)
+    public static Result? Build(IEnumerable<object?> rows, DiagnosisContext context, string? tabLine = null)
     {
         var real = rows.Where(RowFacts.IsActionable).ToList();
         if (real.Count == 0)
@@ -85,12 +86,38 @@ public static class Diagnosis
             .Where(b => b.Text is not null)
             .ToList();
 
+        // Once on top rather than in every block: all the rows of one copy come from one tab.
+        var head = tabLine is null ? string.Empty : tabLine + Environment.NewLine + Environment.NewLine;
         return described.Count == 0
             ? null
             : new Result(
-                string.Join(Rule, described.Select(b => b.Text)),
+                head + string.Join(Rule, described.Select(b => b.Text)),
                 described.Count,
                 Label(described[0].Row));
+    }
+
+    /// <summary>
+    /// The line naming the tab a diagnosis was copied from.
+    /// </summary>
+    /// <param name="tabs">The tab, or the tabs a scan fills when the caller cannot tell which.</param>
+    /// <param name="lang">The window's texts.</param>
+    /// <returns>The line, or null when there is no tab to name.</returns>
+    /// <remarks>
+    /// Without it a pasted diagnosis does not say where it came from: the same row shape sits on
+    /// several tabs, and the first question back is "which one?". In English like the rest of
+    /// the text, and as the tab strip names it where that differs - the rule the "scan finished"
+    /// line in the log follows, where a difference in case alone is none.
+    /// </remarks>
+    public static string? TabLine(IEnumerable<TabDefinition> tabs, Lang lang)
+    {
+        var names = tabs
+            .Select(t => (English: lang.InEnglish.T(t.HeaderKey), Here: lang.T(t.HeaderKey)))
+            .Select(t => "\"" + t.English + "\""
+                         + (string.Equals(t.English, t.Here, StringComparison.OrdinalIgnoreCase)
+                             ? string.Empty
+                             : " (" + lang.Code + ": \"" + t.Here + "\")"))
+            .ToList();
+        return names.Count == 0 ? null : "Tab      : " + string.Join(", ", names);
     }
 
     /// <summary>What a diagnosis came out as.</summary>

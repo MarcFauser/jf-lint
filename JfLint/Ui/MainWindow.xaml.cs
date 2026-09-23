@@ -1716,9 +1716,10 @@ public partial class MainWindow : Window
 
         var context = new DiagnosisContext(
             _session.Client, _session.Config.ServerUrl, _serverId, ToWindowsPath);
+        var tabLine = CurrentPage() is { } page ? Diagnosis.TabLine([page.Definition], Lang) : null;
 
         Cursor = Cursors.Wait;
-        Task.Run(() => Diagnosis.Build(rows, context))
+        Task.Run(() => Diagnosis.Build(rows, context, tabLine))
             .ContinueWith(
                 task => Dispatcher.InvokeAsync(() =>
                 {

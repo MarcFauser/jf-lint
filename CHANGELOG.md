@@ -193,6 +193,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The copied diagnosis did not say which tab it came from. The same row shape sits on several
+  tabs, so a pasted block was a question before it was an answer. It now opens with a
+  `Tab      :` line - in English like the rest of the text, and as the tab strip names it
+  where that differs (`"Name ≠ folder" (de: "Name ≠ Ordner")`), the rule the log's "scan
+  finished" line follows. Once per copy, not per block: all the rows of one copy come from
+  one tab. `--diag` on the console names every tab the scan fills, since there is no
+  selected one.
+
 - The "Title is the file name" tab missed release names with a one-word episode title,
   `group-show-s01e04.Title`. Such a name has a single dot, which the dotted half of the rule
   does not count, and the hyphen half demanded lower case across the WHOLE name, which the

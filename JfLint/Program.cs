@@ -196,7 +196,9 @@ public static class Program
             var wanted = int.Parse(
                 Argument(args, "--diag-rows") ?? "20", System.Globalization.CultureInfo.InvariantCulture);
             var picked = rows.Where(r => !r.IsPlaceholder).Take(wanted).ToList();
-            var result = Ui.Diagnosis.Build(picked, context);
+
+            // Every tab the scan fills: from the console there is no selected tab to name.
+            var result = Ui.Diagnosis.Build(picked, context, Ui.Diagnosis.TabLine(Ui.TabRegistry.For(scan), session.Lang));
             Console.WriteLine(result is null ? "(no diagnosis for any of those rows)" : result.Text);
             Log.Info("diagnosed " + (result?.Count ?? 0) + " of " + picked.Count + " row(s)");
             return 0;
