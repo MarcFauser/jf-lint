@@ -63,7 +63,12 @@ public sealed class UserConfig : IUserConfig
         // Media folder names looked for at the root of every share, for the "unassigned
         // folders" tab. A name that is not present on a share is skipped, so one list covers
         // disks with different contents. Null means that tab does not scan.
-        MediaFolders = ["Movies", "Series", "Anime Movies", "Anime Series"]
+        MediaFolders = ["Movies", "Series", "Anime Movies", "Anime Series"],
+
+        // "Name disagrees with the file" lists names with UHD.BluRay over an SDR stream - by
+        // scene rules a UHD.BluRay release implies HDR, so it is a lead for a better copy. Not
+        // always wrong, because a UHD disc can be SDR itself. Null lists them, false does not.
+        ReportUhdWithoutHdr = null
     };
 
     /// <summary>

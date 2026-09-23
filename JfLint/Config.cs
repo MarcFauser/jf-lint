@@ -68,6 +68,18 @@ public sealed class Config
     public string[]? MediaFolders { get; set; }
 
     /// <summary>
+    /// Gets or sets whether "Name disagrees with the file" lists names carrying
+    /// <c>UHD.BluRay</c> over an SDR stream. Null means yes; false switches the group off.
+    /// </summary>
+    /// <remarks>
+    /// A setting rather than a fixed rule because such a name is not always wrong: a UHD disc
+    /// can itself be SDR, and then the release is right - <em>Parasite</em> (2019) is one, its
+    /// scene NFO says the German Mediabook discs carry the SDR master. The group is a search
+    /// list for a better copy, and someone who does not hunt for those has no use for it.
+    /// </remarks>
+    public bool? ReportUhdWithoutHdr { get; set; }
+
+    /// <summary>
     /// Throws unless every required setting is filled in.
     /// </summary>
     /// <exception cref="InvalidOperationException">Something required is missing.</exception>

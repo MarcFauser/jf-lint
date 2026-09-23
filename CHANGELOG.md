@@ -27,6 +27,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **"Name says UHD, the file is not HDR" in "Name disagrees with the file", switchable.** A name
+  with the `UHD.BluRay` disc tag over an SDR stream. By the scene rules that tag implies HDR (see
+  below), so the picture is either tone-mapped - allowed only as INTERNAL, with the reason in the
+  NFO (7.24, 22.2) - or the UHD disc was SDR itself, and then the release is right; only the
+  scene NFO tells which. *Parasite* (2019) is the second kind: its NFO says the German Mediabook
+  discs carry the SDR master. So it is a search list for a better copy rather than a fault,
+  sits last, and `ReportUhdWithoutHdr = false` in the config switches it off - the group then
+  says so instead of "nothing found". A name that also carries an HDR tag stays in the HDR
+  group; `UHD` without `BluRay` (a 35 mm fan scan, `PeacockUHD`) is not the disc tag. 4 on
+  2026-09-23: Downsizing, both Evangelion 3.33 releases, Parasite. The setting is declared in
+  `Config.cs` and shown in the template; left out, the group is on. The rule change that goes
+  with it - a `UHD.BluRay` name is no longer "silent about HDR" - is under Changed.
+
 - **A Dolby Vision / HDR10+ group in "Name disagrees with the file".** A name promising a
   format the stream does not carry, where the stream IS HDR - so the SDR group above it does
   not see it: `DV` (also `DoVi`, `Dolby.Vision`) over a stream without Dolby Vision, `HDR10+`
@@ -178,6 +191,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   episode with nothing downstream able to notice.
 
 ### Changed
+
+- **A `UHD.BluRay` name is no longer "silent about HDR".** Read in the scene rules on
+  2026-09-23: *High Definition x264 and Ultra High Definition x265 Standards* Revision 5.0
+  (2020), 1.1.3 tags the disc as `UHD.BluRay` and 17.7 allows the `HDR` tag only when an SDR
+  release came first - an HDR encode of a UHD disc is named without it, and asking for the tag
+  asked for what the rules forbid. 55 of 60 silent `UHD` names in the library are HDR streams.
+  The 2020 WEB rules say the opposite, 18.7: all HDR content must be tagged, so a silent WEB name
+  stays listed. The group went from 86 to 31, all of them WEB or WEBRip. `check-hdrformat.ps1`
+  holds both rules on invented names and the UHD group including its switched-off form; the
+  skip was broken on purpose once and both UHD cases went red. In `check-mediatags.ps1`
+  *Blade Runner 2049*, a positive control for the silent group since 2026-08-30, is now the named
+  negative control of rule 17.7.
 
 - The "scan … finished in" line in the app log names the tab it filled:
   `scan 'codectag' finished in 0.8 s, 7 row(s) - tab "Codec with a separator"`. The key alone

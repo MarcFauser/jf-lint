@@ -184,7 +184,7 @@ $finishProbe = {
     $rows = [System.Collections.Generic.List[JfLint.Row]]::new()
     $rows.Add([JfLint.Row]@{ TabKey = 'NameVsFile'; Finding = $lang.T('TabNameVsFileCodecUnknown'); Rank = $codecRank; IsPlaceholder = $true })
     $keys = [string[]]@('TabNameVsFileGroupHdrLies', 'TabNameVsFileGroupFormatLies', 'TabNameVsFileGroupResolution',
-                        'TabNameVsFileGroupCodec', 'TabNameVsFileGroupHdrSilent')
+                        'TabNameVsFileGroupCodec', 'TabNameVsFileGroupHdrSilent', 'TabNameVsFileGroupUhdSdr')
     @($finish.Invoke($null, @($rows, 'NameVsFile', 'TabNameVsFileEmpty', $lang, $keys))) | ForEach-Object {
         [pscustomobject]@{ Rank = $_.Rank; Group = $_.Group; Finding = $_.Finding; Placeholder = $_.IsPlaceholder }
     }
@@ -195,7 +195,7 @@ Report 'the group counts 0, not its placeholder' ($codecGroup.Count -eq 1 -and $
     ($codecGroup | ForEach-Object { '{0} / {1}' -f $_.Group, $_.Finding }) -join ' | ')
 Report '... and keeps its own text' ($codecGroup.Count -eq 1 -and $codecGroup[0].Finding -like '*not checked*') (
     ($codecGroup | ForEach-Object { $_.Finding }) -join ' | ')
-Report 'the other four groups are held open as before' (@($fin | Where-Object { $_.Rank -ne $codecRank -and $_.Placeholder -and $_.Finding -eq [char]0x2014 + ' nothing found ' + [char]0x2014 }).Count -eq 4) (
+Report 'the other five groups are held open as before' (@($fin | Where-Object { $_.Rank -ne $codecRank -and $_.Placeholder -and $_.Finding -eq [char]0x2014 + ' nothing found ' + [char]0x2014 }).Count -eq 5) (
     ($fin | ForEach-Object { '{0}:{1}' -f $_.Rank, $_.Finding }) -join ' | ')
 
 if ($Live) {

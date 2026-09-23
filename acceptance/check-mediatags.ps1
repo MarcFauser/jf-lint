@@ -88,12 +88,27 @@ Check 'no row lands outside the three tabs' `
 # rows only while a name is actually wrong (2 on 2026-09-23), and a check betting on that goes
 # red the day the folder is renamed (checks-pinned-to-library-defects). Its rules are checked
 # on invented entries in check-hdrformat.ps1; here it only has to be there.
+# The UHD group likewise: it is a search list that empties as better copies arrive, and it can
+# be switched off (ReportUhdWithoutHdr); check-hdrformat.ps1 judges it on invented entries.
 $codecTitle = 'The codec in the name is wrong'
 $formatTitle = 'Name promises Dolby Vision or HDR10+'
-$older = @(@($hdr | Where-Object { $_.Group -notlike "$codecTitle*" -and $_.Group -notlike "$formatTitle*" } | ForEach-Object { $_.Group }) | Select-Object -Unique)
+$uhdTitle = 'Name says UHD, the file is not HDR'
+$older = @(@($hdr | Where-Object { $_.Group -notlike "$codecTitle*" -and $_.Group -notlike "$formatTitle*" -and $_.Group -notlike "$uhdTitle*" } | ForEach-Object { $_.Group }) | Select-Object -Unique)
 Check 'the name tab has its three older groups' ($older.Count -eq 3) ($older -join ' | ')
 $allGroups = @(@($rows | Where-Object { $_.TabKey -eq 'NameVsFile' } | ForEach-Object { $_.Group -replace ' \(\d+\)$', '' }) | Select-Object -Unique)
-Check 'all five groups are there, with rows or held open' ($allGroups.Count -eq 5) ($allGroups -join ' | ')
+Check 'all six groups are there, with rows or held open' ($allGroups.Count -eq 6) ($allGroups -join ' | ')
+
+# The scene rule the silent group follows: a UHD.BluRay name carries HDR without saying so, so
+# none may be listed as silent. Counted first, so the guard cannot pass on an empty library.
+$silentTitle = 'File is HDR, the name says nothing'
+$uhdNames = @($real | Where-Object { $_.JellyfinFolder -match '(?i)UHD[.\-_ ]*BLU[.\-_ ]?RAY' })
+Check 'no UHD.BluRay name is listed as silent about HDR' (
+    @($hdr | Where-Object { $_.Group -like "$silentTitle*" -and $_.JellyfinFolder -match '(?i)UHD[.\-_ ]*BLU[.\-_ ]?RAY' }).Count -eq 0) (
+    '{0} listed; UHD.BluRay rows in the tab: {1}' -f @($hdr | Where-Object { $_.Group -like "$silentTitle*" -and $_.JellyfinFolder -match '(?i)UHD[.\-_ ]*BLU[.\-_ ]?RAY' }).Count, $uhdNames.Count)
+# Named, because the guard above passes on a library without such a film just as well.
+# Blade.Runner.2049.2017.German.AC3D.DL.2160p.UHD.BluRay.x265-SPECTRE is HDR10 and silent.
+Check 'does not list Blade.Runner.2049 as silent (UHD.BluRay, rule 17.7)' (
+    @($hdr | Where-Object { $_.Group -like "$silentTitle*" -and $_.JellyfinFolder -like '*Blade.Runner.2049*' }).Count -eq 0) 'listed'
 $codecRows = @($hdr | Where-Object { $_.Group -like "$codecTitle*" })
 $codecNote = @($rows | Where-Object { $_.TabKey -eq 'NameVsFile' -and $_.IsPlaceholder -and $_.Group -like "$codecTitle*" })
 Check 'the codec group is filled, or says it was not checked' (
@@ -104,9 +119,11 @@ Check 'the tier tab has two groups' (@(@($tier | ForEach-Object { $_.Group }) | 
 
 ''
 # Positive controls, named individually. A count would still pass if the rule found different
-# films. Measured by hand against the library on 2026-08-30.
+# films. Measured by hand against the library on 2026-08-30. Blade Runner 2049 was the third
+# until 2026-09-23 - a silent 2160p.UHD.BluRay name, which scene rule 17.7 makes right; it is
+# the named negative control of that rule further down.
 $namen = @($real | ForEach-Object { $_.JellyfinFolder })
-foreach ($n in 'Fullmetal.Alchemist.The.Final.Alchemy', 'Blade.Runner.2049', 'Kingsman.The.Golden.Circle') {
+foreach ($n in 'Fullmetal.Alchemist.The.Final.Alchemy', 'Kingsman.The.Golden.Circle') {
     Check ('reports {0}' -f $n) (@($namen | Where-Object { $_ -like "*$n*" }).Count -gt 0) 'not reported'
 }
 

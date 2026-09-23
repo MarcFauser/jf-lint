@@ -59,6 +59,26 @@ public static class MediaTagScan
     private const int RankResolution = 2;
     private const int RankCodec = 3;
     private const int RankHdrSilent = 4;
+    private const int RankUhdSdr = 5;
+
+    /// <summary>The scene source tag of an Ultra HD Blu-ray.</summary>
+    /// <remarks>
+    /// <para>
+    /// By the scene rules this tag carries HDR with it. <em>High Definition x264 and Ultra High
+    /// Definition x265 Standards</em>, Revision 5.0 (2020, scenerules.org <c>2020_X265</c>):
+    /// 1.1.3 tags the disc as <c>UHD.BluRay</c>, and 17.7 allows the <c>HDR</c> tag only when an
+    /// SDR release came first - so an HDR encode of a UHD disc is normally named without it.
+    /// Measured 2026-09-23: 55 of 60 names with UHD and no HDR tag are HDR streams.
+    /// </para>
+    /// <para>
+    /// The WEB rules say the opposite and are why this is the disc tag rather than any
+    /// <c>UHD</c>: <em>THE.2020.WEB.AND.WEBRIP…UHD.X265.RULESET.v2.0-WDX</em>, 18.7, wants all HDR
+    /// content tagged. A WEB release that is HDR and does not say so stays a finding.
+    /// </para>
+    /// </remarks>
+    private static readonly Regex UhdBluRay = new(
+        @"(?<![\p{L}\p{N}])UHD[.\-_ ]*BLU[.\-_ ]?RAY(?![\p{L}\p{N}])",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     /// <summary>A name claiming Dolby Vision.</summary>
     /// <remarks>
@@ -176,6 +196,7 @@ public static class MediaTagScan
         var hdr = new List<Row>();
         var tier = new List<Row>();
         var codecs = new List<CodecEntry>();
+        var reportUhdSdr = context.Session.Config.ReportUhdWithoutHdr ?? true;
 
         foreach (var item in items)
         {
@@ -189,16 +210,18 @@ public static class MediaTagScan
 
             AddNameRow(hdr, item, video, lang);
             AddTierRow(tier, item, video, lang);
+            if (reportUhdSdr) { AddUhdSdrRow(hdr, item, video, lang); }
             codecs.Add(new CodecEntry(item.Id ?? string.Empty, Label(item), item.Path, item.SeriesName is not null, video.Codec));
         }
 
         hdr.AddRange(CodecRows(codecs, lang));
+        if (!reportUhdSdr) { hdr.Add(UhdSdrOff(lang)); }
 
         var rows = new List<IScanRow>();
-        // One heading per rank, in rank order - RankHdrLies .. RankHdrSilent.
+        // One heading per rank, in rank order - RankHdrLies .. RankUhdSdr.
         rows.AddRange(Finish(hdr, "NameVsFile", "TabNameVsFileEmpty", lang,
             "TabNameVsFileGroupHdrLies", "TabNameVsFileGroupFormatLies", "TabNameVsFileGroupResolution",
-            "TabNameVsFileGroupCodec", "TabNameVsFileGroupHdrSilent"));
+            "TabNameVsFileGroupCodec", "TabNameVsFileGroupHdrSilent", "TabNameVsFileGroupUhdSdr"));
         rows.AddRange(Finish(tier, "QualityTier", "TabQualityTierEmpty", lang,
             "TabQualityTierGroupBetter", "TabQualityTierGroupWorse"));
         rows.AddRange(Finish(MixedQuality(items, context), "MixedQuality", "TabMixedQualityEmpty", lang,
@@ -336,7 +359,8 @@ public static class MediaTagScan
     }
 
     /// <summary>
-    /// Four ways a name can disagree with the file, all repaired by editing the name.
+    /// Four ways a name can disagree with the file, all repaired by editing the name. The codec
+    /// and UHD groups are judged apart - see <see cref="CodecRows"/> and <see cref="AddUhdSdrRow"/>.
     /// </summary>
     /// <param name="rows">Where to add.</param>
     /// <param name="item">The entry.</param>
@@ -415,7 +439,12 @@ public static class MediaTagScan
 
         if (!isHdr || hdrTokens.Count > 0) { return; }
 
-        // Last: a wrong codec above it is a claim the file contradicts, a silent name only says less.
+        // A UHD.BluRay name is not silent: by scene rule 17.7 it carries HDR without saying so
+        // (see UhdBluRay). Reporting those 55 would ask for a tag the rules forbid.
+        var (_, silentFolder, silentFile) = SplitName(item.Path);
+        if (UhdBluRay.IsMatch(silentFolder) || UhdBluRay.IsMatch(silentFile)) { return; }
+
+        // A wrong codec above it is a claim the file contradicts, a silent name only says less.
         Add(rows, item, RankHdrSilent, lang.T(
             "TabNameVsFileHdrSilent", video.VideoRangeType ?? "HDR", Suggest(video.VideoRangeType)));
 
@@ -430,6 +459,60 @@ public static class MediaTagScan
             SortKey = Label(entry)
         });
     }
+
+    /// <summary>
+    /// The UHD group: a name with the UHD disc tag over an SDR stream.
+    /// </summary>
+    /// <param name="rows">Where to add.</param>
+    /// <param name="item">The entry.</param>
+    /// <param name="video">Its video stream.</param>
+    /// <param name="lang">The texts.</param>
+    /// <remarks>
+    /// <para>
+    /// A lead, not a verdict. By the scene rules <c>UHD.BluRay</c> implies HDR (see
+    /// <see cref="UhdBluRay"/>), so an SDR stream behind it is either tone-mapped - allowed
+    /// only as INTERNAL with the reason in the NFO (7.24, 22.2) - or a UHD disc that is SDR
+    /// itself, and then the release is right. The name cannot tell the two apart; the scene NFO
+    /// can. <em>Parasite</em> (2019) is the second kind. That is why the group can be switched
+    /// off (<c>ReportUhdWithoutHdr</c>) and sits last.
+    /// </para>
+    /// <para>
+    /// Independent of the other groups, like the codec group: a name that also gets the
+    /// resolution wrong still belongs on this list. A name carrying an HDR tag over SDR is left
+    /// to the HDR group, which already reports the stronger claim.
+    /// </para>
+    /// </remarks>
+    private static void AddUhdSdrRow(List<Row> rows, Item item, Stream video, Lang lang)
+    {
+        if (item.Path is null) { return; }
+        if (string.Equals(video.VideoRange, "HDR", StringComparison.OrdinalIgnoreCase)) { return; }
+        if (NameTokens(item.Path).Any(t => HdrToken.IsMatch(t))) { return; }
+
+        var (_, folderName, fileName) = SplitName(item.Path);
+        if (FirstMatch(UhdBluRay, folderName, fileName) is not { } claim) { return; }
+
+        rows.Add(new Row
+        {
+            TabKey = "NameVsFile",
+            ItemId = item.Id ?? string.Empty,
+            Series = Label(item),
+            Finding = lang.T("TabNameVsFileUhdSdr", claim),
+            JellyfinFolder = item.Path,
+            Rank = RankUhdSdr,
+            SortKey = Label(item)
+        });
+    }
+
+    /// <summary>What the UHD group holds when it is switched off.</summary>
+    /// <param name="lang">The texts.</param>
+    /// <returns>A placeholder saying so, rather than "nothing found".</returns>
+    private static Row UhdSdrOff(Lang lang) => new()
+    {
+        TabKey = "NameVsFile",
+        Finding = lang.T("TabNameVsFileUhdSdrOff"),
+        Rank = RankUhdSdr,
+        IsPlaceholder = true
+    };
 
     /// <summary>
     /// The codec group: names whose codec claim the file contradicts.
