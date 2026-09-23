@@ -27,6 +27,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **A Dolby Vision / HDR10+ group in "Name disagrees with the file".** A name promising a
+  format the stream does not carry, where the stream IS HDR - so the SDR group above it does
+  not see it: `DV` (also `DoVi`, `Dolby.Vision`) over a stream without Dolby Vision, `HDR10+`
+  (also `HDR10Plus`) over one without HDR10+. Matched on the raw folder and file names, because
+  the token split drops the `+` and takes `Dolby.Vision` apart. Only the promise, not the
+  silence: this library writes HDR10+ as plain `HDR`, so a name saying HDR over HDR10+ is
+  right. Measured on 2026-09-23 over all 29,491 files: a name saying HDR (without DV) over a
+  Dolby Vision stream does not occur at all, 1,157 names with DV over a Dolby Vision stream are
+  right, and 2 are not - two episodes of *The Man in the High Castle* S01 whose folder says
+  `DV.HDR` and which are plain HDR10. All 9 names with HDR10+ are right. The group sits second,
+  after "promises HDR, is SDR", since both overstate; the ranks are named constants now, because
+  five groups renumber as soon as one is added in the middle. `acceptance/check-hdrformat.ps1`
+  checks the rule on 14 invented entries, including DVDRip and HDRip, which must stay silent
+  rather than claim anything; the DV condition was broken on purpose once and the three right
+  DV cases went red. `check-mediatags.ps1` requires all five groups to be present, with rows or
+  held open, instead of counting rows in a group that empties once the name is fixed.
+
 - **A codec group in "Name disagrees with the file".** Names whose codec claim the file
   contradicts - `Fullmetal.Alchemist.The.Final.Alchemy…H265-WAYNE` over an h264 stream was the
   case that asked for it. A claim is a family, not a spelling: x265, h265, H.265 and HEVC are

@@ -84,9 +84,16 @@ Check 'no row lands outside the three tabs' `
 # The codec group is judged apart: until the JFLint plugin reports the codec it holds only a
 # placeholder saying so, and a count of groups would flip on the day the plugin arrives. Its
 # rules are checked on invented names in check-codecname.ps1.
+# The Dolby Vision / HDR10+ group is left out of the row count for the other reason: it holds
+# rows only while a name is actually wrong (2 on 2026-09-23), and a check betting on that goes
+# red the day the folder is renamed (checks-pinned-to-library-defects). Its rules are checked
+# on invented entries in check-hdrformat.ps1; here it only has to be there.
 $codecTitle = 'The codec in the name is wrong'
-$older = @(@($hdr | Where-Object { $_.Group -notlike "$codecTitle*" } | ForEach-Object { $_.Group }) | Select-Object -Unique)
+$formatTitle = 'Name promises Dolby Vision or HDR10+'
+$older = @(@($hdr | Where-Object { $_.Group -notlike "$codecTitle*" -and $_.Group -notlike "$formatTitle*" } | ForEach-Object { $_.Group }) | Select-Object -Unique)
 Check 'the name tab has its three older groups' ($older.Count -eq 3) ($older -join ' | ')
+$allGroups = @(@($rows | Where-Object { $_.TabKey -eq 'NameVsFile' } | ForEach-Object { $_.Group -replace ' \(\d+\)$', '' }) | Select-Object -Unique)
+Check 'all five groups are there, with rows or held open' ($allGroups.Count -eq 5) ($allGroups -join ' | ')
 $codecRows = @($hdr | Where-Object { $_.Group -like "$codecTitle*" })
 $codecNote = @($rows | Where-Object { $_.TabKey -eq 'NameVsFile' -and $_.IsPlaceholder -and $_.Group -like "$codecTitle*" })
 Check 'the codec group is filled, or says it was not checked' (

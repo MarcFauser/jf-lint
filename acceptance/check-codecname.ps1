@@ -140,9 +140,11 @@ $rowProbe = {
 $made = @(Invoke-Sta $rowProbe @($dll, $true))
 foreach ($m in $made) { '    {0,-11} {1}' -f $m.Series, $m.Finding }
 function Rows($id) { return , @($made | Where-Object { $_.Id -eq $id }) }
+# The codec group's rank: fourth of five, after HDR, DV/HDR10+ and resolution.
+$codecRank = 3
 function Want([string]$label, [string]$id, [string]$finding) {
     $r = Rows $id
-    Report $label ($r.Count -eq 1 -and $r[0].Finding -ceq $finding -and $r[0].Rank -eq 2 -and $r[0].TabKey -eq 'NameVsFile') (
+    Report $label ($r.Count -eq 1 -and $r[0].Finding -ceq $finding -and $r[0].Rank -eq $codecRank -and $r[0].TabKey -eq 'NameVsFile') (
         ($r | ForEach-Object { $_.Finding }) -join ' | ')
 }
 Want 'movie: H265 over h264 is one row' 'fma' 'the name says H265, but the file is h264'
@@ -166,11 +168,11 @@ Report 'five rows, no placeholder' (@($made | Where-Object { -not $_.Placeholder
 ''
 '--- a route without the codec ---'
 $none = @(Invoke-Sta $rowProbe @($dll, $false))
-Report 'says "not checked" instead of nothing found' ($none.Count -eq 1 -and $none[0].Placeholder -and $none[0].Rank -eq 2 -and $none[0].Finding -like '*not checked*') (
+Report 'says "not checked" instead of nothing found' ($none.Count -eq 1 -and $none[0].Placeholder -and $none[0].Rank -eq $codecRank -and $none[0].Finding -like '*not checked*') (
     ($none | ForEach-Object { '{0}|{1}|{2}' -f $_.Placeholder, $_.Rank, $_.Finding }) -join ' ; ')
 
 $finishProbe = {
-    param($dll)
+    param($dll, $codecRank)
     Set-StrictMode -Version Latest
     $ErrorActionPreference = 'Stop'
     Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
@@ -180,19 +182,20 @@ $finishProbe = {
     $finish = $scan.GetMethod('Finish', $bind)
     $lang = [JfLint.Session]::Open('en').Lang
     $rows = [System.Collections.Generic.List[JfLint.Row]]::new()
-    $rows.Add([JfLint.Row]@{ TabKey = 'NameVsFile'; Finding = $lang.T('TabNameVsFileCodecUnknown'); Rank = 2; IsPlaceholder = $true })
-    $keys = [string[]]@('TabNameVsFileGroupHdrLies', 'TabNameVsFileGroupResolution', 'TabNameVsFileGroupCodec', 'TabNameVsFileGroupHdrSilent')
+    $rows.Add([JfLint.Row]@{ TabKey = 'NameVsFile'; Finding = $lang.T('TabNameVsFileCodecUnknown'); Rank = $codecRank; IsPlaceholder = $true })
+    $keys = [string[]]@('TabNameVsFileGroupHdrLies', 'TabNameVsFileGroupFormatLies', 'TabNameVsFileGroupResolution',
+                        'TabNameVsFileGroupCodec', 'TabNameVsFileGroupHdrSilent')
     @($finish.Invoke($null, @($rows, 'NameVsFile', 'TabNameVsFileEmpty', $lang, $keys))) | ForEach-Object {
         [pscustomobject]@{ Rank = $_.Rank; Group = $_.Group; Finding = $_.Finding; Placeholder = $_.IsPlaceholder }
     }
 }
-$fin = @(Invoke-Sta $finishProbe @($dll))
-$codecGroup = @($fin | Where-Object Rank -eq 2)
+$fin = @(Invoke-Sta $finishProbe @($dll, $codecRank))
+$codecGroup = @($fin | Where-Object Rank -eq $codecRank)
 Report 'the group counts 0, not its placeholder' ($codecGroup.Count -eq 1 -and $codecGroup[0].Group -ceq 'The codec in the name is wrong (0)') (
     ($codecGroup | ForEach-Object { '{0} / {1}' -f $_.Group, $_.Finding }) -join ' | ')
 Report '... and keeps its own text' ($codecGroup.Count -eq 1 -and $codecGroup[0].Finding -like '*not checked*') (
     ($codecGroup | ForEach-Object { $_.Finding }) -join ' | ')
-Report 'the other three groups are held open as before' (@($fin | Where-Object { $_.Rank -ne 2 -and $_.Placeholder -and $_.Finding -eq [char]0x2014 + ' nothing found ' + [char]0x2014 }).Count -eq 3) (
+Report 'the other four groups are held open as before' (@($fin | Where-Object { $_.Rank -ne $codecRank -and $_.Placeholder -and $_.Finding -eq [char]0x2014 + ' nothing found ' + [char]0x2014 }).Count -eq 4) (
     ($fin | ForEach-Object { '{0}:{1}' -f $_.Rank, $_.Finding }) -join ' | ')
 
 if ($Live) {
@@ -208,7 +211,7 @@ if ($Live) {
         $st = [JfLint.ScanState]::new()
         $o = [JfLint.ScanOptions]@{ FirstStage = 3 }
         $w = [System.Diagnostics.Stopwatch]::StartNew()
-        $rows = @($s.Run('mediatags', $st, $o)) | Where-Object { $_.TabKey -eq 'NameVsFile' -and $_.Rank -eq 2 }
+        $rows = @($s.Run('mediatags', $st, $o)) | Where-Object { $_.TabKey -eq 'NameVsFile' -and $_.Group -like 'The codec in the name*' }
         $w.Stop()
         [pscustomobject]@{ Seconds = [math]::Round($w.Elapsed.TotalSeconds, 1); Rows = @($rows | ForEach-Object { '{0}|{1}|{2}' -f $_.IsPlaceholder, $_.Series, $_.Finding }) }
     }

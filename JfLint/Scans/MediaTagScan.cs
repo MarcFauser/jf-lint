@@ -51,6 +51,34 @@ public static class MediaTagScan
 
     private static readonly Regex Separators = new(@"[.\-_ +\[\]()]+", RegexOptions.Compiled);
 
+    // The name tab's groups, in the order they are shown - the order of severity. Named because
+    // there are five and a new one in the middle renumbers the rest; a bare 2 then points at
+    // the wrong group without anything failing.
+    private const int RankHdrLies = 0;
+    private const int RankFormatLies = 1;
+    private const int RankResolution = 2;
+    private const int RankCodec = 3;
+    private const int RankHdrSilent = 4;
+
+    /// <summary>A name claiming Dolby Vision.</summary>
+    /// <remarks>
+    /// On the raw name rather than the split tokens, because the split takes
+    /// <c>Dolby.Vision</c> apart. The guards keep <c>DVDRip</c> and <c>DVD</c> out, as the
+    /// anchored token does for the HDR claim.
+    /// </remarks>
+    private static readonly Regex DvClaim = new(
+        @"(?<![\p{L}\p{N}])(?:DV|DOVI|DOLBY[.\-_ ]?VISION)(?![\p{L}\p{N}])",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    /// <summary>A name claiming HDR10+.</summary>
+    /// <remarks>
+    /// On the raw name, because <c>+</c> is one of the separators the token split drops - the
+    /// token of <c>HDR10+</c> is plain <c>HDR10</c>.
+    /// </remarks>
+    private static readonly Regex Hdr10PlusClaim = new(
+        @"(?<![\p{L}\p{N}])HDR(?:10)?(?:\+|PLUS)(?![\p{L}\p{N}])",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
     /// <summary>
     /// The codec a name can claim, as the family Jellyfin reports for the stream.
     /// </summary>
@@ -167,9 +195,10 @@ public static class MediaTagScan
         hdr.AddRange(CodecRows(codecs, lang));
 
         var rows = new List<IScanRow>();
+        // One heading per rank, in rank order - RankHdrLies .. RankHdrSilent.
         rows.AddRange(Finish(hdr, "NameVsFile", "TabNameVsFileEmpty", lang,
-            "TabNameVsFileGroupHdrLies", "TabNameVsFileGroupResolution", "TabNameVsFileGroupCodec",
-            "TabNameVsFileGroupHdrSilent"));
+            "TabNameVsFileGroupHdrLies", "TabNameVsFileGroupFormatLies", "TabNameVsFileGroupResolution",
+            "TabNameVsFileGroupCodec", "TabNameVsFileGroupHdrSilent"));
         rows.AddRange(Finish(tier, "QualityTier", "TabQualityTierEmpty", lang,
             "TabQualityTierGroupBetter", "TabQualityTierGroupWorse"));
         rows.AddRange(Finish(MixedQuality(items, context), "MixedQuality", "TabMixedQualityEmpty", lang,
@@ -307,7 +336,7 @@ public static class MediaTagScan
     }
 
     /// <summary>
-    /// Three ways a name can disagree with the file, all repaired by editing the name.
+    /// Four ways a name can disagree with the file, all repaired by editing the name.
     /// </summary>
     /// <param name="rows">Where to add.</param>
     /// <param name="item">The entry.</param>
@@ -328,8 +357,37 @@ public static class MediaTagScan
 
         if (hdrTokens.Count > 0 && !isHdr)
         {
-            Add(rows, item, 0, lang.T("TabNameVsFileHdrLies", string.Join(", ", hdrTokens)));
+            Add(rows, item, RankHdrLies, lang.T("TabNameVsFileHdrLies", string.Join(", ", hdrTokens)));
             return;
+        }
+
+        // A named HDR format the stream does not carry: the file IS HDR, just not what the name
+        // says. Only the two names that promise more than plain HDR - Dolby Vision and HDR10+ -
+        // and not the other way round, because this library writes HDR10+ as plain "HDR" (see
+        // Suggest) and a name saying less is not a claim. Measured 2026-09-23: 1,157 names with
+        // DV over a Dolby Vision stream are right, 2 over plain HDR10 are not; all 9 names with
+        // HDR10+ are right.
+        if (isHdr && video.VideoRangeType is { } type)
+        {
+            var (_, folderName, fileName) = SplitName(item.Path);
+            var promised = new List<string>();
+            if (FirstMatch(DvClaim, folderName, fileName) is { } dv
+                && !type.StartsWith("DOVI", StringComparison.OrdinalIgnoreCase))
+            {
+                promised.Add(dv);
+            }
+
+            if (FirstMatch(Hdr10PlusClaim, folderName, fileName) is { } plus
+                && !type.Contains("HDR10Plus", StringComparison.OrdinalIgnoreCase))
+            {
+                promised.Add(plus);
+            }
+
+            if (promised.Count > 0)
+            {
+                Add(rows, item, RankFormatLies, lang.T("TabNameVsFileFormatLies", string.Join(", ", promised), type));
+                return;
+            }
         }
 
         // The resolution claim, and only when the name makes exactly one. A name carrying two
@@ -346,7 +404,7 @@ public static class MediaTagScan
 
             if (claimed.Count == 1 && !string.Equals(claimed[0], Group(w, h), StringComparison.Ordinal))
             {
-                Add(rows, item, 1, lang.T(
+                Add(rows, item, RankResolution, lang.T(
                     "TabNameVsFileResolution",
                     claimed[0],
                     string.Create(CultureInfo.InvariantCulture, $"{w}x{h}"),
@@ -357,9 +415,8 @@ public static class MediaTagScan
 
         if (!isHdr || hdrTokens.Count > 0) { return; }
 
-        // Rank 3, not 2: the codec group sits between, because a wrong codec is a claim the
-        // file contradicts, while a silent name only says less.
-        Add(rows, item, 3, lang.T(
+        // Last: a wrong codec above it is a claim the file contradicts, a silent name only says less.
+        Add(rows, item, RankHdrSilent, lang.T(
             "TabNameVsFileHdrSilent", video.VideoRangeType ?? "HDR", Suggest(video.VideoRangeType)));
 
         void Add(List<Row> target, Item entry, int rank, string finding) => target.Add(new Row
@@ -379,7 +436,7 @@ public static class MediaTagScan
     /// </summary>
     /// <param name="entries">Every file with a video stream.</param>
     /// <param name="lang">The texts.</param>
-    /// <returns>Rows at rank 2, or one placeholder saying the codec was not delivered.</returns>
+    /// <returns>Rows in the codec group, or one placeholder saying the codec was not delivered.</returns>
     /// <remarks>
     /// <para>
     /// Folder and file are judged SEPARATELY for an episode, and that is measured rather than
@@ -413,7 +470,7 @@ public static class MediaTagScan
             {
                 TabKey = "NameVsFile",
                 Finding = lang.T("TabNameVsFileCodecUnknown"),
-                Rank = 2,
+                Rank = RankCodec,
                 IsPlaceholder = true
             });
             return rows;
@@ -477,9 +534,21 @@ public static class MediaTagScan
             Series = entry.Label,
             Finding = finding,
             JellyfinFolder = path,
-            Rank = 2,
+            Rank = RankCodec,
             SortKey = entry.Label
         };
+    }
+
+    /// <summary>The first match in the folder name, else in the file name.</summary>
+    /// <param name="pattern">The claim pattern.</param>
+    /// <param name="folderName">The containing folder's name.</param>
+    /// <param name="fileName">The file name without extension.</param>
+    /// <returns>The claim as written, or null when neither name makes it.</returns>
+    private static string? FirstMatch(Regex pattern, string folderName, string fileName)
+    {
+        var match = pattern.Match(folderName);
+        if (!match.Success) { match = pattern.Match(fileName); }
+        return match.Success ? match.Value : null;
     }
 
     /// <summary>Every codec family a name claims, with the spelling it used.</summary>
