@@ -27,9 +27,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- **An "H.264 with a separator" tab.** Films and series whose folder or file names write the
-  codec with a separator between the h and the number - `.H.264`, `-h-265-`, `_h_264`,
-  `h 265`, in any mix. Such a name is unclean whether or not Jellyfin identified the entry;
+- **An "H.26x with a separator" tab.** Films and series whose folder or file names write the
+  codec with a separator between the h and the number - `.H.264`, `-h-265-`, `_h_266`,
+  `h 264`, in any mix. The last digit is open, so H.266 and whatever follows it are caught
+  without a change; a tab named after H.264 alone also undersold the H.265 it always found.
+  Such a name is unclean whether or not Jellyfin identified the entry;
   in a series folder it can also break identification, because Jellyfin's expression for
   three-digit episode numbers reads the 264 as season 2, episode 64 and makes everything in
   front of it the series name. `h264` and `x264` without a separator are not reported. One
@@ -48,7 +50,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   rows are checked on invented names and paths, since the real ones are being renamed out of
   the tab; the live half compares stage 1 with stage 3 and reports an empty library as "not
   compared" rather than passing it. Forced red once on purpose with a single-separator
-  pattern, and the live half caught the collections root for real.
+  pattern and once with the old 264/265-only one (the H.266 and H.263 names caught it), and
+  the live half caught the collections root for real.
 
 - `Flatten-EpisodeFolders.ps1` leaves two kinds of folder alone instead of refusing on
   them, and reports both rather than skipping silently - "left alone" and "was not there"

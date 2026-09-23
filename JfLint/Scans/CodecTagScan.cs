@@ -8,8 +8,8 @@ using System.Text.RegularExpressions;
 namespace JfLint.Scans;
 
 /// <summary>
-/// Films and series whose folder or file names write the codec with a separator:
-/// <c>.H.264</c>, <c>-h-265-</c>, <c>_h_264</c>, <c>h 265</c>.
+/// Films and series whose folder or file names write a codec of the H.26x family with a
+/// separator: <c>.H.264</c>, <c>-h-265-</c>, <c>_h_266</c>, <c>h 264</c>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -33,16 +33,18 @@ namespace JfLint.Scans;
 public static class CodecTagScan
 {
     /// <summary>
-    /// A codec written with a separator between the h and the number.
+    /// A codec of the H.26x family written with a separator between the h and the number.
     /// </summary>
     /// <remarks>
     /// Any mix and any number of <c>.</c>, <c>-</c>, <c>_</c> and spaces in between, either
     /// case. Not after a letter or digit, so <c>x264</c>, <c>h264</c> and a word ending in h
     /// are left alone; not before a digit, so <c>h.2640</c> is not a codec. <c>x</c> with a
     /// separator was measured too and is not asked for: 0 of 34,408 paths on 2026-09-23.
+    /// The last digit is left open on purpose: H.266 (VVC) is on its way into releases, and a
+    /// list of the numbers seen so far would miss it without a word.
     /// </remarks>
     private static readonly Regex Tag = new(
-        @"(?<![A-Za-z0-9])[Hh][.\-_ ]+26[45](?![0-9])",
+        @"(?<![A-Za-z0-9])[Hh][.\-_ ]+26[0-9](?![0-9])",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private static readonly char[] Separators = ['/', '\\'];
