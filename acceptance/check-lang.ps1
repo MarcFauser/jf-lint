@@ -84,6 +84,12 @@ $sb = {
         {
             foreach ($p in $tab.OkTexts.PSObject.Properties) { $keys.Add($p.Value) }
         }
+
+        # The scan button in a tab, its tooltip and its status notice. Added 2026-09-23: they had
+        # never been checked here, and the tooltip is not even spelled out anywhere - the window
+        # builds it as ScanButtonKey + "Tip", so no search of the sources can find it either.
+        if ($tab.ScanButtonKey) { $keys.Add($tab.ScanButtonKey); $keys.Add($tab.ScanButtonKey + 'Tip') }
+        if ($tab.ScanNoticeKey) { $keys.Add($tab.ScanNoticeKey) }
     }
     # EVERY static list on Toolbar, found by reflection rather than named here. The right-hand
     # group was split off when the view controls moved to the far end, and a loop that named
@@ -128,9 +134,18 @@ $missing = @($used | Where-Object { $_ -notin $enKeys })
 if ($missing) { '  !! asked for but not in en.json: {0}' -f ($missing -join ', ') }
 else { '  every key the C# asks for resolves in en.json  OK' }
 
-# Keys that exist and nothing asks for. Not an error, and reported rather than judged: many
-# were only ever used by the PowerShell tool, removed on 2026-09-23, and this list is what
-# says which ones could go with it. A key assembled at run time would not be seen here, so
-# the list is a lead, not a verdict.
-$unused = @($enKeys | Where-Object { $_ -notin $used -and $_ -ne '_comment' })
-'  {0} key(s) in en.json that the C# does not ask for' -f $unused.Count
+# Keys that exist and nothing names. Reported, not judged. The list above is too narrow for this
+# question: a key passed through a ternary, handed to another method or held in a variable is
+# used and still not inside a T("...") call - measured 2026-09-23, 64 of 105 "unasked" keys were
+# in use that way, and deleting by that list would have blanked them in the window. So a key
+# counts as used here as soon as it appears as a string literal ANYWHERE in the C# or XAML, or
+# comes out of the tables. What is left is a lead for a clean-up, not a verdict: a key built
+# from parts at run time is covered only where the tables above build it.
+$anyLiteral = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+foreach ($f in (Get-ChildItem (Join-Path $root 'JfLint') -Recurse -Include '*.cs', '*.xaml' |
+                Where-Object { $_.FullName -notmatch '\\(obj|bin)\\' }))
+{
+    foreach ($m in [regex]::Matches([System.IO.File]::ReadAllText($f.FullName), '"([A-Za-z_]\w*)"')) { $null = $anyLiteral.Add($m.Groups[1].Value) }
+}
+$unused = @($enKeys | Where-Object { $_ -ne '_comment' -and $_ -notin $used -and -not $anyLiteral.Contains($_) })
+'  {0} key(s) in en.json that nothing in the C# names{1}' -f $unused.Count, $(if ($unused) { ': ' + ($unused -join ', ') } else { '' })

@@ -205,7 +205,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   ARCHITECTURE.md, which describes the PowerShell tool, carries a note saying so. The files
   are in the history.
 
+- **41 language keys nothing uses any more**, from both `lang` files - the PowerShell tool's
+  sort box, double-click and path-mapping messages, its "Check titles" button and the like.
+  `check-lang.ps1` had reported 105 such keys, and 64 of those are in use: passed through a
+  ternary, handed to another method, held in a variable, or built at run time as
+  `ScanButtonKey + "Tip"`. Deleting by that list would have blanked them in the window. The
+  keys removed are the ones that appear as a string literal nowhere in the C# or XAML and are
+  built by no table; every remaining value was compared before and after, unchanged.
+
 ### Fixed
+
+- The scan button on the "Incomplete collections" tab showed `{{TabCollectionsScanTip}}` as
+  its tooltip: the window builds a button's tooltip key as `ScanButtonKey + "Tip"`, and that
+  key had never been written. No check could see it - the key is spelled out nowhere, and
+  `check-lang.ps1` did not read the scan buttons at all. It now reads the button, its tooltip
+  and its status notice from the tab table, found the gap at once, and the key exists in both
+  languages. `check-lang` also counts "unused" keys the broad way now (a string literal
+  anywhere in the C# or XAML), so its report is 0 where it used to claim 105.
 
 - The "Name ≠ folder" tab knew two spellings of a German umlaut and met a third. Ragnarök
   and Ragnaroek agreed, but an English provider name writes it Ragnarok, with the umlaut
