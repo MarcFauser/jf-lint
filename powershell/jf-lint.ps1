@@ -3764,6 +3764,10 @@ function Show-MissingWpf
                 # help (485 ms): the cost is the per-character PowerShell loop itself, not
                 # the pipeline around it.
                 $t = [regex]::Replace($t.Normalize([Text.NormalizationForm]::FormD), '\p{Mn}+', '')
+                # Then ae/oe/ue fold to the bare vowel on both sides, so the third spelling of an
+                # umlaut - dropped altogether, as an English provider name writes it ("Ragnarok"
+                # against the folder "Ragnaroek") - agrees too. Same as the C# FoldVowels.
+                $t = $t -creplace 'ae', 'a' -creplace 'oe', 'o' -creplace 'ue', 'u'
                 $t = $t -replace '[._\-]', ' ' -replace '[^a-z0-9 ]', ' '
                 @($t -split '\s+' | Where-Object { $_.Length -ge 2 -and -not $stop[$_] -and $_ -notmatch '^\d+$' })
             }
@@ -3795,6 +3799,7 @@ function Show-MissingWpf
                 if ([string]::IsNullOrWhiteSpace($text)) { return '' }
                 $s = $text.ToLowerInvariant() -replace 'ä','ae' -replace 'ö','oe' -replace 'ü','ue' -replace 'ß','ss'
                 $s = [regex]::Replace($s.Normalize([Text.NormalizationForm]::FormD), '\p{Mn}+', '')   # see $tokenize
+                $s = $s -creplace 'ae', 'a' -creplace 'oe', 'o' -creplace 'ue', 'u'                   # see $tokenize
                 $s -replace '[^a-z0-9]', ''
             }
             # True when the shorter of the two squished titles (>= 5 chars) is a substring of

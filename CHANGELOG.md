@@ -193,6 +193,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The "Name ≠ folder" tab knew two spellings of a German umlaut and met a third. Ragnarök
+  and Ragnaroek agreed, but an English provider name writes it Ragnarok, with the umlaut
+  simply dropped - so *Record of Ragnarok* against its folder `Ragnaroek.S01…` shared no
+  word and sat on the tab at 0 %, though the match was right. After the transliteration,
+  AE/OE/UE now fold to the bare vowel, on both sides alike, in the word comparison and in the
+  substring safety net. Simulated first with the shipped functions over all 70 rows, then
+  measured after the build: 70 → 67, the three Ragnarok folders gone, nothing new. The
+  PowerShell twin folds the same way; `check-csharp-batch.ps1 mismatch` finds every field of
+  all 67 rows identical.
+
 - The copied diagnosis did not say which tab it came from. The same row shape sits on several
   tabs, so a pasted block was a question before it was an answer. It now opens with a
   `Tab      :` line - in English like the rest of the text, and as the tab strip names it

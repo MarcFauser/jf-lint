@@ -322,6 +322,10 @@ public static class MismatchScan
     /// lower-casing hid this, because ToLowerInvariant does map ẞ to ß. Measured: without the
     /// second line "STRAẞE" normalises to STRAE while "Straße" gives STRASSE.
     /// </para>
+    /// <para>
+    /// And then AE, OE and UE fold to the bare vowel, on both sides alike - see
+    /// <see cref="FoldVowels"/>.
+    /// </para>
     /// </remarks>
     private static List<string> Tokenize(string? text)
     {
@@ -337,7 +341,7 @@ public static class MismatchScan
             .Replace("ß", "SS", StringComparison.Ordinal)
             .Replace("ẞ", "SS", StringComparison.Ordinal);
 
-        t = Marks.Replace(t.Normalize(NormalizationForm.FormD), string.Empty);
+        t = FoldVowels(Marks.Replace(t.Normalize(NormalizationForm.FormD), string.Empty));
         t = NotWordChars.Replace(Separators.Replace(t, " "), " ");
 
         return Spaces.Split(t)
@@ -380,9 +384,32 @@ public static class MismatchScan
             .Replace("ß", "SS", StringComparison.Ordinal)
             .Replace("ẞ", "SS", StringComparison.Ordinal);
 
-        s = Marks.Replace(s.Normalize(NormalizationForm.FormD), string.Empty);
+        s = FoldVowels(Marks.Replace(s.Normalize(NormalizationForm.FormD), string.Empty));
         return NotAlphanumeric.Replace(s, string.Empty);
     }
+
+    /// <summary>AE, OE and UE reduced to the bare vowel, for comparing only.</summary>
+    /// <param name="upper">Upper-cased, umlauts already transliterated.</param>
+    /// <returns>The folded text.</returns>
+    /// <remarks>
+    /// <para>
+    /// A German umlaut reaches this tab in THREE spellings, not two: Ragnarök, Ragnaroek - and
+    /// Ragnarok, the way an English provider name writes it. The transliteration above makes
+    /// the first two agree; this makes the third agree with both. <c>Record of Ragnarok</c>
+    /// against the folder <c>Ragnaroek.S01…</c> shared no word and sat on the tab at 0 %,
+    /// though the match was right.
+    /// </para>
+    /// <para>
+    /// Applied to both sides, so a word that simply contains the letters (QUEEN, POE, BLUE)
+    /// changes the same way on each and still compares equal to itself. Measured on 2026-09-23
+    /// over the 70 rows on the tab: it clears the three Record of Ragnarok folders and no other
+    /// row.
+    /// </para>
+    /// </remarks>
+    private static string FoldVowels(string upper) => upper
+        .Replace("AE", "A", StringComparison.Ordinal)
+        .Replace("OE", "O", StringComparison.Ordinal)
+        .Replace("UE", "U", StringComparison.Ordinal);
 
     /// <summary>
     /// Whether the shorter of two squished titles is contained in the longer.
