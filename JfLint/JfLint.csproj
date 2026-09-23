@@ -14,10 +14,12 @@
          It continues that tool's numbering instead of restarting at 1.0: same tool, same
          repository, same CHANGELOG. A rewritten implementation is not a new product.
 
-         Raised with EVERY change that reaches the build, and the CHANGELOG gets the matching
-         heading in the same commit - the user's rule since 2026-09-23. Collecting weeks of work
-         under [Unreleased] meant the title bar said 2.1.0 over five days of new tabs and groups. -->
-    <Version>2.2.0</Version>
+         Raised with EVERY commit, and the CHANGELOG gets the matching heading in the same
+         commit - the user's rule since 2026-09-23: patch for a fix or a commit that changes
+         nothing that runs, minor for a new ability, major for a broken interface. No tags.
+         Collecting work under [Unreleased] meant the title bar said 2.1.0 over five days of
+         new tabs and groups. -->
+    <Version>2.2.1</Version>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- Off. It was load-bearing while the Add-Type route existed; it is a style choice now,

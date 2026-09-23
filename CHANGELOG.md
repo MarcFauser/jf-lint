@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [2.2.1](#221---2026-09-23) - 2026-09-23
 - [2.2.0](#220---2026-09-23) - 2026-09-23
 - [2.1.0](#210---2026-09-18) - 2026-09-18
 - [1.6.0](#160---2026-08-23) - 2026-08-23
@@ -25,6 +26,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [2.2.1] - 2026-09-23
+
+### Changed
+
+- **The version is raised with every commit**, not only with those that change what runs:
+  patch for a fix or for a commit that touches nothing that runs, minor for a new ability, major
+  for a broken interface. No tags. Written next to `<Version>` in `JfLint.csproj`, the one place
+  the version lives. This release is the first commit under that rule.
 
 ## [2.2.0] - 2026-09-23
 
