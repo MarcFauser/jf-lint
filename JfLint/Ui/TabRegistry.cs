@@ -362,6 +362,12 @@ public static class TabRegistry
         new("YearMatch", "yearmatch", "TabYearHeader", "TabYearHint", FindingColumns)
         { FirstGroupIsSevere = true },
 
+        // Right after it because it covers what the year tab cannot: a folder that puts the
+        // season before the year is looked up under "Show S01" and often never identified, so
+        // it has no provider year to compare. The severe group is the one that broke the match.
+        new("SeasonYear", "seasonyear", "TabSeasonYearHeader", "TabSeasonYearHint", FindingColumns)
+        { FirstGroupIsSevere = true },
+
         // Beside the year tab because both read the scene name rather than the metadata - but
         // this one is not about identity. The match is right and the entry is where it belongs;
         // what is wrong is the SOURCE the file was made from.

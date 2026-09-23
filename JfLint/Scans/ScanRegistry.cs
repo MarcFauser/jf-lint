@@ -91,6 +91,10 @@ public static class ScanRegistry
             // on the item. Cheap enough to run with everything else.
             ["yearmatch"] = new("yearmatch", YearMismatchScan.Run),
 
+            // One query over the series and a regex over the folder name - the year tab's
+            // blind spot: an entry the form kept from being identified has no year to compare.
+            ["seasonyear"] = new("seasonyear", SeasonYearScan.Run),
+
             // One query and a regex over the name. It asks for movies AND episodes in the same
             // pass, so it is the widest query here at about 27,000 rows - still one round trip,
             // and measured at a couple of seconds. Deliberately reads no MediaStreams: bitrate

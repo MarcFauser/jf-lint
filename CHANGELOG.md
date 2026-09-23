@@ -27,6 +27,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **A "Season before year" tab.** Series folders whose name puts the season in front of the
+  year, `Lucifer.S01.2016…` instead of `Lucifer.2016.S01…`. Jellyfin cuts the series name at
+  the year, looks the folder up as "Lucifer S01" and often finds nothing - and the "Year does
+  not fit" tab cannot see it, because an unidentified entry has no provider year to compare.
+  Two groups: the folders left unidentified because of it on top, the identified ones below,
+  where it is only the form. Each row suggests the repaired name, keeping the separator the
+  name already uses. Measured on 2026-09-23: 6 of 1,685 series folders, one of them
+  unidentified. `acceptance/check-seasonyear.ps1` judges the pattern, the suggestion and the
+  rows on invented names only (20 + 5 + 7 checks) and reports the live library without a
+  floor, so the check stays green once the real folders are renamed.
+
 - **A "Codec with a separator" tab.** Films and series whose folder or file names write the
   codec with a separator between the h or x and the number - `.H.264`, `-h-265-`, `_h_266`,
   `x.265`, `[H.264]`, in any mix: the H.26x family and its x26x encoders. The last digit is
