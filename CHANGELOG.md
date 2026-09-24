@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [3.0.1](#301---2026-09-24) - 2026-09-24
 - [3.0.0](#300---2026-09-24) - 2026-09-24
 - [2.2.1](#221---2026-09-23) - 2026-09-23
 - [2.2.0](#220---2026-09-23) - 2026-09-23
@@ -27,6 +28,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [3.0.1] - 2026-09-24
+
+### Fixed
+
+- **The source line for Jellyfin's cut characters.** The pattern sits on line **154** of
+  `NamingOptions.cs` at tag `v12.1`; line 152, named in 3.0.0, in the code and in the acceptance
+  check, is only `CleanStrings =`. Found by the plugin session while reviewing its port. The
+  comment now also says which four of the six `CleanStrings` patterns half C follows and why the
+  other two (156, an episode range cut at any non-word character; 157, a leading `[group]`) are
+  left out: none of either shape among the 122 unidentified entries the tab does not find,
+  measured 2026-09-24. Nothing that runs changed.
 
 ## [3.0.0] - 2026-09-24
 

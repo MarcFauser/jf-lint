@@ -169,7 +169,7 @@ $clearVectors = @(
        l = 'Burn.Notice.The.Fall.of.Sam.Axe.mkv'; i = $true; e = $false })
 
 # Halves B and C with their shared gate, added 2026-09-24 for 3.0.0: an unidentified entry whose
-# title is its leaf, or the START of it, cut where Jellyfin cuts (NamingOptions.cs line 152,
+# title is its leaf, or the START of it, cut where Jellyfin cuts (NamingOptions.cs line 154,
 # tag v12.1). The first four are the families measured that day; the rest each hold one
 # property of the rule - the gate, the cut characters, case, and where in the name the title sits.
 $namedVectors = @(

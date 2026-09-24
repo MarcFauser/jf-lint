@@ -53,8 +53,8 @@ public static class FileTitleScan
     /// </summary>
     /// <remarks>
     /// Copied, not reasoned: the separator class of the first <c>CleanStrings</c> pattern,
-    /// <c>[ _\,\.\(\)\[\]\-]</c>, in <c>Emby.Naming/Common/NamingOptions.cs</c> line 152 at tag
-    /// <c>v12.1</c>. See <see cref="StartsTheLeaf"/>.
+    /// <c>[ _\,\.\(\)\[\]\-]</c>, in <c>Emby.Naming/Common/NamingOptions.cs</c> line 154 at tag
+    /// <c>v12.1</c> - line 152 is only <c>CleanStrings =</c>. See <see cref="StartsTheLeaf"/>.
     /// </remarks>
     private static readonly char[] CutAt = [' ', '_', ',', '.', '(', ')', '[', ']', '-'];
 
@@ -368,6 +368,14 @@ public static class FileTitleScan
     /// unidentified episode - Disenchantment 20, Futurama 29, Archer 3, Time 2, Detectorists 1 -
     /// and not one series, season or film. The leaf has to go on at one of <see cref="CutAt"/>:
     /// <c>Time</c> is not what Jellyfin makes of <c>Timeless.S01E01…</c>.
+    /// </para>
+    /// <para>
+    /// Four of the six <c>CleanStrings</c> patterns (lines 154-159 at <c>v12.1</c>) end at one of
+    /// those characters: 154, 155, 158 and 159. The other two are left out on purpose: 156 cuts
+    /// before an episode range (<c>E01-E02</c>) at ANY non-word character, 157 drops a leading
+    /// <c>[group]</c>, so the title comes from the middle of the leaf. Measured 2026-09-24 over the
+    /// 122 unidentified entries the tab does not find: none of either shape, with the same query
+    /// finding the 77 of half B and C. The plugin session raised both while reviewing its port.
     /// </para>
     /// </remarks>
     private static bool StartsTheLeaf(string name, string leaf)
