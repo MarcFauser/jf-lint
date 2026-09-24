@@ -67,10 +67,12 @@ namespace JfLint.Scans;
 /// which is what lets a movie scan read it at all.
 /// </para>
 /// <para>
-/// <b>Lifetime is one sweep.</b> Set when a sweep begins and dropped when it ends, so a
-/// single-tab refresh gets none and asks for itself - which is right twice over: there is
-/// nobody to share with, and pressing Refresh has to mean "ask again", not "show me what you
-/// fetched a minute ago".
+/// <b>Lifetime is one sweep.</b> A new one when a sweep begins; handed out only while that
+/// sweep is open, so a single-tab refresh outside it gets none and asks for itself - which is
+/// right twice over: there is nobody to share with, and pressing Refresh has to mean "ask
+/// again", not "show me what you fetched a minute ago". The window keeps the old instance
+/// until the next sweep replaces it, so "while that sweep is open" is decided in
+/// <c>MainWindow.StartScan</c> and has to be read there before anything else sets the flag.
 /// </para>
 /// </remarks>
 public sealed class LibrarySnapshot

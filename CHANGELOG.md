@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [3.1.2](#312---2026-09-24) - 2026-09-24
 - [3.1.1](#311---2026-09-24) - 2026-09-24
 - [3.1.0](#310---2026-09-24) - 2026-09-24
 - [3.0.1](#301---2026-09-24) - 2026-09-24
@@ -30,6 +31,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [3.1.2] - 2026-09-24
+
+### Fixed
+
+- **A tab's own Refresh showed the data of the last full sweep again.** `StartScan` arms the
+  sweep flag for the history row and then asked that same flag whether a sweep was open - so
+  it always was, and a single-tab refresh got the snapshot of the previous full refresh, which
+  nothing but the next full refresh replaces. Seen on "Title belongs elsewhere": two series
+  fixed on the server stayed listed, while the scan's rule on the server's current answer found
+  nothing for them. The decision is now read before the flag is set, so a tab's Refresh asks
+  the server again, as the comments always said it did.
 
 ## [3.1.1] - 2026-09-24
 

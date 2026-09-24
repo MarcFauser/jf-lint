@@ -589,6 +589,13 @@ public partial class MainWindow : Window
             return;   // already on its way; starting it twice would just double the traffic
         }
 
+        // Read BEFORE the block below arms the field for the history row. Deciding after it,
+        // the field was always set, so a tab's own Refresh got the snapshot of the LAST full
+        // sweep - never replaced outside RefreshAll - and showed that sweep's data again.
+        // Seen 2026-09-24: "Title belongs elsewhere" still listed A-Team and Cosby Show after
+        // both had been fixed; the same rule on the server's current answer gave 0 rows for them.
+        var sweepOpen = _sweepStartedUtc.HasValue;
+
         // A scan started with no sweep open came from a tab's own button. It still gets a
         // row - that is a real measurement of that tab, and often the very moment something
         // was fixed - but marked as partial, so a chart drawing several tabs together can
@@ -618,7 +625,7 @@ public partial class MainWindow : Window
         // The snapshot only when a SWEEP is open. A single-tab refresh hands null and the
         // scan asks for itself - cheaper with nobody to share with, and the only reading of
         // the Refresh button that is honest.
-        var shared = _sweepStartedUtc.HasValue ? _sweepSnapshot : null;
+        var shared = sweepOpen ? _sweepSnapshot : null;
 
         Task.Run(() => _session.Run(scanKey, state, null, shared))
             .ContinueWith(
