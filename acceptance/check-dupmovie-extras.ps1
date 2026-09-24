@@ -143,18 +143,46 @@ if ($rtGroups -eq 0 -or $rtGroups -eq $groups -or $auGroups -eq 0 -or $auGroups 
 ''
 
 # ------------------------------------------------------------------ 3. the stages
-'--- 3. plugin stage against HTTP stage ---'
-$rows3 = @(Invoke-Sta 3 $null)
-$byPath3 = @{}
-foreach ($r in $rows3) { $byPath3[$r.Path] = Split-Finding $r.Finding }
-$common = 0; $differ = 0
-foreach ($r in $shown) {
-    if (-not $byPath3.ContainsKey($r.Path)) { continue }
-    $common++
-    $o = $byPath3[$r.Path]
-    if ($o.Runtime -cne $r.Runtime -or $o.Audio -cne $r.Audio) { $differ++; if ($differ -le 5) { '  !! {0}: [{1}|{2}] against [{3}|{4}]' -f (Split-Path $r.Path -Leaf), $r.Runtime, $r.Audio, $o.Runtime, $o.Audio } }
+'--- 3. stage 1 (DB route) against stage 2 (library route) and stage 3 (HTTP) ---'
+foreach ($stage in 2, 3) {
+    $rowsN = @(Invoke-Sta $stage $null)
+    $byPathN = @{}
+    foreach ($r in $rowsN) { $byPathN[$r.Path] = Split-Finding $r.Finding }
+    $common = 0; $differ = 0
+    foreach ($r in $shown) {
+        if (-not $byPathN.ContainsKey($r.Path)) { continue }
+        $common++
+        $o = $byPathN[$r.Path]
+        if ($o.Runtime -cne $r.Runtime -or $o.Audio -cne $r.Audio) { $differ++; if ($differ -le 5) { '  !! {0}: [{1}|{2}] against [{3}|{4}]' -f (Split-Path $r.Path -Leaf), $r.Runtime, $r.Audio, $o.Runtime, $o.Audio } }
+    }
+    '  stage {0}: {1} rows, {2} copies in both, extras differ on {3}   {4}' -f $stage, $rowsN.Count, $common, $differ, $(if ($common -gt 0 -and $differ -eq 0) { 'OK' } else { '!!' })
 }
-'  HTTP stage {0} rows, {1} copies in both, extras differ on {2}   {3}' -f $rows3.Count, $common, $differ, $(if ($common -gt 0 -and $differ -eq 0) { 'OK' } else { '!!' })
+''
+
+# ------------------------------------------------------------------ 4. the route's own fields
+# Section 3 cannot tell whether stage 1 READ the route's fields or fetched them: both give the
+# same text, so an agreement there says nothing about the fields. This looks at the route
+# itself - are RunTimeTicks and AudioStreams on its rows (JFLint 12.37 and later), and are their
+# values Jellyfin's, field by field.
+'--- 4. RunTimeTicks and AudioStreams on the plugin routes ---'
+foreach ($routeName in 'DuplicateMovieDB', 'DuplicateMovie') {
+    $rr = @((Invoke-WebRequest -Uri ($u + '/JFLint/' + $routeName) -Headers $h -UseBasicParsing).Content | ConvertFrom-Json -AsHashtable)
+    $carry = @($rr | Where-Object { $_.ContainsKey('AudioStreams') -and $_.ContainsKey('RunTimeTicks') })
+    if ($carry.Count -eq 0) { '  {0}: fields on 0 of {1} rows - plugin older than 12.37, stage 1/2 fetch them instead' -f $routeName, $rr.Count; continue }
+    $nullAudio = @($carry | Where-Object { $null -eq $_.AudioStreams }).Count
+    $rtSame = 0; $auSame = 0; $shownBad = 0
+    foreach ($row in $carry) {
+        $it = $raw[$row.Id]
+        if ($null -eq $it) { continue }
+        $rtItem = if ($it.PSObject.Properties['RunTimeTicks']) { $it.RunTimeTicks } else { $null }
+        if ([string]$row.RunTimeTicks -ceq [string]$rtItem) { $rtSame++ }
+        $a = (@($row.AudioStreams) | Sort-Object { $_['Index'] } | ForEach-Object { '{0}|{1}|{2}|{3}|{4}' -f $_['Codec'], $_['Profile'], $_['Language'], $_['ChannelLayout'], $_['Channels'] }) -join ';'
+        $b = (@($it.MediaStreams) | Where-Object Type -eq 'Audio' | Sort-Object Index | ForEach-Object { '{0}|{1}|{2}|{3}|{4}' -f (Field $_ 'Codec'), (Field $_ 'Profile'), (Field $_ 'Language'), (Field $_ 'ChannelLayout'), (Field $_ 'Channels') }) -join ';'
+        if ($a -ceq $b) { $auSame++ } elseif ($shownBad++ -lt 3) { '    !! {0}: route [{1}] against Jellyfin [{2}]' -f $row.Id, $a, $b }
+    }
+    '  {0}: fields on {1} of {2} rows, AudioStreams null on {3}; runtime equal {4}, audio equal {5}   {6}' -f $routeName, $carry.Count, $rr.Count, $nullAudio, $rtSame, $auSame,
+        $(if ($carry.Count -eq $rr.Count -and $nullAudio -eq 0 -and $rtSame -eq $carry.Count -and $auSame -eq $carry.Count) { 'OK' } else { '!!' })
+}
 ''
 '--- examples: groups with runtime or audio shown ---'
 $shown | Where-Object { $_.Runtime -or $_.Audio } | Group-Object Identity | Select-Object -First 6 | ForEach-Object {

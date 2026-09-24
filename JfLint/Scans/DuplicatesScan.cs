@@ -603,22 +603,37 @@ public static class DuplicatesScan
     /// <param name="lang">The window's texts.</param>
     /// <returns>Item id to its runtime and track list.</returns>
     /// <remarks>
-    /// Asked for the duplicates only and behind every stage alike: the plugin route carries
-    /// neither field, and putting them there would mean a port for something one query fills
-    /// in - 202 files in 1.9 s, measured 2026-09-24, every one with a runtime and streams.
-    /// Batches of 100 ids keep the query string far below any request-line limit.
+    /// <para>
+    /// From the plugin route where it carries them - JFLint 12.37 and later put
+    /// <c>RunTimeTicks</c> and <c>AudioStreams</c> on every row of both halves - and fetched for
+    /// the rest. <c>AudioStreams</c> alone decides which: the plugin sends it on every row and
+    /// never as null (an empty list is "no audio track"), so a row without it came from an older
+    /// plugin or from the HTTP stage. <c>RunTimeTicks</c> cannot decide it, because null is a
+    /// legitimate value there.
+    /// </para>
+    /// <para>
+    /// The fetch is what 3.1.0 did for every row: <c>/Items?Ids=</c> with <c>MediaStreams</c>,
+    /// 202 files in 0.9 s, measured 2026-09-24 - 54 ms of it the runtime, the rest Jellyfin
+    /// serialising every stream of every file. Batches of 100 ids keep the query string far
+    /// below any request-line limit.
+    /// </para>
     /// </remarks>
     private static Dictionary<string, MovieExtra> MovieExtras(
         JellyfinClient client, List<DupMovie> movies, Lang lang)
     {
+        var result = new Dictionary<string, MovieExtra>(StringComparer.Ordinal);
+        foreach (var m in movies.Where(m => m.Id is not null && m.AudioStreams is not null))
+        {
+            result[m.Id!] = new MovieExtra(Runtime(m.RunTimeTicks), Tracks(m.AudioStreams!, lang));
+        }
+
         var ids = movies
             .Select(m => m.Id)
-            .Where(id => !string.IsNullOrEmpty(id))
+            .Where(id => !string.IsNullOrEmpty(id) && !result.ContainsKey(id))
             .Select(id => id!)
             .Distinct(StringComparer.Ordinal)
             .ToList();
 
-        var result = new Dictionary<string, MovieExtra>(StringComparer.Ordinal);
         for (var i = 0; i < ids.Count; i += 100)
         {
             var items = client.GetJson<ItemsResponse<StreamItem>>(
@@ -626,7 +641,9 @@ public static class DuplicatesScan
                 + "&Fields=MediaStreams&EnableImages=false").Items;
             foreach (var item in items.Where(x => x.Id is not null))
             {
-                result[item.Id!] = new MovieExtra(Runtime(item.RunTimeTicks), Tracks(item.MediaStreams, lang));
+                var audio = (item.MediaStreams ?? [])
+                    .Where(s => string.Equals(s.Type, "Audio", StringComparison.Ordinal));
+                result[item.Id!] = new MovieExtra(Runtime(item.RunTimeTicks), Tracks(audio, lang));
             }
         }
 
@@ -672,17 +689,17 @@ public static class DuplicatesScan
             : "? min";
 
     /// <summary>The audio tracks of one file, in stream order.</summary>
-    /// <param name="streams">All its streams.</param>
+    /// <param name="audio">Its audio streams only - the caller filters, because the plugin's list
+    /// holds nothing else and carries no stream type to filter on.</param>
     /// <param name="lang">The window's texts.</param>
     /// <returns>For example <c>deu DTS 5.1, eng AC3 2.0</c>.</returns>
-    private static string Tracks(List<StreamInfo>? streams, Lang lang)
+    private static string Tracks(IEnumerable<StreamInfo> audio, Lang lang)
     {
-        var audio = (streams ?? [])
-            .Where(s => string.Equals(s.Type, "Audio", StringComparison.Ordinal))
+        var labels = audio
             .OrderBy(s => s.Index)
             .Select(s => AudioLabel(s.Language, s.Codec, s.Profile, s.ChannelLayout, s.Channels))
             .ToList();
-        return audio.Count == 0 ? lang.T("TabDupMovieNoAudio") : string.Join(", ", audio);
+        return labels.Count == 0 ? lang.T("TabDupMovieNoAudio") : string.Join(", ", labels);
     }
 
     /// <summary>One audio track as language, format and channels.</summary>
@@ -885,6 +902,15 @@ public static class DuplicatesScan
         public int? Height { get; set; }
 
         public string? PrimaryVersionId { get; set; }
+
+        /// <summary>The runtime, from JFLint 12.37 on; null there means none is known.</summary>
+        public long? RunTimeTicks { get; set; }
+
+        /// <summary>
+        /// The audio streams, from JFLint 12.37 on - never null there, empty for no audio track.
+        /// </summary>
+        /// <remarks>Null means the row came from an older plugin or the HTTP stage.</remarks>
+        public List<StreamInfo>? AudioStreams { get; set; }
     }
 
     private sealed class StreamItem

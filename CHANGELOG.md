@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [3.1.1](#311---2026-09-24) - 2026-09-24
 - [3.1.0](#310---2026-09-24) - 2026-09-24
 - [3.0.1](#301---2026-09-24) - 2026-09-24
 - [3.0.0](#300---2026-09-24) - 2026-09-24
@@ -29,6 +30,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [3.1.1] - 2026-09-24
+
+### Changed
+
+- **Runtime and audio in "Duplicate movies" come from the plugin route where it carries them.**
+  JFLint 12.37 puts `RunTimeTicks` and `AudioStreams` on every row of `DuplicateMovie` and
+  `DuplicateMovieDB`; the extra `/Items?Ids=` query (0.9 s) now runs only for rows without them -
+  an older plugin, or the HTTP stage. `AudioStreams` alone decides it: the plugin never sends it
+  as null, while a null runtime is a real value. Scan with 12.37: 0.4 s.
+  `check-dupmovie-extras.ps1` gained a fourth part, because the third could not tell the two
+  sources apart - both give the same text. It now also checks stage 2, and looks at the routes
+  themselves: are the fields there, and are their values Jellyfin's, field by field.
+
+- **Known, and left visible: `DuplicateMovieDB` sends the raw ISO 639-2/B language codes** - `ger`, `fre`, `chi`, `cze`
+  on 220 of 465 tracks - where Jellyfin's API and the library route send the /T codes `deu`,
+  `fra`, `zho`, `ces`. Jellyfin maps them when it builds the stream
+  (`MediaStreamRepository.cs` lines 115-124 at `v12.1`, `TryGetISO6392TFromB`); the database
+  route reads the column. So the tab shows `ger DTS 5.1` in normal operation. Left visible here
+  and reported to the plugin, where it gets fixed - not mapped away on this side. The check
+  goes red on it in parts 3 and 4, which is the point of those parts.
 
 ## [3.1.0] - 2026-09-24
 
