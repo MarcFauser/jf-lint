@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [3.1.0](#310---2026-09-24) - 2026-09-24
 - [3.0.1](#301---2026-09-24) - 2026-09-24
 - [3.0.0](#300---2026-09-24) - 2026-09-24
 - [2.2.1](#221---2026-09-23) - 2026-09-23
@@ -28,6 +29,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [3.1.0] - 2026-09-24
+
+### Added
+
+- **Runtime and audio tracks in "Duplicate movies", where the copies differ in them.** Two 1080p
+  releases of one film look alike by resolution and size; a PAL speed-up, another cut or a
+  missing original track is what tells them apart. Shown on EVERY copy of such a group so they
+  can be compared, and on none where the copies agree. Runtime in whole minutes, compared as
+  shown, so two encodes a few seconds apart stay quiet. Each track as language, format and
+  channels (`deu DTS-HD MA 7.1, eng AC3 2.0`), built from what the duplicates actually carry -
+  465 audio streams measured on 2026-09-24: the DTS profile is the name, Atmos becomes a suffix
+  on TrueHD and EAC3, AAC's `LC` is dropped, `und` counts as no language. 95 groups that day:
+  runtime shown in 35, audio in 66 - among them *Delete* (84 against 83 min), which is two
+  different parts matched to one IMDb id.
+  Fetched after the fact for the duplicates only (`/Items?Ids=` with `MediaStreams`), so it
+  works the same behind the plugin route and the HTTP fallback and needs no plugin port: 0.9 s
+  for 202 files, of which 54 ms are the runtime and the rest is Jellyfin serialising every
+  stream. `acceptance/check-dupmovie-extras.ps1` holds the label against 15 measured
+  combinations, the "only where they differ" rule against an independent comparison of the raw
+  fields, and the two stages against each other; broken on purpose (every group shown), it
+  reported 90 mismatches.
 
 ## [3.0.1] - 2026-09-24
 

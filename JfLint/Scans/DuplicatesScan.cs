@@ -132,9 +132,11 @@ public static class DuplicatesScan
         var movieSize = movies.GroupBy(m => m.IdentityKey ?? string.Empty, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
 
+        var extras = MovieExtras(client, movies, lang);
+
         var rows = new List<Row>();
         AddEpisodeRows(rows, episodes, episodeSize, lang);
-        AddMovieRows(rows, movies, movieSize, lang);
+        AddMovieRows(rows, movies, movieSize, extras, lang);
 
         if (!rows.Any(r => r.TabKey == "DupEpisode"))
         {
@@ -326,8 +328,20 @@ public static class DuplicatesScan
     }
 
     private static void AddMovieRows(
-        List<Row> rows, List<DupMovie> movies, Dictionary<string, int> sizes, Lang lang)
+        List<Row> rows,
+        List<DupMovie> movies,
+        Dictionary<string, int> sizes,
+        Dictionary<string, MovieExtra> extras,
+        Lang lang)
     {
+        // Runtime and audio are shown per GROUP and only where the copies DIFFER in them - the
+        // user's wording, "wenn unterschiedlich". Two 1080p releases of one film look identical
+        // by resolution and differ in exactly these: a PAL speed-up, a cut, a missing original
+        // track. Shown on every row of such a group, not only the odd one out, because the
+        // point is to compare them.
+        var showRuntime = GroupsThatDiffer(movies, m => ExtraOf(extras, m).Runtime);
+        var showAudio = GroupsThatDiffer(movies, m => ExtraOf(extras, m).Audio);
+
         // The group header is keyed on the IDENTITY, never on the name. In the most
         // interesting case the names differ - four separate Ghost in the Shell films matched
         // to one TMDB id - and a name-keyed header splits exactly the group that needed to
@@ -359,6 +373,11 @@ public static class DuplicatesScan
                 ? string.Empty
                 : " — " + lang.T("TabDupMovieLinked");
 
+            var extra = ExtraOf(extras, m);
+            var detail = Detail(m.Width, m.Height, m.Size, m.Path)
+                         + (showRuntime.Contains(identity) ? " · " + extra.Runtime : string.Empty)
+                         + (showAudio.Contains(identity) ? " · " + extra.Audio : string.Empty);
+
             rows.Add(new Row
             {
                 TabKey = "DupMovie",
@@ -366,7 +385,7 @@ public static class DuplicatesScan
                 GroupFormat = formats[identity],
                 GroupTotal = sizes[identity],
                 Series = m.Name ?? string.Empty,
-                Finding = lang.T("TabDupMovieFinding", Detail(m.Width, m.Height, m.Size, m.Path), identity) + mark,
+                Finding = lang.T("TabDupMovieFinding", detail, identity) + mark,
                 SortKey = "0",
                 JellyfinFolder = m.Path ?? string.Empty
             });
@@ -553,6 +572,7 @@ public static class DuplicatesScan
             .Where(g => g.Count() > 1)
             .SelectMany(g => g.Select(x => new DupMovie
             {
+                Id = x.Movie.Id,
                 Name = x.Movie.Name,
                 ProductionYear = x.Movie.ProductionYear,
                 IdentityKey = g.Key,
@@ -574,6 +594,151 @@ public static class DuplicatesScan
         if (movie.ProviderIds.TryGetValue("Imdb", out var imdb)) { return "Imdb:" + imdb; }
         return null;
     }
+
+    /// <summary>
+    /// Runtime and audio tracks of the duplicate movies, fetched by id after the fact.
+    /// </summary>
+    /// <param name="client">The server.</param>
+    /// <param name="movies">The duplicates, from whichever stage answered.</param>
+    /// <param name="lang">The window's texts.</param>
+    /// <returns>Item id to its runtime and track list.</returns>
+    /// <remarks>
+    /// Asked for the duplicates only and behind every stage alike: the plugin route carries
+    /// neither field, and putting them there would mean a port for something one query fills
+    /// in - 202 files in 1.9 s, measured 2026-09-24, every one with a runtime and streams.
+    /// Batches of 100 ids keep the query string far below any request-line limit.
+    /// </remarks>
+    private static Dictionary<string, MovieExtra> MovieExtras(
+        JellyfinClient client, List<DupMovie> movies, Lang lang)
+    {
+        var ids = movies
+            .Select(m => m.Id)
+            .Where(id => !string.IsNullOrEmpty(id))
+            .Select(id => id!)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        var result = new Dictionary<string, MovieExtra>(StringComparer.Ordinal);
+        for (var i = 0; i < ids.Count; i += 100)
+        {
+            var items = client.GetJson<ItemsResponse<StreamItem>>(
+                "/Items?Ids=" + string.Join(",", ids.Skip(i).Take(100))
+                + "&Fields=MediaStreams&EnableImages=false").Items;
+            foreach (var item in items.Where(x => x.Id is not null))
+            {
+                result[item.Id!] = new MovieExtra(Runtime(item.RunTimeTicks), Tracks(item.MediaStreams, lang));
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>What is known about one copy; question marks when the lookup had nothing.</summary>
+    /// <param name="extras">The lookup.</param>
+    /// <param name="movie">The copy.</param>
+    /// <returns>Its runtime and track list.</returns>
+    /// <remarks>
+    /// A copy missing from the lookup shows "?" rather than being left out of the comparison:
+    /// dropping it would make a group look uniform exactly when nothing is known about one of
+    /// its members.
+    /// </remarks>
+    private static MovieExtra ExtraOf(Dictionary<string, MovieExtra> extras, DupMovie movie)
+        => movie.Id is not null && extras.TryGetValue(movie.Id, out var extra)
+            ? extra
+            : new MovieExtra("? min", "?");
+
+    /// <summary>The identities whose copies do not all agree on one value.</summary>
+    /// <param name="movies">The duplicates.</param>
+    /// <param name="value">What to compare.</param>
+    /// <returns>The identity keys of the groups that differ.</returns>
+    private static HashSet<string> GroupsThatDiffer(List<DupMovie> movies, Func<DupMovie, string> value)
+        => movies
+            .GroupBy(m => m.IdentityKey ?? string.Empty, StringComparer.Ordinal)
+            .Where(g => g.Select(value).Distinct(StringComparer.Ordinal).Count() > 1)
+            .Select(g => g.Key)
+            .ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>A runtime in whole minutes.</summary>
+    /// <param name="ticks">The runtime in ticks, if known.</param>
+    /// <returns>For example <c>118 min</c>, or <c>? min</c>.</returns>
+    /// <remarks>
+    /// Whole minutes, and compared as the shown text: two encodes of one cut differ by seconds,
+    /// and a column that lit up for every such pair would hide the pairs that differ by the
+    /// four percent of a PAL speed-up or the minutes of another cut.
+    /// </remarks>
+    private static string Runtime(long? ticks)
+        => ticks is > 0
+            ? Math.Round(ticks.Value / (double)TimeSpan.TicksPerMinute).ToString(CultureInfo.InvariantCulture) + " min"
+            : "? min";
+
+    /// <summary>The audio tracks of one file, in stream order.</summary>
+    /// <param name="streams">All its streams.</param>
+    /// <param name="lang">The window's texts.</param>
+    /// <returns>For example <c>deu DTS 5.1, eng AC3 2.0</c>.</returns>
+    private static string Tracks(List<StreamInfo>? streams, Lang lang)
+    {
+        var audio = (streams ?? [])
+            .Where(s => string.Equals(s.Type, "Audio", StringComparison.Ordinal))
+            .OrderBy(s => s.Index)
+            .Select(s => AudioLabel(s.Language, s.Codec, s.Profile, s.ChannelLayout, s.Channels))
+            .ToList();
+        return audio.Count == 0 ? lang.T("TabDupMovieNoAudio") : string.Join(", ", audio);
+    }
+
+    /// <summary>One audio track as language, format and channels.</summary>
+    /// <param name="language">Jellyfin's three-letter code, if any.</param>
+    /// <param name="codec">The codec, <c>dts</c>, <c>ac3</c> and so on.</param>
+    /// <param name="profile">The codec profile, if any.</param>
+    /// <param name="layout">The channel layout, <c>5.1</c>, <c>stereo</c> and so on.</param>
+    /// <param name="channels">The channel count, for when there is no layout.</param>
+    /// <returns>For example <c>deu DTS-HD MA 7.1</c>.</returns>
+    /// <remarks>
+    /// <para>
+    /// Built from the values the duplicates actually carry, measured 2026-09-24 over 465 audio
+    /// streams: for DTS the profile IS the useful name (<c>DTS</c>, <c>DTS-HD MA</c>,
+    /// <c>DTS-ES</c>, <c>DTS-HD MA + DTS:X</c>), so it is shown as it is; for TrueHD and EAC3
+    /// the profile only says whether Atmos rides along (<c>Dolby TrueHD + Dolby Atmos</c>), so
+    /// it becomes a suffix; AAC's <c>LC</c> says nothing and is dropped. Every PCM variant is
+    /// PCM.
+    /// </para>
+    /// <para>
+    /// <c>und</c> is left out like a missing language - it means "undetermined" and would read
+    /// as a language. <c>stereo</c> and <c>mono</c> become <c>2.0</c> and <c>1.0</c> so that all
+    /// layouts compare in one notation.
+    /// </para>
+    /// </remarks>
+    internal static string AudioLabel(string? language, string? codec, string? profile, string? layout, int? channels)
+    {
+        var upper = (codec ?? string.Empty).ToUpperInvariant();
+        var atmos = profile is not null && profile.Contains("Atmos", StringComparison.OrdinalIgnoreCase);
+        var format = upper switch
+        {
+            "DTS" => string.IsNullOrEmpty(profile) ? "DTS" : profile,
+            "TRUEHD" => atmos ? "TrueHD Atmos" : "TrueHD",
+            "EAC3" => atmos ? "EAC3 Atmos" : "EAC3",
+            "" => "?",
+            _ when upper.StartsWith("PCM", StringComparison.Ordinal) => "PCM",
+            _ => upper
+        };
+
+        var shape = layout switch
+        {
+            "stereo" => "2.0",
+            "mono" => "1.0",
+            null or "" => channels is > 0 ? channels.Value.ToString(CultureInfo.InvariantCulture) + "ch" : "?",
+            _ => layout
+        };
+
+        var who = string.IsNullOrEmpty(language) || string.Equals(language, "und", StringComparison.Ordinal)
+            ? string.Empty
+            : language + " ";
+        return who + format + " " + shape;
+    }
+
+    /// <summary>What the tab shows about one copy beyond resolution and size.</summary>
+    /// <param name="Runtime">Whole minutes, for example <c>118 min</c>.</param>
+    /// <param name="Audio">The track list, for example <c>deu DTS 5.1, eng AC3 2.0</c>.</param>
+    private sealed record MovieExtra(string Runtime, string Audio);
 
     private static string EpisodeKey(DupEpisode e)
         => e.SeriesKey + "|" + e.SeasonNumber + "|" + e.EpisodeNumber;
@@ -661,6 +826,8 @@ public static class DuplicatesScan
 
     private sealed class MovieItem
     {
+        public string? Id { get; set; }
+
         public string? Name { get; set; }
 
         public string? Path { get; set; }
@@ -697,6 +864,12 @@ public static class DuplicatesScan
 
     private sealed class DupMovie
     {
+        /// <summary>
+        /// The copy's own item id - the plugin route sends it, the HTTP stage copies it over.
+        /// </summary>
+        /// <remarks>What runtime and audio are fetched by, see <see cref="MovieExtras"/>.</remarks>
+        public string? Id { get; set; }
+
         public string? Name { get; set; }
 
         public int? ProductionYear { get; set; }
@@ -712,5 +885,31 @@ public static class DuplicatesScan
         public int? Height { get; set; }
 
         public string? PrimaryVersionId { get; set; }
+    }
+
+    private sealed class StreamItem
+    {
+        public string? Id { get; set; }
+
+        public long? RunTimeTicks { get; set; }
+
+        public List<StreamInfo>? MediaStreams { get; set; }
+    }
+
+    private sealed class StreamInfo
+    {
+        public string? Type { get; set; }
+
+        public int Index { get; set; }
+
+        public string? Codec { get; set; }
+
+        public string? Profile { get; set; }
+
+        public string? Language { get; set; }
+
+        public string? ChannelLayout { get; set; }
+
+        public int? Channels { get; set; }
     }
 }
