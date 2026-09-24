@@ -49,6 +49,16 @@ public static class FileTitleScan
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     /// <summary>
+    /// The characters at which Jellyfin cuts a file name short when it has no better title.
+    /// </summary>
+    /// <remarks>
+    /// Copied, not reasoned: the separator class of the first <c>CleanStrings</c> pattern,
+    /// <c>[ _\,\.\(\)\[\]\-]</c>, in <c>Emby.Naming/Common/NamingOptions.cs</c> line 152 at tag
+    /// <c>v12.1</c>. See <see cref="StartsTheLeaf"/>.
+    /// </remarks>
+    private static readonly char[] CutAt = [' ', '_', ',', '.', '(', ')', '[', ']', '-'];
+
+    /// <summary>
     /// Whether a name carries release evidence.
     /// </summary>
     /// <param name="name">The title to judge.</param>
@@ -153,10 +163,10 @@ public static class FileTitleScan
                              && item.ProviderIds.Keys.Any(NoProviderIdScan.RealIds.Contains);
 
             // Half A, unless all three exonerating facts hold at once - see Cleared.
-            // Half B only for an entry nothing identified: "the title is the file name" is
-            // also what a WELL kept library looks like, and there it means nothing.
+            // Halves B and C only for an entry nothing identified: "the title is the file name"
+            // is also what a WELL kept library looks like, and there it means nothing.
             var dotted = LooksLikeAFileName(name) && !Cleared(name, item.Path, leaf, identified);
-            var named = !identified && IsTheLeaf(name, leaf);
+            var named = IsNamedAfterItsFile(name, leaf, identified);
             if (!dotted && !named)
             {
                 continue;
@@ -319,6 +329,51 @@ public static class FileTitleScan
         return string.Equals(name, leaf, StringComparison.OrdinalIgnoreCase)
                || string.Equals(name, bare, StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>
+    /// Whether an unidentified entry's title was taken from its file or folder name.
+    /// </summary>
+    /// <param name="name">The title.</param>
+    /// <param name="leaf">The last part of its path.</param>
+    /// <param name="identified">Whether the item carries provider ids.</param>
+    /// <returns>True when the title is the leaf, or the start of it.</returns>
+    /// <remarks>
+    /// Halves B and C behind the one condition they share: nothing identified the entry. For an
+    /// identified one both describe a well kept library - measured on 2026-09-24, 727 identified
+    /// entries have a title that starts their file name (<c>A Quiet Place</c> in
+    /// <c>A Quiet Place (2018).mkv</c>), and not one of them is a finding. One method rather than
+    /// two conditions in the caller so the acceptance check and the plugin's port can hold the
+    /// whole rule, gate included, against the same vectors.
+    /// </remarks>
+    internal static bool IsNamedAfterItsFile(string name, string leaf, bool identified)
+        => !identified && (IsTheLeaf(name, leaf) || StartsTheLeaf(name, leaf));
+
+    /// <summary>Whether the title is the start of its file or folder name.</summary>
+    /// <param name="name">The title.</param>
+    /// <param name="leaf">The last part of its path.</param>
+    /// <returns>True when the leaf begins with the title and goes on at one of Jellyfin's cuts.</returns>
+    /// <remarks>
+    /// <para>
+    /// Half C. When nothing matches, Jellyfin does not show the whole file name: its first
+    /// <c>CleanStrings</c> pattern cuts it before the first release marker - a resolution, a
+    /// source, a language, a codec. <c>black-1080p.divorce.s01e01.Der.Scheidungswunsch.mkv</c>
+    /// becomes <c>black</c>, the group's prefix; <c>Futurama.1999.S08E11.German…</c> becomes
+    /// <c>Futurama</c>, the series name. Neither has the shape of a file name, so half A cannot
+    /// see them, and neither is the whole leaf, so half B cannot either. Divorce showed it on
+    /// 2026-09-24: its second and third seasons were in this tab, the nine episodes of the first,
+    /// all called "black", were not.
+    /// </para>
+    /// <para>
+    /// Measured the same day over 45,838 entries: 55 rows neither half found, every one an
+    /// unidentified episode - Disenchantment 20, Futurama 29, Archer 3, Time 2, Detectorists 1 -
+    /// and not one series, season or film. The leaf has to go on at one of <see cref="CutAt"/>:
+    /// <c>Time</c> is not what Jellyfin makes of <c>Timeless.S01E01…</c>.
+    /// </para>
+    /// </remarks>
+    private static bool StartsTheLeaf(string name, string leaf)
+        => leaf.Length > name.Length
+           && leaf.StartsWith(name, StringComparison.OrdinalIgnoreCase)
+           && Array.IndexOf(CutAt, leaf[name.Length]) >= 0;
 
     private static string Leaf(string? path)
         => string.IsNullOrEmpty(path)

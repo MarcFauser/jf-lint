@@ -168,18 +168,55 @@ $clearVectors = @(
        n = 'Burn.Notice.The.Fall.of.Sam.Axe'; p = '/m/Burn.Notice.The.Fall.of.Sam.Axe.mkv'
        l = 'Burn.Notice.The.Fall.of.Sam.Axe.mkv'; i = $true; e = $false })
 
+# Halves B and C with their shared gate, added 2026-09-24 for 3.0.0: an unidentified entry whose
+# title is its leaf, or the START of it, cut where Jellyfin cuts (NamingOptions.cs line 152,
+# tag v12.1). The first four are the families measured that day; the rest each hold one
+# property of the rule - the gate, the cut characters, case, and where in the name the title sits.
+$namedVectors = @(
+    @{ n = 'black'; l = 'black-1080p.divorce.s01e01.Der.Scheidungswunsch.mkv'; i = $false; e = $true
+       w = 'the stub Jellyfin keeps: a group prefix (Divorce S01)' },
+    @{ n = 'Futurama'; l = 'Futurama.1999.S08E11.German.DL.EAC3.1080p.DSNP.WEB.H264-ZeroTwo.mkv'; i = $false; e = $true
+       w = 'the series name, cut at the year' },
+    @{ n = 'Archer.S03E11'; l = 'Archer.S03E11.German.DD+20.DL.1080p.NetflixHD.x264-4SF.mkv'; i = $false; e = $true
+       w = 'one dot - half A needs two' },
+    @{ n = 'rwp-detectorists.s02e07'; l = 'rwp-detectorists.s02e07.720p.mkv'; i = $false; e = $true
+       w = 'one hyphen - half A needs two' },
+    @{ n = 'Futurama'; l = 'Futurama.1999.S08E11.German.DL.EAC3.1080p.DSNP.WEB.H264-ZeroTwo.mkv'; i = $true; e = $false
+       w = 'the same, identified - the gate' },
+    @{ n = 'A Quiet Place'; l = 'A Quiet Place (2018).mkv'; i = $true; e = $false
+       w = 'a well named film - why the gate exists' },
+    @{ n = 'A Quiet Place'; l = 'A Quiet Place (2018).mkv'; i = $false; e = $true
+       w = 'the same unidentified - cut at the space' },
+    @{ n = 'Time'; l = 'Timeless.S01E01.German.1080p.mkv'; i = $false; e = $false
+       w = 'goes on with a letter - no cut there' },
+    @{ n = 'Pilot'; l = "Pilot's.Revenge.mkv"; i = $false; e = $false
+       w = 'an apostrophe is not one of the cuts' },
+    @{ n = 'Pilot'; l = 'Pilot[1080p].mkv'; i = $false; e = $true
+       w = 'a bracket is' },
+    @{ n = 'Ohio'; l = 'tvr-divorce-s02e04.Ohio-1080p.mkv'; i = $false; e = $false
+       w = 'a title from the MIDDLE of the name is not this half' },
+    @{ n = 'futurama'; l = 'FUTURAMA.1999.S08E11.mkv'; i = $false; e = $true
+       w = 'case-blind, like half B' },
+    @{ n = 'Mein Film'; l = 'Mein Film.mkv'; i = $false; e = $true
+       w = 'half B as before: the leaf without its extension' },
+    @{ n = 'Mein Film.mkv.x'; l = 'Mein Film.mkv'; i = $false; e = $false
+       w = 'longer than the leaf' })
+
 $predicates = {
-    param($dll, $flags, $clears)
+    param($dll, $flags, $clears, $named)
     Set-StrictMode -Version Latest
     $ErrorActionPreference = 'Stop'
     Add-Type -Path $dll
     $bind = [System.Reflection.BindingFlags]'NonPublic,Static,Public'
     $looks = [JfLint.Scans.FileTitleScan].GetMethod('LooksLikeAFileName', $bind)
     $cleared = [JfLint.Scans.FileTitleScan].GetMethod('Cleared', $bind)
+    $afterFile = [JfLint.Scans.FileTitleScan].GetMethod('IsNamedAfterItsFile', $bind)
     if (-not $looks) { throw 'LooksLikeAFileName not found' }
     if (-not $cleared) { throw 'Cleared not found' }
+    if (-not $afterFile) { throw 'IsNamedAfterItsFile not found' }
     foreach ($n in $flags) { [bool]$looks.Invoke($null, @([string]$n)) }
     foreach ($c in $clears) { [bool]$cleared.Invoke($null, @([string]$c[0], [string]$c[1], [string]$c[2], [bool]([int]$c[3] -eq 1))) }
+    foreach ($v in $named) { [bool]$afterFile.Invoke($null, @([string]$v[0], [string]$v[1], [bool]([int]$v[2] -eq 1))) }
 }
 
 $rs2 = [runspacefactory]::CreateRunspace()
@@ -188,13 +225,15 @@ $ps2 = [powershell]::Create(); $ps2.Runspace = $rs2
 $null = $ps2.AddScript($predicates.ToString()).
     AddArgument($dll).
     AddArgument([string[]]($flagVectors.n)).
-    AddArgument([object[]]@($clearVectors | ForEach-Object { , @($_.n, $_.p, $_.l, [int][bool]$_.i) }))
+    AddArgument([object[]]@($clearVectors | ForEach-Object { , @($_.n, $_.p, $_.l, [int][bool]$_.i) })).
+    AddArgument([object[]]@($namedVectors | ForEach-Object { , @($_.n, $_.l, [int][bool]$_.i) }))
 $verdicts = @($ps2.Invoke())
 foreach ($e in $ps2.Streams.Error) { "  ERROR: $e" }
 $ps2.Dispose(); $rs2.Close()
 
-if ($verdicts.Count -ne $flagVectors.Count + $clearVectors.Count) {
-    '  !! the predicates returned {0} answers for {1} vectors' -f $verdicts.Count, ($flagVectors.Count + $clearVectors.Count)
+$vectorCount = $flagVectors.Count + $clearVectors.Count + $namedVectors.Count
+if ($verdicts.Count -ne $vectorCount) {
+    '  !! the predicates returned {0} answers for {1} vectors' -f $verdicts.Count, $vectorCount
 }
 else {
     $bad = 0
@@ -215,8 +254,17 @@ else {
             $(if ($ok) { '' } else { '   !! DIFFERS' })
     }
 
-    '  {0} of {1} vectors as expected   {2}' -f
-        ($flagVectors.Count + $clearVectors.Count - $bad), ($flagVectors.Count + $clearVectors.Count),
+    '  named after its file (unidentified only):'
+    foreach ($i in 0..($namedVectors.Count - 1)) {
+        $got = $verdicts[$flagVectors.Count + $clearVectors.Count + $i]
+        $v = $namedVectors[$i]
+        $ok = $got -eq $v.e
+        if (-not $ok) { $bad++ }
+        '    {0,-24} {1,-5} want {2,-6} got {3,-6} {4}{5}' -f $v.n, $(if ($v.i) { 'ids' } else { 'none' }), $v.e, $got, $v.w,
+            $(if ($ok) { '' } else { '   !! DIFFERS' })
+    }
+
+    '  {0} of {1} vectors as expected   {2}' -f ($vectorCount - $bad), $vectorCount,
         $(if ($bad -eq 0) { 'OK' } else { '!! ' + $bad + ' differing' })
 }
 

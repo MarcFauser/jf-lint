@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [3.0.0](#300---2026-09-24) - 2026-09-24
 - [2.2.1](#221---2026-09-23) - 2026-09-23
 - [2.2.0](#220---2026-09-23) - 2026-09-23
 - [2.1.0](#210---2026-09-18) - 2026-09-18
@@ -26,6 +27,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [3.0.0] - 2026-09-24
+
+A major release by the user's rule that a good new ability raises the major, not the minor.
+
+### Added
+
+- **"Title is the file name" also finds the stub Jellyfin keeps when it cuts a file name
+  short.** Without a match Jellyfin does not show the whole file name: its first `CleanStrings`
+  pattern cuts it before the first release marker, so `black-1080p.divorce.s01e01…` becomes
+  "black" and `Futurama.1999.S08E11.German…` becomes "Futurama". Neither looks like a file
+  name, so the tab missed both. A title that is the START of its file or folder name, going on
+  at one of Jellyfin's cut characters (` _,.()[]-`, `NamingOptions.cs` line 152 at tag `v12.1`),
+  now counts for an entry with no provider id. With ids it stays out: 727 well named entries
+  look exactly like that (`A Quiet Place` in `A Quiet Place (2018).mkv`). 55 new rows on
+  2026-09-24, every one an unidentified episode - Disenchantment 20, Futurama 29, Archer 3,
+  Time 2, Detectorists 1 - and no series, season or film. Found at Divorce, whose first season
+  was nine episodes called "black" while the other two seasons stood in the tab.
+  **Seen only on the fallback until the plugin has the rule:** with JFLint installed the tab
+  shows the plugin's `FileNameTitle` route, which replaces the local computation rather than
+  adding to it. `acceptance/check-filetitle.ps1` names the difference by id ("only here") until
+  the port is installed, and holds the rule against 14 invented vectors the port can reuse.
 
 ## [2.2.1] - 2026-09-23
 
