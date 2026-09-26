@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [3.1.4](#314---2026-09-26) - 2026-09-26
 - [3.1.3](#313---2026-09-26) - 2026-09-26
 - [3.1.2](#312---2026-09-24) - 2026-09-24
 - [3.1.1](#311---2026-09-24) - 2026-09-24
@@ -32,6 +33,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [3.1.4] - 2026-09-26
+
+### Fixed
+
+- **The yes/no dialog's list did not grow with the window either** - the restart question
+  lists the sessions it would interrupt. Same cause as in 3.1.3, a `StackPanel` with the list
+  capped at 260; now a `Grid` with the list in the star row, the cap dropped after the first
+  render. Without a list the question takes the star row, so the buttons stay at the bottom
+  edge in both shapes. `probe-ask-dialog.ps1` checks it with forty lines and a window 300 px
+  taller: on 3.1.3 the list stayed at 260 with 300 empty below.
 
 ## [3.1.3] - 2026-09-26
 

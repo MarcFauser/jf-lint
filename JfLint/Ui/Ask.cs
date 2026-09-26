@@ -46,20 +46,36 @@ public static class Ask
         string question,
         IReadOnlyList<string> lines)
     {
-        var stack = new StackPanel { Margin = new Thickness(16) };
-        stack.Children.Add(new TextBlock
+        // A Grid rather than a StackPanel, as in the removal dialog: a StackPanel gives every
+        // child its desired height and nothing more, so the list could not grow with the window
+        // and the room sat empty below the buttons. The list gets the one star row; without a
+        // list the question takes it, so the buttons stay at the bottom edge either way.
+        var grid = new Grid { Margin = new Thickness(16) };
+        void AddRow(UIElement element, GridLength height)
+        {
+            grid.RowDefinitions.Add(new RowDefinition { Height = height });
+            Grid.SetRow(element, grid.RowDefinitions.Count - 1);
+            grid.Children.Add(element);
+        }
+
+        var star = new GridLength(1, GridUnitType.Star);
+        AddRow(new TextBlock
         {
             Text = question,
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 10)
-        });
+        }, lines.Count > 0 ? GridLength.Auto : star);
 
+        ListBox? list = null;
         if (lines.Count > 0)
         {
             // Fixed pitch, because these lines are columns: a time against a time, a user
             // against a client. In a proportional face they do not line up and the eye has
             // to read every one of them.
-            var list = new ListBox
+            //
+            // The cap is for the FIRST layout only, while the window sizes itself to its
+            // content - see ContentRendered below.
+            list = new ListBox
             {
                 MaxHeight = 260,
                 Margin = new Thickness(0, 0, 0, 12),
@@ -70,7 +86,7 @@ public static class Ask
                 list.Items.Add(line);
             }
 
-            stack.Children.Add(list);
+            AddRow(list, star);
         }
 
         var ok = Chip(owner, lang.T("AskBtnOk"));
@@ -86,7 +102,7 @@ public static class Ask
         };
         buttons.Children.Add(ok);
         buttons.Children.Add(cancel);
-        stack.Children.Add(buttons);
+        AddRow(buttons, GridLength.Auto);
 
         // The transform goes on the CONTENT, not on the window. A window is the root of its
         // own visual tree and its size comes from the operating system, so a LayoutTransform
@@ -96,7 +112,7 @@ public static class Ask
         //
         // Assigned directly, and that matters: the same transform in a Style setter would be
         // frozen the first time the style is applied, and the next zoom would throw.
-        stack.LayoutTransform = zoom;
+        grid.LayoutTransform = zoom;
 
         var dialog = new Window
         {
@@ -107,7 +123,17 @@ public static class Ask
             Width = 760 * zoom.ScaleX,
             ResizeMode = ResizeMode.CanResize,
             ShowInTaskbar = false,
-            Content = stack
+            Content = grid
+        };
+
+        // Sized to the content once, then handed over to the user: the window keeps the height
+        // it just took, and the list loses its cap so the star row gives it whatever the window
+        // has. After the first render rather than on Loaded, for the reason given in
+        // Removal.BuildConfirm.
+        dialog.ContentRendered += (_, _) =>
+        {
+            dialog.SizeToContent = SizeToContent.Manual;
+            list?.ClearValue(FrameworkElement.MaxHeightProperty);
         };
 
         ok.Click += (_, _) => { dialog.DialogResult = true; };

@@ -175,6 +175,48 @@ $sb = {
     $out.DialogAt140 = '{0} x {1}' -f $sizes[1].W, $sizes[1].H
     $out.ScaleMeasured = [math]::Round($sizes[1].W / $sizes[0].W, 3)
 
+    # The same growth test as the removal dialog's below, from inside ShowDialog again. Forty
+    # lines, so the list reaches its cap before the window is made taller; two ticks, because
+    # the resize has to be laid out before it can be measured.
+    $zoom.ScaleX = 1.0; $zoom.ScaleY = 1.0
+    Pump $window
+    $script:askGrow = $null
+    $script:askPhase = 0
+    $timer = [System.Windows.Threading.DispatcherTimer]::new()
+    $timer.Interval = [timespan]::FromMilliseconds(250)
+    $timer.Add_Tick({
+        $dlg = @($window.OwnedWindows | Where-Object { $_.Title -eq 'probe-grow' })[0]
+        if (-not $dlg) { return }
+        $content = $dlg.Content
+        $list = @($content.Children | Where-Object { $_ -is [System.Windows.Controls.ListBox] })[0]
+        $bar = @($content.Children | Where-Object {
+            $_ -is [System.Windows.Controls.StackPanel] -and $_.Orientation -eq 'Horizontal' })[0]
+        if ($script:askPhase -eq 0) {
+            $script:askBefore = $list.ActualHeight
+            $dlg.SizeToContent = [System.Windows.SizeToContent]::Manual
+            $dlg.Height = $dlg.ActualHeight + 300
+            $script:askPhase = 1
+            return
+        }
+
+        $timer.Stop()
+        $dlg.UpdateLayout()
+        $barBottom = $bar.TranslatePoint([System.Windows.Point]::new(0, $bar.ActualHeight), $content).Y
+        $script:askGrow = [pscustomobject]@{
+            Factor     = 1.0
+            ListBefore = [math]::Round($script:askBefore, 1)
+            ListAfter  = [math]::Round($list.ActualHeight, 1)
+            GapBelow   = [math]::Round($content.ActualHeight - $barBottom, 1)
+        }
+        $dlg.DialogResult = $false
+    })
+    $timer.Start()
+    $many = [string[]]@(1..40 | ForEach-Object { 'line {0:D2}' -f $_ })
+    $null = [JfLint.Ui.Ask]::YesNo($window, $session.Lang, $zoom, 'probe-grow', 'a question', $many)
+    $timer.Stop()
+    if (-not $script:askGrow) { throw 'the growth test never measured the dialog' }
+    $out.AskGrow = $script:askGrow
+
     # The removal dialog got the transform in the same wrong place, so it is measured here
     # too - it is built without being shown, which is what makes that possible at all.
     $victims = [System.Collections.Generic.List[JfLint.Victim]]::new()
@@ -276,6 +318,10 @@ $moved = @($r.RingOffsets -split ' -> ')
 '  dialog at 100 %                 : {0}' -f $r.DialogAt100
 '  dialog at 140 %                 : {0}' -f $r.DialogAt140
 '  it scales with the window       : {0}' -f $(if ([math]::Abs($r.ScaleMeasured - 1.4) -lt 0.05) { 'OK  factor ' + $r.ScaleMeasured } else { '!! factor ' + $r.ScaleMeasured })
+$ag = $r.AskGrow
+$agOk = ($ag.ListAfter - $ag.ListBefore) -ge 0.9 * 300 -and $ag.GapBelow -le 1
+$agDetail = 'list {0} -> {1} (wanted +300), gap below the buttons {2}' -f $ag.ListBefore, $ag.ListAfter, $ag.GapBelow
+'  ... list follows the window     : {0}{1}' -f $(if ($agOk) { 'OK  ' } else { '!! ' }), $agDetail
 '  removal dialog 100 / 140 %      : {0}  /  {1}' -f $r.RemovalAt100, $r.RemovalAt140
 '  ... it scales too               : {0}' -f $(if ([math]::Abs($r.RemovalScale - 1.4) -lt 0.05) { 'OK  factor ' + $r.RemovalScale } else { '!! factor ' + $r.RemovalScale })
 '  ... focus sits on               : {0}' -f $(if ($r.RemovalFocus -like '*Cancel*') { 'OK  ' + $r.RemovalFocus } else { '!! ' + $r.RemovalFocus })
