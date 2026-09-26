@@ -181,6 +181,7 @@ $sb = {
     $victims.Add([JfLint.Victim]::new('id', 'Series', 'a series', '/somewhere', $null))
     $none = [System.Collections.Generic.List[JfLint.Victim]]::new()
     $removalSizes = @()
+    $grow = @()
     foreach ($factor in 1.0, 1.4) {
         $zoom.ScaleX = $factor; $zoom.ScaleY = $factor
         Pump $window
@@ -190,6 +191,26 @@ $sb = {
         Pump $window
         $dlg.UpdateLayout()
         $removalSizes += ScreenSize $dlg.Content
+
+        # Does the list take the room when the window is made taller? On 2026-09-26 it did
+        # not: 423 entries in a box of fixed height, and the rest of a maximised window empty
+        # below the buttons. Resized the way a user resizes it - SizeToContent off, then taller.
+        $content = $dlg.Content
+        $list = @($content.Children | Where-Object { $_ -is [System.Windows.Controls.ListBox] })[0]
+        $bar = @($content.Children | Where-Object {
+            $_ -is [System.Windows.Controls.StackPanel] -and $_.Orientation -eq 'Horizontal' })[0]
+        $listBefore = $list.ActualHeight
+        $dlg.SizeToContent = [System.Windows.SizeToContent]::Manual
+        $dlg.Height = $dlg.ActualHeight + 300
+        Pump $window
+        $dlg.UpdateLayout()
+        $barBottom = $bar.TranslatePoint([System.Windows.Point]::new(0, $bar.ActualHeight), $content).Y
+        $grow += [pscustomobject]@{
+            Factor     = $factor
+            ListBefore = [math]::Round($listBefore, 1)
+            ListAfter  = [math]::Round($list.ActualHeight, 1)
+            GapBelow   = [math]::Round($content.ActualHeight - $barBottom, 1)
+        }
 
         # Who would get the Return. Asked through FocusManager rather than IsKeyboardFocused:
         # an offscreen Show() does not activate the window, so the KEYBOARD focus is nobody's
@@ -210,6 +231,7 @@ $sb = {
     $out.RemovalAt100 = '{0} x {1}' -f $removalSizes[0].W, $removalSizes[0].H
     $out.RemovalAt140 = '{0} x {1}' -f $removalSizes[1].W, $removalSizes[1].H
     $out.RemovalScale = [math]::Round($removalSizes[1].W / $removalSizes[0].W, 3)
+    $out.RemovalGrow = $grow
 
     $window.Close()
     [pscustomobject]$out
@@ -258,4 +280,13 @@ $moved = @($r.RingOffsets -split ' -> ')
 '  ... it scales too               : {0}' -f $(if ([math]::Abs($r.RemovalScale - 1.4) -lt 0.05) { 'OK  factor ' + $r.RemovalScale } else { '!! factor ' + $r.RemovalScale })
 '  ... focus sits on               : {0}' -f $(if ($r.RemovalFocus -like '*Cancel*') { 'OK  ' + $r.RemovalFocus } else { '!! ' + $r.RemovalFocus })
 '  ... and Enter presses           : {0}' -f $(if ($r.RemovalDefaultIsCancel -like '*Cancel*') { 'OK  ' + $r.RemovalDefaultIsCancel } else { '!! ' + $r.RemovalDefaultIsCancel })
+# 300 screen pixels taller is 300 / zoom layout units, since the content carries the zoom. The list
+# has to take nearly all of it, and the buttons have to stay at the bottom edge.
+foreach ($g in @($r.RemovalGrow)) {
+    $want = 300 / $g.Factor
+    $ok = ($g.ListAfter - $g.ListBefore) -ge 0.9 * $want -and $g.GapBelow -le 1
+    $detail = 'list {0} -> {1} (wanted +{2:N0}), gap below the buttons {3}' -f $g.ListBefore, $g.ListAfter, $want, $g.GapBelow
+    $mark = if ($ok) { 'OK  ' } else { '!! ' }
+    '  ... list follows the window {0,3} %: {1}{2}' -f ($g.Factor * 100), $mark, $detail
+}
 '  image                           : {0}' -f $png

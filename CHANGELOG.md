@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [3.1.3](#313---2026-09-26) - 2026-09-26
 - [3.1.2](#312---2026-09-24) - 2026-09-24
 - [3.1.1](#311---2026-09-24) - 2026-09-24
 - [3.1.0](#310---2026-09-24) - 2026-09-24
@@ -31,6 +32,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [3.1.3] - 2026-09-26
+
+### Fixed
+
+- **The removal dialog's list did not grow with the window.** It sat in a `StackPanel` with a
+  fixed height of 260, so a maximised dialog showed 423 entries in the same small box and left
+  the rest empty below the buttons. The dialog is a `Grid` now with the list in the one star
+  row: it still opens at the old size, then drops the fixed height once it has rendered, and
+  the buttons stay at the bottom edge. `probe-ask-dialog.ps1` makes the window 300 px taller
+  and checks that the list takes it - on 3.1.2 it stayed at 260 with 300 empty below.
 
 ## [3.1.2] - 2026-09-24
 

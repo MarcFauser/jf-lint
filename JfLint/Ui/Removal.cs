@@ -488,42 +488,55 @@ public static class Removal
     public static Window BuildConfirm(
         Window owner, Lang lang, IReadOnlyList<Victim> victims, IReadOnlyList<Victim> blocked, ScaleTransform zoom)
     {
-        var stack = new StackPanel { Margin = new Thickness(16) };
+        // A Grid rather than a StackPanel, so the list can have the one star row: a StackPanel
+        // hands every child its desired height and nothing more, so a fixed-height list stayed
+        // 260 high in a maximised window and the room it should have had sat empty below the
+        // buttons (reported with 423 entries, 2026-09-26).
+        var grid = new Grid { Margin = new Thickness(16) };
+        void AddRow(UIElement element, GridLength height)
+        {
+            grid.RowDefinitions.Add(new RowDefinition { Height = height });
+            Grid.SetRow(element, grid.RowDefinitions.Count - 1);
+            grid.Children.Add(element);
+        }
 
-        stack.Children.Add(new TextBlock
+        AddRow(new TextBlock
         {
             Text = lang.T("RemoveIntro", victims.Count),
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 10)
-        });
+        }, GridLength.Auto);
 
         if (blocked.Count > 0)
         {
-            stack.Children.Add(new TextBlock
+            AddRow(new TextBlock
             {
                 Text = lang.T("RemoveWarnExists", blocked.Count),
                 TextWrapping = TextWrapping.Wrap,
                 Foreground = Brushes.Firebrick,
                 FontWeight = FontWeights.Bold,
                 Margin = new Thickness(0, 0, 0, 10)
-            });
+            }, GridLength.Auto);
         }
 
-        var list = new ListBox { Height = 260, Margin = new Thickness(0, 0, 0, 10) };
+        // The fixed height stays for the FIRST layout only: the window sizes itself to its
+        // content, and a list without a height would ask for all of its rows. Once the window
+        // stands, the height is dropped and the star row takes over - see ContentRendered below.
+        var list = new ListBox { Height = 260, MinHeight = 80, Margin = new Thickness(0, 0, 0, 10) };
         foreach (var victim in blocked.Count > 0 ? blocked : victims)
         {
             list.Items.Add(victim.Type + "  " + (string.IsNullOrEmpty(victim.Path) ? victim.Name : victim.Path));
         }
 
-        stack.Children.Add(list);
+        AddRow(list, new GridLength(1, GridUnitType.Star));
 
-        stack.Children.Add(new TextBlock
+        AddRow(new TextBlock
         {
             Text = lang.T("RemoveRoutePluginOnly"),
             TextWrapping = TextWrapping.Wrap,
             Foreground = Brushes.DimGray,
             Margin = new Thickness(0, 0, 0, 12)
-        });
+        }, GridLength.Auto);
 
         var ok = Ask.Chip(owner, lang.T("RemoveBtnOk"));
         ok.Margin = new Thickness(0, 0, 8, 0);
@@ -540,7 +553,7 @@ public static class Removal
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         buttons.Children.Add(ok);
         buttons.Children.Add(cancel);
-        stack.Children.Add(buttons);
+        AddRow(buttons, GridLength.Auto);
 
         // The same transform the window uses, not a copy - a dialog is its own window and
         // would otherwise sit at 100 % beside content scaled to 140 %.
@@ -550,7 +563,7 @@ public static class Removal
         // takes its size from the operating system. Measured on the sibling dialog, screen
         // pixels: 712 x 122 at 100 % and the same 712 x 122 at 140 %. The width has to be
         // scaled by hand for the same reason.
-        stack.LayoutTransform = zoom;
+        grid.LayoutTransform = zoom;
 
         var dialog = new Window
         {
@@ -561,7 +574,18 @@ public static class Removal
             Width = 900 * zoom.ScaleX,
             ResizeMode = ResizeMode.CanResize,
             ShowInTaskbar = false,
-            Content = stack
+            Content = grid
+        };
+
+        // Sized to the content once, then handed over to the user: the window keeps the height
+        // it just took, and the list loses its fixed one so the star row gives it whatever the
+        // window has - the same 260 now, more when it is made taller. After the first render
+        // rather than on Loaded, because a window that sizes to its content is not always done
+        // growing by then (probe-ask-dialog.ps1 found that with a cut-off picture).
+        dialog.ContentRendered += (_, _) =>
+        {
+            dialog.SizeToContent = SizeToContent.Manual;
+            list.ClearValue(FrameworkElement.HeightProperty);
         };
 
         ok.Click += (_, _) => { dialog.DialogResult = true; };
