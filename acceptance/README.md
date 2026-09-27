@@ -184,8 +184,9 @@ and `cc`, `hi`, `sdh` (equal) - are skipped, the first language from the end win
 walked through, and `hi` is Hindi only until another language follows. The video rule on 6
 names: the subtitle's name starts with the video's name and a dot or nothing follows. The scan
 against the real disk from the command line, compared BY NAME: the group "attaches to no video"
-holds the 20 files an independent PowerShell walk found (`measure-subs-attach.ps1`), the
-language group Dumbo and Buddy haut den Lukas. And a folder built in `tmp\` with one file per
+holds the files an independent PowerShell walk found (`measure-subs-attach.ps1`) - 20, and 19
+since Dumbo's and Buddy haut den Lukas' subtitles were renamed the same day, which also emptied
+the language group. And a folder built in `tmp\` with one file per
 branch - VobSub pair, index without `.sub`, header against name, hyphen, ordinal pairing -
 handed to the folder check and deleted afterwards, because the disk has no index without its
 `.sub` and that branch could otherwise only ever stay silent. Broken once on purpose (pairing

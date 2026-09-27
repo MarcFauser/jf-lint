@@ -11,9 +11,10 @@
       2. the video rule on invented names: the subtitle's name starts with the video's name and
          a dot or nothing follows - a hyphen does not count, nor does a longer episode number
       3. the scan against the real disk, from the command line: the group "attaches to no video"
-         holds exactly the 20 files an independent PowerShell walk found on 2026-09-28
-         (acceptance\measure-subs-attach.ps1), compared by name, not by count; the language group holds
-         exactly Dumbo and Buddy haut den Lukas, whose names end with the video's name
+         holds exactly the files an independent PowerShell walk found on 2026-09-28
+         (acceptance\measure-subs-attach.ps1), compared by name, not by count - 20 then, 19 after
+         the renames below; the language group held Dumbo and Buddy haut den Lukas, whose names
+         ended with the video's name, and is empty since their subtitles were renamed
     On 3.2.1 part 3 was red: the group did not exist, and the language group held 17 rows, 15 of
     them files that belong to no video. Parts 1 and 2 cannot run on 3.2.1 - the language rule
     took a whole name then, and the video rule did not exist.
@@ -113,7 +114,6 @@ $expectedUnattached = @(
     'Untertitel_8_English_FORCED_exp.idx'
     'encounters-gaweinal_1080p_ger_forced.idx'
     'encounters-gaweinal_1080p_ger.idx'
-    'Buddy.haut.den.Lukas.EXTENDED.1980.German.1080p.Bluray.x264-CONTRiBUTiON-forced.idx'
     'spy-sharknado.2013.ext-1080p-forced.idx'
     'spy-sharknado3.ext.2015-1080p-forced.idx'
     'spy-sharknado4.ext.2016-1080p-forced.idx'
@@ -125,10 +125,9 @@ $expectedUnattached = @(
     'The Secret Path (1999) ¦ A Moving Story of Friendship and Transformation 🌾 ¦ Full Movie (English_ASR).srt'
     'doctor.who.s03e00.german.dl.1080p.bluray.x264-excited.sub'
 )
-$expectedLanguage = @(
-    'd-dumbo-1080p.idx'
-    'Buddy.haut.den.Lukas.EXTENDED.1980.German.1080p.Bluray.x264-CONTRiBUTiON.idx'
-)
+# Empty since the user had Dumbo's and Buddy's subtitles renamed on 2026-09-28 (d-dumbo-1080p.de.idx,
+# ...CONTRiBUTiON.de.idx and .de.forced.idx) - which also took Buddy's -forced.idx out of the list above.
+$expectedLanguage = [string[]]@()
 
 $out = Join-Path $root 'tmp\probe-subs-video.rows.json'
 if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out }

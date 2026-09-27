@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [4.0.1](#401---2026-09-28) - 2026-09-28
 - [4.0.0](#400---2026-09-28) - 2026-09-28
 - [3.2.1](#321---2026-09-28) - 2026-09-28
 - [3.2.0](#320---2026-09-27) - 2026-09-27
@@ -39,6 +40,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [4.0.1] - 2026-09-28
+
+### Changed
+
+- **`probe-subs-video.ps1` expects the library as it stands after the first fixes.** Dumbo's and
+  Buddy haut den Lukas' subtitles were renamed to carry `.de` / `.de.forced` after the video's
+  name, so the language group is empty and "attaches to no video" holds 19 files instead of 20.
+  The rerun showed exactly those three files gone and nothing else moved. Nothing that runs has
+  changed.
 
 ## [4.0.0] - 2026-09-28
 
