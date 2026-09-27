@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [3.1.6](#316---2026-09-27) - 2026-09-27
 - [3.1.5](#315---2026-09-27) - 2026-09-27
 - [3.1.4](#314---2026-09-26) - 2026-09-26
 - [3.1.3](#313---2026-09-26) - 2026-09-26
@@ -34,6 +35,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [3.1.6] - 2026-09-27
+
+### Fixed
+
+- **"Take back" named only the first twelve decisions it would undo**, then "... 71". The cap
+  dates from 2026-08-06, when the names were joined into one string for a message box; the
+  question has had a scrolling list since, and 3.1.4 made it grow with the window, so the cap
+  only left the room empty and hid 71 of the 83 Voyager decisions it was about to throw away.
+  Every selected entry is named now. `probe-undo-names-all.ps1` files every open row of the
+  surplus tab, takes them all back with a Confirm that answers no, and counts the lines it was
+  handed: on 3.1.5 it got 13 for 83, the last one "... 71".
 
 ## [3.1.5] - 2026-09-27
 

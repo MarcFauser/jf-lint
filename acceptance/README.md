@@ -141,6 +141,18 @@ Same care as the probe above: it rewrites the real `Jellyfin-Lint-SurplusEpisode
 case 2, backs it up first and restores it byte for byte, and says so in its last line. Case 1
 only says something while the list really covers every row; it prints whether it applied.
 
+## `probe-undo-names-all.ps1` — "Take back" names every decision
+
+Drives the same tab, files every open row of the upper grid, selects every row of the lower
+one and clicks Take back with a Confirm that records the lines it was handed and answers no.
+Every selected entry has to be named, with no "... n" line. On 3.1.5 it got 13 lines for 83,
+the last one "... 71" — a cap from the message-box days that outlived the scrolling list.
+
+It files the rows itself so it does not depend on what the list holds that day; filing
+rewrites `Jellyfin-Lint-SurplusEpisodeOk.json`, so it is backed up first and put back byte for
+byte, and the last line says whether it came back identical. It needs more than twelve rows on
+the tab and prints whether that applied.
+
 ## `probe-global-search.ps1` — one search over every tab
 
 Types four needles into the global box and checks three things: how long a pass takes, that

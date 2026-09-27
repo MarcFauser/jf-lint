@@ -1809,11 +1809,12 @@ public partial class MainWindow : Window
         // typed and a date - small, but not regenerable - and the two buttons sit next to
         // each other, so a slip is one click. Cancel is the default answer for the same
         // reason: a stray Return must undo nothing.
-        var names = rows.Take(12).Select(DescribeForUndo).ToList();
-        if (rows.Count > 12)
-        {
-            names.Add("... " + (rows.Count - 12).ToString(CultureInfo.InvariantCulture));
-        }
+        //
+        // EVERY name, not the first twelve. The cap dates from when the names were joined into
+        // one string for a message box; the dialog has a scrolling list now that grows with
+        // its window, so the cap only left room empty and hid what was about to be thrown
+        // away - 71 of 83 on the day it was noticed.
+        var names = rows.Select(DescribeForUndo).ToList();
 
         if (!Confirm(Lang.T("AskUndoOkTitle"), Lang.T("AskUndoOk", rows.Count), names))
         {
