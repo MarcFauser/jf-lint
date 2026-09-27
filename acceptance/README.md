@@ -153,6 +153,19 @@ rewrites `Jellyfin-Lint-SurplusEpisodeOk.json`, so it is backed up first and put
 byte, and the last line says whether it came back identical. It needs more than twelve rows on
 the tab and prints whether that applied.
 
+## `probe-year-disc.ps1` — "Year does not fit" and movies that are discs
+
+Runs the scan from the command line (`jf-lint.exe --scan yearmatch --out`) against the real
+server and checks three things: Blackout, a Blu-ray folder whose path ends in the disc label
+`BLACKOUT`, is listed 4 years apart from its release folder; Naufragos, a disc image in a
+folder saying 2002, is read and NOT listed because it fits; and the four rows the tab already
+held are still there with the same distance. On 3.1.6 the first line was red. The second line
+passes on 3.1.6 too, for the wrong reason - the image was not read at all - which is why it only
+says something next to the first.
+
+The expected rows are the library as it stood on 2026-09-27; renaming one of those folders
+turns a line red for a reason that has nothing to do with the scan.
+
 ## `probe-global-search.ps1` — one search over every tab
 
 Types four needles into the global box and checks three things: how long a pass takes, that

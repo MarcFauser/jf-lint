@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [3.1.7](#317---2026-09-27) - 2026-09-27
 - [3.1.6](#316---2026-09-27) - 2026-09-27
 - [3.1.5](#315---2026-09-27) - 2026-09-27
 - [3.1.4](#314---2026-09-26) - 2026-09-26
@@ -35,6 +36,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [3.1.7] - 2026-09-27
+
+### Fixed
+
+- **"Year does not fit" never judged a movie that is a disc.** Its path ends in the disc's own
+  folder or image rather than a video file - `.../Blackout.2007.BluRay.../BLACKOUT`,
+  `.../Naufragos...2002.PAL.DVDR.../lod-naufragos_dvdr.img` - and the scan read that leaf, found no
+  year and skipped the movie. A movie leaf without a year now falls back to the folder above;
+  a disc whose BDMV sits straight in the release folder keeps its leaf, which carries the year.
+  Measured over 2333 movies: two are discs, one of them 4 years off its match. Found when a replay
+  of the rule listed Blackout and the tab did not. `probe-year-disc.ps1` runs the scan from the
+  command line: on 3.1.6 Blackout was missing; now it is listed, Naufragos is read and fits, and
+  the four rows the tab already held are unchanged.
 
 ## [3.1.6] - 2026-09-27
 

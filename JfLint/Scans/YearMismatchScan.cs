@@ -81,7 +81,7 @@ public static class YearMismatchScan
 
             if (item.ProductionYear is not { } from || string.IsNullOrEmpty(item.Path)) { continue; }
 
-            var folder = FolderName(item.Path);
+            var folder = FolderName(item.Path, item.Type);
             var years = Year.Matches(folder)
                 .Select(m => int.Parse(m.Value, CultureInfo.InvariantCulture))
                 .ToList();
@@ -125,18 +125,32 @@ public static class YearMismatchScan
 
     /// <summary>The folder whose name should carry the year.</summary>
     /// <param name="path">The item's path.</param>
+    /// <param name="type">The item type, Movie or Series.</param>
     /// <returns>The leaf folder name.</returns>
     /// <remarks>
+    /// <para>
     /// For a series Path IS the folder; for a movie it is usually the video file, and then the
     /// folder above it is the one named after the film. Reading the file name instead makes
     /// <c>blade2049.2160p-spectre.mkv</c> look like a film from 2049 - which it did, until this
     /// was split.
+    /// </para>
+    /// <para>
+    /// A movie that is a DISC is the third case. Its path ends in the disc's own folder or image,
+    /// not in a video file, and that leaf is often a label with no year in it:
+    /// <c>.../Blackout.2007.BluRay.../BLACKOUT</c>, <c>.../Naufragos...2002.PAL.DVDR.../lod-naufragos_dvdr.img</c>.
+    /// Reading the leaf found no year and dropped the movie, so a release folder four years off
+    /// its match never showed - measured on 2026-09-27, two of 2333 movies, one of them a real
+    /// finding. So a movie leaf without a year falls back to the folder above. A disc whose
+    /// BDMV sits straight in the release folder keeps its leaf, which is that folder and carries
+    /// the year.
+    /// </para>
     /// </remarks>
-    private static string FolderName(string path)
+    private static string FolderName(string path, string? type)
     {
         var trimmed = path.TrimEnd('/', '\\');
         var leaf = trimmed[(trimmed.LastIndexOfAny(['/', '\\']) + 1)..];
-        if (!VideoFile.IsMatch(leaf)) { return leaf; }
+        var isDiscWithoutYear = string.Equals(type, "Movie", StringComparison.Ordinal) && !Year.IsMatch(leaf);
+        if (!VideoFile.IsMatch(leaf) && !isDiscWithoutYear) { return leaf; }
 
         var cut = trimmed.LastIndexOfAny(['/', '\\']);
         if (cut <= 0) { return leaf; }
