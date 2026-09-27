@@ -134,6 +134,21 @@ public sealed record TabDefinition(
     public Func<IOkList>? OkListFactory { get; init; }
 
     /// <summary>
+    /// Gets the line the upper grid shows once every finding has been filed into the lower
+    /// list, or null when the tab shows nothing then.
+    /// </summary>
+    /// <remarks>
+    /// A scan emits its "nothing found" line only when it finds nothing. On a tab with a lower
+    /// list it can find rows and still leave the upper grid empty, because the split moved them
+    /// all down - and a bare grid, with no heading and no line, reads as "not loaded" rather than
+    /// "nothing open". The scan owns the text, so the scan provides the row; the window only adds
+    /// it when nothing real is left above. Set for the surplus tab, where the 83 Voyager rows
+    /// made it happen; the mixed-quality tab holds rank headings open with rows of its own, and
+    /// the name-vs-folder tab does not group at all.
+    /// </remarks>
+    public Func<Lang, IScanRow>? OkEmptyRow { get; init; }
+
+    /// <summary>
     /// Gets the caption of this tab's own start button, or null when the check runs by
     /// itself with all the others.
     /// </summary>
@@ -499,7 +514,8 @@ public static class TabRegistry
                 "TabSurplusOkLabel",
                 "TabSurplusReasonLabel",
                 "TabSurplusReasonTip"),
-            OkListFactory = () => SurplusEpisodeOkList.Load()
+            OkListFactory = () => SurplusEpisodeOkList.Load(),
+            OkEmptyRow = SurplusEpisodeScan.EmptyRow
         },
 
         // Its own widths rather than FindingColumns: the finding here has to name three

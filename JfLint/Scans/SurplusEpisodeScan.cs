@@ -318,16 +318,26 @@ public static class SurplusEpisodeScan
 
         if (ordered.Count == 0)
         {
-            ordered.Add(new Row
-            {
-                Group = lang.T("TabSurplusGroupEmpty"),
-                Finding = lang.T("TabSurplusEmpty"),
-                IsPlaceholder = true
-            });
+            ordered.Add(EmptyRow(lang));
         }
 
         return ordered;
     }
+
+    /// <summary>The line this tab shows when there is nothing to look at.</summary>
+    /// <param name="lang">The window's texts.</param>
+    /// <returns>A placeholder row under the tab's own heading.</returns>
+    /// <remarks>
+    /// Also handed to the window through the tab table: when every finding has been filed as
+    /// counted differently on purpose, the scan DID find rows and so never emits this line, and
+    /// the upper grid was left bare - seen 2026-09-27 with all 83 Voyager specials filed.
+    /// </remarks>
+    internal static Row EmptyRow(Lang lang) => new()
+    {
+        Group = lang.T("TabSurplusGroupEmpty"),
+        Finding = lang.T("TabSurplusEmpty"),
+        IsPlaceholder = true
+    };
 
     /// <summary>
     /// Whether an episode counts as surplus, for the acceptance vectors.

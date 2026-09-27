@@ -1209,7 +1209,8 @@ public partial class MainWindow : Window
         return new OkPane(grid, lower, mark, undo, label, reason, okList)
         {
             LabelText = Lang.T(texts.LabelKey),
-            MissingLabel = Lang.T("Missing")
+            MissingLabel = Lang.T("Missing"),
+            EmptyRow = tab.OkEmptyRow is { } empty ? () => empty(Lang) : null
         };
     }
 
@@ -3491,7 +3492,17 @@ public partial class MainWindow : Window
             pane.Grid.UpdateLayout();
             pane.Label.Text = string.Create(
                 CultureInfo.InvariantCulture, $"{pane.LabelText} ({split.Ok.Count})");
-            return split.Pending.Cast<IScanRow>().ToList();
+            var pending = split.Pending.Cast<IScanRow>().ToList();
+
+            // Everything filed below left the upper grid bare - no heading, no line - where every
+            // other tab says "nothing found". The scan's own placeholder cannot say it here: the
+            // scan did find rows, and it is this split that took them all away.
+            if (pane.EmptyRow is not null && !pending.Any(r => !r.IsPlaceholder))
+            {
+                pending.Add(pane.EmptyRow());
+            }
+
+            return pending;
         }
 
         /// <summary>
@@ -3632,5 +3643,11 @@ public partial class MainWindow : Window
 
         /// <summary>Gets the word for an entry the scan no longer returns.</summary>
         public string MissingLabel { get; init; } = string.Empty;
+
+        /// <summary>
+        /// Gets what builds the upper grid's "nothing found" line once everything is filed
+        /// below, or null when the tab has none.
+        /// </summary>
+        public Func<IScanRow>? EmptyRow { get; init; }
     }
 }

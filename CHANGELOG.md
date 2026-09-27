@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [3.1.5](#315---2026-09-27) - 2026-09-27
 - [3.1.4](#314---2026-09-26) - 2026-09-26
 - [3.1.3](#313---2026-09-26) - 2026-09-26
 - [3.1.2](#312---2026-09-24) - 2026-09-24
@@ -33,6 +34,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [3.1.5] - 2026-09-27
+
+### Fixed
+
+- **"More episodes than the catalogue has" showed a bare grid when everything was filed.**
+  The scan says "— nothing found —" only when it finds nothing; here it found the 83 Voyager
+  specials, the lower list took all of them, and the upper grid had no heading and no line.
+  The scan now hands its empty line to the window through the tab table (`OkEmptyRow`), and
+  the window adds it when nothing real is left above. `probe-surplus-empty.ps1` checks both
+  directions against the real window: every decision filed gives exactly that one line, one
+  decision taken back gives the row and no placeholder. On 3.1.4 the first case showed 0 rows.
 
 ## [3.1.4] - 2026-09-26
 

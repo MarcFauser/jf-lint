@@ -128,6 +128,19 @@ afterwards whatever happens — including when the probe itself throws — and t
 prints says whether the file came back identical. That file is hand-curated and cannot be
 regenerated, so read that line.
 
+## `probe-surplus-empty.ps1` — "nothing found" above a list that holds everything
+
+Drives the real window, runs "More episodes than the catalogue has" through the tab's own
+Refresh, and checks the upper grid in two cases: with every decision filed it must hold
+exactly one placeholder saying "— nothing found —"; with one decision taken back it must hold
+that real row and **no** placeholder. The second case is what shows the line is not simply
+always there. On 3.1.4 the first case showed 0 rows — the scan had found 83, the lower list
+took all of them, and nothing put the empty line back.
+
+Same care as the probe above: it rewrites the real `Jellyfin-Lint-SurplusEpisodeOk.json` for
+case 2, backs it up first and restores it byte for byte, and says so in its last line. Case 1
+only says something while the list really covers every row; it prints whether it applied.
+
 ## `probe-global-search.ps1` — one search over every tab
 
 Types four needles into the global box and checks three things: how long a pass takes, that
