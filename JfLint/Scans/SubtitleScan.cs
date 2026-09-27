@@ -47,6 +47,10 @@ public static class SubtitleScan
 
     private static readonly Regex IdHeader = new(@"^\s*id:\s*([A-Za-z]{2,3})\b", RegexOptions.Compiled);
 
+    // Jellyfin's MediaForcedFlags and MediaDefaultFlags (NamingOptions, v12.1), matched the
+    // way ExternalPathParser matches them: with Contains, not Equals.
+    private static readonly string[] ForcedAndDefaultFlags = ["foreign", "forced", "default"];
+
     /// <summary>
     /// Walks the library roots and reports both subtitle problems.
     /// </summary>
@@ -170,9 +174,12 @@ public static class SubtitleScan
     /// <param name="lang">The window's texts.</param>
     /// <remarks>
     /// <para>
-    /// Different consumers read different sources: ffmpeg takes the <c>id:</c> header,
-    /// Jellyfin takes the file name. A file where they disagree shows a different language
-    /// depending on which player is used, and nothing warns about it.
+    /// Different consumers read different sources: ffmpeg takes the <c>id:</c> header, a
+    /// player that only looks at names takes the file name. Jellyfin 12.1 takes both, in that
+    /// order - the probed header first, the name only when the header gives none
+    /// (<c>MediaInfoResolver.MergeMetadata</c>, line 431; 10.11 ignored the header). A file
+    /// where they disagree shows a different language depending on which player is used, and
+    /// nothing warns about it.
     /// </para>
     /// <para>
     /// Only for files NEXT TO the video. What sits in a Subs folder is already reported by the
@@ -197,18 +204,16 @@ public static class SubtitleScan
                 continue;   // no header, or a token no culture knows - nothing to compare
             }
 
-            var parts = Path.GetFileNameWithoutExtension(file.Name).Split('.');
-            var lastPart = parts.Length > 1 ? parts[^1] : string.Empty;
-            var nameTwo = lastPart.Length > 0 && twoLetter.TryGetValue(lastPart, out var n) ? n : null;
+            var namePart = NameLanguagePart(Path.GetFileNameWithoutExtension(file.Name), twoLetter);
 
             string? finding = null;
-            if (nameTwo is null)
+            if (namePart is null || !twoLetter.TryGetValue(namePart, out var nameTwo))
             {
                 finding = lang.T("TabSubsLangMissing", headerLang);
             }
             else if (!string.Equals(nameTwo, headerTwo, StringComparison.Ordinal))
             {
-                finding = lang.T("TabSubsLangMismatch", headerLang, lastPart);
+                finding = lang.T("TabSubsLangMismatch", headerLang, namePart);
             }
 
             if (finding is null)
@@ -228,6 +233,70 @@ public static class SubtitleScan
                 JellyfinFolder = file.FullName
             });
         }
+    }
+
+    /// <summary>
+    /// The part of a subtitle's name that Jellyfin's file-name parser reads as its language.
+    /// </summary>
+    /// <param name="nameWithoutExtension">The file name without its extension.</param>
+    /// <param name="twoLetter">Language tokens to their two-letter form.</param>
+    /// <returns>That part, or null when the name has no part left to read.</returns>
+    /// <remarks>
+    /// <para>
+    /// Jellyfin's <c>ExternalPathParser.ParseFile</c> (v12.1, lines 68-135) walks the
+    /// dot-separated parts from the END and sets the flags aside before it looks for a
+    /// language: a part CONTAINING "default", "foreign" or "forced" is a flag, and so is one
+    /// EQUAL to "cc", "hi" or "sdh" (NamingOptions, lines 302-318). Reading only the last
+    /// part called every <c>.de.forced.idx</c> a file without a language - 766 of 783 rows
+    /// on 2026-09-28, every one of them wrong.
+    /// </para>
+    /// <para>
+    /// "hi" is a flag and Hindi at once. Jellyfin takes it as Hindi, and as the flag as soon
+    /// as another language follows further back - mirrored here.
+    /// </para>
+    /// <para>
+    /// This stops at the first part that is not a flag, where Jellyfin walks on through title
+    /// parts. It has to: Jellyfin only ever parses what comes after the video's own name, and
+    /// this scan does not know which video a file belongs to. Walking on would reach the
+    /// "German" in the release name and call a file without a language German. The same can
+    /// still happen one step in: <c>movie.german.forced.idx</c> next to <c>movie.german.mkv</c>
+    /// reads as German here and as no language in Jellyfin. The old last-part rule had that
+    /// blind spot for <c>movie.german.idx</c> already. The 766 files it concerned on
+    /// 2026-09-28 are not of that shape: each sits next to a video named without its
+    /// <c>.de.forced</c> or <c>.en.forced</c>, so the language part is the file's own.
+    /// </para>
+    /// </remarks>
+    private static string? NameLanguagePart(string nameWithoutExtension, Dictionary<string, string> twoLetter)
+    {
+        var parts = nameWithoutExtension.Split('.');
+        var slots = new List<string>();
+
+        // Part 0 is where the video's own name starts and never a language slot - the same
+        // reason the single-part case always had no language.
+        for (var i = parts.Length - 1; i >= 1 && slots.Count < 2; i--)
+        {
+            var part = parts[i];
+            if (ForcedAndDefaultFlags.Any(f => part.Contains(f, StringComparison.OrdinalIgnoreCase))
+                || part.Equals("cc", StringComparison.OrdinalIgnoreCase)
+                || part.Equals("sdh", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            slots.Add(part);
+        }
+
+        if (slots.Count == 0)
+        {
+            return null;
+        }
+
+        if (slots[0].Equals("hi", StringComparison.OrdinalIgnoreCase) && slots.Count > 1 && twoLetter.ContainsKey(slots[1]))
+        {
+            return slots[1];
+        }
+
+        return slots[0];
     }
 
     private static string? HeaderLanguage(FileInfo file)
