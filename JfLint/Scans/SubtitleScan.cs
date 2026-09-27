@@ -10,11 +10,11 @@ using System.Text.RegularExpressions;
 namespace JfLint.Scans;
 
 /// <summary>
-/// Two things about subtitles that only the disk can answer.
+/// Three things about subtitles that only the disk can answer.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Both come out of ONE traversal per library root - about 13,000 directories over SMB, a
+/// All come out of ONE traversal per library root - about 13,000 directories over SMB, a
 /// minute and a half all told, which is why this sits behind a button rather than running at
 /// startup. It was three times that before two fixes worth remembering: the roots were walked
 /// twice, once for directories and once for <c>*.idx</c>, and every idx header was read even
@@ -22,9 +22,9 @@ namespace JfLint.Scans;
 /// saying nothing.
 /// </para>
 /// <para>
-/// The two checks are unrelated except in what they cost. One is about subtitles Jellyfin
-/// cannot see at all; the other about subtitles that name two different languages depending
-/// on who is reading.
+/// The checks are unrelated except in what they cost. Two are about subtitles Jellyfin does
+/// not show at all - in a sub-folder, or next to a video they do not belong to; the third about
+/// subtitles that name two different languages depending on who is reading.
 /// </para>
 /// </remarks>
 public static class SubtitleScan
@@ -40,6 +40,15 @@ public static class SubtitleScan
         ".srt", ".idx", ".sub", ".ass", ".ssa", ".ssf", ".smi", ".vtt", ".sup"
     };
 
+    // What Jellyfin 12.1 takes for an external subtitle: NamingOptions.SubtitleFileExtensions
+    // (lines 162-173) plus .idx, which ExternalPathParser admits on its own (lines 48-51). Not
+    // the list above, which counts files in Subs folders and knows .ssf but not .mks and
+    // .sami; neither difference had a single file on 2026-09-28.
+    private static readonly HashSet<string> JellyfinSubtitleExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".ass", ".mks", ".sami", ".smi", ".srt", ".ssa", ".sub", ".sup", ".vtt", ".idx"
+    };
+
     private static readonly HashSet<string> SubFolderNames = new(StringComparer.OrdinalIgnoreCase)
     {
         "subs", "subtitles", "untertitel"
@@ -52,10 +61,10 @@ public static class SubtitleScan
     private static readonly string[] ForcedAndDefaultFlags = ["foreign", "forced", "default"];
 
     /// <summary>
-    /// Walks the library roots and reports both subtitle problems.
+    /// Walks the library roots and reports the three subtitle problems.
     /// </summary>
     /// <param name="context">The session, progress and the config's mappings.</param>
-    /// <returns>The findings, in two groups.</returns>
+    /// <returns>The findings, in three groups.</returns>
     public static IReadOnlyList<IScanRow> Run(ScanContext context)
     {
         var lang = context.Session.Lang;
@@ -104,7 +113,7 @@ public static class SubtitleScan
                     .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
 
                 AddSubFolderRows(mine, entries.Directories, filesByFolder, lang);
-                AddLanguageRows(mine, entries.Files, twoLetter, lang);
+                AddAttachmentRows(mine, filesByFolder, twoLetter, lang);
 
                 perRoot.Add(mine);
                 state.Advance();
@@ -166,137 +175,214 @@ public static class SubtitleScan
     }
 
     /// <summary>
-    /// VobSub files whose header and file name name different languages.
+    /// Subtitles Jellyfin attaches to no video, and VobSub files whose header and file name
+    /// name different languages.
     /// </summary>
     /// <param name="rows">Where to add the findings.</param>
-    /// <param name="files">Every file under the root.</param>
+    /// <param name="filesByFolder">Every file under the root, by folder.</param>
     /// <param name="twoLetter">Language tokens to their two-letter form.</param>
     /// <param name="lang">The window's texts.</param>
     /// <remarks>
     /// <para>
-    /// Different consumers read different sources: ffmpeg takes the <c>id:</c> header, a
-    /// player that only looks at names takes the file name. Jellyfin 12.1 takes both, in that
-    /// order - the probed header first, the name only when the header gives none
+    /// Both follow the way Jellyfin 12.1 finds a video's external files
+    /// (<c>MediaInfoResolver.GetExternalFiles</c>, lines 204-271). It looks in the video's own
+    /// folder, and a file belongs to the video when its name starts with the video's name and
+    /// a dot or nothing follows (lines 257-259; <c>MediaFlagDelimiters</c> holds only the
+    /// dot). Of a VobSub pair it probes the <c>.idx</c> and passes over the <c>.sub</c>; an
+    /// <c>.idx</c> without its <c>.sub</c> it leaves out altogether (lines 234-245 and
+    /// 325-394). A subtitle that fails either test is shown by Jellyfin nowhere. Until 3.2.1
+    /// the scan called such a file "without a language", which was true and beside the point:
+    /// 15 of the 17 language rows of 2026-09-28 were of that kind, <c>...x264-excited-forced.idx</c>
+    /// among them, where the hyphen is no delimiter.
+    /// </para>
+    /// <para>
+    /// The language check reads only what comes AFTER the video's name, as Jellyfin does, so a
+    /// release name ending in "German" can no longer pass for the file's language. Different
+    /// consumers read different sources: ffmpeg takes the <c>id:</c> header, a player that only
+    /// looks at names takes the file name. Jellyfin 12.1 takes both, in that order - the probed
+    /// header first, the name only when the header gives none
     /// (<c>MediaInfoResolver.MergeMetadata</c>, line 431; 10.11 ignored the header). A file
     /// where they disagree shows a different language depending on which player is used, and
     /// nothing warns about it.
     /// </para>
     /// <para>
-    /// Only for files NEXT TO the video. What sits in a Subs folder is already reported by the
-    /// other check, and a language tag in the name is not customary there anyway - including
-    /// them produced 6,141 rows saying nothing, all of them called "Subs".
+    /// Not inside a Subs folder. What sits there is already reported by the other check, and a
+    /// language tag in the name is not customary there anyway - including them produced 6,141
+    /// rows saying nothing, all of them called "Subs".
     /// </para>
     /// </remarks>
-    private static void AddLanguageRows(
-        List<Row> rows, List<FileInfo> files, Dictionary<string, string> twoLetter, Lang lang)
+    private static void AddAttachmentRows(
+        List<Row> rows,
+        Dictionary<string, List<FileInfo>> filesByFolder,
+        Dictionary<string, string> twoLetter,
+        Lang lang)
     {
-        foreach (var file in files)
+        foreach (var (folder, files) in filesByFolder)
         {
-            if (!string.Equals(file.Extension, ".idx", StringComparison.OrdinalIgnoreCase)
-                || (file.Directory is not null && SubFolderNames.Contains(file.Directory.Name)))
+            if (SubFolderNames.Contains(Path.GetFileName(folder)))
             {
                 continue;
             }
 
-            var headerLang = HeaderLanguage(file);
-            if (headerLang is null || !twoLetter.TryGetValue(headerLang, out var headerTwo))
-            {
-                continue;   // no header, or a token no culture knows - nothing to compare
-            }
-
-            var namePart = NameLanguagePart(Path.GetFileNameWithoutExtension(file.Name), twoLetter);
-
-            string? finding = null;
-            if (namePart is null || !twoLetter.TryGetValue(namePart, out var nameTwo))
-            {
-                finding = lang.T("TabSubsLangMissing", headerLang);
-            }
-            else if (!string.Equals(nameTwo, headerTwo, StringComparison.Ordinal))
-            {
-                finding = lang.T("TabSubsLangMismatch", headerLang, namePart);
-            }
-
-            if (finding is null)
+            var subtitles = files.Where(f => JellyfinSubtitleExtensions.Contains(f.Extension)).ToList();
+            if (subtitles.Count == 0)
             {
                 continue;
             }
 
-            rows.Add(new Row
-            {
-                Group = lang.T("TabSubsGroupLang"),
-                Series = file.Directory?.Name ?? string.Empty,
-                Finding = finding,
+            var videos = files
+                .Where(f => VideoExtensions.Contains(f.Extension))
+                .Select(f => Path.GetFileNameWithoutExtension(f.Name))
+                .ToList();
+            var idxNames = BaseNames(subtitles, ".idx");
+            var subNames = BaseNames(subtitles, ".sub");
 
-                // No number in this finding - it names two languages. 0 keeps the group in
-                // its natural order when the column is sorted.
-                SortKey = "0",
-                JellyfinFolder = file.FullName
-            });
+            foreach (var file in subtitles)
+            {
+                var name = Path.GetFileNameWithoutExtension(file.Name);
+                var isIdx = string.Equals(file.Extension, ".idx", StringComparison.OrdinalIgnoreCase);
+
+                if (string.Equals(file.Extension, ".sub", StringComparison.OrdinalIgnoreCase) && idxNames.Contains(name))
+                {
+                    continue;   // Jellyfin probes its .idx instead, and that file stands for the pair
+                }
+
+                if (isIdx && !subNames.Contains(name))
+                {
+                    rows.Add(UnattachedRow(file, lang.T("TabSubsIdxNoSub"), lang));
+                    continue;
+                }
+
+                // The longest match is the video the file names most exactly. Jellyfin attaches
+                // the file to every video it matches; on 2026-09-28 no file matched two.
+                var video = videos
+                    .Where(v => BelongsTo(name, v))
+                    .OrderByDescending(v => v.Length)
+                    .FirstOrDefault();
+                if (video is null)
+                {
+                    rows.Add(UnattachedRow(file, lang.T("TabSubsNoVideo"), lang));
+                    continue;
+                }
+
+                if (isIdx)
+                {
+                    AddLanguageRow(rows, file, name[video.Length..], twoLetter, lang);
+                }
+            }
         }
     }
 
+    // MediaInfoResolver, v12.1 lines 257-259: the name starts with the video's name, and a dot
+    // or nothing follows.
+    private static bool BelongsTo(string subtitleName, string videoName) =>
+        subtitleName.StartsWith(videoName, StringComparison.OrdinalIgnoreCase)
+        && (subtitleName.Length == videoName.Length || subtitleName[videoName.Length] == '.');
+
+    // Ordinal, because Jellyfin pairs .idx and .sub with StringComparer.Ordinal (line 364).
+    private static HashSet<string> BaseNames(List<FileInfo> files, string extension) =>
+        files.Where(f => string.Equals(f.Extension, extension, StringComparison.OrdinalIgnoreCase))
+            .Select(f => Path.GetFileNameWithoutExtension(f.Name))
+            .ToHashSet(StringComparer.Ordinal);
+
+    private static Row UnattachedRow(FileInfo file, string finding, Lang lang) => new()
+    {
+        Group = lang.T("TabSubsGroupUnattached"),
+        Series = file.Directory?.Name ?? string.Empty,
+        Finding = finding,
+        SortKey = "0",
+        JellyfinFolder = file.FullName
+    };
+
+    private static void AddLanguageRow(
+        List<Row> rows, FileInfo file, string remainder, Dictionary<string, string> twoLetter, Lang lang)
+    {
+        var headerLang = HeaderLanguage(file);
+        if (headerLang is null || !twoLetter.TryGetValue(headerLang, out var headerTwo))
+        {
+            return;   // no header, or a token no culture knows - nothing to compare
+        }
+
+        var namePart = NameLanguagePart(remainder, twoLetter);
+
+        string finding;
+        if (namePart is null)
+        {
+            finding = lang.T("TabSubsLangMissing", headerLang);
+        }
+        else if (!string.Equals(twoLetter[namePart], headerTwo, StringComparison.Ordinal))
+        {
+            finding = lang.T("TabSubsLangMismatch", headerLang, namePart);
+        }
+        else
+        {
+            return;
+        }
+
+        rows.Add(new Row
+        {
+            Group = lang.T("TabSubsGroupLang"),
+            Series = file.Directory?.Name ?? string.Empty,
+            Finding = finding,
+
+            // No number in this finding - it names two languages. 0 keeps the group in
+            // its natural order when the column is sorted.
+            SortKey = "0",
+            JellyfinFolder = file.FullName
+        });
+    }
+
     /// <summary>
-    /// The part of a subtitle's name that Jellyfin's file-name parser reads as its language.
+    /// The language Jellyfin's file-name parser reads from what follows the video's name.
     /// </summary>
-    /// <param name="nameWithoutExtension">The file name without its extension.</param>
+    /// <param name="remainder">The subtitle's name after the video's name: empty, or starting with a dot.</param>
     /// <param name="twoLetter">Language tokens to their two-letter form.</param>
-    /// <returns>That part, or null when the name has no part left to read.</returns>
+    /// <returns>The part naming the language, or null when there is none.</returns>
     /// <remarks>
     /// <para>
-    /// Jellyfin's <c>ExternalPathParser.ParseFile</c> (v12.1, lines 68-135) walks the
-    /// dot-separated parts from the END and sets the flags aside before it looks for a
-    /// language: a part CONTAINING "default", "foreign" or "forced" is a flag, and so is one
-    /// EQUAL to "cc", "hi" or "sdh" (NamingOptions, lines 302-318). Reading only the last
-    /// part called every <c>.de.forced.idx</c> a file without a language - 766 of 783 rows
-    /// on 2026-09-28, every one of them wrong.
+    /// <c>ExternalPathParser.ParseFile</c> (v12.1, lines 68-135) walks the dot-separated parts
+    /// from the END. A part CONTAINING "default", "foreign" or "forced" is a flag; the first
+    /// part that is a language is the language; one EQUAL to "cc", "hi" or "sdh" is the
+    /// hearing-impaired flag; anything else is the track's title, and the walk goes on
+    /// (NamingOptions, lines 297-318). Reading only the last part, as the scan did until 3.2.0,
+    /// called every <c>.de.forced.idx</c> a file without a language - 766 rows on 2026-09-28,
+    /// every one of them wrong.
     /// </para>
     /// <para>
-    /// "hi" is a flag and Hindi at once. Jellyfin takes it as Hindi, and as the flag as soon
-    /// as another language follows further back - mirrored here.
+    /// "hi" is a flag and Hindi at once: Jellyfin takes it as Hindi and lets the next language
+    /// further back replace it. Mirrored here.
     /// </para>
     /// <para>
-    /// This stops at the first part that is not a flag, where Jellyfin walks on through title
-    /// parts. It has to: Jellyfin only ever parses what comes after the video's own name, and
-    /// this scan does not know which video a file belongs to. Walking on would reach the
-    /// "German" in the release name and call a file without a language German. The same can
-    /// still happen one step in: <c>movie.german.forced.idx</c> next to <c>movie.german.mkv</c>
-    /// reads as German here and as no language in Jellyfin. The old last-part rule had that
-    /// blind spot for <c>movie.german.idx</c> already. The 766 files it concerned on
-    /// 2026-09-28 are not of that shape: each sits next to a video named without its
-    /// <c>.de.forced</c> or <c>.en.forced</c>, so the language part is the file's own.
+    /// What counts as a language is this scan's map, not Jellyfin's culture list. The two
+    /// differ at the edges - "deutsch" is German here and a title there - and none of the 3,180
+    /// subtitles Jellyfin attached on 2026-09-28 has such a part after its video's name.
     /// </para>
     /// </remarks>
-    private static string? NameLanguagePart(string nameWithoutExtension, Dictionary<string, string> twoLetter)
+    private static string? NameLanguagePart(string remainder, Dictionary<string, string> twoLetter)
     {
-        var parts = nameWithoutExtension.Split('.');
-        var slots = new List<string>();
+        string? language = null;
+        var parts = remainder.Split('.');
 
-        // Part 0 is where the video's own name starts and never a language slot - the same
-        // reason the single-part case always had no language.
-        for (var i = parts.Length - 1; i >= 1 && slots.Count < 2; i--)
+        // Part 0 is the empty string in front of the leading dot.
+        for (var i = parts.Length - 1; i >= 1; i--)
         {
             var part = parts[i];
-            if (ForcedAndDefaultFlags.Any(f => part.Contains(f, StringComparison.OrdinalIgnoreCase))
-                || part.Equals("cc", StringComparison.OrdinalIgnoreCase)
-                || part.Equals("sdh", StringComparison.OrdinalIgnoreCase))
+            if (ForcedAndDefaultFlags.Any(f => part.Contains(f, StringComparison.OrdinalIgnoreCase)))
             {
                 continue;
             }
 
-            slots.Add(part);
+            if (twoLetter.ContainsKey(part)
+                && (language is null || string.Equals(twoLetter[language], "hi", StringComparison.Ordinal)))
+            {
+                language = part;
+            }
+
+            // Everything else - the hearing-impaired flags, a title, a second language - leaves
+            // the language as it is, and the walk goes on.
         }
 
-        if (slots.Count == 0)
-        {
-            return null;
-        }
-
-        if (slots[0].Equals("hi", StringComparison.OrdinalIgnoreCase) && slots.Count > 1 && twoLetter.ContainsKey(slots[1]))
-        {
-            return slots[1];
-        }
-
-        return slots[0];
+        return language;
     }
 
     private static string? HeaderLanguage(FileInfo file)
@@ -416,14 +502,14 @@ public static class SubtitleScan
     }
 
     /// <summary>
-    /// Labels the two groups and keeps an empty one visible.
+    /// Labels the three groups and keeps an empty one visible.
     /// </summary>
     /// <param name="rows">The findings.</param>
     /// <param name="lang">The window's texts.</param>
     /// <returns>The rows, ready to bind.</returns>
     private static List<Row> Finish(List<Row> rows, Lang lang)
     {
-        var groups = new[] { lang.T("TabSubsGroupFolder"), lang.T("TabSubsGroupLang") };
+        var groups = new[] { lang.T("TabSubsGroupFolder"), lang.T("TabSubsGroupUnattached"), lang.T("TabSubsGroupLang") };
 
         foreach (var group in groups)
         {

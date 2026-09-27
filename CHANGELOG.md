@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [4.0.0](#400---2026-09-28) - 2026-09-28
 - [3.2.1](#321---2026-09-28) - 2026-09-28
 - [3.2.0](#320---2026-09-27) - 2026-09-27
 - [3.1.7](#317---2026-09-27) - 2026-09-27
@@ -38,6 +39,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [4.0.0] - 2026-09-28
+
+### Added
+
+- **"Subtitles" finds a subtitle's video the way Jellyfin does, and names the ones it attaches
+  to none.** Jellyfin 12.1 attaches a file to a video only when its name starts with the video's
+  name and a dot or nothing follows, and it leaves out a VobSub index without its `.sub`
+  (`MediaInfoResolver.GetExternalFiles`). A new group, "Subtitles Jellyfin attaches to no video",
+  lists both. On the day it holds 20 files - Avatar's four `Untertitel_..._exp.idx`, five
+  Sharknado films with `...-1080p-forced.idx`, `...x264-excited-forced.idx` where the hyphen is
+  no delimiter, a Doctor Who `.sub` - and no index without its payload. An independent walk over
+  the same 76,168 files found the same 20, compared by name.
+
+### Changed
+
+- **The language check reads only what follows the video's name**, as Jellyfin's
+  `ExternalPathParser` does, and walks through titles instead of stopping at the first part
+  that is not a flag. The language group went from 17 rows to 2 - Dumbo and Buddy haut den Lukas,
+  whose subtitles are named exactly like their video; the other 15 belong to no video and stand
+  in the new group now. A release name ending in "German" can no longer pass for a subtitle's
+  language. Of the 3,145 attached `.idx` files, 3,143 name the language their header names.
+  `probe-subs-video.ps1` replaces `probe-subs-forced.ps1`: the language rule on 17 invented
+  remainders, the video rule on 6 names, the scan against the disk by name, and a folder built
+  with one file per branch - broken once on purpose, it went red where it had to.
 
 ## [3.2.1] - 2026-09-28
 

@@ -176,16 +176,24 @@ covered by this rule yet) and Knight Rider (REMUX against x264, real copies) kee
 rows. On 3.1.7 the tab held 50 `-var-` rows. The expected counts are the library as it stood on
 2026-09-27.
 
-## `probe-subs-forced.ps1` — "Subtitles" reads `.de.forced` as German
+## `probe-subs-video.ps1` — "Subtitles" finds the video the way Jellyfin does
 
-Two parts. The rule on invented names, through reflection on the shipped build: the flags
-Jellyfin 12.1 sets aside before it reads a language - `forced`, `foreign`, `default` (contained,
-any case) and `cc`, `hi`, `sdh` (equal) - are skipped, `hi` counts as Hindi only when no language
-follows, and a name with nothing but flags after its first part has no language. Then the scan
-against the real disk from the command line: no `.de.forced` / `.en.forced` file called
-languageless, while `...x264-excited-forced.idx` (a hyphen is no delimiter for Jellyfin) and
-`...1080p.subs.idx` are still listed. On 3.2.0 the language group held 783 rows, 766 of them
-`.xx.forced`; now 17. The expected counts are the library as it stood on 2026-09-28.
+Four parts. The language rule on 17 invented remainders, through reflection on the shipped
+build: the flags Jellyfin 12.1 sets aside - `forced`, `foreign`, `default` (contained, any case)
+and `cc`, `hi`, `sdh` (equal) - are skipped, the first language from the end wins, titles are
+walked through, and `hi` is Hindi only until another language follows. The video rule on 6
+names: the subtitle's name starts with the video's name and a dot or nothing follows. The scan
+against the real disk from the command line, compared BY NAME: the group "attaches to no video"
+holds the 20 files an independent PowerShell walk found (`measure-subs-attach.ps1`), the
+language group Dumbo and Buddy haut den Lukas. And a folder built in `tmp\` with one file per
+branch - VobSub pair, index without `.sub`, header against name, hyphen, ordinal pairing -
+handed to the folder check and deleted afterwards, because the disk has no index without its
+`.sub` and that branch could otherwise only ever stay silent. Broken once on purpose (pairing
+without regard to case), part 4 went red on exactly `Case.de.idx` and `case.de.sub`.
+
+On 3.2.1 part 3 was red: the group did not exist and the language group held 17 rows. It
+replaces `probe-subs-forced.ps1` (3.2.1, 766 of 783 rows `.xx.forced`). The expected names are
+the library as it stood on 2026-09-28.
 
 ## `probe-global-search.ps1` — one search over every tab
 
