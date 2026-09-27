@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [3.2.0](#320---2026-09-27) - 2026-09-27
 - [3.1.7](#317---2026-09-27) - 2026-09-27
 - [3.1.6](#316---2026-09-27) - 2026-09-27
 - [3.1.5](#315---2026-09-27) - 2026-09-27
@@ -36,6 +37,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [3.2.0] - 2026-09-27
+
+### Changed
+
+- **"Duplicate episodes" leaves out versions kept on purpose.** A number whose files all carry
+  the user's `-var-` mark, each a different one (`-var-A-CGI-Neu` / `-var-B-Sendefassung`), is a
+  decision already taken, not a copy to resolve. On the day 25 of 197 groups were such versions -
+  Doctor Who 21, Raumschiff Enterprise 3, The Flash 1 - and 21 of them stood as plain copies,
+  because the edition words the tab knew were not in their names. A third, unmarked file keeps
+  the number in the tab, and so do two files with the same mark. The log says how many numbers
+  were left out. Alternate cuts stay as they were for now. `probe-dup-var.ps1` checks the rule on
+  invented files and the scan against the server: on 3.1.7 the tab held 50 `-var-` rows, now none,
+  with Buck Rogers and Knight Rider still there.
 
 ## [3.1.7] - 2026-09-27
 

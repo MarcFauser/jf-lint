@@ -91,6 +91,28 @@ public static class DuplicatesScan
         System.Text.RegularExpressions.RegexOptions.Compiled);
 
     /// <summary>
+    /// The user's own mark for a version kept on purpose: <c>-var-A-CGI-Neu</c>, <c>-var-B-Sendefassung</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// It is his scheme for alternate versions of one episode: everything before it identical
+    /// across the versions, the difference after it, so that Jellyfin's version picker shows
+    /// "A-CGI-Neu" against "B-Sendefassung" rather than two whole file names. A number whose
+    /// files differ in this mark is a decision already taken, not a duplicate to resolve - the
+    /// user, 2026-09-27: "die -var- ist die Erkennung ... die können raus".
+    /// </para>
+    /// <para>
+    /// Measured the same day: 25 of 197 groups in the tab were such versions (Doctor Who 21,
+    /// Raumschiff Enterprise 3, The Flash 1), 21 of them filed as plain copies because none of
+    /// the edition words below was in their names.
+    /// </para>
+    /// </remarks>
+    private static readonly System.Text.RegularExpressions.Regex VersionMark = new(
+        @"-var-([a-z0-9]+)(?=[-.]|$)",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase
+        | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>
     /// Lists every file that shares an episode number or a movie identity with another.
     /// </summary>
     /// <param name="context">The session, progress and options.</param>
@@ -118,6 +140,21 @@ public static class DuplicatesScan
         {
             state.Phase = lang.T("PhaseRows");
             movies = MoviesOverHttp(client, context.Session.UserId);
+        }
+
+        // Versions kept on purpose leave before anything is counted, so no heading or "copy 1
+        // of 2" still reckons with them. Said in the log, because a row that is not there
+        // cannot say why.
+        var onPurpose = episodes
+            .GroupBy(EpisodeKey, StringComparer.Ordinal)
+            .Where(IsVersionsOnPurpose)
+            .Select(g => g.Key)
+            .ToHashSet(StringComparer.Ordinal);
+        if (onPurpose.Count > 0)
+        {
+            episodes = episodes.Where(e => !onPurpose.Contains(EpisodeKey(e))).ToList();
+            Log.Info(onPurpose.Count.ToString(CultureInfo.InvariantCulture)
+                     + " episode number(s) left out of the duplicates: versions kept on purpose (-var-)");
         }
 
         // Derived, never taken on trust from whichever stage answered. The PowerShell
@@ -759,6 +796,34 @@ public static class DuplicatesScan
 
     private static string EpisodeKey(DupEpisode e)
         => e.SeriesKey + "|" + e.SeasonNumber + "|" + e.EpisodeNumber;
+
+    /// <summary>
+    /// Whether every file of a number carries the <c>-var-</c> mark, each a different one.
+    /// </summary>
+    /// <param name="files">The files of one episode number.</param>
+    /// <returns>True for versions kept on purpose.</returns>
+    /// <remarks>
+    /// EVERY file, not any: a third, unmarked file next to var-A and var-B is a copy of one of
+    /// them, and the number has to stay in the tab for it. And DIFFERENT marks: two files both
+    /// called var-A are two copies of the same version.
+    /// </remarks>
+    private static bool IsVersionsOnPurpose(IEnumerable<DupEpisode> files)
+    {
+        var marks = new List<string>();
+        foreach (var file in files)
+        {
+            var leaf = (file.Path ?? string.Empty).Split('/', '\\').LastOrDefault() ?? string.Empty;
+            var m = VersionMark.Match(leaf);
+            if (!m.Success)
+            {
+                return false;
+            }
+
+            marks.Add(m.Groups[1].Value.ToUpperInvariant());
+        }
+
+        return marks.Count > 1 && marks.Distinct(StringComparer.Ordinal).Count() == marks.Count;
+    }
 
     private static string Number(int? value)
         => value.HasValue ? value.Value.ToString("d2", CultureInfo.InvariantCulture) : "??";

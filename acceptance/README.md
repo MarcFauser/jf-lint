@@ -166,6 +166,16 @@ says something next to the first.
 The expected rows are the library as it stood on 2026-09-27; renaming one of those folders
 turns a line red for a reason that has nothing to do with the scan.
 
+## `probe-dup-var.ps1` — versions kept on purpose leave "Duplicate episodes"
+
+Two parts. The rule on invented files, through reflection on the shipped build: var-A with var-B
+is on purpose; var-A with an unmarked file, var-A twice, or a lone var file are not; the mark is
+case-insensitive, and a word like `various` is no mark. Then the scan against the real server from
+the command line: no row whose file carries a `-var-` mark, while Buck Rogers (alternate cut, not
+covered by this rule yet) and Knight Rider (REMUX against x264, real copies) keep their 8 and 6
+rows. On 3.1.7 the tab held 50 `-var-` rows. The expected counts are the library as it stood on
+2026-09-27.
+
 ## `probe-global-search.ps1` — one search over every tab
 
 Types four needles into the global box and checks three things: how long a pass takes, that
