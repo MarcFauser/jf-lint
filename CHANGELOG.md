@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [4.0.2](#402---2026-09-28) - 2026-09-28
 - [4.0.1](#401---2026-09-28) - 2026-09-28
 - [4.0.0](#400---2026-09-28) - 2026-09-28
 - [3.2.1](#321---2026-09-28) - 2026-09-28
@@ -40,6 +41,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [4.0.2] - 2026-09-28
+
+### Changed
+
+- **`probe-subs-video.ps1` compares the scan with an independent walk run in the same pass,
+  not with a list of names.** The list went stale three times in one day while the library was
+  cleaned up - 20 files, then 19, then none after the last renames and Doctor Who S03's
+  `Subs\` was flattened. `measure-subs-attach.ps1` gained `-OutJson` for it and now runs a
+  folder without a video through the same pairing and matching as the scan, instead of only
+  counting it. When both groups are empty the probe says that the agreement proves nothing and
+  points at part 4, the folder built with one file per branch. Nothing that runs has changed.
 
 ## [4.0.1] - 2026-09-28
 

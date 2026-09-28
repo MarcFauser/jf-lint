@@ -3,7 +3,13 @@
     Independent measurement of what a subtitle scan "like Jellyfin 12.1" would report.
     Own walk (Get-ChildItem), own video matching, own VobSub pairing - only the roots come from
     jf-lint's config. Read-only.
+
+    -OutJson writes the two lists the scan must agree with, as full paths: the subtitles no
+    video takes (unattached) and the .idx files whose name and header disagree (language).
+    probe-subs-video.ps1 uses it, so the probe compares two implementations instead of a list
+    of names that goes stale with every fix in the library.
 #>
+param([string]$OutJson)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 [System.Threading.Thread]::CurrentThread.CurrentCulture = [System.Globalization.CultureInfo]::InvariantCulture
@@ -78,7 +84,7 @@ function Get-Header([string]$path) {
 }
 
 $stats = [ordered]@{ subs = 0; inSubFolder = 0; noVideoFolder = 0; subPaired = 0; idxNoSub = 0; noVideoMatch = 0; attached = 0; attachedIdx = 0; langOk = 0; langMissing = 0; langMismatch = 0; noHeader = 0; multiMatch = 0; deutschPart = 0 }
-$lists = @{ noVideoFolder = [System.Collections.Generic.List[string]]::new(); idxNoSub = [System.Collections.Generic.List[string]]::new(); noVideoMatch = [System.Collections.Generic.List[string]]::new(); langMissing = [System.Collections.Generic.List[string]]::new(); langMismatch = [System.Collections.Generic.List[string]]::new(); multiMatch = [System.Collections.Generic.List[string]]::new() }
+$lists = @{ noVideoFolder = [System.Collections.Generic.List[string]]::new(); idxNoSub = [System.Collections.Generic.List[string]]::new(); noVideoMatch = [System.Collections.Generic.List[string]]::new(); langMissing = [System.Collections.Generic.List[string]]::new(); langMismatch = [System.Collections.Generic.List[string]]::new(); multiMatch = [System.Collections.Generic.List[string]]::new(); unattached = [System.Collections.Generic.List[string]]::new(); language = [System.Collections.Generic.List[string]]::new() }
 $extCount = @{}
 
 foreach ($g in ($all | Group-Object Dir)) {
@@ -91,20 +97,21 @@ foreach ($g in ($all | Group-Object Dir)) {
     if ($subFolders -contains $leaf.ToLowerInvariant()) { $stats.inSubFolder += $subsHere.Count; continue }
     $videos = @($files | Where-Object { $videoExt -contains $_.Ext } | ForEach-Object { [System.IO.Path]::GetFileNameWithoutExtension($_.Name) })
     if ($videos.Count -eq 0) {
+        # counted, and then run through the same pairing and matching: every file here ends
+        # up unattached (no video to match), exactly as in the scan
         $stats.noVideoFolder += $subsHere.Count
         $lists.noVideoFolder.Add($g.Name + '  (' + $subsHere.Count + ')')
-        continue
     }
     $idxKeys = @($subsHere | Where-Object Ext -eq '.idx' | ForEach-Object { [System.IO.Path]::GetFileNameWithoutExtension($_.Name) })
     $subKeys = @($subsHere | Where-Object Ext -eq '.sub' | ForEach-Object { [System.IO.Path]::GetFileNameWithoutExtension($_.Name) })
     foreach ($s in $subsHere) {
         $base = [System.IO.Path]::GetFileNameWithoutExtension($s.Name)
         if ($s.Ext -eq '.sub' -and ($idxKeys -ccontains $base)) { $stats.subPaired++; continue }
-        if ($s.Ext -eq '.idx' -and -not ($subKeys -ccontains $base)) { $stats.idxNoSub++; $lists.idxNoSub.Add($s.Full); continue }
+        if ($s.Ext -eq '.idx' -and -not ($subKeys -ccontains $base)) { $stats.idxNoSub++; $lists.idxNoSub.Add($s.Full); $lists.unattached.Add($s.Full); continue }
         $match = @($videos | Where-Object {
             $base.Length -ge $_.Length -and $base.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) -and ($base.Length -eq $_.Length -or $base[$_.Length] -eq '.')
         } | Sort-Object Length -Descending)
-        if ($match.Count -eq 0) { $stats.noVideoMatch++; $lists.noVideoMatch.Add($s.Full); continue }
+        if ($match.Count -eq 0) { $stats.noVideoMatch++; $lists.noVideoMatch.Add($s.Full); $lists.unattached.Add($s.Full); continue }
         $stats.attached++
         if ($match.Count -gt 1) { $stats.multiMatch++; $lists.multiMatch.Add($s.Full + '  <- ' + ($match -join ' | ')) }
         $remainder = $base.Substring($match[0].Length)
@@ -114,8 +121,8 @@ foreach ($g in ($all | Group-Object Dir)) {
         $h = Get-Header $s.Full
         if (-not $h -or -not $map.ContainsKey($h)) { $stats.noHeader++; continue }
         $n = Get-NameLanguage $remainder
-        if (-not $n) { $stats.langMissing++; $lists.langMissing.Add($s.Full + '  [header ' + $h + ']') }
-        elseif ($map[$n] -ne $map[$h]) { $stats.langMismatch++; $lists.langMismatch.Add($s.Full + '  [header ' + $h + ', name ' + $n + ']') }
+        if (-not $n) { $stats.langMissing++; $lists.langMissing.Add($s.Full + '  [header ' + $h + ']'); $lists.language.Add($s.Full) }
+        elseif ($map[$n] -ne $map[$h]) { $stats.langMismatch++; $lists.langMismatch.Add($s.Full + '  [header ' + $h + ', name ' + $n + ']'); $lists.language.Add($s.Full) }
         else { $stats.langOk++ }
     }
 }
@@ -127,4 +134,9 @@ foreach ($k in 'idxNoSub','noVideoMatch','langMissing','langMismatch','multiMatc
     ''
     "--- $k ($($lists[$k].Count))"
     $lists[$k] | Sort-Object | Select-Object -First 40
+}
+
+if ($OutJson) {
+    $doc = [ordered]@{ unattached = @($lists.unattached | Sort-Object); language = @($lists.language | Sort-Object); filesWalked = @($all).Count }
+    [System.IO.File]::WriteAllText($OutJson, (ConvertTo-Json -InputObject $doc -Depth 3), [System.Text.UTF8Encoding]::new($false))
 }

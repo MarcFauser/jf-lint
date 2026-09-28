@@ -3,18 +3,20 @@
     Does "Subtitles" find a subtitle's video the way Jellyfin 12.1 does, and read its language
     only from what follows the video's name?
 
-    Three parts:
+    Four parts:
       1. the language rule on invented remainders, through reflection on the shipped build:
          the flags "forced", "foreign", "default" (contained, any case) and "cc", "hi", "sdh"
          (equal) are skipped, the first language from the end wins, titles are walked through,
          and "hi" is Hindi only until another language follows
       2. the video rule on invented names: the subtitle's name starts with the video's name and
          a dot or nothing follows - a hyphen does not count, nor does a longer episode number
-      3. the scan against the real disk, from the command line: the group "attaches to no video"
-         holds exactly the files an independent PowerShell walk found on 2026-09-28
-         (acceptance\measure-subs-attach.ps1), compared by name, not by count - 20 then, 19 after
-         the renames below; the language group held Dumbo and Buddy haut den Lukas, whose names
-         ended with the video's name, and is empty since their subtitles were renamed
+      3. the scan against the real disk, from the command line: both groups hold exactly the
+         files an independent PowerShell walk finds in the same run (measure-subs-attach.ps1,
+         own walk, own matching, own pairing), compared by full path. Until 4.0.2 this part
+         compared against a fixed list of names, which the cleanup of the same day made stale
+         three times: 20 files, then 19, then none
+      4. a folder built in tmp\ with one file per branch, handed to the folder check - the part
+         that still says something when the library holds no finding at all
     On 3.2.1 part 3 was red: the group did not exist, and the language group held 17 rows, 15 of
     them files that belong to no video. Parts 1 and 2 cannot run on 3.2.1 - the language rule
     took a whole name then, and the video rule did not exist.
@@ -103,52 +105,36 @@ else
     }
 }
 
-# ---- part 3: the real disk
-$expectedUnattached = @(
-    'moviestars-butrh-ger-sub.srt'
-    'tearsofsteel_4k-de.srt'
-    'Avatar.2009.EXTENDED.CUT.German.forced.Subtitle.1080p.ass'
-    'Untertitel_12_German_exp.idx'
-    'Untertitel_12_German_FORCED_exp.idx'
-    'Untertitel_8_English_exp.idx'
-    'Untertitel_8_English_FORCED_exp.idx'
-    'encounters-gaweinal_1080p_ger_forced.idx'
-    'encounters-gaweinal_1080p_ger.idx'
-    'spy-sharknado.2013.ext-1080p-forced.idx'
-    'spy-sharknado3.ext.2015-1080p-forced.idx'
-    'spy-sharknado4.ext.2016-1080p-forced.idx'
-    'spy-sharknado5.ext.2017-1080p-forced.idx'
-    'spy-sharknado6.ext.2018-1080p-forced.idx'
-    'zurueck.in.die.vergangenheit.s01e06.german.dl.fs.1080p.bluray.x264-excited-forced.idx'
-    'zurueck.in.die.vergangenheit.s05e01e02.german.dl.fs.1080p.bluray.x264-excited-forced.idx'
-    'om-om-battle.of.the.damned.1080p.subs.idx'
-    'The Secret Path (1999) ¦ A Moving Story of Friendship and Transformation 🌾 ¦ Full Movie (English_ASR).srt'
-    'doctor.who.s03e00.german.dl.1080p.bluray.x264-excited.sub'
-)
-# Empty since the user had Dumbo's and Buddy's subtitles renamed on 2026-09-28 (d-dumbo-1080p.de.idx,
-# ...CONTRiBUTiON.de.idx and .de.forced.idx) - which also took Buddy's -forced.idx out of the list above.
-$expectedLanguage = [string[]]@()
+# ---- part 3: the real disk, against an independent walk run now - not against a list of
+# names, which went stale three times on 2026-09-28 alone as the library was cleaned up
+$measured = Join-Path $root 'tmp\probe-subs-video.measure.json'
+if (Test-Path -LiteralPath $measured) { Remove-Item -LiteralPath $measured }
+$null = pwsh -NoProfile -File (Join-Path $PSScriptRoot 'measure-subs-attach.ps1') -OutJson $measured
+$m = [System.IO.File]::ReadAllText($measured) | ConvertFrom-Json
 
 $out = Join-Path $root 'tmp\probe-subs-video.rows.json'
 if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out }
 $null = & $exe --scan subtitles --lang en --out $out | Out-String
 $all = @([System.IO.File]::ReadAllText($out) | ConvertFrom-Json | Where-Object { -not $_.IsPlaceholder })
-function Leaf($row) { ($row.JellyfinFolder -split '[\\/]')[-1] }
-function Compare-Names([string]$label, [object[]]$rows, [string[]]$want)
+function Compare-Paths([string]$label, [object[]]$rows, [string[]]$want)
 {
-    $got = @($rows | ForEach-Object { Leaf $_ })
+    $got = @($rows | ForEach-Object { $_.JellyfinFolder })
     $missing = @($want | Where-Object { $got -cnotcontains $_ })
     $extra = @($got | Where-Object { $want -cnotcontains $_ })
-    '  {0,-34} {1,3} rows, expected {2,3}: {3}' -f $label, $got.Count, $want.Count, $(if ($missing.Count -eq 0 -and $extra.Count -eq 0 -and $got.Count -eq $want.Count) { 'OK' } else { '!! NO' })
-    foreach ($m in $missing) { '      missing: ' + $m }
-    foreach ($e in $extra) { '      extra  : ' + $e }
+    '  {0,-34} scan {1,3}, walk {2,3}: {3}' -f $label, $got.Count, $want.Count, $(if ($missing.Count -eq 0 -and $extra.Count -eq 0 -and $got.Count -eq $want.Count) { 'OK' } else { '!! NO' })
+    foreach ($x in $missing) { '      only in the walk: ' + $x }
+    foreach ($x in $extra) { '      only in the scan: ' + $x }
 }
 $unattached = @($all | Where-Object { $_.Group -like '*attaches to no video*' })
 $language = @($all | Where-Object { $_.Group -like '*different languages*' })
-'  --- part 3, the real disk'
-Compare-Names 'attaches to no video, by name' $unattached $expectedUnattached
-Compare-Names 'language, by name' $language $expectedLanguage
-$unattached | Group-Object Finding | ForEach-Object { '    {0,4}  {1}' -f $_.Count, $_.Name }
+'  --- part 3, the real disk: the scan against an independent walk over {0:N0} files' -f $m.filesWalked
+Compare-Paths 'attaches to no video, by path' $unattached @($m.unattached)
+Compare-Paths 'language, by path' $language @($m.language)
+if ($unattached.Count + $language.Count -eq 0)
+{
+    '    (both empty: an agreement over nothing proves nothing about the scan - part 4 is the part'
+    '     that shows it can list each kind of file)'
+}
 
 # ---- part 4: a folder built for it, because the disk has no case of every branch - on
 # 2026-09-28 not one .idx lacked its .sub, so "left out" could only ever have stayed silent.
