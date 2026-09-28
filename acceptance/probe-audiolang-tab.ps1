@@ -133,17 +133,22 @@ $sb = {
     $tTrack = $asm.GetType('JfLint.Scans.AudioTrack', $true)
     $tItem = $asm.GetType('JfLint.Scans.AudioItem', $true)
     $tFetch = $asm.GetType('JfLint.Scans.AudioFetch', $true)
-    $items = [Activator]::CreateInstance([System.Collections.Generic.List`1].MakeGenericType($tItem))
-    foreach ($spec in @(@('probe-a', @('deu')), @('probe-b', @('eng')), @('probe-e', @()))) {
-        $tracks = [Activator]::CreateInstance([System.Collections.Generic.List`1].MakeGenericType($tTrack))
-        $langs = [object[]]$spec[1]
-        for ($i = 0; $i -lt $langs.Count; $i++) { $tracks.Add([Activator]::CreateInstance($tTrack, [object[]]@($i, $langs[$i], 'ac3', $null, '5.1', 6))) }
-        # Every concatenation in brackets: the comma binds tighter than "+" (powershell-traps, 15).
-        $items.Add([Activator]::CreateInstance($tItem, [object[]]@($spec[0], ('Probe ' + $spec[0]), ('/probe/' + $spec[0] + '.mkv'), $tracks)))
+    # $filteredFor: the language the made-up fetch claims the server already filtered for, or $null
+    # for one that holds every file.
+    function New-PlantedFetch($filteredFor) {
+        $items = [Activator]::CreateInstance([System.Collections.Generic.List`1].MakeGenericType($tItem))
+        foreach ($spec in @(@('probe-a', @('deu')), @('probe-b', @('eng')), @('probe-e', @()))) {
+            $tracks = [Activator]::CreateInstance([System.Collections.Generic.List`1].MakeGenericType($tTrack))
+            $langs = [object[]]$spec[1]
+            for ($i = 0; $i -lt $langs.Count; $i++) { $tracks.Add([Activator]::CreateInstance($tTrack, [object[]]@($i, $langs[$i], 'ac3', $null, '5.1', 6))) }
+            # Every concatenation in brackets: the comma binds tighter than "+" (powershell-traps, 15).
+            $items.Add([Activator]::CreateInstance($tItem, [object[]]@($spec[0], ('Probe ' + $spec[0]), ('/probe/' + $spec[0] + '.mkv'), 1, $tracks)))
+        }
+        [Activator]::CreateInstance($tFetch, [object[]]@($items, [System.Collections.Generic.List[JfLint.ScanFallback]]::new(), $filteredFor))
     }
-    $fetch = [Activator]::CreateInstance($tFetch, [object[]]@($items, [System.Collections.Generic.List[JfLint.ScanFallback]]::new()))
     $cache = Field $window '_audioCache'
-    $cache.GetType().GetProperty('Last', [System.Reflection.BindingFlags]'NonPublic,Instance').SetValue($cache, $fetch)
+    $lastProperty = $cache.GetType().GetProperty('Last', [System.Reflection.BindingFlags]'NonPublic,Instance')
+    $lastProperty.SetValue($cache, (New-PlantedFetch $null))
 
     $picker.SelectedItem = @($picker.ItemsSource | Where-Object Code -eq 'en')[0]
     $out.EnSeconds = WaitIdle 30
@@ -177,6 +182,16 @@ $sb = {
     $out.PendingAfterEnd = $regroup.Contains($key)
     $null = WaitIdle 30
     $out.CarriedRows = (@(Prop $page 'Rows' | Where-Object { -not $_.IsPlaceholder } | ForEach-Object { '{0}:{1}' -f $_.ItemId, $_.Rank }) | Sort-Object) -join ' '
+
+    # --- 6. a fetch the server filtered for German must not be regrouped under French ---------
+    # It lacks every file with a German track, so French has to be asked for afresh: the probe
+    # rows must be gone, whatever the plugin or the "not measured" line says instead.
+    $lastProperty.SetValue($cache, (New-PlantedFetch 'de'))
+    $picker.SelectedItem = @($picker.ItemsSource | Where-Object Code -eq 'fr')[0]
+    $out.FrSeconds = WaitIdle 60
+    $out.FrProbeRows = @(Prop $page 'Rows' | Where-Object { "$($_.ItemId)".StartsWith('probe-') }).Count
+    $out.FrHasRun = [bool](Prop $page 'HasRun')
+    $out.FrRows = @(Prop $page 'Rows' | Where-Object { -not $_.IsPlaceholder }).Count
 
     $out.NoLanguageText = $lang.T('TabAudioLangNoLanguage')
     $out.NeedsButtonHead = ($lang.T('TabAudioLangNeedsButton', '\u0001') -split [regex]::Escape('\u0001'))[0]
@@ -238,6 +253,9 @@ Check 'an explicit none is stored as empty, so it beats the config' ($r.StateAft
 Check 'a pick while the check runs is held back' $r.PendingWhileRunning "$($r.PendingWhileRunning)"
 Check 'and started when the run ends' ($r.RegroupStartedAtEnd -and -not $r.PendingAfterEnd) "started=$($r.RegroupStartedAtEnd) pending=$($r.PendingAfterEnd)"
 Check 'grouping by the language picked during the run' ($r.CarriedRows -eq 'probe-a:0 probe-e:2') "'$($r.CarriedRows)'"
+''
+Check 'a fetch filtered for German is not regrouped under French' ($r.FrProbeRows -eq 0) "$($r.FrProbeRows) probe row(s)"
+'  French instead: {0}' -f $(if ($r.FrHasRun) { '{0} rows in {1:N1} s' -f $r.FrRows, $r.FrSeconds } else { 'not measured' })
 
 ''
 if ($fail -eq 0) { '  PASSED' } else { '  {0} CHECK(S) FAILED' -f $fail; exit 1 }

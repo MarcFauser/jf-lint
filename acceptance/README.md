@@ -199,21 +199,28 @@ empty, part 3 agrees over nothing and says so; part 4 is then the part that carr
 
 ## `check-audiolang.ps1` and `probe-audiolang-tab.ps1` — "Audio language"
 
-The check has four parts. The language rules on fixed vectors: which setting names which
+The check has five parts. The language rules on fixed vectors: which setting names which
 language (`de`, `DE`, `deu`, `ger` all name German), which track tags count for it (a region
 such as `de-DE` too), and which say nothing (none, blank, `und`). The grouping through the
 shipped `Run`, with a made-up fetch injected as the cache so every answer is known beforehand -
-two languages over nine invented files, and once with two groups left empty. Stage 1 without
+two languages over ten invented files (one of them never read, with its own sentence), once with
+two groups left empty, and a fetch the server already filtered for German, which may be
+regrouped under German only. Stage 1 without
 the button, which must either answer from the plugin or say why it did not, never bind a zero,
 and where it answers, agree with stage 3 by id. And stage 3 against a computation that shares no
 code with the scan: its own request, its own stream filter, its own reading of the rule - which
-is what catches an adapter that drops tracks, and section 2 cannot. Two HTTP fetches of every
+is what catches an adapter that drops tracks, and section 2 cannot. And the plugin's language
+filter (`AudioStreamsDB?withoutLanguage`, JFLint 12.41) against the rule over the whole library:
+the route unfiltered with the rule applied here, against the route filtered, for `de`, `en` and
+`German`, plus `xx`, which must be refused with 400 rather than answered with an empty list. That
+is the one part of the rule that lives twice, on the server and here. Two HTTP fetches of every
 track, about five minutes altogether.
 
 The probe drives the window: the picker, the tab left unrun with its reason when no language is
 picked or the plugin sends no tracks, a regroup from a planted fetch the server cannot have
-produced (rows from it prove the cache was read, not the server), "none" putting it back, and a
-pick made while the check runs being carried to its end. Broken once on purpose - the carry-over
+produced (rows from it prove the cache was read, not the server), "none" putting it back, a pick
+made while the check runs being carried to its end, and a fetch filtered for German not being
+regrouped under French. Broken once on purpose - the carry-over
 disabled - it went red on exactly that. Its first run also found a fault outside the tab: a tab
 that had never been filled showed "(0)" in its header.
 

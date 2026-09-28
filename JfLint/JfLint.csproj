@@ -19,7 +19,7 @@
          nothing that runs, minor for a new ability, major for a broken interface. No tags.
          Collecting work under [Unreleased] meant the title bar said 2.1.0 over five days of
          new tabs and groups. -->
-    <Version>5.0.0</Version>
+    <Version>5.1.0</Version>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- Off. It was load-bearing while the Add-Type route existed; it is a style choice now,

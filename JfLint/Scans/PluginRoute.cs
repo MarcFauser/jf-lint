@@ -90,6 +90,7 @@ public static class PluginRoute
     /// <param name="kind">The route's base name, without the <c>DB</c> suffix.</param>
     /// <param name="firstStage">Where to start: 1 the database route, anything else skip it.</param>
     /// <param name="fallbacks">Where to note a route that had to be given up on.</param>
+    /// <param name="query">A query string including its <c>?</c>, or empty.</param>
     /// <returns>The rows, or null when the route did not answer.</returns>
     /// <remarks>
     /// <para>
@@ -111,7 +112,7 @@ public static class PluginRoute
     /// </para>
     /// </remarks>
     public static List<T>? FetchSingle<T>(
-        JellyfinClient client, string kind, int firstStage, List<ScanFallback> fallbacks)
+        JellyfinClient client, string kind, int firstStage, List<ScanFallback> fallbacks, string query = "")
     {
         if (firstStage >= 2)
         {
@@ -121,7 +122,7 @@ public static class PluginRoute
 
         try
         {
-            return client.GetJson<List<T>>("/JFLint/" + kind + "DB");
+            return client.GetJson<List<T>>("/JFLint/" + kind + "DB" + query);
         }
         catch (HttpRequestException ex)
         {

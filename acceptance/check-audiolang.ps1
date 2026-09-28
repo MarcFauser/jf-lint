@@ -3,19 +3,24 @@
     "Audio language" (5.0.0 / 2026-09-28): movies and episodes without an audio track in the
     language picked in the tab.
 
-    Three checks, each able to fail on its own:
+    Five checks, each able to fail on its own:
       1. the language rules - which setting names which language, which track tags count for it,
          which say nothing - against fixed vectors;
       2. the grouping, through the shipped Run with a made-up fetch injected as the cache, so
          every case is one whose answer is known: a match anywhere keeps a file out, an unnamed
-         or "und" track puts it in the middle group, no track at all in the last, a virtual
-         entry nowhere - for two languages, and once with two groups left empty;
+         or "und" track puts it in the middle group, no track at all in the last - with its own
+         sentence for a file that has no stream of any kind - a virtual entry nowhere; for two
+         languages, once with two groups left empty, and with a fetch the server already
+         filtered, which may be regrouped under its own language only (5.1.0);
       3. the live stages: stage 1 without the button must either answer from the plugin or say
          why it did not - never bind a zero - and where it answers, it must agree with stage 3
-         (HTTP) on every item both returned, by id.
+         (HTTP) on every item both returned, by id;
+      4. stage 3 against an independent computation over the same request;
+      5. the plugin's language filter (AudioStreamsDB?withoutLanguage, JFLint 12.41) against the
+         rule over the whole library - the one part of the rule that lives twice.
 
-    Read-only: queries only, no writes. Section 3 fetches every track over HTTP, about two
-    minutes.
+    Read-only: queries only, no writes. Sections 3 and 4 fetch every track over HTTP, about two
+    and a half minutes each.
 #>
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -66,41 +71,55 @@ $sb = {
         $tItem = $asm.GetType('JfLint.Scans.AudioItem', $true)
         $tFetch = $asm.GetType('JfLint.Scans.AudioFetch', $true)
         function New-List($type) { , [Activator]::CreateInstance([System.Collections.Generic.List`1].MakeGenericType($type)) }
-        function New-AudioItem([string]$id, [string]$path, [object[]]$langs) {
+        function New-AudioItem([string]$id, [string]$path, [int]$streams, [object[]]$langs) {
             $tracks = New-List $tTrack
             for ($i = 0; $i -lt $langs.Count; $i++) {
                 $tracks.Add([Activator]::CreateInstance($tTrack, [object[]]@($i, $langs[$i], 'ac3', $null, '5.1', 6)))
             }
             # The concatenation in brackets: the comma binds tighter than "+" (powershell-traps, 15).
-            [Activator]::CreateInstance($tItem, [object[]]@($id, ('Label ' + $id), $path, $tracks))
+            [Activator]::CreateInstance($tItem, [object[]]@($id, ('Label ' + $id), $path, $streams, $tracks))
         }
+        # path, stream count, track languages. E has a video stream and no audio; N has no stream
+        # at all, which is a file Jellyfin never read - same group, different sentence.
         $cases = [ordered]@{
-            A = @('/x/a.mkv', @('deu'))
-            B = @('/x/b.mkv', @('eng', 'jpn'))
-            C = @('/x/c.mkv', @('eng', 'und'))
-            D = @('/x/d.mkv', @(, $null))
-            E = @('/x/e.mkv', @())
-            F = @('/x/f.mkv', @('de'))
-            G = @('/x/g.mkv', @('ger', 'eng'))
-            H = @('', @('eng'))
-            I = @('/x/i.mkv', @('eng', 'de-DE'))
+            A = @('/x/a.mkv', 2, @('deu'))
+            B = @('/x/b.mkv', 3, @('eng', 'jpn'))
+            C = @('/x/c.mkv', 3, @('eng', 'und'))
+            D = @('/x/d.mkv', 2, @(, $null))
+            E = @('/x/e.mkv', 1, @())
+            F = @('/x/f.mkv', 2, @('de'))
+            G = @('/x/g.mkv', 3, @('ger', 'eng'))
+            H = @('', 0, @('eng'))
+            I = @('/x/i.mkv', 3, @('eng', 'de-DE'))
+            N = @('/x/n.mkv', 0, @())
         }
-        function Invoke-Regroup([string]$language, [string[]]$ids) {
+        # $filteredFor is the language the made-up fetch claims the SERVER already filtered for,
+        # or '' for a fetch holding every file.
+        function Invoke-Regroup([string]$runName, [string]$language, [string[]]$ids, [string]$filteredFor) {
             $items = New-List $tItem
-            foreach ($id in $ids) { $items.Add((New-AudioItem $id $cases[$id][0] ([object[]]$cases[$id][1]))) }
-            $fetch = [Activator]::CreateInstance($tFetch, [object[]]@($items, [System.Collections.Generic.List[JfLint.ScanFallback]]::new()))
+            foreach ($id in $ids) { $items.Add((New-AudioItem $id $cases[$id][0] $cases[$id][1] ([object[]]$cases[$id][2]))) }
+            $filter = if ($filteredFor) { $filteredFor } else { $null }
+            $fetch = [Activator]::CreateInstance($tFetch, [object[]]@($items, [System.Collections.Generic.List[JfLint.ScanFallback]]::new(), $filter))
             $cache = [JfLint.Scans.AudioTrackCache]::new()
             $cache.GetType().GetProperty('Last', [System.Reflection.BindingFlags]'NonPublic,Instance').SetValue($cache, $fetch)
-            $o = [JfLint.ScanOptions]@{ AudioLanguage = $language; AudioCache = $cache; RegroupOnly = $true }
+            # FirstStage 2 and no button: should the cache NOT be used, the fresh fetch cannot reach
+            # the plugin or HTTP and ends in "not measured" - which is what the filtered case wants.
+            $o = [JfLint.ScanOptions]@{ AudioLanguage = $language; AudioCache = $cache; RegroupOnly = $true; FirstStage = 2 }
             $st = [JfLint.ScanState]::new()
-            foreach ($r in @($s.Run('audiolang', $st, $o))) {
-                [pscustomobject]@{ Run = $language + '/' + $ids.Count; Id = $r.ItemId; Rank = $r.Rank; Placeholder = $r.IsPlaceholder; Group = $r.Group; Total = $r.GroupTotal }
+            $got = @($s.Run('audiolang', $st, $o))
+            foreach ($r in $got) {
+                [pscustomobject]@{ Run = $runName; Id = $r.ItemId; Rank = $r.Rank; Placeholder = $r.IsPlaceholder; Group = $r.Group; Finding = $r.Finding; NotMeasured = $false }
             }
+            if ($st.NotMeasured) { [pscustomobject]@{ Run = $runName; Id = ''; Rank = -1; Placeholder = $false; Group = ''; Finding = ''; NotMeasured = $true } }
         }
         $all = [string[]]@($cases.Keys)
-        Invoke-Regroup 'de' $all
-        Invoke-Regroup 'en' $all
-        Invoke-Regroup 'de' ([string[]]@('A', 'B'))
+        Invoke-Regroup 'de/10' 'de' $all ''
+        Invoke-Regroup 'en/10' 'en' $all ''
+        Invoke-Regroup 'de/2' 'de' ([string[]]@('A', 'B')) ''
+        Invoke-Regroup 'de/filtered de' 'de' ([string[]]@('A', 'B')) 'de'
+        Invoke-Regroup 'en/filtered de' 'en' ([string[]]@('A', 'B')) 'de'
+        # The two sentences of the last group, carried in the Id and Finding slots of one row.
+        [pscustomobject]@{ Run = 'texts'; Id = $s.Lang.T('TabAudioLangNoTracks'); Rank = 0; Placeholder = $false; Group = ''; Finding = $s.Lang.T('TabAudioLangNoStreams'); NotMeasured = $false }
         return
     }
 
@@ -161,17 +180,26 @@ if ($got.Count -ne $expect.Count) { '  !! {0} answers for {1} expectations' -f $
 # ------------------------------------------------------------------ 2. the grouping
 '--- 2. the grouping, through Run with an injected fetch ---'
 # id -> rank; an id not listed must not appear at all. H is a virtual entry and appears nowhere.
+# The two "filtered" runs hand over a fetch the server already filtered for German: under German
+# it is regrouped (A has a German track, so the plugin should not have sent it - it is logged and
+# left out), under English it must NOT be - it lacks every file with a German track - and with
+# neither plugin nor HTTP in reach the run ends in "not measured".
 $runs = [ordered]@{
-    'de/9' = @{ Ranks = @{ B = 0; C = 1; D = 1; E = 2 }; Placeholders = 0; FirstGroup = 'No German audio track (1)' }
-    'en/9' = @{ Ranks = @{ A = 0; F = 0; D = 1; E = 2 }; Placeholders = 0; FirstGroup = 'No English audio track (2)' }
-    'de/2' = @{ Ranks = @{ B = 0 }; Placeholders = 2; FirstGroup = 'No German audio track (1)' }
+    'de/10' = @{ Ranks = @{ B = 0; C = 1; D = 1; E = 2; N = 2 }; Placeholders = 0; FirstGroup = 'No German audio track (1)'; NotMeasured = $false }
+    'en/10' = @{ Ranks = @{ A = 0; F = 0; D = 1; E = 2; N = 2 }; Placeholders = 0; FirstGroup = 'No English audio track (2)'; NotMeasured = $false }
+    'de/2' = @{ Ranks = @{ B = 0 }; Placeholders = 2; FirstGroup = 'No German audio track (1)'; NotMeasured = $false }
+    'de/filtered de' = @{ Ranks = @{ B = 0 }; Placeholders = 2; FirstGroup = 'No German audio track (1)'; NotMeasured = $false }
+    'en/filtered de' = @{ Ranks = @{}; Placeholders = 0; FirstGroup = '<none>'; NotMeasured = $true }
 }
 $syn = @(Invoke-Sta 'synthetic' 1 $false)
 foreach ($run in $runs.Keys) {
-    $mine = @($syn | Where-Object Run -eq $run)
+    $all = @($syn | Where-Object Run -eq $run)
+    $mine = @($all | Where-Object { -not $_.NotMeasured })
     $real = @($mine | Where-Object { -not $_.Placeholder })
     $want = $runs[$run]
     $bad = @()
+    $skipped = @($all | Where-Object NotMeasured).Count -gt 0
+    if ($skipped -ne $want.NotMeasured) { $bad += "not measured: $skipped, want $($want.NotMeasured)" }
     foreach ($id in $want.Ranks.Keys) {
         $row = @($real | Where-Object Id -eq $id)
         if ($row.Count -ne 1) { $bad += "$id appears $($row.Count)x" }
@@ -184,8 +212,16 @@ foreach ($run in $runs.Keys) {
     $firstGroup = if ($first.Count -gt 0) { $first[0].Group } else { '<none>' }
     if ($firstGroup -cne $want.FirstGroup) { $bad += "first heading '$firstGroup', want '$($want.FirstGroup)'" }
     if ($bad.Count -gt 0) { $fail++ }
-    '  {0,-5} {1} row(s), {2} placeholder(s), "{3}"   {4}' -f $run, $real.Count, $ph, $firstGroup, $(if ($bad.Count -eq 0) { 'OK' } else { '!! ' + ($bad -join '; ') })
+    '  {0,-15} {1} row(s), {2} placeholder(s), "{3}"{4}   {5}' -f $run, $real.Count, $ph, $firstGroup, $(if ($skipped) { ', not measured' } else { '' }),
+        $(if ($bad.Count -eq 0) { 'OK' } else { '!! ' + ($bad -join '; ') })
 }
+# The last group says which of its two things a file is: E was read and has no audio, N was never read.
+$texts = @($syn | Where-Object Run -eq 'texts')[0]
+$e = @($syn | Where-Object { $_.Run -eq 'de/10' -and $_.Id -eq 'E' })
+$n = @($syn | Where-Object { $_.Run -eq 'de/10' -and $_.Id -eq 'N' })
+$textsOk = $e.Count -eq 1 -and $n.Count -eq 1 -and $e[0].Finding -ceq $texts.Id -and $n[0].Finding -ceq $texts.Finding -and $texts.Id -cne $texts.Finding
+if (-not $textsOk) { $fail++ }
+'  last group: read, no audio "{0}"; never read "{1}"   {2}' -f $(if ($e) { $e[0].Finding } else { '<none>' }), $(if ($n) { $n[0].Finding } else { '<none>' }), $(if ($textsOk) { 'OK' } else { '!!' })
 if ($syn.Count -eq 0) { '  !! the synthetic runs returned nothing'; $fail++ }
 ''
 
@@ -195,7 +231,7 @@ $s1 = @(Invoke-Sta 'live' 1 $false)[-1]
 if ($s1.NotMeasured) {
     '  stage 1: measured nothing, 0 rows bound - "{0}"' -f $s1.NotMeasured
     if (@($s1.Rows).Count -ne 0) { '  !! and yet {0} rows came back' -f @($s1.Rows).Count; $fail++ }
-    '  (the plugin does not send AudioStreams yet, so there is nothing to compare stage 3 with)'
+    '  (the plugin on this server has no usable AudioStreamsDB, so there is nothing to compare stage 3 with)'
 } else {
     '  stage 1: {0} rows from the plugin route{1}' -f @($s1.Rows).Count, $(if ($s1.Fallbacks) { ' - fallbacks: ' + $s1.Fallbacks } else { '' })
 }
@@ -270,6 +306,46 @@ $rankDiff = @($expected.Keys | Where-Object { $got3.ContainsKey($_) -and $got3[$
     $(if ($expected.Count -gt 0 -and $missing.Count + $extra.Count + $rankDiff.Count -eq 0) { 'OK' } else { '!!' })
 foreach ($id in @($missing + $extra + $rankDiff | Select-Object -First 5)) { '    !! {0}: expected {1}, stage 3 {2}' -f $id, $expected[$id], $got3[$id] }
 if ($expected.Count -eq 0 -or $missing.Count + $extra.Count + $rankDiff.Count -gt 0) { $fail++ }
+''
+
+# ------------------------------------------------------------------ 5. the plugin's filter
+# The one part of the rule that lives twice: the plugin leaves out, on the server, the files with a
+# track in the language, and this tool decides the same thing for the HTTP stage. Checked over the
+# whole library: the route unfiltered, the rule applied here, against the route filtered - for two
+# languages, the English name as a third spelling, and an unknown language, which must be refused
+# rather than answered with an empty list ("every file has a track in it").
+'--- 5. AudioStreamsDB?withoutLanguage against the rule, over the whole library ---'
+function Get-Route([string]$query) {
+    try { return @{ Status = 200; Rows = @((Invoke-WebRequest -UseBasicParsing -Headers $h -Uri ($u + '/JFLint/AudioStreamsDB' + $query)).Content | ConvertFrom-Json -AsHashtable) } }
+    catch [Microsoft.PowerShell.Commands.HttpResponseException] { return @{ Status = [int]$_.Exception.Response.StatusCode; Rows = @() } }
+}
+$unfiltered = Get-Route ''
+if ($unfiltered.Status -ne 200) {
+    '  AudioStreamsDB answers HTTP {0} - not on this server, section skipped' -f $unfiltered.Status
+} else {
+    $allRows = @($unfiltered.Rows)
+    $never = @($allRows | Where-Object { $_['StreamCount'] -eq 0 }).Count
+    '  unfiltered: {0} rows, {1} of them without any stream' -f $allRows.Count, $never
+    foreach ($case in @(@('de', @('de', 'deu', 'ger')), @('en', @('en', 'eng')), @('German', @('de', 'deu', 'ger')))) {
+        $keep = @{}
+        foreach ($row in $allRows) {
+            $hit = @(@($row['AudioStreams']) | Where-Object { $_ -and $_['Language'] -and (([string]$_['Language']).Trim() -split '[-_]')[0].ToLowerInvariant() -in $case[1] }).Count
+            if ($hit -eq 0) { $keep[[string]$row['Id']] = $true }
+        }
+        $filtered = Get-Route ('?withoutLanguage=' + [uri]::EscapeDataString($case[0]))
+        $got = @{}
+        foreach ($row in @($filtered.Rows)) { $got[[string]$row['Id']] = $true }
+        $onlyServer = @($got.Keys | Where-Object { -not $keep.ContainsKey($_) }).Count
+        $onlyRule = @($keep.Keys | Where-Object { -not $got.ContainsKey($_) }).Count
+        $ok = $filtered.Status -eq 200 -and $keep.Count -gt 0 -and $keep.Count -lt $allRows.Count -and $onlyServer + $onlyRule -eq 0
+        if (-not $ok) { $fail++ }
+        '  withoutLanguage={0,-7} HTTP {1}: server {2}, rule {3}; only server {4}, only rule {5}   {6}' -f $case[0], $filtered.Status, $got.Count, $keep.Count, $onlyServer, $onlyRule, $(if ($ok) { 'OK' } else { '!!' })
+    }
+    $unknown = Get-Route '?withoutLanguage=xx'
+    $refused = $unknown.Status -eq 400
+    if (-not $refused) { $fail++ }
+    '  withoutLanguage=xx      HTTP {0}, refused   {1}' -f $unknown.Status, $(if ($refused) { 'OK' } else { '!!' })
+}
 ''
 '--- examples from stage 3 ---'
 foreach ($rank in 0, 1, 2) {

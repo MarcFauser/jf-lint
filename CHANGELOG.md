@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [5.1.0](#510---2026-09-29) - 2026-09-29
 - [5.0.0](#500---2026-09-28) - 2026-09-28
 - [4.0.3](#403---2026-09-28) - 2026-09-28
 - [4.0.2](#402---2026-09-28) - 2026-09-28
@@ -43,6 +44,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [5.1.0] - 2026-09-29
+
+### Changed
+
+- **"Audio language" reads the plugin's new `AudioStreamsDB` (JFLint 12.41) instead of
+  `MediaInfoDB`.** `MediaInfoDB` starts from the video stream, so a file Jellyfin recorded no
+  stream for was never in its answer - on 2026-09-29 three files, exactly the ones "No audio
+  track" is for, and the group was empty on the plugin path while HTTP listed them. The new route
+  starts from the movies and episodes. It also leaves out, on the server, the files that have a
+  track in the language (`withoutLanguage`); the rule is still applied here, because the HTTP
+  stage needs it anyway, and a row the plugin kept although this tool counts it as a match is
+  logged instead of dropped quietly. A fetch the server filtered for one language is regrouped
+  only under that language; another one asks the plugin again. Against a JFLint older than 12.41
+  the route answers 404 and the tab says so, as it did before 12.39.
+- Measured on 12.41 (median of 5 after a warm-up, 2026-09-29 01:13): the route for `de` sends
+  2,314 rows, 1.2 MB in 1.7 s, against 18.9 MB in 2.0 s for `MediaInfoDB?includeAudio=true` -
+  the time goes into reading every track on the server, not into the transfer. `MediaInfoDB`
+  without the switch is back at 13.2 MB and 1.2 s, so a full sweep now fetches 14.4 MB for both
+  checks instead of 37.8 MB. Plugin against HTTP by id: 2,305 in both, 0 differing, 9 only in the
+  plugin (alternate versions, which HTTP folds away), 0 only over HTTP.
+
+### Added
+
+- **"No audio track" tells a file Jellyfin never read from one without audio**: "Jellyfin knows
+  no stream at all - the file was never read successfully". The plugin route and HTTP both say how
+  many streams a file has. On 2026-09-29 that was all three files in the group, and all three
+  are zeros throughout the start, middle and end sampled on disk (1 MB each): *Bailey* 2.9 GB,
+  *The Wolf's Call* 7.6 GB, *Numb3rs* S03E01 273 MB.
+- `check-audiolang.ps1` section 5: the plugin's language filter against the rule over the whole
+  library, for `de`, `en` and the English name `German`, plus an unknown language that must be
+  refused with 400. Section 2 gained the never-read case and a fetch filtered for one language,
+  which must be regrouped under that language only. `probe-audiolang-tab.ps1` step 6: a fetch
+  filtered for German is not regrouped under French; with that guard disabled on purpose it went
+  red on exactly that. Section 5 on 12.41: `de` 2,314 = 2,314, `en` 8,520 = 8,520, `German` the
+  same as `de`, `xx` refused with 400.
 
 ## [5.0.0] - 2026-09-28
 

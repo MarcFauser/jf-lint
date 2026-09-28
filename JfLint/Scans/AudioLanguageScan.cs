@@ -32,7 +32,9 @@ public sealed record AudioLanguageChoice(string Code, string Name)
 /// two minutes and 136 MB, and the language is a question asked of the SAME tracks. A fresh fetch
 /// always replaces what is here, a failed one included, so a Refresh that could not measure also
 /// leaves nothing for a later language change to regroup - pressing Refresh has to mean "ask
-/// again", and regrouping yesterday's answer under it would not be that.
+/// again", and regrouping yesterday's answer under it would not be that. The plugin's answer is
+/// already filtered for one language, so it regroups only under that language; another one asks
+/// the plugin again, which is about a second.
 /// </remarks>
 public sealed class AudioTrackCache
 {
@@ -47,16 +49,20 @@ public sealed class AudioTrackCache
 }
 
 /// <summary>What one fetch returned.</summary>
-/// <param name="Items">Every movie and episode with its audio tracks.</param>
+/// <param name="Items">Movies and episodes with their audio tracks.</param>
 /// <param name="Fallbacks">The routes given up on, so a regroup shows the same warning.</param>
-internal sealed record AudioFetch(IReadOnlyList<AudioItem> Items, IReadOnlyList<ScanFallback> Fallbacks);
+/// <param name="Language">The language the server already left out files for, or null when
+/// the fetch holds every file and can be regrouped under any language.</param>
+internal sealed record AudioFetch(IReadOnlyList<AudioItem> Items, IReadOnlyList<ScanFallback> Fallbacks, string? Language);
 
 /// <summary>One movie or episode.</summary>
 /// <param name="Id">The item id.</param>
 /// <param name="Label">The series for an episode, else the film.</param>
 /// <param name="Path">The item's path, empty for a virtual entry.</param>
+/// <param name="StreamCount">How many streams of any kind Jellyfin recorded for the file - 0 for
+/// one it never read, which is the only way to tell that from a file without audio.</param>
 /// <param name="Tracks">Its audio tracks, empty when Jellyfin knows none.</param>
-internal sealed record AudioItem(string Id, string Label, string Path, IReadOnlyList<AudioTrack> Tracks);
+internal sealed record AudioItem(string Id, string Label, string Path, int StreamCount, IReadOnlyList<AudioTrack> Tracks);
 
 /// <summary>One audio track, with the fields <see cref="DuplicatesScan.AudioLabel"/> reads.</summary>
 /// <param name="Index">The stream index, for the order.</param>
@@ -262,15 +268,30 @@ public static class AudioLanguages
 /// audio track for at all is a third thing again.
 /// </para>
 /// <para>
-/// Starts with every other check but answers only from the plugin's <c>MediaInfoDB</c>, which is
-/// about a second. Without that route the answer is <c>Fields=MediaStreams</c> over every movie
+/// Starts with every other check but answers only from the plugin's <c>AudioStreamsDB</c>, which
+/// is about a second. Without that route the answer is <c>Fields=MediaStreams</c> over every movie
 /// and episode - measured 2026-09-28: 136 s and 136 MB - and that is paid only when somebody
 /// presses the tab's button (<see cref="ScanOptions.ViaButton"/>). Until then the tab says why it
 /// is empty instead of showing a zero: "not measured" must not look like "nothing found".
 /// </para>
 /// <para>
-/// No library half and no stage 2, for the reason <see cref="PluginRoute.FetchSingle{T}"/> gives
-/// for the whole <c>MediaInfo</c> route.
+/// <b>Why that route and not <c>MediaInfoDB</c>, which carried the same tracks in JFLint 12.39:</b>
+/// <c>MediaInfoDB</c> starts from the video stream, so a file Jellyfin recorded no stream for is
+/// not in its answer at all - three on the reference library on 2026-09-29, exactly the files the
+/// last group is for. <c>AudioStreamsDB</c> starts from the items and says how many streams each
+/// has, which is what tells a file that was never read from one without audio.
+/// </para>
+/// <para>
+/// <b>The server already leaves out the files with a track in the language</b>
+/// (<c>withoutLanguage</c>), and the rule is applied here all the same, because the HTTP stage
+/// needs it anyway. That makes it two readings of one rule, so they are checked against each
+/// other: a row the plugin kept that this rule counts as a match is logged, not dropped silently -
+/// it means the plugin predates the filter or reads a language differently, and the acceptance
+/// check compares both readings over the whole library.
+/// </para>
+/// <para>
+/// No library half and no stage 2, for the reason <see cref="PluginRoute.FetchSingle{T}"/> gives:
+/// stream rows can only be asked for one item at a time through the object model.
 /// </para>
 /// </remarks>
 public static class AudioLanguageScan
@@ -304,10 +325,18 @@ public static class AudioLanguageScan
             return [];
         }
 
+        // A fetch the server filtered for one language regroups only under that one: the files
+        // with a German track were never sent, so it cannot answer for English.
         var fetch = options.RegroupOnly ? options.AudioCache?.Last : null;
+        if (fetch is not null && fetch.Language is not null
+            && !string.Equals(fetch.Language, code, StringComparison.OrdinalIgnoreCase))
+        {
+            fetch = null;
+        }
+
         if (fetch is null)
         {
-            fetch = Fetch(context, out var refusal);
+            fetch = Fetch(context, code, out var refusal);
             if (options.AudioCache is not null)
             {
                 options.AudioCache.Last = fetch;
@@ -329,6 +358,7 @@ public static class AudioLanguageScan
 
         var tags = AudioLanguages.Tags(code);
         var rows = new List<Row>();
+        var keptWithMatch = new List<AudioItem>();
         foreach (var item in fetch.Items)
         {
             state.Advance();
@@ -338,7 +368,11 @@ public static class AudioLanguageScan
 
             int rank;
             if (item.Tracks.Count == 0) { rank = RankNone; }
-            else if (item.Tracks.Any(t => AudioLanguages.Matches(t.Language, tags))) { continue; }
+            else if (item.Tracks.Any(t => AudioLanguages.Matches(t.Language, tags)))
+            {
+                if (fetch.Language is not null) { keptWithMatch.Add(item); }
+                continue;
+            }
             else if (item.Tracks.Any(t => AudioLanguages.Unstated(t.Language))) { rank = RankUnstated; }
             else { rank = RankOther; }
 
@@ -346,47 +380,66 @@ public static class AudioLanguageScan
             {
                 ItemId = item.Id,
                 Series = item.Label,
-                Finding = rank == RankNone
-                    ? lang.T("TabAudioLangNoTracks")
-                    : string.Join(", ", item.Tracks
+                Finding = rank != RankNone
+                    ? string.Join(", ", item.Tracks
                         .OrderBy(t => t.Index)
-                        .Select(t => DuplicatesScan.AudioLabel(t.Language, t.Codec, t.Profile, t.Layout, t.Channels))),
+                        .Select(t => DuplicatesScan.AudioLabel(t.Language, t.Codec, t.Profile, t.Layout, t.Channels)))
+                    : item.StreamCount == 0
+                        ? lang.T("TabAudioLangNoStreams")
+                        : lang.T("TabAudioLangNoTracks"),
                 JellyfinFolder = item.Path,
                 SortKey = item.Label,
                 Rank = rank
             });
         }
 
+        // Said out loud rather than dropped quietly: two readings of one rule disagreeing is a
+        // finding about the tool, and the grid is the wrong place for it but the log is not.
+        if (keptWithMatch.Count > 0)
+        {
+            Log.Warn(string.Create(
+                CultureInfo.InvariantCulture,
+                $"AudioStreamsDB kept {keptWithMatch.Count} file(s) with a '{code}' track although asked to leave them out - ")
+                + "a plugin older than 12.41 ignores the filter, a newer one reads the language differently from this tool. "
+                + "First: " + keptWithMatch[0].Path);
+        }
+
         return Finish(rows, lang, AudioLanguages.Name(code, lang.Code));
     }
 
     /// <summary>
-    /// Asks for every movie and episode with its audio tracks, the plugin first.
+    /// Asks for the movies and episodes without a track in the language, the plugin first.
     /// </summary>
     /// <param name="context">The session and options.</param>
+    /// <param name="code">The language, as <see cref="AudioLanguages.Canonical"/> returned it.</param>
     /// <param name="refusal">Why the plugin could not answer, when this returns null.</param>
     /// <returns>The fetch, or null when only HTTP could answer and nobody pressed the button.</returns>
-    private static AudioFetch? Fetch(ScanContext context, out string refusal)
+    /// <remarks>
+    /// The plugin answers for one language, HTTP for every file. A server that knows no such
+    /// language answers 400, which lands here as a refusal like any other - the tab says so and
+    /// the button still reaches HTTP, where the tool's own list decides.
+    /// </remarks>
+    private static AudioFetch? Fetch(ScanContext context, string code, out string refusal)
     {
         var client = context.Session.Client;
         var options = context.Options;
         refusal = string.Empty;
 
         var fallbacks = new List<ScanFallback>();
-        var fast = PluginRoute.FetchSingle<RouteRow>(client, "MediaInfo", options.FirstStage, fallbacks);
+        var fast = PluginRoute.FetchSingle<RouteRow>(
+            client, "AudioStreams", options.FirstStage, fallbacks, "?withoutLanguage=" + Uri.EscapeDataString(code));
 
-        // A plugin from before the field answers the route, just not this question. The field is
-        // promised to be always there and never null, so a missing one is the older plugin and not
-        // "no tracks" - reading it as the latter would list every file as having no audio.
-        if (fast is not null && fast.Any(r => r.AudioStreams is null))
+        // The field is promised to be always there and never null, so a missing one is not
+        // "no tracks" - reading it that way would list every file as having no audio.
+        if (fast is not null && fast.Any(r => r.AudioStreams is null || r.StreamCount is null))
         {
-            fallbacks.Add(new ScanFallback("MediaInfo", 3, "the route sends no AudioStreams - the plugin predates them"));
+            fallbacks.Add(new ScanFallback("AudioStreams", 3, "the route sends rows without AudioStreams or StreamCount"));
             fast = null;
         }
 
         if (fast is not null)
         {
-            return new AudioFetch(fast.Select(Adapt).ToList(), []);
+            return new AudioFetch(fast.Select(Adapt).ToList(), [], code);
         }
 
         if (!options.ViaButton)
@@ -402,7 +455,7 @@ public static class AudioLanguageScan
                 "&Fields=Path,MediaStreams,SeriesName&EnableImages=false&Limit=200000" +
                 JellyfinClient.NoBoxSetCollapse)
             .Items;
-        return new AudioFetch(items.Select(Adapt).ToList(), fallbacks);
+        return new AudioFetch(items.Select(Adapt).ToList(), fallbacks, null);
     }
 
     /// <summary>Headings, placeholders and order.</summary>
@@ -453,20 +506,26 @@ public static class AudioLanguageScan
         row.Id ?? string.Empty,
         (string.IsNullOrEmpty(row.SeriesName) ? row.Name : row.SeriesName) ?? string.Empty,
         row.Path ?? string.Empty,
+        row.StreamCount!.Value,
         row.AudioStreams!
             .Select(s => new AudioTrack(s.Index, s.Language, s.Codec, s.Profile, s.ChannelLayout, s.Channels))
             .ToList());
 
+    /// <remarks>
+    /// The stream count is every stream HTTP lists, the same thing the plugin counts: only the
+    /// difference between none and some is read, and that is what "never read" means on both.
+    /// </remarks>
     private static AudioItem Adapt(Item item) => new(
         item.Id ?? string.Empty,
         (string.IsNullOrEmpty(item.SeriesName) ? item.Name : item.SeriesName) ?? string.Empty,
         item.Path ?? string.Empty,
+        item.MediaStreams?.Count ?? 0,
         (item.MediaStreams ?? [])
             .Where(s => string.Equals(s.Type, "Audio", StringComparison.OrdinalIgnoreCase))
             .Select(s => new AudioTrack(s.Index, s.Language, s.Codec, s.Profile, s.ChannelLayout, s.Channels))
             .ToList());
 
-    /// <summary>One row of <c>/JFLint/MediaInfoDB</c>, the fields this scan reads.</summary>
+    /// <summary>One row of <c>/JFLint/AudioStreamsDB</c>, the fields this scan reads.</summary>
     private sealed class RouteRow
     {
         public string? Id { get; set; }
@@ -477,10 +536,11 @@ public static class AudioLanguageScan
 
         public string? Path { get; set; }
 
-        /// <summary>
-        /// The audio tracks, in plugins that send them - never null there, empty for none.
-        /// </summary>
-        /// <remarks>Null means the plugin predates the field.</remarks>
+        /// <summary>Streams of any kind Jellyfin recorded, 0 for a file it never read.</summary>
+        /// <remarks>Nullable so that a route without the field is told from a real 0.</remarks>
+        public int? StreamCount { get; set; }
+
+        /// <summary>The audio tracks - promised never null, empty for none.</summary>
         public List<Stream>? AudioStreams { get; set; }
     }
 
