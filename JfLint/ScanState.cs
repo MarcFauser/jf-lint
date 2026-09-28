@@ -19,6 +19,19 @@ namespace JfLint;
 public sealed record ScanFallback(string Kind, int Stage, string? Reason);
 
 /// <summary>
+/// Why a scan deliberately measured nothing this time.
+/// </summary>
+/// <param name="English">The reason in English, for the log.</param>
+/// <param name="Shown">The same in the window's language, shown in place of the grid.</param>
+/// <remarks>
+/// Not an empty result, and that is the reason it exists. A tab bound with no rows reads as
+/// "measured, nothing found" - in its header, in the window title and in the history - and a
+/// check that could not ask its question has found nothing only in the sense that it did not
+/// look.
+/// </remarks>
+public sealed record ScanNotMeasured(string English, string Shown);
+
+/// <summary>
 /// How far a scan has got, readable from another thread while it runs.
 /// </summary>
 /// <remarks>
@@ -62,6 +75,16 @@ public sealed class ScanState
     /// fast way.
     /// </summary>
     public IReadOnlyList<ScanFallback> Fallbacks { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets why the scan measured nothing on purpose, or null when it ran.
+    /// </summary>
+    /// <remarks>
+    /// Set by the audio-language check when no language is chosen, or when only HTTP could
+    /// answer and the run did not come from its button. The window then leaves the tab unrun
+    /// and shows the reason, rather than binding an empty list.
+    /// </remarks>
+    public ScanNotMeasured? NotMeasured { get; set; }
 
     /// <summary>Counts one unit of work as finished.</summary>
     /// <returns>The new value.</returns>

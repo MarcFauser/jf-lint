@@ -144,6 +144,10 @@ public static class ScanRegistry
             // that reason, and it will here too once there are buttons.
             ["subtitles"] = new("subtitles", SubtitleScan.Run),
 
+            // One plugin route, about a second - or, only when its button is pressed, the
+            // MediaStreams of every movie and episode over HTTP, about two minutes.
+            ["audiolang"] = new("audiolang", AudioLanguageScan.Run),
+
             // One request per episode and movie, because /MediaSegments/{id} is the only route
             // there is - no query returns segments in bulk. Same shape as localimage, same
             // parallelism. It asks no segment provider and needs no plugin: the fault is

@@ -172,6 +172,15 @@ public sealed class Session : IDisposable
                 fallback.Reason ?? "no answer"));
         }
 
+        // Before the "finished, 0 rows" line below, which on its own would read as a clean
+        // result. The console has no empty tab to show the reason in.
+        if (state.NotMeasured is { } skipped)
+        {
+            var skippedEnglish = "scan '" + key + "' measured nothing: " + skipped.English;
+            var skippedShown = "scan '" + key + "' measured nothing: " + skipped.Shown;
+            Log.Info(skippedEnglish, string.Equals(skippedEnglish, skippedShown, StringComparison.Ordinal) ? null : skippedShown);
+        }
+
         // The key alone says nothing to someone looking at the window - "noid", "layout" - so
         // the tabs it fills go on the end, several for the scans that feed more than one. In
         // English like the rest of the line, and in the window also as the tab strip names
@@ -267,4 +276,32 @@ public sealed record ScanOptions
     /// released on its own, so counting them makes almost every series look incomplete.
     /// </remarks>
     public bool IncludeSpecials { get; init; }
+
+    /// <summary>
+    /// Gets the language the audio-language check looks for, as the config or the window's
+    /// picker names it, or null for none - the tab then stays empty.
+    /// </summary>
+    public string? AudioLanguage { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether somebody asked for this run - the tab's button, or the
+    /// command line - rather than a refresh starting everything.
+    /// </summary>
+    /// <remarks>
+    /// Only the audio-language check reads it. It starts with the others because the plugin
+    /// answers in about a second; without the plugin the answer is two minutes over HTTP, and
+    /// those are paid when somebody asks, not on every start.
+    /// </remarks>
+    public bool ViaButton { get; init; }
+
+    /// <summary>
+    /// Gets where the audio-language check keeps its last fetch, or null to keep none.
+    /// </summary>
+    public Scans.AudioTrackCache? AudioCache { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the audio-language check should regroup its last fetch
+    /// under a newly picked language instead of asking the server again.
+    /// </summary>
+    public bool RegroupOnly { get; init; }
 }

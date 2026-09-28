@@ -105,6 +105,17 @@ public sealed class WindowSettings
     public bool Flag(string key)
         => Root[key] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
 
+    /// <summary>Reads a text, or null when it is absent or not one.</summary>
+    /// <param name="key">Its key.</param>
+    /// <returns>The value, which may be empty.</returns>
+    public string? Text(string key)
+        => Root[key] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+
+    /// <summary>Sets a text.</summary>
+    /// <param name="key">Its key.</param>
+    /// <param name="value">The value.</param>
+    public void Set(string key, string value) => Root[key] = value;
+
     /// <summary>Sets a number.</summary>
     /// <param name="key">Its key.</param>
     /// <param name="value">The value.</param>

@@ -183,8 +183,25 @@ public sealed record TabDefinition(
     /// </remarks>
     public bool FirstGroupIsSevere { get; init; }
 
+    /// <summary>
+    /// Gets a value indicating whether this tab's check starts with all the others although it
+    /// has a button of its own.
+    /// </summary>
+    /// <remarks>
+    /// For the audio-language tab, whose answer costs two very different amounts: about a second
+    /// from the plugin's route, about two minutes over HTTP. The refresh brings the first, the
+    /// button the second, and the scan tells the two runs apart by
+    /// <see cref="ScanOptions.ViaButton"/>.
+    /// </remarks>
+    public bool RunsOnRefresh { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether this tab carries the language picker beside its button.
+    /// </summary>
+    public bool AudioLanguagePicker { get; init; }
+
     /// <summary>Gets a value indicating whether this tab only fills when asked.</summary>
-    public bool OnDemand => ScanButtonKey is not null;
+    public bool OnDemand => ScanButtonKey is not null && !RunsOnRefresh;
 
     /// <summary>
     /// Gets a value indicating whether this tab's check is one of the expensive ones.
@@ -537,6 +554,19 @@ public static class TabRegistry
 
         new("Subs", "subtitles", "TabSubsHeader", "TabSubsHint", FindingColumns)
         { ScanButtonKey = "TabSubsScan", ScanNoticeKey = "StScanFolders" },
+
+        // Beside the subtitle tab: both ask which language a file speaks. A button although it
+        // starts with the others, see RunsOnRefresh. First group severe on purpose: a file whose
+        // tracks all name other languages is the finding, while one with an unnamed track may
+        // well have the language and cannot be told from here.
+        new("AudioLang", "audiolang", "TabAudioLangHeader", "TabAudioLangHint", FindingColumns)
+        {
+            ScanButtonKey = "TabAudioLangScan",
+            ScanNoticeKey = "StScanAudio",
+            RunsOnRefresh = true,
+            AudioLanguagePicker = true,
+            FirstGroupIsSevere = true
+        },
 
         // Its own columns, because the finding IS the arithmetic: two boundaries against a
         // runtime. A path and a sentence would hide exactly the numbers one wants to see.

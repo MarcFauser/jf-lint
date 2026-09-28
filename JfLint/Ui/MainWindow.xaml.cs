@@ -34,6 +34,9 @@ public partial class MainWindow : Window
     private const double MinZoom = 0.5;
     private const double MaxZoom = 3.0;
 
+    /// <summary>Where the audio language picked in its tab is remembered between runs.</summary>
+    private const string AudioLanguageStateKey = "AudioLanguage";
+
     private readonly Session _session;
     private readonly Dictionary<string, TabPage> _pages = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Button> _buttons = new(StringComparer.Ordinal);
@@ -81,6 +84,19 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _searchDebounce = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private readonly WindowSettings _state = WindowSettings.Load();
     private readonly ScaleTransform _zoom;
+
+    /// <summary>The audio-language check's last fetch, for regrouping under another language.</summary>
+    private readonly AudioTrackCache _audioCache = new();
+
+    /// <summary>
+    /// Checks whose language was changed while they ran, to be regrouped once they finish.
+    /// </summary>
+    /// <remarks>
+    /// Otherwise a language picked during the two-minute HTTP fetch would be dropped: StartScan
+    /// refuses a check already on its way, and the run in flight groups by the language it was
+    /// started with.
+    /// </remarks>
+    private readonly HashSet<string> _regroupAfter = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Every search box in the window, filled by the one method that wires them.</summary>
     /// <remarks>
@@ -576,13 +592,15 @@ public partial class MainWindow : Window
     /// Starts one check and fills its tabs when it finishes.
     /// </summary>
     /// <param name="scanKey">Which check.</param>
+    /// <param name="viaButton">Whether the tab's own button asked, see <see cref="ScanOptions.ViaButton"/>.</param>
+    /// <param name="regroupOnly">Whether only the audio language changed, see <see cref="ScanOptions.RegroupOnly"/>.</param>
     /// <remarks>
     /// The scans run at the same time and each tab fills the moment its own is done, rather
     /// than all of them at the end: the log takes half a second and the disk ones take
     /// several, and waiting for the slowest to show the fastest is a window that looks empty
     /// for no reason.
     /// </remarks>
-    private void StartScan(string scanKey)
+    private void StartScan(string scanKey, bool viaButton = false, bool regroupOnly = false)
     {
         if (_running.ContainsKey(scanKey))
         {
@@ -627,7 +645,18 @@ public partial class MainWindow : Window
         // the Refresh button that is honest.
         var shared = sweepOpen ? _sweepSnapshot : null;
 
-        Task.Run(() => _session.Run(scanKey, state, null, shared))
+        // Built here, on the UI thread, because the language is read off the window state -
+        // and read when the scan STARTS, so a pick made while it runs goes to _regroupAfter.
+        // The other checks ignore all four fields.
+        var options = new ScanOptions
+        {
+            AudioLanguage = CurrentAudioLanguage(),
+            ViaButton = viaButton,
+            AudioCache = _audioCache,
+            RegroupOnly = regroupOnly
+        };
+
+        Task.Run(() => _session.Run(scanKey, state, options, shared))
             .ContinueWith(
                 task => Dispatcher.InvokeAsync(() => FinishScan(scanKey, task)),
                 TaskScheduler.Default);
@@ -669,7 +698,18 @@ public partial class MainWindow : Window
         // on the success path. A tab whose scan failed is therefore not recorded as zero - the
         // difference between "measured, nothing found" and "not measured" survives, which is
         // the whole point of that flag.
-        if (task.IsCompletedSuccessfully)
+        if (task.IsCompletedSuccessfully && state?.NotMeasured is { } skipped)
+        {
+            // Unrun, not bound empty: "(0)" in the header and a zero in the history would both
+            // say "measured, nothing found". MarkUnloaded clears a page that had rows and leaves
+            // a never-run one alone, so the message is set either way.
+            foreach (var tab in TabRegistry.For(scanKey))
+            {
+                _pages[tab.Key].MarkUnloaded(skipped.Shown);
+                _pages[tab.Key].ShowMessage(skipped.Shown);
+            }
+        }
+        else if (task.IsCompletedSuccessfully)
         {
             var rows = task.Result;
             var tabs = TabRegistry.For(scanKey).ToList();
@@ -708,6 +748,14 @@ public partial class MainWindow : Window
         UpdateStatus();
         UpdateButtons();
         UpdateTitle();
+
+        // Before the "was that the last one?" test, so a sweep does not count as finished while
+        // the regroup it still owes is about to start.
+        if (_regroupAfter.Remove(scanKey))
+        {
+            StartScan(scanKey, regroupOnly: true);
+        }
+
         if (_running.Count == 0)
         {
             WriteHistory();
@@ -937,6 +985,60 @@ public partial class MainWindow : Window
 
     private TextBlock ZoomLabel => _zoomLabel;
 
+    /// <summary>The audio language the check looks for: the tab's pick, else the config's.</summary>
+    /// <returns>The setting as stored, or null. An empty pick is "none" and beats the config.</returns>
+    private string? CurrentAudioLanguage()
+        => _state.Text(AudioLanguageStateKey) ?? _session.Config.AudioLanguage;
+
+    /// <summary>Builds the language picker of the audio-language tab.</summary>
+    /// <param name="scanKey">The check a new pick regroups.</param>
+    /// <returns>The picker.</returns>
+    /// <remarks>
+    /// Every language .NET knows, in the window's language, with "none" first. A pick is stored
+    /// at once and regroups the last fetch rather than asking again - over HTTP that fetch cost
+    /// two minutes, and a language is a question asked of the same tracks.
+    /// </remarks>
+    private ComboBox BuildAudioLanguagePicker(string scanKey)
+    {
+        var none = new AudioLanguageChoice(string.Empty, Lang.T("TabAudioLangNone"));
+        var choices = new List<AudioLanguageChoice> { none };
+        choices.AddRange(AudioLanguages.All(Lang.Code));
+
+        var current = AudioLanguages.Canonical(CurrentAudioLanguage()) ?? string.Empty;
+        var picker = new ComboBox
+        {
+            ItemsSource = choices,
+            DisplayMemberPath = nameof(AudioLanguageChoice.Label),
+            MinWidth = 220,
+            IsTextSearchEnabled = true,
+            ToolTip = Lang.T("TabAudioLangPickTip"),
+            SelectedItem = choices.FirstOrDefault(c => string.Equals(c.Code, current, StringComparison.OrdinalIgnoreCase)) ?? none
+        };
+
+        // Typing "Deu" finds Deutsch: by the name, not by the label with its code on the end.
+        TextSearch.SetTextPath(picker, nameof(AudioLanguageChoice.Name));
+
+        // Attached after the first selection is set, or building the window would count as a pick.
+        picker.SelectionChanged += (_, _) =>
+        {
+            if (picker.SelectedItem is not AudioLanguageChoice choice)
+            {
+                return;
+            }
+
+            _state.Set(AudioLanguageStateKey, choice.Code);
+            if (_running.ContainsKey(scanKey))
+            {
+                _regroupAfter.Add(scanKey);
+                return;
+            }
+
+            StartScan(scanKey, regroupOnly: true);
+        };
+
+        return picker;
+    }
+
     /// <summary>
     /// Builds one tab from its definition.
     /// </summary>
@@ -1010,10 +1112,29 @@ public partial class MainWindow : Window
                     Status_Text.Text = Lang.T(noticeKey);
                 }
 
-                StartScan(tab.ScanKey!);
+                StartScan(tab.ScanKey!, viaButton: true);
             };
-            DockPanel.SetDock(start, Dock.Top);
-            layout.Children.Add(start);
+
+            // The picker goes in one row with the button, because the two answer one question
+            // together: which language, and how hard to ask.
+            UIElement bar = start;
+            if (tab.AudioLanguagePicker)
+            {
+                start.Margin = new Thickness(8, 0, 0, 0);
+                var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 2, 8, 6) };
+                row.Children.Add(new TextBlock
+                {
+                    Text = Lang.T("TabAudioLangPick"),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, 0, 6, 0)
+                });
+                row.Children.Add(BuildAudioLanguagePicker(tab.ScanKey!));
+                row.Children.Add(start);
+                bar = row;
+            }
+
+            DockPanel.SetDock(bar, Dock.Top);
+            layout.Children.Add(bar);
         }
 
         // A box of its own only for the two log tabs. The findings tabs are covered by the
@@ -3187,6 +3308,17 @@ public partial class MainWindow : Window
             // plain string over the three-part one.
             if (Definition.ScanKey is null)
             {
+                return;
+            }
+
+            // A tab that has never been filled has no number to show. SetLoading lands here
+            // before the first answer and again after a check that failed or measured nothing,
+            // and each time it wrote "(0)" - a measurement where none was made. Found on the
+            // audio-language tab, which measures nothing until a language is picked.
+            if (!HasRun)
+            {
+                item.Header = header;
+                item.Tag = _loading ? "loading" : null;
                 return;
             }
 

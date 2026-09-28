@@ -68,7 +68,12 @@ public sealed class UserConfig : IUserConfig
         // "Name disagrees with the file" lists names with UHD.BluRay over an SDR stream - by
         // scene rules a UHD.BluRay release implies HDR, so it is a lead for a better copy. Not
         // always wrong, because a UHD disc can be SDR itself. Null lists them, false does not.
-        ReportUhdWithoutHdr = null
+        ReportUhdWithoutHdr = null,
+
+        // The language the "audio language" tab looks for: "de", "en", or a three-letter code
+        // for a language without a two-letter one. Null leaves that tab empty until a language
+        // is picked in it - and what is picked there is remembered and wins over this.
+        AudioLanguage = null
     };
 
     /// <summary>

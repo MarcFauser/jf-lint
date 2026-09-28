@@ -176,7 +176,12 @@ public static class Program
                     System.Globalization.CultureInfo.InvariantCulture),
                 FirstStage = int.Parse(
                     Argument(args, "--stage") ?? "1",
-                    System.Globalization.CultureInfo.InvariantCulture)
+                    System.Globalization.CultureInfo.InvariantCulture),
+
+                // A run from the console is somebody asking, like the tab's button: the
+                // audio-language check may take the slow route here, and --stage 3 forces it.
+                AudioLanguage = Argument(args, "--audio-language") ?? session.Config.AudioLanguage,
+                ViaButton = true
             };
             rows = session.Run(scan, state, options);
         }

@@ -197,6 +197,26 @@ On 3.2.1 part 3 was red: the group did not exist and the language group held 17 
 replaces `probe-subs-forced.ps1` (3.2.1, 766 of 783 rows `.xx.forced`). When both groups are
 empty, part 3 agrees over nothing and says so; part 4 is then the part that carries the proof.
 
+## `check-audiolang.ps1` and `probe-audiolang-tab.ps1` — "Audio language"
+
+The check has four parts. The language rules on fixed vectors: which setting names which
+language (`de`, `DE`, `deu`, `ger` all name German), which track tags count for it (a region
+such as `de-DE` too), and which say nothing (none, blank, `und`). The grouping through the
+shipped `Run`, with a made-up fetch injected as the cache so every answer is known beforehand -
+two languages over nine invented files, and once with two groups left empty. Stage 1 without
+the button, which must either answer from the plugin or say why it did not, never bind a zero,
+and where it answers, agree with stage 3 by id. And stage 3 against a computation that shares no
+code with the scan: its own request, its own stream filter, its own reading of the rule - which
+is what catches an adapter that drops tracks, and section 2 cannot. Two HTTP fetches of every
+track, about five minutes altogether.
+
+The probe drives the window: the picker, the tab left unrun with its reason when no language is
+picked or the plugin sends no tracks, a regroup from a planted fetch the server cannot have
+produced (rows from it prove the cache was read, not the server), "none" putting it back, and a
+pick made while the check runs being carried to its end. Broken once on purpose - the carry-over
+disabled - it went red on exactly that. Its first run also found a fault outside the tab: a tab
+that had never been filled showed "(0)" in its header.
+
 ## `probe-global-search.ps1` — one search over every tab
 
 Types four needles into the global box and checks three things: how long a pass takes, that

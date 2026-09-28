@@ -125,6 +125,26 @@ stops. `powershell\` and the six comparison scripts were removed; the two checks
 the PowerShell source kept their C# half, and the two probes that borrowed its config read the
 tool's own now.
 
+## 2026-09-28 - a check that may decline to measure
+
+The question was whether any tab lists films and episodes without a German audio track. None
+did, and the answer turned out to cost two very different amounts: over HTTP it is
+`Fields=MediaStreams` over every movie and episode, measured at 136 MB and well over two
+minutes, while the plugin's `MediaInfoDB` could send the few fields needed in a second. So the
+user settled it this way: the tab starts with the others and asks only the plugin; the HTTP route
+is taken only from the tab's button, never at start. Until the plugin sends the tracks, a
+refresh therefore cannot answer - and the tab has to say so rather than show an empty grid.
+
+That needed something the tool did not have: a check that finishes without measuring. Bound
+empty, the tab would read "(0)", the window title would count it, and the history would record
+a zero - three places saying "nothing found" about a question nobody had asked. A scan can now
+return a reason instead of rows, and the window leaves the tab unrun and shows it. The same
+applies with no language picked, which is the default: the language is a setting and a picker
+in the tab, not a hard-coded German.
+
+Building it found that the distinction was already broken for every tab: a tab that had never
+been filled showed "(0)" while its first scan ran, and after a first scan that failed.
+
 ## Things that were tried and dropped
 
 **Per-season totals.** Season headers showing `<missing> / <total>` would be nice. One query

@@ -80,6 +80,16 @@ public sealed class Config
     public bool? ReportUhdWithoutHdr { get; set; }
 
     /// <summary>
+    /// Gets or sets the language the "audio language" tab looks for: <c>de</c>, <c>en</c>, or a
+    /// three-letter code for a language without a two-letter one. Null leaves the tab empty.
+    /// </summary>
+    /// <remarks>
+    /// Only the starting value. The tab has a picker of its own, and what is picked there is
+    /// remembered in the window state and wins over this - including "none".
+    /// </remarks>
+    public string? AudioLanguage { get; set; }
+
+    /// <summary>
     /// Throws unless every required setting is filled in.
     /// </summary>
     /// <exception cref="InvalidOperationException">Something required is missing.</exception>

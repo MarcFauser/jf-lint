@@ -2,9 +2,10 @@
 
 A Windows tool that looks at a Jellyfin library the way a linter looks at code: one tab per
 check, each listing what is wrong and where. Missing episodes were the first check; today there
-are 29 checks filling 35 tabs - titles that are really file names, folders whose name and
+are 30 checks filling 35 tabs - titles that are really file names, folders whose name and
 match disagree, duplicates, entries gone from disk, one folder per episode, bad releases,
-incomplete collections, the server log and more. Each tab explains itself in its hint.
+incomplete collections, files without an audio track in a chosen language, the server log and
+more. Each tab explains itself in its hint.
 
 It reads Jellyfin over its API and, where the JFLint plugin is installed, over the plugin's
 routes, which answer the heavier checks in a fraction of the time. Without the plugin the tool
@@ -49,10 +50,13 @@ jf-lint.cmd --scan mismatch                  rem one check; the log says how man
 jf-lint.cmd --scan mismatch --out rows.json  rem ... and the rows themselves, as JSON
 jf-lint.cmd --scan mismatch --diag           rem the copyable diagnosis of the first rows
 jf-lint.cmd --scan filetitle --stage 3       rem skip the plugin route, compute it here
+jf-lint.cmd --scan audiolang --audio-language de   rem files without a German audio track
 ```
 
-`--lang en|de` picks the language, `--days N` how much server log the log check reads. The
-scan keys are the ones in `JfLint/Scans/ScanRegistry.cs`.
+`--lang en|de` picks the language, `--days N` how much server log the log check reads,
+`--audio-language` which language the audio check looks for (else `AudioLanguage` from the
+config). From the command line that check may take the slow HTTP route, like its button in the
+window. The scan keys are the ones in `JfLint/Scans/ScanRegistry.cs`.
 
 ## More
 

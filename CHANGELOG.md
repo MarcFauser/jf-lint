@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [5.0.0](#500---2026-09-28) - 2026-09-28
 - [4.0.3](#403---2026-09-28) - 2026-09-28
 - [4.0.2](#402---2026-09-28) - 2026-09-28
 - [4.0.1](#401---2026-09-28) - 2026-09-28
@@ -42,6 +43,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [5.0.0] - 2026-09-28
+
+### Added
+
+- **New tab "Audio language": movies and episodes without an audio track in a chosen
+  language.** The language comes from the new config setting `AudioLanguage` and can be picked
+  in the tab itself, from every language .NET knows, named in the window's language. The pick is
+  remembered in the window state and wins over the config, "none" included; with no language the
+  tab stays empty and says so. Three groups, because "no German track" is three statements:
+  every track names another language (the finding); a track names no language or says `und`, so
+  it may well be the wanted one and that cannot be told from here; Jellyfin knows no audio track
+  at all. A track counts for the language in its two-letter, ISO 639-2/T and /B form and with a
+  region (`de`, `deu`, `ger`, `de-DE`) - 64 episode tracks in the library carry a bare `de`.
+- **It starts with the other checks, but answers only from the plugin.** Once `MediaInfoDB`
+  sends `AudioStreams` - requested from the plugin session on 2026-09-28, not released yet - the
+  tab fills in about a second. Without the field it measures nothing and says why; the button
+  beside the picker then asks Jellyfin over HTTP, `Fields=MediaStreams` over every movie and
+  episode, 157 s on 2026-09-28. Picking another language regroups the last answer instead of
+  asking again, and a pick made while the check runs is carried over to its end. For `de` over
+  HTTP: 419 files without a German track, 1,883 with an unnamed track and no German one, 3 with
+  no audio track.
+- `--audio-language xx` on the command line. A console run counts as asking, like the button,
+  so there the check takes the HTTP route when it has to.
+- `acceptance/check-audiolang.ps1`: the language rules on fixed vectors, the grouping through the
+  shipped code with an injected fetch, stage 1 against stage 3 by id, and stage 3 against an
+  independent computation over the same request. `acceptance/probe-audiolang-tab.ps1`: the
+  picker, the two ways of measuring nothing, the regroup from the cache, and a pick during a run;
+  with the carry-over disabled on purpose it went red on exactly that.
+
+### Fixed
+
+- **A tab that has never been filled no longer shows "(0)" in its header.** `SetLoading`
+  repainted the header with a count before the first answer came back, and again after a check
+  that failed - "measured, nothing found" where nothing had been measured, which is the
+  distinction the history and the window title keep apart. Such a tab now keeps its plain name,
+  tinted while it loads. Found through the new tab, which measures nothing until a language is
+  picked.
 
 ## [4.0.3] - 2026-09-28
 
