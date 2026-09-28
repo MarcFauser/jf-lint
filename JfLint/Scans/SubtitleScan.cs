@@ -319,6 +319,16 @@ public static class SubtitleScan
             return;
         }
 
+        // A multi-track index names its languages itself, one per track, and Jellyfin 12.1
+        // shows every track with its own (the probe reads them all). No single language fits in
+        // the name, so there is nothing to compare. Read in full only here, where a row would
+        // come out: the tracks after the first sit behind thousands of timestamp lines. On
+        // 2026-09-28 one of 1,919 indexes was such a file (fr, en, es).
+        if (HeaderLanguageCount(file) > 1)
+        {
+            return;
+        }
+
         rows.Add(new Row
         {
             Group = lang.T("TabSubsGroupLang"),
@@ -409,6 +419,22 @@ public static class SubtitleScan
         catch (UnauthorizedAccessException) { }
 
         return null;
+    }
+
+    private static int HeaderLanguageCount(FileInfo file)
+    {
+        try
+        {
+            return File.ReadLines(file.FullName).Count(IdHeader.IsMatch);
+        }
+        catch (IOException)
+        {
+            return 0;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return 0;
+        }
     }
 
     /// <summary>

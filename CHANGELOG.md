@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [4.0.3](#403---2026-09-28) - 2026-09-28
 - [4.0.2](#402---2026-09-28) - 2026-09-28
 - [4.0.1](#401---2026-09-28) - 2026-09-28
 - [4.0.0](#400---2026-09-28) - 2026-09-28
@@ -41,6 +42,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [4.0.3] - 2026-09-28
+
+### Fixed
+
+- **"Subtitles" no longer calls a multi-language VobSub index languageless.** An `.idx` with
+  several tracks names each track's language in its header (`id: fr`, `id: en`, `id: es`), and
+  Jellyfin 12.1 shows every track with its own, so no single language belongs in the file name.
+  The check compared only the first header line and would have listed such a file forever. It
+  now reads the whole header - only where it would otherwise report a row, because the later
+  tracks sit behind thousands of timestamp lines - and leaves multi-track files alone. One of
+  1,919 indexes in the Subs folders of the day was such a file. `measure-subs-attach.ps1`
+  follows the same rule, and `probe-subs-video.ps1` gained a two-track index in its built
+  folder that must produce no row.
 
 ## [4.0.2] - 2026-09-28
 

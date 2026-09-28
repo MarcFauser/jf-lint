@@ -121,7 +121,10 @@ foreach ($g in ($all | Group-Object Dir)) {
         $h = Get-Header $s.Full
         if (-not $h -or -not $map.ContainsKey($h)) { $stats.noHeader++; continue }
         $n = Get-NameLanguage $remainder
-        if (-not $n) { $stats.langMissing++; $lists.langMissing.Add($s.Full + '  [header ' + $h + ']'); $lists.language.Add($s.Full) }
+        # a multi-track index names its languages itself; no single one belongs in the name
+        $multi = @([System.IO.File]::ReadLines($s.Full) | Where-Object { $_ -match '^\s*id:\s*[A-Za-z]{2,3}\b' }).Count -gt 1
+        if ($multi) { $stats.langOk++ }
+        elseif (-not $n) { $stats.langMissing++; $lists.langMissing.Add($s.Full + '  [header ' + $h + ']'); $lists.language.Add($s.Full) }
         elseif ($map[$n] -ne $map[$h]) { $stats.langMismatch++; $lists.langMismatch.Add($s.Full + '  [header ' + $h + ', name ' + $n + ']'); $lists.language.Add($s.Full) }
         else { $stats.langOk++ }
     }
