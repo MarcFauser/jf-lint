@@ -123,6 +123,20 @@ $sb = {
         return
     }
 
+    if ($mode -eq 'unknown') {
+        # A language this tool knows and the server's list does not (ISO 639-3 only), without the
+        # button: the tab must say the plugin does not know it, not that it sends no tracks.
+        $st = [JfLint.ScanState]::new()
+        $o = [JfLint.ScanOptions]@{ AudioLanguage = 'agq'; AudioCache = [JfLint.Scans.AudioTrackCache]::new() }
+        $rows = @($s.Run('audiolang', $st, $o) | Where-Object { -not $_.IsPlaceholder })
+        return [pscustomobject]@{
+            Known = [string]([JfLint.Scans.AudioLanguages]::Canonical('agq') ?? '')
+            Rows = $rows.Count
+            NotMeasured = if ($st.NotMeasured) { $st.NotMeasured.English } else { $null }
+            Want = $s.Lang.InEnglish.T('TabAudioLangPluginUnknown')
+        }
+    }
+
     # live
     $st = [JfLint.ScanState]::new()
     $o = [JfLint.ScanOptions]@{ AudioLanguage = 'de'; FirstStage = $stage; ViaButton = $viaButton; AudioCache = [JfLint.Scans.AudioTrackCache]::new() }
@@ -345,6 +359,13 @@ if ($unfiltered.Status -ne 200) {
     $refused = $unknown.Status -eq 400
     if (-not $refused) { $fail++ }
     '  withoutLanguage=xx      HTTP {0}, refused   {1}' -f $unknown.Status, $(if ($refused) { 'OK' } else { '!!' })
+
+    # And what the tab makes of such a refusal. agq (Aghem) is one of the 58 codes .NET knows and
+    # Jellyfin's list does not - measured by the plugin session on 2026-09-29, agq answers 400.
+    $agq = @(Invoke-Sta 'unknown' 1 $false)[-1]
+    $said = $agq.Known -eq 'agq' -and $agq.Rows -eq 0 -and $agq.NotMeasured -ceq $agq.Want
+    if (-not $said) { $fail++ }
+    '  tab for agq, no button: known here "{0}", {1} rows, "{2}"   {3}' -f $agq.Known, $agq.Rows, $agq.NotMeasured, $(if ($said) { 'OK' } else { '!! want "' + $agq.Want + '"' })
 }
 ''
 '--- examples from stage 3 ---'

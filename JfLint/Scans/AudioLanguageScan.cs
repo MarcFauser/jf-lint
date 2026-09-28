@@ -300,6 +300,12 @@ public static class AudioLanguageScan
     private const int RankUnstated = 1;
     private const int RankNone = 2;
 
+    /// <summary>
+    /// How <see cref="PluginRoute.FetchSingle{T}"/> notes a 400 - and the only 400
+    /// <c>AudioStreamsDB</c> documents is a <c>withoutLanguage</c> it does not know.
+    /// </summary>
+    private const string PluginRefusedLanguage = "HTTP 400";
+
     /// <summary>Lists the files without a track in the chosen language.</summary>
     /// <param name="context">The session, progress and the language.</param>
     /// <returns>The findings in three groups, or nothing with <see cref="ScanState.NotMeasured"/> set.</returns>
@@ -346,8 +352,14 @@ public static class AudioLanguageScan
             {
                 state.Total = 1;
                 state.Done = 1;
-                state.NotMeasured = new ScanNotMeasured(
-                    lang.InEnglish.T("TabAudioLangNeedsButton", refusal), lang.T("TabAudioLangNeedsButton", refusal));
+                // Its own sentence for the one refusal that is not about tracks: the route works and
+                // the server's language list lacks this one - 58 of this tool's 251, measured by the
+                // plugin session on 2026-09-29 (codes from ISO 639-3 such as agq and ksh). "Sends
+                // no audio tracks" would be the catch-all claiming the case it was written for.
+                state.NotMeasured = refusal == PluginRefusedLanguage
+                    ? new ScanNotMeasured(lang.InEnglish.T("TabAudioLangPluginUnknown"), lang.T("TabAudioLangPluginUnknown"))
+                    : new ScanNotMeasured(
+                        lang.InEnglish.T("TabAudioLangNeedsButton", refusal), lang.T("TabAudioLangNeedsButton", refusal));
                 return [];
             }
         }

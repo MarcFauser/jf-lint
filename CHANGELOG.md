@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [5.1.1](#511---2026-09-29) - 2026-09-29
 - [5.1.0](#510---2026-09-29) - 2026-09-29
 - [5.0.0](#500---2026-09-28) - 2026-09-28
 - [4.0.3](#403---2026-09-28) - 2026-09-28
@@ -44,6 +45,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [5.1.1] - 2026-09-29
+
+### Fixed
+
+- **"Audio language" no longer says the plugin "sends no audio tracks" when it only does not
+  know the language.** Jellyfin's language list is shorter than the one this tool offers: of its
+  251 codes, 58 are answered with 400 - codes from ISO 639-3 such as `agq` and `ksh`, counted by
+  the plugin session against `iso6392.txt` at v12.1 on 2026-09-29. The tab now says that the
+  plugin does not know the language, and the button still works it out over HTTP with this
+  tool's list. `check-audiolang.ps1` section 5 checks that sentence for `agq`.
+- Noted, not changed here: on Jellyfin 12 `ga` resolves to the language Ga (`gaa`) rather than
+  Irish, because the server's lookup matches display names first. The plugin would then keep
+  files with Irish tracks; this tool's rule still leaves them out and logs the disagreement. The
+  library holds no Irish tracks today.
 
 ## [5.1.0] - 2026-09-29
 

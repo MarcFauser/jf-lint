@@ -177,6 +177,7 @@
   "TabAudioLangScan": "Fetch audio tracks",
   "TabAudioLangScanTip": "Asks the plugin first and, if it sends no audio tracks, Jellyfin over HTTP: every track of every movie and episode, about two minutes and 136 MB. That is why the HTTP route is not taken at startup.",
   "StScanAudio": "Fetching the audio tracks of every movie and episode… without the plugin about two minutes.",
+  "TabAudioLangPluginUnknown": "The JFLint plugin does not know this language (HTTP 400) - Jellyfin's language list is shorter than this tool's. The button above works it out over HTTP instead - about two minutes.",
   "TabAudioLangNoLanguage": "No language picked - choose one above, or set AudioLanguage in the config.",
   "TabAudioLangNeedsButton": "The JFLint plugin sends no audio tracks ({0}). The button above asks Jellyfin over HTTP instead - about two minutes.",
   "TabAudioLangGroupOther": "No {1} audio track ({0})",

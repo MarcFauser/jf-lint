@@ -177,6 +177,7 @@
   "TabAudioLangScan": "Tonspuren abfragen",
   "TabAudioLangScanTip": "Fragt zuerst das Plugin und, wenn es keine Tonspuren liefert, Jellyfin über HTTP: jede Spur jedes Films und jeder Folge, rund zwei Minuten und 136 MB. Deshalb wird der HTTP-Weg nicht beim Start genommen.",
   "StScanAudio": "Hole die Tonspuren aller Filme und Folgen… ohne Plugin rund zwei Minuten.",
+  "TabAudioLangPluginUnknown": "Das JFLint-Plugin kennt diese Sprache nicht (HTTP 400) – Jellyfins Sprachliste ist kürzer als die dieses Werkzeugs. Der Knopf oben rechnet es stattdessen über HTTP aus – rund zwei Minuten.",
   "TabAudioLangNoLanguage": "Keine Sprache gewählt – oben eine auswählen oder AudioLanguage in der Config setzen.",
   "TabAudioLangNeedsButton": "Das JFLint-Plugin liefert keine Tonspuren ({0}). Der Knopf oben fragt stattdessen Jellyfin über HTTP – rund zwei Minuten.",
   "TabAudioLangGroupOther": "Keine Tonspur auf {1} ({0})",
