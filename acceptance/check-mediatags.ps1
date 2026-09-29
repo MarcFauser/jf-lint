@@ -121,9 +121,12 @@ Check 'the tier tab has two groups' (@(@($tier | ForEach-Object { $_.Group }) | 
 # Positive controls, named individually. A count would still pass if the rule found different
 # films. Measured by hand against the library on 2026-08-30. Blade Runner 2049 was the third
 # until 2026-09-23 - a silent 2160p.UHD.BluRay name, which scene rule 17.7 makes right; it is
-# the named negative control of that rule further down.
+# the named negative control of that rule further down. Fullmetal Alchemist left on 2026-09-29:
+# the H265-WAYNE release with an h264 file inside was replaced by one whose name says H264, so
+# the check went red because the library was fixed. The same case is checked on an invented
+# name in check-codecname.ps1, which no repair can take away (checks-pinned-to-library-defects).
 $namen = @($real | ForEach-Object { $_.JellyfinFolder })
-foreach ($n in 'Fullmetal.Alchemist.The.Final.Alchemy', 'Kingsman.The.Golden.Circle') {
+foreach ($n in @('Kingsman.The.Golden.Circle')) {
     Check ('reports {0}' -f $n) (@($namen | Where-Object { $_ -like "*$n*" }).Count -gt 0) 'not reported'
 }
 

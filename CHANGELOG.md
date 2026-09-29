@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [5.1.3](#513---2026-09-29) - 2026-09-29
 - [5.1.2](#512---2026-09-29) - 2026-09-29
 - [5.1.1](#511---2026-09-29) - 2026-09-29
 - [5.1.0](#510---2026-09-29) - 2026-09-29
@@ -46,6 +47,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [5.1.3] - 2026-09-29
+
+### Fixed
+
+- `check-mediatags.ps1` no longer expects *Fullmetal Alchemist: The Final Alchemy* in the codec
+  group. The `H265-WAYNE` release with an h264 file inside was replaced by `H264-ZeroTwo`, whose
+  name matches its file, so the tab rightly dropped it and the check went red for a library that
+  had been fixed. The same case stays checked on an invented name in `check-codecname.ps1`, which
+  no repair can take away. Nothing in the tool changed.
 
 ## [5.1.2] - 2026-09-29
 
