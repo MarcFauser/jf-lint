@@ -29,7 +29,9 @@ namespace JfLint.Scans;
 /// </remarks>
 public static class SubtitleScan
 {
-    private static readonly HashSet<string> VideoExtensions = new(StringComparer.OrdinalIgnoreCase)
+    // Internal because ExternalAudioScan asks the same question of the same folders: which
+    // videos lie here, and which of them does a file belong to.
+    internal static readonly HashSet<string> VideoExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".mkv", ".mp4", ".avi", ".m4v", ".ts", ".m2ts", ".mts", ".mov", ".wmv", ".webm",
         ".mpg", ".mpeg", ".iso"
@@ -70,25 +72,13 @@ public static class SubtitleScan
         var lang = context.Session.Lang;
         var state = context.State;
 
-        var mappings = context.Session.User.GetPathMappings()
-            .Where(m => !string.IsNullOrEmpty(m.LocalPath))
-            .ToList();
-        var baseNames = (context.Session.Config.MediaFolders ?? [])
-            .Where(n => !string.IsNullOrWhiteSpace(n))
-            .ToList();
-
-        if (mappings.Count == 0 || baseNames.Count == 0)
+        var roots = LibraryRoots(context);
+        if (roots is null)
         {
             state.Total = 1;
             state.Done = 1;
             return [];
         }
-
-        var roots = (from m in mappings
-                     from b in baseNames
-                     let p = Path.Combine(m.LocalPath, b)
-                     where Directory.Exists(p)
-                     select p).ToList();
 
         state.Total = Math.Max(roots.Count, 1);
         state.Done = 0;
@@ -121,6 +111,33 @@ public static class SubtitleScan
 
         state.Phase = string.Empty;
         return Finish(perRoot.SelectMany(r => r).ToList(), lang);
+    }
+
+    /// <summary>
+    /// The library roots on disk: every mapping's share combined with every media folder name
+    /// from the config, where that directory exists.
+    /// </summary>
+    /// <param name="context">The session with the config's mappings.</param>
+    /// <returns>The roots, or null when the config names no mapping or no media folder.</returns>
+    internal static List<string>? LibraryRoots(ScanContext context)
+    {
+        var mappings = context.Session.User.GetPathMappings()
+            .Where(m => !string.IsNullOrEmpty(m.LocalPath))
+            .ToList();
+        var baseNames = (context.Session.Config.MediaFolders ?? [])
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .ToList();
+
+        if (mappings.Count == 0 || baseNames.Count == 0)
+        {
+            return null;
+        }
+
+        return (from m in mappings
+                from b in baseNames
+                let p = Path.Combine(m.LocalPath, b)
+                where Directory.Exists(p)
+                select p).ToList();
     }
 
     /// <summary>
@@ -275,7 +292,7 @@ public static class SubtitleScan
 
     // MediaInfoResolver, v12.1 lines 257-259: the name starts with the video's name, and a dot
     // or nothing follows.
-    private static bool BelongsTo(string subtitleName, string videoName) =>
+    internal static bool BelongsTo(string subtitleName, string videoName) =>
         subtitleName.StartsWith(videoName, StringComparison.OrdinalIgnoreCase)
         && (subtitleName.Length == videoName.Length || subtitleName[videoName.Length] == '.');
 
@@ -496,7 +513,7 @@ public static class SubtitleScan
     /// attributes come back with the entry, so telling one from the other costs nothing extra
     /// over SMB.
     /// </remarks>
-    private static (List<DirectoryInfo> Directories, List<FileInfo> Files) Walk(string root)
+    internal static (List<DirectoryInfo> Directories, List<FileInfo> Files) Walk(string root)
     {
         var directories = new List<DirectoryInfo>();
         var files = new List<FileInfo>();

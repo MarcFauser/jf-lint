@@ -148,6 +148,14 @@ public static class ScanRegistry
             // that reason, and it will here too once there are buttons.
             ["subtitles"] = new("subtitles", SubtitleScan.Run),
 
+            // The same walk for audio tracks, behind a button of its own rather than folded into
+            // the subtitle pass: each would otherwise pay for an answer nobody asked for.
+            ["extaudio"] = new("extaudio", ExternalAudioScan.Run),
+
+            // Movie and folder rows from the sweep's shared fetch, then one directory listing per
+            // folder on the list - thirteen on the reference library, so the disk costs nothing.
+            ["moviefolder"] = new("moviefolder", MovieFolderScan.Run),
+
             // One plugin route, about a second - or, only when its button is pressed, the
             // MediaStreams of every movie and episode over HTTP, about two minutes.
             ["audiolang"] = new("audiolang", AudioLanguageScan.Run),

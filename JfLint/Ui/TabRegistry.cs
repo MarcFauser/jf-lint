@@ -373,6 +373,14 @@ public static class TabRegistry
         // move here - which is why they are two tabs and not one list.
         new("EpisodeMovie", "episodemovie", "TabEpisodeMovieHeader", "TabEpisodeMovieHint",
             FindingColumns),
+
+        // Beside it because it is the movie library's version of the same misreading: there a
+        // file became the wrong TYPE, here a release folder became no movie at all and its video
+        // was resolved on its own name. First group severe on purpose - a subfolder is the fault
+        // to repair, while several videos in one folder may be deliberate and a stale folder
+        // only needs reporting.
+        new("MovieFolder", "moviefolder", "TabMovieFolderHeader", "TabMovieFolderHint", FindingColumns)
+        { FirstGroupIsSevere = true },
         new("Flatten", "flatten", "TabFlattenHeader", "TabFlattenHint", FindingColumns)
         { FirstGroupIsSevere = true, Slow = true },
 
@@ -556,6 +564,12 @@ public static class TabRegistry
 
         new("Subs", "subtitles", "TabSubsHeader", "TabSubsHint", FindingColumns)
         { ScanButtonKey = "TabSubsScan", ScanNoticeKey = "StScanFolders" },
+
+        // Beside the subtitle tab: the same walk and the same rule for which file belongs to
+        // which video, asked of audio tracks. Neither group is marked severe - both are tracks
+        // Jellyfin does not offer, one because of where it lies, one because of its name.
+        new("ExtAudio", "extaudio", "TabExtAudioHeader", "TabExtAudioHint", FindingColumns)
+        { ScanButtonKey = "TabExtAudioScan", ScanNoticeKey = "StScanAudioFolders" },
 
         // Beside the subtitle tab: both ask which language a file speaks. A button although it
         // starts with the others, see RunsOnRefresh. First group severe on purpose: a file whose

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [7.0.0](#700---2026-09-30) - 2026-09-30
 - [6.3.0](#630---2026-09-29) - 2026-09-29
 - [6.2.2](#622---2026-09-29) - 2026-09-29
 - [6.2.1](#621---2026-09-29) - 2026-09-29
@@ -53,6 +54,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [7.0.0] - 2026-09-30
+
+### Added
+
+- **New tab "Movie folder not recognised": release folders Jellyfin did not take for a movie.**
+  It then makes the folder a plain folder and each video in it a film of its own, looked up by the
+  file name instead of the folder name, and the folder's NFO and images belong to no film. Found
+  by hand on 2026-09-29 while looking at *Gladiator II*, whose audio subfolder did exactly that;
+  no tab showed it. The test needs no disk: a movie whose parent is the very folder its file lies
+  in (`MovieResolver.FindMovie`, v12.1). A quality folder does not pass it, even with a stray file
+  in it, because it also holds recognised movies whose files lie deeper. The rows come out of the
+  library fetch every refresh makes anyway; a refresh of this tab alone asks for itself, 0.9 s.
+- **One look into each listed folder says why**, in the order Jellyfin checks: a subfolder that
+  is not an extras folder, not one Jellyfin ignores (Subs, dot folders, ...) and not hidden by an
+  empty `.ignore`; otherwise more than one video; otherwise nothing on disk explains it any more
+  and the folder only needs reporting. Measured on 2026-09-30 over 2,336 movies: 13 folders -
+  *Hitman* (EFQ) with its `Tonspur` folder, *Alien³ - The Legacy Cut* with three videos, and
+  eleven in the last group: ten of the VECTOR folders flattened on 2026-09-29 and not yet reported,
+  and *Captain Marvel* (PsO).
+- **New tab "External audio": audio tracks Jellyfin never offers.** Two groups: tracks in a
+  subfolder, where Jellyfin never looks (`MediaInfoResolver.GetExternalFiles` reads only the
+  video's own folder), and tracks beside a video whose name none of them starts with, followed by
+  a dot. Theme songs, dot folders and anything an empty `.ignore` hides are left out. Behind a
+  button, the same walk over SMB as the subtitle tab; measured with warm caches 3.5 s. On
+  2026-09-30: *Hitman*'s `Tonspur` in the first group, and eight loose tracks in six movie folders
+  in the second - *Crank* alone has three (`english.ac3`, `english.dts`, `german.ac3`).
+- `acceptance/check-moviefolder.ps1`: the list rule on made-up rows (quality folder with a stray
+  file not flagged), the cause on folders made up in `tmp\` for every branch, and live the own
+  query against the shared fetch. `acceptance/check-extaudio.ps1`: the walk over a made-up tree
+  with one case per rule, and live over the library, reported. Each broken once on purpose - the
+  quality-folder exclusion, the `.ignore` test - and each went red on exactly that case.
+
+### Changed
+
+- The subtitle scan's library roots, its walk, its video extensions and its "belongs to this
+  video" rule are shared with the external-audio scan now instead of private to it. Nothing about
+  the subtitle tab changes.
 
 ## [6.3.0] - 2026-09-29
 

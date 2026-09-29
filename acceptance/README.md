@@ -241,6 +241,32 @@ rows are reported, not expected: the three zero-filled files of 2026-09-29 are g
 replaced, and a check that bet on them would go red that day. Broken once on purpose - an empty
 file counted as not checked - it went red on exactly that file.
 
+## `check-moviefolder.ps1` — "Movie folder not recognised"
+
+Three parts. The list rule on made-up library rows: a movie hanging off the folder its own file
+lies in is flagged, a quality folder is not - neither for its recognised movies nor for a stray
+file lying loose in it - and a movie with a dangling parent or no path is passed over. That rule
+cannot be tested live without planting a stray file in a quality folder. The cause on folders made
+up in `tmp\moviefolder-probe`: an ordinary subfolder, the folders Jellyfin skips in other letter
+cases than its own lists (`SUBS`, `Theme-Music`, `Featurettes`, a dot folder, `extrafanart`), a
+subfolder hidden by an empty `.ignore`, one under a `.ignore` with rules (not evaluated, so it must
+stay visible), a `Sample` folder (Jellyfin ignores what is inside one, not the folder), three
+videos, a subfolder and two videos at once, no video, a missing folder and an unmapped path. And
+live, the scan's own query against the sweep's shared fetch, which must give the same rows. The
+rows are reported, not expected. Broken once on purpose - the quality-folder exclusion taken out -
+it went red on exactly the stray file.
+
+## `check-extaudio.ps1` — "External audio"
+
+Two parts. The walk over a tree made up in `tmp\extaudio-probe` with one case per rule: a track in
+a subfolder, a `theme-music` folder (also in capitals), a subfolder hidden by an empty `.ignore` in
+it or above it, one under a `.ignore` with rules, a subfolder whose parent holds no video, a dot
+folder, and beside a video: tracks that belong to it (`.de.ac3` and the bare name), a theme song,
+one named after another video, one named after none, and one joined with a hyphen, which is no
+delimiter for Jellyfin. And the walk live over every library root, reported, not judged;
+`-SkipLive` leaves it out. Broken once on purpose - the `.ignore` test taken out of the subfolder
+rule - it went red on exactly the two hidden folders.
+
 ## `probe-tab-rows.ps1` — the tab headers stay where they are
 
 WPF's `TabPanel` moves the row holding the selected tab down to the content, so with the strip in
