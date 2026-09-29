@@ -269,9 +269,12 @@ Six keys were added for it: `TabAppLogHeader`, `TabAppLogHint`, `ColLogLevel`, `
 * `IsVirtualizingWhenGrouping="True"` - WPF turns UI virtualization **off** as soon as an
   items control is grouped, so every layout pass measures every row. Measured at 348 grouped
   rows: 148 ms per column drag without it, 9 ms with.
-* `VirtualizationMode="Standard"` rather than the default `Recycling` - a recycled container
-  can carry visual state onto the next row, which showed up as one row drawn indented,
-  sporadically. Costs nothing: 9.0 ms against 9.9, still virtualizing 52 of 332.
+* `VirtualizationMode="Recycling"` **with** `RowHeaderWidth="0"`. From 1.4.3 to 6.1.0 it was
+  `Standard`, for one row drawn indented now and then; on 2026-09-29 that row was reproduced:
+  in a two-level grouping a recycled row sometimes keeps its row header visible at 6 px (the
+  binding that hides it had not resolved), which pushes its cells right. Pinning the header's
+  width to 0 cures it, and `Standard` was not free: dragging the thumb through 2,314 rows cost
+  33-41 ms a step against 16-23 ms. `acceptance\probe-row-alignment.ps1` guards it.
 * `SelectionMode="Extended"` **and** `ClipboardCopyMode="IncludeHeader"` - without the
   latter Ctrl+C copies nothing at all, not a truncated row.
 * `VerticalAlignment="Center"` on the cell text - a stretched `TextBlock` draws its text at

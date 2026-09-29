@@ -117,17 +117,29 @@ public static class SmoothScroll
     private const long RunGapMs = 200;
 
     /// <summary>How much each further notch in a run adds to the multiplier.</summary>
-    private const double SpeedStep = 0.6;
+    /// <remarks>
+    /// 1.0, up from 0.6 in 6.2.0: the ceiling is reached after ten notches rather than six.
+    /// </remarks>
+    private const double SpeedStep = 1.0;
 
     /// <summary>
     /// The ceiling on that multiplier.
     /// </summary>
     /// <remarks>
-    /// Four notches' worth per notch. Without a ceiling a long spin ends up throwing the view
-    /// across the whole table, which is the opposite of control - the point of acceleration is
-    /// to cross a long list quickly, not to lose the place.
+    /// <para>
+    /// Ten notches' worth per notch, 480 px at three lines a notch - about one viewport of the
+    /// window at its usual size, which is where the eye can still follow what goes past.
+    /// Without a ceiling a long spin ends up throwing the view across the whole table, which is
+    /// the opposite of control - the point of acceleration is to cross a long list quickly,
+    /// not to lose the place.
+    /// </para>
+    /// <para>
+    /// It was 4 until 6.2.0, and on the 2,314 rows of "Audio language" (41,649 px) that took
+    /// about 220 notches from top to bottom, reported as hardly getting anywhere. With 1.0 and
+    /// 10 it is about 90.
+    /// </para>
     /// </remarks>
-    private const double SpeedMax = 4.0;
+    private const double SpeedMax = 10.0;
 
     /// <summary>
     /// The offset this class last applied.

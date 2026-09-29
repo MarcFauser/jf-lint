@@ -768,14 +768,33 @@
                  pass measures every row. Dragging a column at 348 grouped rows cost 148 ms
                  per move without this and 9 ms with it.
 
-                 Standard rather than the default Recycling: a recycled row container can
-                 carry visual state onto the next row, which showed up as one row drawn
-                 indented, sporadically. Measured at 332 rows: it costs nothing (9.0 ms
-                 against 9.9) and still virtualizes 52 of them. -->
+                 Recycling, the WPF default, and it was Standard from 1.4.3 until 6.2.0 for a
+                 row drawn indented now and then. That row is now understood, see
+                 RowHeaderWidth below, and Standard was not free after all: dragging the
+                 scrollbar thumb through the 2,314 rows of "Audio language" builds every row
+                 it lands on from scratch. Measured, 1.5 viewports per step, real window:
+
+                   Standard   median 33-41 ms, 90 % 60 ms, 180-570 rows realized
+                   Recycling  median 16-23 ms, 90 % 24-37 ms, 56 rows realized
+
+                 A shorter CacheLength was measured too and is worse (median 26-34 ms), and
+                 it threw the height estimate out to 62,348 px for a list of 41,649. -->
             <Setter Property="VirtualizingPanel.IsVirtualizingWhenGrouping" Value="True"/>
-            <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Standard"/>
+            <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
             <Setter Property="EnableRowVirtualization" Value="True"/>
             <Setter Property="EnableColumnVirtualization" Value="False"/>
+
+            <!-- The indented row of 1.4.3, reproduced offscreen on 2026-09-29 and this is the
+                 cure. The row template keeps a row header in an Auto column to the left of the
+                 cells; HeadersVisibility=Column hides it by a binding that looks up the
+                 DataGrid. A recycled row moved into another group sometimes comes back with
+                 that binding unresolved, the header Visible at its natural 6 px, and the cells
+                 6 px to the right. Only with two levels of grouping ("Missing episodes"):
+                 25 steps with such a row in about 2,000 row placements under Recycling, none
+                 under Standard, none on the one-level "Audio language". With the header's
+                 width pinned to 0 its visibility no longer matters - 0 in 2,025.
+                 acceptance\probe-row-alignment.ps1 measures it and breaks it on purpose. -->
+            <Setter Property="RowHeaderWidth" Value="0"/>
 
             <!-- Scrolling moved a whole ROW at a time, because WPF's ScrollUnit defaults to
                  Item: the ScrollViewer's entire coordinate system is then measured in rows,

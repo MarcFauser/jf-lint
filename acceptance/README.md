@@ -50,6 +50,12 @@ Two things it deliberately does **not** do:
 `probe-rowmenu` is the exception and must not set it: it picks a row on the childless tab, and
 an empty tab there is exactly the failure it was repaired from.
 
+**`SkipScans` goes further and starts no check at all** (6.2.0). It is for probes that time
+something on the UI thread: every finished check binds its rows there, and "Missing episodes"
+is 3,928 of them. `probe-scroll-smooth` went red in two of three runs while the checks were
+landing, once on the deliberate notches, which have no timing to break. Waiting for the checks
+is no substitute - two share a library query that takes minutes against the server.
+
 ### The config cache after a rebuild — handled, but worth knowing
 
 The `probe-*.ps1` scripts load `jf-lint.dll` **into the PowerShell process** rather
@@ -244,6 +250,27 @@ after each. Three controls: the strip has to wrap into at least three rows (it n
 until it does), every row must still be flush on both sides, and the side placement must stay
 one column in table order. With the stock `TabPanel` swapped back in, all 36 headers moved and the
 rows were out of table order.
+
+## `probe-row-alignment.ps1` — no row drawn indented
+
+The grids reuse row containers (`Recycling`) since 6.2.0, and in a two-level grouping a reused
+row sometimes came back with its hidden row header visible at 6 px, which pushed its cells
+right - the "one row drawn indented" of 1.4.3. `RowHeaderWidth="0"` takes that room away. The
+probe runs the real "Missing episodes" tab twice: shifted sideways, 80 random jumps, the wheel,
+groups collapsed and expanded, and after every step each visible row's cells against the other
+visible rows at the same depth. As shipped none may be out of line; with `RowHeaderWidth` put
+back to automatic it must find some, or the zero says nothing. On 2026-09-29: 0 in 2,025
+placements as shipped, 21 steps with a row out of line broken. Needs the server, because the
+fault needs the real grouping.
+
+## `probe-scroll-smooth.ps1` — the wheel eases and accelerates
+
+Run it in a process of its own (`pwsh -File`): a second run in the same process fails on the
+mouse device, which belongs to the first UI thread. The distances are exact - one notch 48 px,
+two quick ones 144, five spun 720, fourteen spun 4,560 (the ceiling of 10) - and the easing is
+judged on the time from a tenth to nine tenths of the way. That span comes out longer than the
+animation, because a quiet window off every screen draws only its first frames at frame rate;
+the old cubic curve, built on purpose, still measured 33 and 42 ms against 187-327 ms.
 
 ## `probe-global-search.ps1` — one search over every tab
 

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [6.2.0](#620---2026-09-29) - 2026-09-29
 - [6.1.0](#610---2026-09-29) - 2026-09-29
 - [6.0.0](#600---2026-09-29) - 2026-09-29
 - [5.1.3](#513---2026-09-29) - 2026-09-29
@@ -49,6 +50,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [6.2.0] - 2026-09-29
+
+### Changed
+
+- **Spinning the wheel goes much further.** Each further notch in a spin adds 1 to the
+  multiplier instead of 0.6, and the ceiling is 10 notches' worth instead of 4 - 480 px a
+  notch, about one viewport. Top to bottom of the 2,314 rows of "Audio language" (41,649 px)
+  took about 220 notches and now takes about 90. A single notch still moves exactly what
+  Windows says; five spun notches go 720 px instead of 528.
+
+### Fixed
+
+- **Dragging the scrollbar thumb through a long list was sluggish.** The grids built every row
+  a drag landed on from scratch (`VirtualizationMode=Standard`). They reuse row containers
+  again (`Recycling`, WPF's default): measured on "Audio language" with jumps of 1.5
+  viewports, the median per step went from 33-41 ms to 16-23 ms, the slowest tenth from 60 ms
+  to 24-37 ms, and the rows kept alive from 180-570 to 56. A shorter `CacheLength` was tried
+  and measured worse.
+- **The "one row drawn indented" of 1.4.3 has a cause, and it is gone for good.** It was the
+  reason for `Standard`, and it was reproduced offscreen for the first time: under
+  `Recycling`, in the two-level grouping of "Missing episodes", a row moved into another group
+  sometimes came back with its row header visible at 6 px - the binding that hides it looks
+  up the DataGrid and had not resolved - and its cells 6 px to the right. `RowHeaderWidth` is
+  now 0, so that header takes no room whatever its visibility: 0 rows out of line in 2,025
+  placements, against 21-25 steps with one before. The one-level "Audio language" never
+  showed it. New `acceptance\probe-row-alignment.ps1` measures it and breaks it on purpose.
+- **probe-scroll-smooth went red at random.** The window's checks bound their rows on the UI
+  thread while it measured, and a stall broke a spin - or even the deliberate notches, 144
+  against 240. The window has a `SkipScans` switch for such probes now, and the probe reads
+  the offset once per rendered frame instead of between pumps. It also pins the acceleration
+  exactly: 1+2+3+4+5 notches for five spun ones, and 95 for fourteen, where no ceiling would
+  give 105.
 
 ## [6.1.0] - 2026-09-29
 

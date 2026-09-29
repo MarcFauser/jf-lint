@@ -4,7 +4,8 @@
 
     ScrollUnit=Pixel took the row snapping out; SmoothScroll adds the easing on top. This
     measures the easing on the real window, by raising a real wheel event on a real grid and
-    sampling the offset while the animation runs.
+    sampling the offset once per rendered frame while the animation runs. The window opens
+    with no checks running - see below for why.
 
     Five things, and two of them are controls:
 
@@ -92,19 +93,39 @@ $sb = {
     # jumps 80 % of the way and then trails, which is exactly what the first version did and
     # what nobody could see. What separates a glide from a jump is WHEN the distance is
     # covered, not that it was covered in pieces.
+    #
+    # Read once per rendered FRAME, from CompositionTarget.Rendering, while the message loop
+    # runs for the whole stretch. The earlier way - sleep 4 ms, pump until idle, read - only
+    # worked while the main window's scans kept the dispatcher busy; on a quiet window it read
+    # at 62, 125 and 389 ms of a 250 ms animation, and the values it did read (5, 10, 14.8,
+    # 38.8) were exactly the curve at 16 ms steps: the frames were there, the reads were not.
     function Trace($window, $viewer, $ms) {
-        $seen = @([pscustomobject]@{ Ms = 0.0; V = [math]::Round($viewer.VerticalOffset, 1) })
+        $seen = [System.Collections.Generic.List[object]]::new()
+        $seen.Add([pscustomobject]@{ Ms = 0.0; V = [math]::Round($viewer.VerticalOffset, 1) })
         $sw = [System.Diagnostics.Stopwatch]::StartNew()
-        while ($sw.Elapsed.TotalMilliseconds -lt $ms) {
-            Start-Sleep -Milliseconds 4
-            Pump $window
+        $onFrame = [EventHandler]{
             $v = [math]::Round($viewer.VerticalOffset, 1)
-            if ($seen[-1].V -ne $v) {
-                $seen += [pscustomobject]@{ Ms = [math]::Round($sw.Elapsed.TotalMilliseconds, 0); V = $v }
+            if ($seen[$seen.Count - 1].V -ne $v) {
+                $seen.Add([pscustomobject]@{ Ms = [math]::Round($sw.Elapsed.TotalMilliseconds, 0); V = $v })
             }
+        }.GetNewClosure()
+        $frame = [System.Windows.Threading.DispatcherFrame]::new()
+        $stop = [System.Windows.Threading.DispatcherTimer]::new(
+            [System.Windows.Threading.DispatcherPriority]::Normal, $window.Dispatcher)
+        $stop.Interval = [TimeSpan]::FromMilliseconds($ms)
+        $stop.Add_Tick({ $stop.Stop(); $frame.Continue = $false }.GetNewClosure())
+        [System.Windows.Media.CompositionTarget]::add_Rendering($onFrame)
+        try {
+            $stop.Start()
+            [System.Windows.Threading.Dispatcher]::PushFrame($frame)
         }
-        $sw.Stop()
-        return $seen
+        finally {
+            [System.Windows.Media.CompositionTarget]::remove_Rendering($onFrame)
+        }
+        # One last read: the final layout pass may come after the last frame event.
+        $v = [math]::Round($viewer.VerticalOffset, 1)
+        if ($seen[$seen.Count - 1].V -ne $v) { $seen.Add([pscustomobject]@{ Ms = [math]::Round($sw.Elapsed.TotalMilliseconds, 0); V = $v }) }
+        return $seen   # no comma: every caller wraps in @() (powershell-traps, 6)
     }
     # How long the motion is actually visible: from the first sample past a tenth of the way
     # to the first past nine tenths.
@@ -126,9 +147,18 @@ $sb = {
         return [double]($t90 - $t10)
     }
 
+    # SkipScans: the window opens with no checks running. Each finished check binds its rows on
+    # this thread - "Missing episodes" is 3,928 of them - and a stall of a few hundred ms in the
+    # middle of a measurement breaks it. Measured 2026-09-29, three runs in their own processes
+    # with the checks still landing: two of three went red, one on the spin (4128 against 4560)
+    # and one on the DELIBERATE notches (144 against 240), which have no timing to break.
+    # Waiting for the checks did not work: two share a library query that takes minutes against
+    # the server as it is now. A plain window carrying the real grid style did not work either:
+    # off every screen and quiet, it drew frames at 29, 60, 90, 135 and then 389 ms, so the span
+    # below measured the gaps between frames rather than the curve.
     $session = [JfLint.Session]::Open('en')
     $window = [JfLint.Ui.MainWindow]::new($session)
-    $window.SkipSlowScans = $true
+    $window.SkipScans = $true
     $window.MaySaveState = $false
     $window.Left = -10000; $window.Top = -10000
     $window.Show(); Pump $window
@@ -200,10 +230,17 @@ $sb = {
     for ($i = 0; $i -lt 5; $i++) { Wheel $grid $sv -120; Start-Sleep -Milliseconds 320; Pump $window }
     $langsam = @(Trace $window $sv 700)
 
+    # A long spin, for the ceiling: fourteen notches must stop growing after the tenth.
+    Rewind $window $sv
+    for ($i = 0; $i -lt 14; $i++) { Wheel $grid $sv -120; Start-Sleep -Milliseconds 40; Pump $window }
+    $lang = @(Trace $window $sv 700)
+
     $ende = $eased[-1].V
     [pscustomobject]@{
         FastEnd = $schnell[-1].V
         SlowEnd = $langsam[-1].V
+        LongEnd = $lang[-1].V
+        Scrollable = $sv.ScrollableHeight
         EnabledFromXaml = [bool]$ausXaml
         WheelLines = [System.Windows.SystemParameters]::WheelScrollLines
         PlainSteps = $plain.Count
@@ -233,6 +270,7 @@ $r = $out[-1]
 '  sichtbare Bewegung (10-90%) : {0} ms' -f $r.SpanMs
 '  zwei Rasten: Ende          : {0}' -f $r.TwiceEnd
 '  5 Rasten schnell / langsam : {0} / {1}' -f $r.FastEnd, $r.SlowEnd
+'  14 Rasten schnell          : {0}   (scrollbar {1})' -f $r.LongEnd, $r.Scrollable
 ''
 
 $erwartet = $r.WheelLines * 16.0
@@ -248,12 +286,12 @@ Check 'without the behaviour it arrives in one step' ($r.PlainSteps -le 2) ('{0}
 Check 'with the behaviour it passes through an intermediate offset' ($r.EasedSteps -ge 3) ('{0} steps' -f $r.EasedSteps)
 Check 'the distance per notch is unchanged' ([math]::Abs($r.EasedEnd - $erwartet) -le 2) `
     ('{0} against {1} expected' -f $r.EasedEnd, $erwartet)
-# Two notches 30 ms apart, so the second one is accelerated: 1 + 1.6 notches of distance.
-# The constants are SpeedStep from SmoothScroll, spelled out here on purpose - if somebody
-# changes the acceleration this check fails and has to be given a new intent rather than
-# quietly following along. A version that RESTARTED instead of adding up would land near the
-# second step alone, well under this.
-$zweiRasten = $erwartet * 2.6
+# Two notches 30 ms apart, so the second one is accelerated: 1 + 2 notches of distance.
+# The constants are SpeedStep from SmoothScroll (1.0 since 6.2.0, 0.6 before), spelled out
+# here on purpose - if somebody changes the acceleration this check fails and has to be given
+# a new intent rather than quietly following along. A version that RESTARTED instead of adding
+# up would land near the second step alone, well under this.
+$zweiRasten = $erwartet * 3.0
 Check 'two notches add up instead of restarting' ([math]::Abs($r.TwiceEnd - $zweiRasten) -le 6) `
     ('{0} against {1} expected' -f $r.TwiceEnd, $zweiRasten)
 
@@ -264,11 +302,27 @@ Check 'five deliberate notches are not accelerated' ([math]::Abs($r.SlowEnd - 5 
     ('{0} against {1} expected' -f $r.SlowEnd, (5 * $erwartet))
 Check 'five spun notches travel further than five deliberate ones' ($r.FastEnd -gt $r.SlowEnd * 1.5) `
     ('{0} against {1}' -f $r.FastEnd, $r.SlowEnd)
+# The step and the ceiling, spelled out for the same reason as above. Five spun notches are
+# 1 + 2 + 3 + 4 + 5 = 15 notches' worth; fourteen are 55 for the first ten and then 10 each,
+# 95 - without the ceiling it would be 105, so a missing cap fails here and not only in use.
+Check 'five spun notches travel 1+2+3+4+5 notches' ([math]::Abs($r.FastEnd - 15 * $erwartet) -le 6) `
+    ('{0} against {1} expected' -f $r.FastEnd, (15 * $erwartet))
+Check 'the table is long enough to show the ceiling' ($r.Scrollable -gt 105 * $erwartet) `
+    ('scrollable {0} against {1} needed' -f $r.Scrollable, (105 * $erwartet))
+Check 'fourteen spun notches stop growing at 10 notches each' ([math]::Abs($r.LongEnd - 95 * $erwartet) -le 6) `
+    ('{0} against {1} expected' -f $r.LongEnd, (95 * $erwartet))
 
 # The check the first version did not have, and the reason it was green while the user saw no
 # difference: cubic ease-out covered 58 % of the distance in the first quarter of the time and
 # 88 % in the first half, which the eye reads as a jump with a settle. "There are intermediate
 # values" cannot tell those apart. This can.
+#
+# The span comes out LONGER than the 250 ms animation leaves room for, and that is the window,
+# not the curve: off every screen and with nothing else going on, WPF draws the first 60-90 ms
+# at frame rate and then hardly at all until the end. Measured 2026-09-29 in exactly this
+# setup: 187 to 327 ms for the shipped curve, and 33 and 42 ms for the old cubic one, built on
+# purpose to see this check go red. So it still separates the two; it is not a timing of the
+# curve, and a tighter upper bound would be measuring frame pacing.
 Check 'the motion is spread over at least 90 ms (10 % to 90 % of the way)' ($r.SpanMs -ge 90) `
     ('{0} ms' -f $r.SpanMs)
 

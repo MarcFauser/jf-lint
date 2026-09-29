@@ -519,7 +519,10 @@ public partial class MainWindow : Window
                 }),
                 TaskScheduler.Default);
 
-        RefreshAll();
+        if (!SkipScans)
+        {
+            RefreshAll();
+        }
     }
 
     private void RefreshAll()
@@ -2795,6 +2798,19 @@ public partial class MainWindow : Window
     /// </para>
     /// </remarks>
     public bool SkipSlowScans { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the window starts no checks at all when it opens.
+    /// </summary>
+    /// <remarks>
+    /// For the acceptance probes that test the window's controls rather than its findings.
+    /// Every finished check binds its rows on the UI thread - "Missing episodes" is 3,928 of
+    /// them - and a stall of a few hundred ms in the middle of a timed measurement breaks it.
+    /// Measured 2026-09-29: probe-scroll-smooth went red in two of three runs while the checks
+    /// were landing, once on notches that have no timing to break. Waiting for them instead is
+    /// no way out while two share a library query that takes minutes against the server.
+    /// </remarks>
+    public bool SkipScans { get; set; }
 
     /// <summary>
     /// Gets or sets how a yes/no question is put to the user.
