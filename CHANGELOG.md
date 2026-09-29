@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [5.1.2](#512---2026-09-29) - 2026-09-29
 - [5.1.1](#511---2026-09-29) - 2026-09-29
 - [5.1.0](#510---2026-09-29) - 2026-09-29
 - [5.0.0](#500---2026-09-28) - 2026-09-28
@@ -45,6 +46,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [5.1.2] - 2026-09-29
+
+### Fixed
+
+- **The tab strip no longer reshuffles when a tab is clicked.** WPF's `TabPanel` moves the row
+  holding the selected tab down to the content, so with 36 tabs in four rows every click moved
+  the tab one was about to click next. It has no switch for that. The strip now uses a panel of
+  its own, `FixedRowTabPanel`, which keeps the rows in table order and otherwise does what
+  `TabPanel` did: as few rows as fit, the tabs evened out between them (its first version filled
+  greedily and stretched the three tabs left for the last row into wide bars), every row flush
+  on both sides, and one column when the strip sits at the side. The gradient bar on the selected
+  tab still marks it. New `acceptance/probe-tab-rows.ps1`: selecting the first, a middle and the
+  last tab moves no header; with the stock `TabPanel` swapped back in, all 36 moved.
 
 ## [5.1.1] - 2026-09-29
 

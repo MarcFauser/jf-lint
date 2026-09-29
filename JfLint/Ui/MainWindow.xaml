@@ -552,6 +552,63 @@
             </Setter>
         </Style>
 
+        <!--
+            The standard TabControl, with one part exchanged: the header panel. WPF's TabPanel
+            moves the row holding the selected tab down to the content, so every click
+            reshuffled the four rows. FixedRowTabPanel keeps them in table order. Everything
+            else follows the stock Aero2 template - the grid, the keyboard settings, and the
+            side placement the "Tabs" button switches to.
+        -->
+        <Style x:Key="Jf_TabControl" TargetType="TabControl">
+            <Setter Property="Padding" Value="2"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabControl">
+                        <Grid x:Name="Root" ClipToBounds="True" SnapsToDevicePixels="True"
+                              KeyboardNavigation.TabNavigation="Local">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition x:Name="Column0"/>
+                                <ColumnDefinition x:Name="Column1" Width="0"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition x:Name="Row0" Height="Auto"/>
+                                <RowDefinition x:Name="Row1" Height="*"/>
+                            </Grid.RowDefinitions>
+                            <ui:FixedRowTabPanel x:Name="HeaderPanel" Grid.Row="0" Grid.Column="0"
+                                                 Background="Transparent" IsItemsHost="True"
+                                                 Margin="2,2,2,0" Panel.ZIndex="1"
+                                                 KeyboardNavigation.TabIndex="1"/>
+                            <Border x:Name="ContentPanel" Grid.Row="1" Grid.Column="0"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    Background="{TemplateBinding Background}"
+                                    KeyboardNavigation.DirectionalNavigation="Contained"
+                                    KeyboardNavigation.TabIndex="2"
+                                    KeyboardNavigation.TabNavigation="Local">
+                                <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"
+                                                  Margin="{TemplateBinding Padding}"
+                                                  SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/>
+                            </Border>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="TabStripPlacement" Value="Left">
+                                <Setter TargetName="HeaderPanel" Property="Grid.Row" Value="0"/>
+                                <Setter TargetName="HeaderPanel" Property="Grid.Column" Value="0"/>
+                                <Setter TargetName="HeaderPanel" Property="Margin" Value="2,2,0,2"/>
+                                <Setter TargetName="ContentPanel" Property="Grid.Row" Value="0"/>
+                                <Setter TargetName="ContentPanel" Property="Grid.Column" Value="1"/>
+                                <Setter TargetName="Column0" Property="Width" Value="Auto"/>
+                                <Setter TargetName="Column1" Property="Width" Value="*"/>
+                                <Setter TargetName="Row0" Property="Height" Value="*"/>
+                                <Setter TargetName="Row1" Property="Height" Value="0"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
 
         <!--
             Ellipsis plus a tooltip carrying the whole text. WPF cannot show the tooltip
@@ -927,7 +984,8 @@
             <TextBox x:Name="Search_Global" DockPanel.Dock="Top"
                      Style="{StaticResource Search_Box}" Margin="8,6,8,6"/>
 
-            <TabControl x:Name="Tabs_Main" ItemContainerStyle="{StaticResource Jf_TabItem}"
+            <TabControl x:Name="Tabs_Main" Style="{StaticResource Jf_TabControl}"
+                        ItemContainerStyle="{StaticResource Jf_TabItem}"
                         Background="White" BorderBrush="#FFD5CEDC"/>
         </DockPanel>
     </Grid>

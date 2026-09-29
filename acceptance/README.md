@@ -224,6 +224,16 @@ regrouped under French. Broken once on purpose - the carry-over
 disabled - it went red on exactly that. Its first run also found a fault outside the tab: a tab
 that had never been filled showed "(0)" in its header.
 
+## `probe-tab-rows.ps1` — the tab headers stay where they are
+
+WPF's `TabPanel` moves the row holding the selected tab down to the content, so with the strip in
+four rows every click reshuffled it. `FixedRowTabPanel` keeps the rows in table order. The probe
+selects the first tab, one in the middle and the last, and compares the position of every header
+after each. Three controls: the strip has to wrap into at least three rows (it narrows the window
+until it does), every row must still be flush on both sides, and the side placement must stay
+one column in table order. With the stock `TabPanel` swapped back in, all 36 headers moved and the
+rows were out of table order.
+
 ## `probe-global-search.ps1` — one search over every tab
 
 Types four needles into the global box and checks three things: how long a pass takes, that
