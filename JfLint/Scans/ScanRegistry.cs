@@ -82,6 +82,10 @@ public static class ScanRegistry
 
             ["childless"] = new("childless", ChildlessFolderScan.Run),
 
+            // Width and height from the sweep's shared fetch, then the first kilobyte of each
+            // listed file - three files on the reference library, so the disk costs nothing.
+            ["unread"] = new("unread", UnreadFileScan.Run),
+
             // One request per movie and series - about 12 ms each, so a few seconds in
             // parallel. It is the only way to ask WHICH FILE an image came from; no /Items
             // field carries an image path, only the hash.

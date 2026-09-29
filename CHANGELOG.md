@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [6.0.0](#600---2026-09-29) - 2026-09-29
 - [5.1.3](#513---2026-09-29) - 2026-09-29
 - [5.1.2](#512---2026-09-29) - 2026-09-29
 - [5.1.1](#511---2026-09-29) - 2026-09-29
@@ -47,6 +48,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [6.0.0] - 2026-09-29
+
+### Added
+
+- **New tab "Files never read": movies and episodes Jellyfin recorded no picture size for.**
+  Such a file never gave up a video stream, so it does not play while its entry looks normal, and
+  no other tab listed it - "Audio language" showed the three on the reference library only
+  indirectly, as files without a track. The list comes out of the library fetch every refresh
+  makes anyway, so a sweep pays nothing for it; a refresh of this tab alone asks for itself, 33 s
+  for the same fields. Measured on 2026-09-29: of 29,424 movies and episodes with a path, exactly
+  three have neither width nor height.
+- **The first kilobyte of each listed file says which fault it is** (read without a read-ahead
+  buffer, so one kilobyte is what crosses the share). Three groups: the file starts with nothing
+  but zeros, or is empty - replace it; the file has data and Jellyfin still read nothing - its
+  probe failed on a real file; and not checked on disk, with the reason (no path mapping, or the
+  error of opening it). On 2026-09-29 all three are in the first group: *Bailey* 2751 MB, *The
+  Wolf's Call* 7249 MB, *Numb3rs* S03E01 260 MB.
+- `acceptance/check-unread.ps1`: the disk reading on files made up in `tmp\` for every branch
+  (zeros, zeros only in the first kilobyte, data, empty, shorter than a kilobyte, missing,
+  unmapped), and live the scan's own query against the sweep's shared fetch, which must give the
+  same rows. The three real files are reported, not expected: they are going to be replaced. With
+  the empty-file branch broken on purpose, the check went red on exactly that file.
 
 ## [5.1.3] - 2026-09-29
 

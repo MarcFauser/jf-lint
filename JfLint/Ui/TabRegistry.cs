@@ -653,6 +653,13 @@ public static class TabRegistry
         // is the only grouping that means anything - almost all of them sit in one.
         new("Childless", "childless", "TabChildlessHeader", "TabChildlessHint", FindingColumns)
         { Slow = true },
+
+        // Beside the two above, the third way a library entry leads to nothing: the file is there
+        // and Jellyfin never read a picture out of it. First group severe on purpose - a file that
+        // starts with nothing but zeros has to be replaced, while one with data only needs a
+        // second look at why the probe failed.
+        new("Unread", "unread", "TabUnreadHeader", "TabUnreadHint", FindingColumns)
+        { FirstGroupIsSevere = true },
         new("DupEpisode", "duplicates", "TabDupEpisodeHeader", "TabDupEpisodeHint", FindingColumns),
         new("DupMovie", "duplicates", "TabDupMovieHeader", "TabDupMovieHint", FindingColumns),
         new("Log", "log", "TabLogHeader", "TabLogHint",

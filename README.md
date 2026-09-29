@@ -2,10 +2,10 @@
 
 A Windows tool that looks at a Jellyfin library the way a linter looks at code: one tab per
 check, each listing what is wrong and where. Missing episodes were the first check; today there
-are 30 checks filling 35 tabs - titles that are really file names, folders whose name and
+are 31 checks filling 36 tabs - titles that are really file names, folders whose name and
 match disagree, duplicates, entries gone from disk, one folder per episode, bad releases,
-incomplete collections, files without an audio track in a chosen language, the server log and
-more. Each tab explains itself in its hint.
+incomplete collections, files without an audio track in a chosen language, files Jellyfin never
+read, the server log and more. Each tab explains itself in its hint.
 
 It reads Jellyfin over its API and, where the JFLint plugin is installed, over the plugin's
 routes, which answer the heavier checks in a fraction of the time. Without the plugin the tool

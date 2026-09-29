@@ -224,6 +224,17 @@ regrouped under French. Broken once on purpose - the carry-over
 disabled - it went red on exactly that. Its first run also found a fault outside the tab: a tab
 that had never been filled showed "(0)" in its header.
 
+## `check-unread.ps1` — "Files never read"
+
+Two parts. The disk reading on files made up in `tmp\unread-probe` for every branch: all zeros,
+zeros for the first kilobyte and data after it (only the head counts, by design), data at the
+start, an empty file, one shorter than a kilobyte, one that is not there, and a path no mapping
+covers - removed again afterwards. And live, the scan's own query against the sweep's shared
+fetch, which must give the same rows, with a check that the shared fetch was really used. The
+rows are reported, not expected: the three zero-filled files of 2026-09-29 are going to be
+replaced, and a check that bet on them would go red that day. Broken once on purpose - an empty
+file counted as not checked - it went red on exactly that file.
+
 ## `probe-tab-rows.ps1` — the tab headers stay where they are
 
 WPF's `TabPanel` moves the row holding the selected tab down to the content, so with the strip in
