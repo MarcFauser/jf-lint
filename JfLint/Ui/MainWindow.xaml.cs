@@ -994,25 +994,41 @@ public partial class MainWindow : Window
     /// <param name="scanKey">The check a new pick regroups.</param>
     /// <returns>The picker.</returns>
     /// <remarks>
-    /// Every language .NET knows, in the window's language, with "none" first. A pick is stored
-    /// at once and regroups the last fetch rather than asking again - over HTTP that fetch cost
-    /// two minutes, and a language is a question asked of the same tracks.
+    /// "None" first, then the languages this Windows is set up for, a line, and every language
+    /// .NET knows - all in the window's language, the ones at the top appearing in the full list
+    /// as well, so nobody has to know that they were lifted out. A pick is stored at once and
+    /// regroups the last fetch rather than asking again - over HTTP that fetch cost two minutes,
+    /// and a language is a question asked of the same tracks.
     /// </remarks>
     private ComboBox BuildAudioLanguagePicker(string scanKey)
     {
         var none = new AudioLanguageChoice(string.Empty, Lang.T("TabAudioLangNone"));
-        var choices = new List<AudioLanguageChoice> { none };
-        choices.AddRange(AudioLanguages.All(Lang.Code));
+        var all = AudioLanguages.All(Lang.Code);
+        var windows = AudioLanguages.Windows();
+        var top = all.Where(c => windows.Contains(c.Code, StringComparer.OrdinalIgnoreCase)).ToList();
 
+        var choices = new List<AudioLanguageChoice> { none };
+        choices.AddRange(top);
+        if (top.Count > 0)
+        {
+            choices.Add(new AudioLanguageChoice(string.Empty, string.Empty) { IsSeparator = true });
+        }
+
+        choices.AddRange(all);
+
+        // The first entry with the stored code, which is the one at the top when it is there.
         var current = AudioLanguages.Canonical(CurrentAudioLanguage()) ?? string.Empty;
         var picker = new ComboBox
         {
+            Style = (Style)FindResource("Jf_ComboBox"),
+            ItemContainerStyle = (Style)FindResource("Jf_LanguageItem"),
             ItemsSource = choices,
             DisplayMemberPath = nameof(AudioLanguageChoice.Label),
             MinWidth = 220,
             IsTextSearchEnabled = true,
             ToolTip = Lang.T("TabAudioLangPickTip"),
-            SelectedItem = choices.FirstOrDefault(c => string.Equals(c.Code, current, StringComparison.OrdinalIgnoreCase)) ?? none
+            SelectedItem = choices.FirstOrDefault(
+                c => !c.IsSeparator && string.Equals(c.Code, current, StringComparison.OrdinalIgnoreCase)) ?? none
         };
 
         // Typing "Deu" finds Deutsch: by the name, not by the label with its code on the end.
@@ -1021,7 +1037,9 @@ public partial class MainWindow : Window
         // Attached after the first selection is set, or building the window would count as a pick.
         picker.SelectionChanged += (_, _) =>
         {
-            if (picker.SelectedItem is not AudioLanguageChoice choice)
+            // The line is disabled and cannot be picked; the test only keeps it from ever being
+            // read as "none" should that change.
+            if (picker.SelectedItem is not AudioLanguageChoice choice || choice.IsSeparator)
             {
                 return;
             }

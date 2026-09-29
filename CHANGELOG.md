@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [6.1.0](#610---2026-09-29) - 2026-09-29
 - [6.0.0](#600---2026-09-29) - 2026-09-29
 - [5.1.3](#513---2026-09-29) - 2026-09-29
 - [5.1.2](#512---2026-09-29) - 2026-09-29
@@ -48,6 +49,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [6.1.0] - 2026-09-29
+
+### Changed
+
+- **The language picker of "Audio language" puts the languages this Windows is set up for at the
+  top**, above a line, and keeps them in the alphabetical list below as well. Three places count,
+  because none alone says it: the language list under Settings
+  (`HKCU\Control Panel\International\User Profile`, `Languages`), the display language and the
+  regional format. On the user's machine that list held only `en-DE`, the display language was
+  `en-US`, and German came in through the regional format `de-DE` - so German and English, the
+  two the user named. The line is a disabled entry: the keyboard skips it and a click cannot pick it.
+- **The picker is rounded like the search box**, grey at rest, purple under the mouse and with the
+  Jellyfin gradient while open; the list opens in a rounded panel of its own.
+- `probe-audiolang-tab.ps1` checks the new layout: "none" first, exactly the Windows languages
+  above one line, all 251 below it, and a line that cannot be picked. Its first version of that
+  last check read the entry while the tab was not selected - a TabControl only builds the
+  selected tab - so the entry did not exist and `[bool]$null` passed as "cannot be picked" even
+  with the line made pickable on purpose. It now selects the tab and fails when there is no entry;
+  broken the same way again, it went red.
 
 ## [6.0.0] - 2026-09-29
 

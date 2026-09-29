@@ -553,6 +553,89 @@
         </Style>
 
         <!--
+            A drop-down in the shape of the search box: rounded, the same grey edge, purple under
+            the mouse and the Jellyfin gradient while it is open. The list opens in a rounded
+            panel of its own; AllowsTransparency is what lets its corners be round rather than
+            white squares. The Popup sits inside the template, so it takes the window's zoom the
+            way the stock ComboBox's does - unlike a tooltip, which is a window of its own.
+        -->
+        <Style x:Key="Jf_ComboBox" TargetType="ComboBox">
+            <Setter Property="Padding" Value="8,3,28,3"/>
+            <Setter Property="MaxDropDownHeight" Value="420"/>
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto"/>
+            <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid SnapsToDevicePixels="True">
+                            <ToggleButton x:Name="Toggle" Focusable="False" ClickMode="Press"
+                                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border x:Name="Shell" CornerRadius="4" Background="White"
+                                                BorderBrush="#FFB6B0BE" BorderThickness="1">
+                                            <TextBlock Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="10"
+                                                       Foreground="#FF6B6B6B" Margin="0,0,9,0"
+                                                       HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Shell" Property="BorderBrush" Value="{StaticResource Jf_Purple_Solid}"/>
+                                            </Trigger>
+                                            <Trigger Property="IsChecked" Value="True">
+                                                <Setter TargetName="Shell" Property="BorderBrush" Value="{StaticResource Jf_Accent}"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <ContentPresenter IsHitTestVisible="False" Margin="{TemplateBinding Padding}"
+                                              HorizontalAlignment="Left" VerticalAlignment="Center"
+                                              Content="{TemplateBinding SelectionBoxItem}"
+                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                              ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"
+                                              ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"/>
+                            <Popup x:Name="PART_Popup" Placement="Bottom" Focusable="False"
+                                   AllowsTransparency="True" PopupAnimation="Fade"
+                                   IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}}">
+                                <Border CornerRadius="4" Background="White" Margin="0,2,0,0"
+                                        BorderBrush="#FFB6B0BE" BorderThickness="1"
+                                        MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                                        MaxHeight="{TemplateBinding MaxDropDownHeight}">
+                                    <ScrollViewer Margin="2" SnapsToDevicePixels="True">
+                                        <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/>
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!--
+            An entry of the language picker, or the line under the languages this Windows is set
+            up for. The line is a disabled entry drawn as a rule: the keyboard skips it and a click
+            cannot pick it.
+        -->
+        <Style x:Key="Jf_LanguageItem" TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsSeparator}" Value="True">
+                    <Setter Property="IsEnabled" Value="False"/>
+                    <Setter Property="Focusable" Value="False"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ComboBoxItem">
+                                <Border Height="1" Margin="4,4" Background="#FFB6B0BE"/>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!--
             The standard TabControl, with one part exchanged: the header panel. WPF's TabPanel
             moves the row holding the selected tab down to the content, so every click
             reshuffled the four rows. FixedRowTabPanel keeps them in table order. Everything

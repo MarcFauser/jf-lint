@@ -113,6 +113,24 @@ $sb = {
     $picker = Find-Picker $tabItem.Content
     $out.PickerFound = [bool]$picker
     $out.PickerItems = if ($picker) { @($picker.ItemsSource).Count } else { 0 }
+    # The layout since 6.1.0: "none", the Windows languages, a line, then all 251. So the list
+    # holds every code once in its alphabetical part, the top ones a second time above the line.
+    $choices = @($picker.ItemsSource)
+    $sep = @(for ($i = 0; $i -lt $choices.Count; $i++) { if ($choices[$i].IsSeparator) { $i } })
+    $out.PickerFirst = if ($choices.Count) { $choices[0].Code } else { '<none>' }
+    $out.PickerSeparators = $sep.Count
+    $out.PickerTop = if ($sep.Count -eq 1) { (@($choices[1..($sep[0] - 1)] | ForEach-Object Code) -join ',') } else { '' }
+    $out.PickerBelow = if ($sep.Count -eq 1) { @($choices[($sep[0] + 1)..($choices.Count - 1)] | ForEach-Object Code | Sort-Object -Unique).Count } else { 0 }
+    # Opened for a moment: the list's entries only exist as controls once it has been shown -
+    # and it can only be shown while its tab is the selected one, because a TabControl hosts
+    # only the selected tab's content. The first version skipped that, read a container that
+    # was never made, and [bool]$null passed as "cannot be picked" even with the line enabled.
+    $window.SelectTab('AudioLang'); Pump $window
+    $picker.IsDropDownOpen = $true; Pump $window; Pump $window
+    $container = if ($sep.Count -eq 1) { $picker.ItemContainerGenerator.ContainerFromIndex($sep[0]) } else { $null }
+    $out.PickerSeparatorEnabled = if ($null -ne $container) { $container.IsEnabled } else { 'no container' }
+    $picker.IsDropDownOpen = $false; Pump $window
+    $out.WindowsLanguages = (@([JfLint.Scans.AudioLanguages]::Windows()) | Sort-Object) -join ','
     $out.PickedAtStart = if ($picker -and $picker.SelectedItem) { $picker.SelectedItem.Code } else { '<nothing>' }
     $out.ConfigLanguage = [string]$session.Config.AudioLanguage
     $out.StartHasRun = [bool](Prop $page 'HasRun')
@@ -218,7 +236,11 @@ function Check([string]$what, [bool]$ok, [string]$saw)
 
 Check 'the tab runs on refresh and is not on-demand' ($r.RunsOnRefresh -and -not $r.OnDemand) "RunsOnRefresh=$($r.RunsOnRefresh) OnDemand=$($r.OnDemand)"
 Check 'the refresh started it' $r.StartedByRefresh "$($r.StartedByRefresh)"
-Check 'the picker is there with none plus 251 languages' ($r.PickerFound -and $r.PickerItems -eq 252) "found=$($r.PickerFound) items=$($r.PickerItems)"
+Check 'the picker is there, "none" first' ($r.PickerFound -and $r.PickerFirst -eq '') "found=$($r.PickerFound) first='$($r.PickerFirst)'"
+Check 'the Windows languages on top, then one line' ($r.PickerSeparators -eq 1 -and $r.PickerTop -and
+    ((@($r.PickerTop -split ',') | Sort-Object) -join ',') -eq $r.WindowsLanguages) "separators=$($r.PickerSeparators) top='$($r.PickerTop)' windows='$($r.WindowsLanguages)'"
+Check 'below the line all 251 languages, the top ones included' ($r.PickerBelow -eq 251) "$($r.PickerBelow)"
+Check 'the line cannot be picked' ($r.PickerSeparatorEnabled -is [bool] -and -not $r.PickerSeparatorEnabled) "IsEnabled=$($r.PickerSeparatorEnabled)"
 ''
 if ($r.ConfigLanguage) {
     '  the config names "{0}", so the start is not the no-language case - section skipped' -f $r.ConfigLanguage

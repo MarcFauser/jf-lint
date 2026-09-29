@@ -15,6 +15,9 @@ namespace JfLint.Scans;
 /// <param name="Name">What the language is called in the window's language.</param>
 public sealed record AudioLanguageChoice(string Code, string Name)
 {
+    /// <summary>Gets a value indicating whether this is the line between the top and the list.</summary>
+    public bool IsSeparator { get; init; }
+
     /// <summary>Gets what the picker shows, for example <c>Deutsch (de)</c>.</summary>
     /// <remarks>
     /// The code rides along because it is what a track actually carries - someone comparing the
@@ -151,6 +154,52 @@ public static class AudioLanguages
                 .OrderBy(c => c.Name, order)
                 .ToList();
         });
+
+    /// <summary>
+    /// The languages this Windows is set up for, as codes of this list.
+    /// </summary>
+    /// <returns>Each language once, in no particular order.</returns>
+    /// <remarks>
+    /// <para>
+    /// Three places, because none of them alone says what someone means by "the languages I have
+    /// set up". Measured on the user's machine on 2026-09-29: the language list under Settings
+    /// (<c>HKCU\Control Panel\International\User Profile</c>, value <c>Languages</c>) held only
+    /// <c>en-DE</c>, the display language was <c>en-US</c>, and German came in only through the
+    /// regional format, <c>de-DE</c>. The user named "German and English" - the three together.
+    /// </para>
+    /// <para>
+    /// The regional part is cut off, so <c>en-DE</c> and <c>en-US</c> are both English. A
+    /// language this list does not have is left out rather than guessed at.
+    /// </para>
+    /// </remarks>
+    public static IReadOnlyList<string> Windows()
+    {
+        var tags = new List<string>
+        {
+            CultureInfo.CurrentUICulture.Name,
+            CultureInfo.CurrentCulture.Name
+        };
+
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\International\User Profile");
+            if (key?.GetValue("Languages") is string[] listed)
+            {
+                tags.AddRange(listed);
+            }
+        }
+        catch (System.Security.SecurityException ex)
+        {
+            // The cultures above still stand; the list only adds to them.
+            Log.Warn("could not read the Windows language list: " + ex.Message);
+        }
+
+        return tags
+            .Select(tag => Canonical(tag.Split('-', '_')[0]))
+            .OfType<string>()
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
 
     /// <summary>What a language is called in the window's language.</summary>
     /// <param name="code">A code <see cref="Canonical"/> returned.</param>
