@@ -133,11 +133,23 @@ $sb = {
     $out.WindowsLanguages = (@([JfLint.Scans.AudioLanguages]::Windows()) | Sort-Object) -join ','
     $out.PickedAtStart = if ($picker -and $picker.SelectedItem) { $picker.SelectedItem.Code } else { '<nothing>' }
     $out.ConfigLanguage = [string]$session.Config.AudioLanguage
+    # The user's own pick, from the real state file - read, never written (MaySaveState is off).
+    # Once somebody has picked a language in the tab, the start is not the no-language case any
+    # more; 2026-09-29 it said "de" and five checks below went red on the user's choice.
+    $out.StateLanguage = [string]((Field $window '_state').Text('AudioLanguage'))
     $out.StartHasRun = [bool](Prop $page 'HasRun')
     $out.StartMessage = (MessageShown $page) -join ' | '
     $out.StartHeader = Header
 
     # --- 2. pick German: no cache yet, so the plugin is asked, and only the plugin ----------
+    # Made a real change first when German is already the pick, or setting it would change
+    # nothing and start nothing; and the cache emptied, or the startup run's fetch would answer.
+    if ($picker.SelectedItem -and $picker.SelectedItem.Code -eq 'de') {
+        $picker.SelectedItem = @($picker.ItemsSource | Where-Object Code -eq '')[0]
+        $null = WaitIdle 30
+    }
+    $cacheField = Field $window '_audioCache'
+    $cacheField.GetType().GetProperty('Last', [System.Reflection.BindingFlags]'NonPublic,Instance').SetValue($cacheField, $null)
     $de = @($picker.ItemsSource | Where-Object Code -eq 'de')[0]
     $picker.SelectedItem = $de
     $out.DeStarted = $running.ContainsKey($key)
@@ -242,7 +254,11 @@ Check 'the Windows languages on top, then one line' ($r.PickerSeparators -eq 1 -
 Check 'below the line all 251 languages, the top ones included' ($r.PickerBelow -eq 251) "$($r.PickerBelow)"
 Check 'the line cannot be picked' ($r.PickerSeparatorEnabled -is [bool] -and -not $r.PickerSeparatorEnabled) "IsEnabled=$($r.PickerSeparatorEnabled)"
 ''
-if ($r.ConfigLanguage) {
+if ($r.StateLanguage) {
+    # The tab's pick beats the config, so it is the one the start must show.
+    '  the window state names "{0}" (the user''s pick), so the start is not the no-language case' -f $r.StateLanguage
+    Check 'the stored pick is the one picked at the start' ($r.PickedAtStart -eq $r.StateLanguage) $r.PickedAtStart
+} elseif ($r.ConfigLanguage) {
     '  the config names "{0}", so the start is not the no-language case - section skipped' -f $r.ConfigLanguage
 } else {
     Check 'no language in config or state: "none" is picked' ($r.PickedAtStart -eq '') $r.PickedAtStart
@@ -261,9 +277,10 @@ if ($r.DeHasRun) {
     Check 'and does not fall back to HTTP by itself' ($r.DeSeconds -lt 30) "$($r.DeSeconds) s"
 }
 ''
+# Ranks since 6.2.1: 0 no audio track, 1 other languages only, 2 a track that names none.
 Check 'English regroups the planted fetch: probe-a has no English track, probe-e none at all' `
-    ($r.EnHasRun -and $r.EnRows -eq 'probe-a:0 probe-e:2') "HasRun=$($r.EnHasRun) rows='$($r.EnRows)'"
-Check 'the empty middle group keeps its heading' ($r.EnPlaceholders -eq 1) "$($r.EnPlaceholders)"
+    ($r.EnHasRun -and $r.EnRows -eq 'probe-a:1 probe-e:0') "HasRun=$($r.EnHasRun) rows='$($r.EnRows)'"
+Check 'the empty "language not stated" group keeps its heading' ($r.EnPlaceholders -eq 1) "$($r.EnPlaceholders)"
 Check 'without asking the server' ($r.EnSeconds -lt 10) "$($r.EnSeconds) s"
 Check 'and the header now counts' ($r.EnHeader -match '\(') $r.EnHeader
 ''
@@ -274,7 +291,7 @@ Check 'an explicit none is stored as empty, so it beats the config' ($r.StateAft
 ''
 Check 'a pick while the check runs is held back' $r.PendingWhileRunning "$($r.PendingWhileRunning)"
 Check 'and started when the run ends' ($r.RegroupStartedAtEnd -and -not $r.PendingAfterEnd) "started=$($r.RegroupStartedAtEnd) pending=$($r.PendingAfterEnd)"
-Check 'grouping by the language picked during the run' ($r.CarriedRows -eq 'probe-a:0 probe-e:2') "'$($r.CarriedRows)'"
+Check 'grouping by the language picked during the run' ($r.CarriedRows -eq 'probe-a:1 probe-e:0') "'$($r.CarriedRows)'"
 ''
 Check 'a fetch filtered for German is not regrouped under French' ($r.FrProbeRows -eq 0) "$($r.FrProbeRows) probe row(s)"
 '  French instead: {0}' -f $(if ($r.FrHasRun) { '{0} rows in {1:N1} s' -f $r.FrRows, $r.FrSeconds } else { 'not measured' })

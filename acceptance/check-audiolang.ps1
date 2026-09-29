@@ -7,10 +7,11 @@
       1. the language rules - which setting names which language, which track tags count for it,
          which say nothing - against fixed vectors;
       2. the grouping, through the shipped Run with a made-up fetch injected as the cache, so
-         every case is one whose answer is known: a match anywhere keeps a file out, an unnamed
-         or "und" track puts it in the middle group, no track at all in the last - with its own
-         sentence for a file that has no stream of any kind - a virtual entry nowhere; for two
-         languages, once with two groups left empty, and with a fetch the server already
+         every case is one whose answer is known: a match anywhere keeps a file out, no track at
+         all puts it in the FIRST group (6.2.1) - with its own sentence for a file that has no
+         stream of any kind - other languages only in the second, an unnamed or "und" track in
+         the last, a virtual entry nowhere; all three headings in the order they are shown; for
+         two languages, once with two groups left empty, and with a fetch the server already
          filtered, which may be regrouped under its own language only (5.1.0);
       3. the live stages: stage 1 without the button must either answer from the plugin or say
          why it did not - never bind a zero - and where it answers, it must agree with stage 3
@@ -198,12 +199,19 @@ if ($got.Count -ne $expect.Count) { '  !! {0} answers for {1} expectations' -f $
 # it is regrouped (A has a German track, so the plugin should not have sent it - it is logged and
 # left out), under English it must NOT be - it lacks every file with a German track - and with
 # neither plugin nor HTTP in reach the run ends in "not measured".
+# Ranks since 6.2.1: 0 no audio track, 1 other languages only, 2 a track that names none.
+# Headings are all three in the order the rows come back, which is the order on screen - the
+# order is the point of 6.2.1, so it is checked as an order and not only through rank numbers.
 $runs = [ordered]@{
-    'de/10' = @{ Ranks = @{ B = 0; C = 1; D = 1; E = 2; N = 2 }; Placeholders = 0; FirstGroup = 'No German audio track (1)'; NotMeasured = $false }
-    'en/10' = @{ Ranks = @{ A = 0; F = 0; D = 1; E = 2; N = 2 }; Placeholders = 0; FirstGroup = 'No English audio track (2)'; NotMeasured = $false }
-    'de/2' = @{ Ranks = @{ B = 0 }; Placeholders = 2; FirstGroup = 'No German audio track (1)'; NotMeasured = $false }
-    'de/filtered de' = @{ Ranks = @{ B = 0 }; Placeholders = 2; FirstGroup = 'No German audio track (1)'; NotMeasured = $false }
-    'en/filtered de' = @{ Ranks = @{}; Placeholders = 0; FirstGroup = '<none>'; NotMeasured = $true }
+    'de/10' = @{ Ranks = @{ E = 0; N = 0; B = 1; C = 2; D = 2 }; Placeholders = 0; NotMeasured = $false
+                 Headings = @('No audio track (2)', 'No German audio track (1)', 'Language not stated (2)') }
+    'en/10' = @{ Ranks = @{ E = 0; N = 0; A = 1; F = 1; D = 2 }; Placeholders = 0; NotMeasured = $false
+                 Headings = @('No audio track (2)', 'No English audio track (2)', 'Language not stated (1)') }
+    'de/2' = @{ Ranks = @{ B = 1 }; Placeholders = 2; NotMeasured = $false
+                Headings = @('No audio track (0)', 'No German audio track (1)', 'Language not stated (0)') }
+    'de/filtered de' = @{ Ranks = @{ B = 1 }; Placeholders = 2; NotMeasured = $false
+                          Headings = @('No audio track (0)', 'No German audio track (1)', 'Language not stated (0)') }
+    'en/filtered de' = @{ Ranks = @{}; Placeholders = 0; NotMeasured = $true; Headings = @() }
 }
 $syn = @(Invoke-Sta 'synthetic' 1 $false)
 foreach ($run in $runs.Keys) {
@@ -222,20 +230,23 @@ foreach ($run in $runs.Keys) {
     foreach ($row in $real) { if (-not $want.Ranks.ContainsKey($row.Id)) { $bad += "$($row.Id) should not appear (rank $($row.Rank))" } }
     $ph = @($mine | Where-Object Placeholder).Count
     if ($ph -ne $want.Placeholders) { $bad += "$ph placeholder(s), want $($want.Placeholders)" }
-    $first = @($mine | Where-Object Rank -eq 0 | Select-Object -First 1)
-    $firstGroup = if ($first.Count -gt 0) { $first[0].Group } else { '<none>' }
-    if ($firstGroup -cne $want.FirstGroup) { $bad += "first heading '$firstGroup', want '$($want.FirstGroup)'" }
+    # The headings in the order the rows come back; a heading repeats on every row of its group.
+    $headings = [System.Collections.Generic.List[string]]::new()
+    foreach ($row in $mine) { if ($headings.Count -eq 0 -or $headings[$headings.Count - 1] -cne $row.Group) { $headings.Add($row.Group) } }
+    $shown = ($headings -join ' | ')
+    $wantShown = ($want.Headings -join ' | ')
+    if ($shown -cne $wantShown) { $bad += "headings '$shown', want '$wantShown'" }
     if ($bad.Count -gt 0) { $fail++ }
-    '  {0,-15} {1} row(s), {2} placeholder(s), "{3}"{4}   {5}' -f $run, $real.Count, $ph, $firstGroup, $(if ($skipped) { ', not measured' } else { '' }),
+    '  {0,-15} {1} row(s), {2} placeholder(s), "{3}"{4}   {5}' -f $run, $real.Count, $ph, $shown, $(if ($skipped) { ', not measured' } else { '' }),
         $(if ($bad.Count -eq 0) { 'OK' } else { '!! ' + ($bad -join '; ') })
 }
-# The last group says which of its two things a file is: E was read and has no audio, N was never read.
+# The no-audio group says which of its two things a file is: E was read and has no audio, N was never read.
 $texts = @($syn | Where-Object Run -eq 'texts')[0]
 $e = @($syn | Where-Object { $_.Run -eq 'de/10' -and $_.Id -eq 'E' })
 $n = @($syn | Where-Object { $_.Run -eq 'de/10' -and $_.Id -eq 'N' })
 $textsOk = $e.Count -eq 1 -and $n.Count -eq 1 -and $e[0].Finding -ceq $texts.Id -and $n[0].Finding -ceq $texts.Finding -and $texts.Id -cne $texts.Finding
 if (-not $textsOk) { $fail++ }
-'  last group: read, no audio "{0}"; never read "{1}"   {2}' -f $(if ($e) { $e[0].Finding } else { '<none>' }), $(if ($n) { $n[0].Finding } else { '<none>' }), $(if ($textsOk) { 'OK' } else { '!!' })
+'  no-audio group: read, no audio "{0}"; never read "{1}"   {2}' -f $(if ($e) { $e[0].Finding } else { '<none>' }), $(if ($n) { $n[0].Finding } else { '<none>' }), $(if ($textsOk) { 'OK' } else { '!!' })
 if ($syn.Count -eq 0) { '  !! the synthetic runs returned nothing'; $fail++ }
 ''
 
@@ -254,7 +265,7 @@ $watch = [System.Diagnostics.Stopwatch]::StartNew()
 $s3 = @(Invoke-Sta 'live' 3 $true)[-1]
 $watch.Stop()
 $rows3 = @($s3.Rows)
-'  stage 3: {0} rows in {1:N0} s - no track in de {2}, language not stated {3}, no audio track {4}' -f $rows3.Count, $watch.Elapsed.TotalSeconds,
+'  stage 3: {0} rows in {1:N0} s - no audio track {2}, no track in de {3}, language not stated {4}' -f $rows3.Count, $watch.Elapsed.TotalSeconds,
     @($rows3 | Where-Object Rank -eq 0).Count, @($rows3 | Where-Object Rank -eq 1).Count, @($rows3 | Where-Object Rank -eq 2).Count
 if ($s3.NotMeasured -or $rows3.Count -eq 0) { '  !! stage 3 did not answer: {0}' -f $s3.NotMeasured; $fail++ }
 
@@ -302,10 +313,11 @@ foreach ($it in @($resp.Items)) {
     $audio = @($streams | Where-Object { $_['Type'] -eq 'Audio' })
     $tags = @($audio | ForEach-Object { if ($_.ContainsKey('Language') -and $_['Language']) { ([string]$_['Language']).Trim() } else { '' } })
     $bare = @($tags | ForEach-Object { ($_ -split '[-_]')[0].ToLowerInvariant() })
-    if ($audio.Count -eq 0) { $expected[$it.Id] = 2 }
+    # 0 no audio track, 1 other languages only, 2 a track that names none (6.2.1).
+    if ($audio.Count -eq 0) { $expected[$it.Id] = 0 }
     elseif (@($bare | Where-Object { $_ -in $wanted }).Count -gt 0) { continue }
-    elseif (@($bare | Where-Object { $_ -eq '' -or $_ -eq 'und' }).Count -gt 0) { $expected[$it.Id] = 1 }
-    else { $expected[$it.Id] = 0 }
+    elseif (@($bare | Where-Object { $_ -eq '' -or $_ -eq 'und' }).Count -gt 0) { $expected[$it.Id] = 2 }
+    else { $expected[$it.Id] = 1 }
 }
 $total = @($resp.Items).Count
 if ($total -ne $resp.TotalRecordCount) { '  !! {0} items against TotalRecordCount {1}' -f $total, $resp.TotalRecordCount; $fail++ }

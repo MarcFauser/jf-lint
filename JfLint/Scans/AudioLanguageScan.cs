@@ -317,6 +317,11 @@ public static class AudioLanguages
 /// audio track for at all is a third thing again.
 /// </para>
 /// <para>
+/// That third group comes FIRST (6.2.1, asked for by the user): it holds the fewest files - three
+/// on the reference library - and the worst news, a file without sound or one Jellyfin never
+/// managed to read. The tab counts its first group in red, so the red number is now that one.
+/// </para>
+/// <para>
 /// Starts with every other check but answers only from the plugin's <c>AudioStreamsDB</c>, which
 /// is about a second. Without that route the answer is <c>Fields=MediaStreams</c> over every movie
 /// and episode - measured 2026-09-28: 136 s and 136 MB - and that is paid only when somebody
@@ -327,7 +332,7 @@ public static class AudioLanguages
 /// <b>Why that route and not <c>MediaInfoDB</c>, which carried the same tracks in JFLint 12.39:</b>
 /// <c>MediaInfoDB</c> starts from the video stream, so a file Jellyfin recorded no stream for is
 /// not in its answer at all - three on the reference library on 2026-09-29, exactly the files the
-/// last group is for. <c>AudioStreamsDB</c> starts from the items and says how many streams each
+/// first group is for. <c>AudioStreamsDB</c> starts from the items and says how many streams each
 /// has, which is what tells a file that was never read from one without audio.
 /// </para>
 /// <para>
@@ -345,9 +350,9 @@ public static class AudioLanguages
 /// </remarks>
 public static class AudioLanguageScan
 {
-    private const int RankOther = 0;
-    private const int RankUnstated = 1;
-    private const int RankNone = 2;
+    private const int RankNone = 0;
+    private const int RankOther = 1;
+    private const int RankUnstated = 2;
 
     /// <summary>
     /// How <see cref="PluginRoute.FetchSingle{T}"/> notes a 400 - and the only 400
@@ -522,19 +527,20 @@ public static class AudioLanguageScan
     /// <summary>Headings, placeholders and order.</summary>
     /// <param name="rows">The findings.</param>
     /// <param name="lang">The texts.</param>
-    /// <param name="language">The chosen language's name, for the first heading.</param>
+    /// <param name="language">The chosen language's name, for the second heading.</param>
     /// <returns>The rows, ready for the grid.</returns>
     /// <remarks>
-    /// Its own rather than <c>MediaTagScan.Finish</c>, because the first heading names the language
+    /// Its own rather than <c>MediaTagScan.Finish</c>, because a heading names the language
     /// - "No German audio track" - and that helper formats a heading with its count alone.
     /// </remarks>
     private static List<IScanRow> Finish(List<Row> rows, Lang lang, string language)
     {
+        // Indexed by rank, so this order IS the order on screen.
         string[] formats =
         [
+            lang.T("TabAudioLangGroupNone", GroupHeading.CountSlot, language),
             lang.T("TabAudioLangGroupOther", GroupHeading.CountSlot, language),
-            lang.T("TabAudioLangGroupUnstated", GroupHeading.CountSlot, language),
-            lang.T("TabAudioLangGroupNone", GroupHeading.CountSlot, language)
+            lang.T("TabAudioLangGroupUnstated", GroupHeading.CountSlot, language)
         ];
 
         for (var rank = 0; rank < formats.Length; rank++)

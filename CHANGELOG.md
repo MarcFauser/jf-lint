@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [6.2.1](#621---2026-09-29) - 2026-09-29
 - [6.2.0](#620---2026-09-29) - 2026-09-29
 - [6.1.0](#610---2026-09-29) - 2026-09-29
 - [6.0.0](#600---2026-09-29) - 2026-09-29
@@ -50,6 +51,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [6.2.1] - 2026-09-29
+
+### Changed
+
+- **"Audio language" shows "No audio track" first.** It holds the fewest files - 3 of 2,314
+  for German on the reference library - and the worst news: a file without sound, or one
+  Jellyfin never managed to read. The other two follow in their old order, "No German audio
+  track" and then "Language not stated". The tab header counts the first group in red, so the
+  red number is now the one that matters most. Asked for by the user.
 
 ## [6.2.0] - 2026-09-29
 
