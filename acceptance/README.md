@@ -263,6 +263,18 @@ back to automatic it must find some, or the zero says nothing. On 2026-09-29: 0 
 placements as shipped, 21 steps with a row out of line broken. Needs the server, because the
 fault needs the real grouping.
 
+## `probe-path-clip.ps1` — the path columns keep the end
+
+Since 6.2.2 a path column shows the whole path right-aligned and lets the cell cut off the start
+(styles `Text_ClipLeft`, `Text_Mono_ClipLeft`); it replaced `probe-head-trim` with the cell class
+that computed the cut. Checked on rendered pixels and on geometry: a long path ends at the box's
+right edge at 21 widths and overflows to the left, a short one sits right and whole, nothing is
+drawn outside the box, and in the real grid every path cell ends at its right edge and is clipped
+(the column is forced to 300 px first - at the width saved on this machine the sample fit whole).
+Geometry is not optional: broken to left alignment on purpose, the pixel checks alone stayed
+green, because an overflowing left-aligned text also inks the box from edge to edge. The control
+is the end-trimming style, whose ellipsis walks as the edge moves.
+
 ## `probe-scroll-smooth.ps1` — the wheel eases and accelerates
 
 Run it in a process of its own (`pwsh -File`): a second run in the same process fails on the

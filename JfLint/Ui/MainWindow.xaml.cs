@@ -1403,14 +1403,23 @@ public partial class MainWindow : Window
 
     private DataGridTextColumn BuildColumn(ColumnSpec spec, bool monospace)
     {
-        // A path column keeps its END when it does not fit; everything else keeps its start.
-        DataGridTextColumn column = spec.HeadTrim ? new HeadTrimColumn() : new DataGridTextColumn();
+        var column = new DataGridTextColumn
+        {
+            Header = Lang.T(spec.HeaderKey),
+            Binding = new Binding(spec.Binding),
+            Width = spec.Width,
+            MinWidth = 40
+        };
 
-        column.Header = Lang.T(spec.HeaderKey);
-        column.Binding = new Binding(spec.Binding);
-        column.Width = spec.Width;
-        column.MinWidth = 40;
-        column.ElementStyle = (Style)FindResource(monospace ? "Text_Mono" : "Text_Ellipsis");
+        // A path column keeps its END when it does not fit - cut off on the left, see the style;
+        // everything else keeps its start and ends in "…".
+        column.ElementStyle = (Style)FindResource((spec.HeadTrim, monospace) switch
+        {
+            (true, true) => "Text_Mono_ClipLeft",
+            (true, false) => "Text_ClipLeft",
+            (false, true) => "Text_Mono",
+            (false, false) => "Text_Ellipsis"
+        });
 
         // The finding column is sorted by SortKey rather than by its own text: the text is
         // written for a reader, the key carries the order the scan meant.

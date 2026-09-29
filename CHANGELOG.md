@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [6.2.2](#622---2026-09-29) - 2026-09-29
 - [6.2.1](#621---2026-09-29) - 2026-09-29
 - [6.2.0](#620---2026-09-29) - 2026-09-29
 - [6.1.0](#610---2026-09-29) - 2026-09-29
@@ -51,6 +52,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [6.2.2] - 2026-09-29
+
+### Changed
+
+- **Path columns show the whole path right-aligned and cut off the start - no "…" any more.**
+  The user asked why the text could not simply stand there and be clipped on the left. Until now
+  a cell of its own (`HeadTrimText`) computed the cut with about ten text layouts per cell and put
+  an ellipsis in front; while a scrollbar drag lands on unbuilt rows that was most of the cost of
+  a step. A cheaper way to compute the cut was built and verified first (glyph widths plus a
+  measured safety margin - laid out, text runs up to 0.60 px wider than its glyph widths add up
+  to), and it was exactly as fast as simply letting the cell clip: measured interleaved on the
+  2,314 rows of "Audio language", 11.6-24.0 ms a step clipped against 11.8-26.5 ms for the
+  computed cut, and 20-44 ms before. So the cell class is gone and the columns are plain text
+  columns with a style. The tooltip shows the whole path now.
+- `acceptance\probe-path-clip.ps1` replaces `probe-head-trim.ps1`.
 
 ## [6.2.1] - 2026-09-29
 

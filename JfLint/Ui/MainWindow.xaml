@@ -725,6 +725,28 @@
         </Style>
 
         <!--
+            The path columns: the whole path, right-aligned, and the cell cuts off whatever does
+            not fit on the LEFT. Every row of one library starts with the same mount point, share
+            and disk, and what tells the rows apart is at the end - so the end is what stays.
+
+            No trimming and no ellipsis, and no code: a TextBlock wider than its cell is arranged
+            at its full width and clipped, and aligned right the clipped part is the start. Until
+            6.2.2 a cell of its own computed the cut and put a "…" in front; the user asked why,
+            and measured on the 2,314 rows of "Audio language" this is exactly as fast (11.6-24 ms
+            a scrollbar step against 11.8-26.5 for that cell, already at its fastest) with nothing
+            to maintain. The tooltip now shows the whole path.
+        -->
+        <Style x:Key="Text_ClipLeft" TargetType="TextBlock" BasedOn="{StaticResource Text_Ellipsis}">
+            <Setter Property="TextTrimming" Value="None"/>
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+        </Style>
+
+        <Style x:Key="Text_Mono_ClipLeft" TargetType="TextBlock" BasedOn="{StaticResource Text_Mono}">
+            <Setter Property="TextTrimming" Value="None"/>
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+        </Style>
+
+        <!--
             Shading alternates per GROUP, not per row, so the copies of one episode share a
             background. Zebra striping per row would say the opposite of what is true.
         -->

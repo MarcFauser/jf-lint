@@ -14,7 +14,8 @@ namespace JfLint.Ui;
 /// <param name="Binding">Which property of <see cref="Row"/> it shows.</param>
 /// <param name="Width">Its width in pixels.</param>
 /// <param name="HeadTrim">
-/// Whether a value too long for the column loses its START instead of its end.
+/// Whether a value too long for the column loses its START instead of its end - right-aligned
+/// and cut off on the left, without an ellipsis (6.2.2).
 /// </param>
 /// <remarks>
 /// <para>
@@ -25,9 +26,9 @@ namespace JfLint.Ui;
 /// <para>
 /// <paramref name="HeadTrim"/> is for the path columns. Every row of one library shares the
 /// same first hundred characters - mount point, share, disk - and what tells the rows apart
-/// is behind that. Trimming the end, which is all WPF offers, cuts away the only part worth
-/// reading. It is opt-in per column rather than guessed from the binding name, so a column
-/// added later says which end it wants instead of inheriting one by accident.
+/// is behind that. Trimming the end, which is all WPF's TextTrimming offers, cuts away the only
+/// part worth reading. It is opt-in per column rather than guessed from the binding name, so a
+/// column added later says which end it wants instead of inheriting one by accident.
 /// </para>
 /// </remarks>
 public sealed record ColumnSpec(string HeaderKey, string Binding, double Width, bool HeadTrim = false);
