@@ -1403,16 +1403,15 @@ public partial class MainWindow : Window
 
     private DataGridTextColumn BuildColumn(ColumnSpec spec, bool monospace)
     {
-        var column = new DataGridTextColumn
-        {
-            Header = Lang.T(spec.HeaderKey),
-            Binding = new Binding(spec.Binding),
-            Width = spec.Width,
-            MinWidth = 40
-        };
+        // A path column keeps its END when it does not fit - cut off on the left, see the style,
+        // and faded in where it is cut, see PathColumn; everything else keeps its start and ends
+        // in "…".
+        var column = spec.HeadTrim ? new PathColumn() : new DataGridTextColumn();
+        column.Header = Lang.T(spec.HeaderKey);
+        column.Binding = new Binding(spec.Binding);
+        column.Width = spec.Width;
+        column.MinWidth = 40;
 
-        // A path column keeps its END when it does not fit - cut off on the left, see the style;
-        // everything else keeps its start and ends in "…".
         column.ElementStyle = (Style)FindResource((spec.HeadTrim, monospace) switch
         {
             (true, true) => "Text_Mono_ClipLeft",

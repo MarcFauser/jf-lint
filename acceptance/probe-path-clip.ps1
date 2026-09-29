@@ -151,9 +151,10 @@ $sb = {
     $out.GridPathColumns = $pathColumn.Count
     $props = @($grid.Columns | ForEach-Object { if ($_.PSObject.Properties['Binding'] -and $_.Binding) { $_.Binding.Path.Path } })
     $rows = [System.Collections.ObjectModel.ObservableCollection[object]]::new()
+    # Row 1 carries a short path that fits: no clip there, and so no fade either (6.3.0).
     1..20 | ForEach-Object {
         $h = [ordered]@{ Group = 'G' }
-        foreach ($p in $props) { $h[$p] = if ($p -eq $pathColumn[0].Binding.Path.Path) { $long + $_ } else { "$p $_" } }
+        foreach ($p in $props) { $h[$p] = if ($p -eq $pathColumn[0].Binding.Path.Path) { if ($_ -eq 1) { $short } else { $long + $_ } } else { "$p $_" } }
         $rows.Add([pscustomobject]$h)
     }
     $grid.ItemsSource = $rows
@@ -163,24 +164,63 @@ $sb = {
     Pump $main; $grid.UpdateLayout()
     $cells = @(Descend $grid 'DataGridCell' | Where-Object { $_.Column -eq $pathColumn[0] -and $_.IsVisible })
     $out.GridCells = $cells.Count
-    $aligned = 0; $overflowing = 0; $clipped = 0
+    $aligned = 0; $overflowing = 0; $clipped = 0; $maskedCut = 0; $maskedWhole = 0; $fadeCell = $null
     foreach ($c in $cells) {
         $tb = @(Descend $c 'TextBlock')[0]
         $left = $tb.TransformToAncestor($c).Transform([System.Windows.Point]::new(0, 0)).X
         $right = $tb.TransformToAncestor($c).Transform([System.Windows.Point]::new($tb.ActualWidth, 0)).X
         $inner = $c.ActualWidth - $c.BorderThickness.Right - $c.Padding.Right
+        # The border PathColumn puts around the text is where the fade sits ($host is taken).
+        $frame = [System.Windows.Media.VisualTreeHelper]::GetParent($tb)
+        $masked = $frame -is [System.Windows.Controls.Border] -and $null -ne $frame.OpacityMask
         if ([math]::Abs($right - $inner) -le 2) { $aligned++ }
-        if ($left -lt 0) { $overflowing++ }
+        if ($left -lt 0) {
+            $overflowing++
+            if ($masked) { $maskedCut++ }
+            if ($null -eq $fadeCell) { $fadeCell = $frame }
+        }
+        elseif ($masked) { $maskedWhole++ }
         if ($null -ne [System.Windows.Controls.Primitives.LayoutInformation]::GetLayoutClip($tb)) { $clipped++ }
     }
     $out.GridAligned = $aligned; $out.GridOverflowing = $overflowing; $out.GridClipped = $clipped
-    $out.Tooltip = if ($cells.Count) { [string](@(Descend $cells[0] 'TextBlock')[0].ToolTip) } else { '' }
+    $out.GridMaskedCut = $maskedCut; $out.GridMaskedWhole = $maskedWhole
+    $out.Tooltip = if ($null -ne $fadeCell) { [string]$fadeCell.Child.ToolTip } else { '' }
     $out.Long = $long
 
     # The image, for a person: the path column of the real grid.
     $rtb = [System.Windows.Media.Imaging.RenderTargetBitmap]::new(
         [int][Math]::Ceiling($grid.ActualWidth), [int][Math]::Ceiling([Math]::Min($grid.ActualHeight, 300)), 96, 96, [System.Windows.Media.PixelFormats]::Pbgra32)
     $rtb.Render($grid)
+    # The fade on rendered pixels: in a cut cell the darkest ink of its first 4 px must be light
+    # (30 % black on white is about 178), of the text further in dark. A mask that is set but
+    # never drawn would pass the check above and fail this one.
+    $out.EdgeDarkest = -1; $out.BodyDarkest = -1; $out.Sampled = 'no cut cell'
+    if ($null -ne $fadeCell) {
+        # Render() carries the grid's own offset in its parent into the bitmap (the blank strip at
+        # the top of the image), so bitmap coordinates are grid coordinates plus that offset - the
+        # first version sampled 65 px too high, in the header, and found nothing.
+        $o0 = $fadeCell.TransformToAncestor($grid).Transform([System.Windows.Point]::new(0, 0)) + [System.Windows.Media.VisualTreeHelper]::GetOffset($grid)
+        $x0 = [int][Math]::Ceiling($o0.X); $y0 = [int][Math]::Floor($o0.Y); $y1 = [int][Math]::Min($rtb.PixelHeight - 1, $o0.Y + $fadeCell.ActualHeight)
+        $stride = $rtb.PixelWidth * 4
+        $px = [byte[]]::new($stride * $rtb.PixelHeight)
+        $rtb.CopyPixels($px, $stride, 0)
+        # Composited onto white first. The grid has no background, so its text lies on transparent
+        # pixels, and a thin anti-aliased stem is only partly covered: the first version skipped
+        # every pixel under alpha 200 - as the standalone renders above can, on a white window -
+        # and found no ink at all, "255 at the edge, 255 further in". Premultiplied, over white
+        # the shown value is colour + (255 - alpha).
+        function Darkest([int]$from, [int]$to) {
+            $d = 255
+            for ($x = $from; $x -le $to; $x++) { for ($y = $y0; $y -le $y1; $y++) {
+                $i = $y * $stride + $x * 4
+                $v = [Math]::Min([Math]::Min($px[$i], $px[$i + 1]), $px[$i + 2]) + (255 - $px[$i + 3])
+                if ($v -lt $d) { $d = $v } } }
+            return $d
+        }
+        $out.EdgeDarkest = Darkest $x0 ($x0 + 3)
+        $out.BodyDarkest = Darkest ($x0 + 30) ($x0 + 80)
+        $out.Sampled = 'x {0}, y {1}..{2}, bitmap {3}x{4}' -f $x0, $y0, $y1, $rtb.PixelWidth, $rtb.PixelHeight
+    }
     $enc = [System.Windows.Media.Imaging.PngBitmapEncoder]::new()
     $enc.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($rtb))
     $fs = [System.IO.File]::Create($png); $enc.Save($fs); $fs.Close()
@@ -220,8 +260,12 @@ Check 'the end of the path stands still while the edge moves' ($r.TravelClip -le
 Check 'the real grid has a clip-left path column' ($r.GridPathColumns -eq 1) "$($r.GridPathColumns)"
 Check 'with rows shown' ($r.GridCells -ge 5) "$($r.GridCells) cells"
 Check 'every path cell ends at the cell''s right edge' ($r.GridAligned -eq $r.GridCells) "$($r.GridAligned) of $($r.GridCells)"
-Check 'is laid out wider than the cell' ($r.GridOverflowing -eq $r.GridCells) "$($r.GridOverflowing) of $($r.GridCells)"
-Check 'and clipped' ($r.GridClipped -eq $r.GridCells) "$($r.GridClipped) of $($r.GridCells)"
+Check 'the long ones are laid out wider than the cell, the short one is not' ($r.GridOverflowing -eq $r.GridCells - 1) "$($r.GridOverflowing) of $($r.GridCells)"
+Check 'and clipped' ($r.GridClipped -eq $r.GridOverflowing) "$($r.GridClipped) of $($r.GridOverflowing)"
+Check 'where a path is cut, its start is faded in' ($r.GridMaskedCut -eq $r.GridOverflowing) "$($r.GridMaskedCut) of $($r.GridOverflowing)"
+Check 'where it fits whole, nothing is faded' ($r.GridMaskedWhole -eq 0) "$($r.GridMaskedWhole) faded"
+Check 'the fade shows: light at the cut edge, dark further in' ($r.EdgeDarkest -ge 120 -and $r.BodyDarkest -ge 0 -and $r.BodyDarkest -le 90) (
+    'darkest {0} at the edge, {1} further in; {2}' -f $r.EdgeDarkest, $r.BodyDarkest, $r.Sampled)
 Check 'the tooltip shows the whole path' ($r.Tooltip.StartsWith($r.Long)) $r.Tooltip
 ''
 '  image  : {0}' -f $png

@@ -15,7 +15,8 @@ namespace JfLint.Ui;
 /// <param name="Width">Its width in pixels.</param>
 /// <param name="HeadTrim">
 /// Whether a value too long for the column loses its START instead of its end - right-aligned
-/// and cut off on the left, without an ellipsis (6.2.2).
+/// and cut off on the left, without an ellipsis (6.2.2), faded in where it is cut
+/// (<see cref="PathColumn"/>, 6.3.0).
 /// </param>
 /// <remarks>
 /// <para>

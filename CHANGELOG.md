@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [6.3.0](#630---2026-09-29) - 2026-09-29
 - [6.2.2](#622---2026-09-29) - 2026-09-29
 - [6.2.1](#621---2026-09-29) - 2026-09-29
 - [6.2.0](#620---2026-09-29) - 2026-09-29
@@ -52,6 +53,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [6.3.0] - 2026-09-29
+
+### Added
+
+- **A cut path fades in at its left edge.** Where the path column cuts off the start of a path,
+  its first 20 px go from 30 % to full opacity, so the edge reads as "continues to the left"
+  rather than as a letter chopped in half - the user's idea, 30 % rather than transparent "so it
+  does not go completely white". A path that fits whole is not faded. The fade sits on a border
+  around the text, not on the cell, so the selection highlight keeps its full colour (new
+  `PathColumn`, still a `DataGridTextColumn`, so saved widths, sorting and copying are untouched).
+  Measured interleaved on "Audio language", a scrollbar step costs the same with it (median
+  13.5-24.6 ms against 14.5-24.7 without); what the masks cost the graphics card cannot be
+  measured offscreen.
+- `probe-path-clip.ps1` checks the fade: a mask exactly where a path is cut, and on rendered
+  pixels a light cut edge against dark text further in - broken on purpose to a mask that fades
+  nothing, that last check went red while "a mask is set" stayed green.
 
 ## [6.2.2] - 2026-09-29
 

@@ -275,6 +275,13 @@ Geometry is not optional: broken to left alignment on purpose, the pixel checks 
 green, because an overflowing left-aligned text also inks the box from edge to edge. The control
 is the end-trimming style, whose ellipsis walks as the edge moves.
 
+Since 6.3.0 it also checks the fade at a cut edge (`PathColumn`): a mask on exactly the cut cells
+and none on the one that fits, and on the rendered grid the darkest ink of a cut cell's first
+4 px against that of its text further in. Two traps on the way, both of them "found no ink at
+all": `RenderTargetBitmap.Render(grid)` carries the grid's offset in its parent into the bitmap,
+and the grid has no background, so its text lies on transparent pixels and has to be composited
+onto white before its brightness means anything.
+
 ## `probe-scroll-smooth.ps1` — the wheel eases and accelerates
 
 Run it in a process of its own (`pwsh -File`): a second run in the same process fails on the

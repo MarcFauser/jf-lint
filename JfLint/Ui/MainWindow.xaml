@@ -735,6 +735,9 @@
             and measured on the 2,314 rows of "Audio language" this is exactly as fast (11.6-24 ms
             a scrollbar step against 11.8-26.5 for that cell, already at its fastest) with nothing
             to maintain. The tooltip now shows the whole path.
+
+            Where a path IS cut, PathColumn fades its first 20 px in from 30 % (6.3.0) - that part
+            is the column's, not this style's, because it needs to know whether anything is cut.
         -->
         <Style x:Key="Text_ClipLeft" TargetType="TextBlock" BasedOn="{StaticResource Text_Ellipsis}">
             <Setter Property="TextTrimming" Value="None"/>
