@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [7.0.1](#701---2026-09-30) - 2026-09-30
 - [7.0.0](#700---2026-09-30) - 2026-09-30
 - [6.3.0](#630---2026-09-29) - 2026-09-29
 - [6.2.2](#622---2026-09-29) - 2026-09-29
@@ -54,6 +55,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [7.0.1] - 2026-09-30
+
+### Fixed
+
+- **"Movie folder not recognised" told you to report the folder, and that does not work.** Its
+  last group - nothing on disk explains it any more - said "report the folder". Reporting a
+  release folder refreshes only its existing `Folder` item; whether it is a movie is decided when
+  the quality folder ABOVE it reads its children again. Measured the same night: eleven folders
+  reported in one call, and the eight with a sibling in that call were fixed, because Jellyfin
+  moves the refresher of two siblings onto their common parent and reads that too; the three
+  that stood alone in their quality folder stayed plain folders for seven minutes and more, with
+  the server log showing only their own refresh. The heading and the tab's explanation now name
+  the quality folder.
 
 ## [7.0.0] - 2026-09-30
 

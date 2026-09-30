@@ -378,7 +378,7 @@ public static class TabRegistry
         // file became the wrong TYPE, here a release folder became no movie at all and its video
         // was resolved on its own name. First group severe on purpose - a subfolder is the fault
         // to repair, while several videos in one folder may be deliberate and a stale folder
-        // only needs reporting.
+        // only needs its quality folder read again.
         new("MovieFolder", "moviefolder", "TabMovieFolderHeader", "TabMovieFolderHint", FindingColumns)
         { FirstGroupIsSevere = true },
         new("Flatten", "flatten", "TabFlattenHeader", "TabFlattenHint", FindingColumns)

@@ -43,6 +43,16 @@ namespace JfLint.Scans;
 /// which is exactly that group.
 /// </para>
 /// <para>
+/// <b>And that last group needs the folder ABOVE read again, not the folder itself</b>, which the
+/// first wording of the tab got wrong. A report of the release folder (<c>Media/Updated</c>) finds
+/// its existing <c>Folder</c> item and refreshes that item (<c>FileRefresher.GetAffectedBaseItem</c>,
+/// v12.1 lines 182-208); whether a path is a movie is decided only when its PARENT resolves its
+/// children again. Measured on 2026-09-30: eleven folders reported in one call, and the eight that
+/// had a sibling in the same call were fixed - the sibling rule moves the refresher onto the common
+/// parent and adds the parent's path (<c>LibraryMonitor.CreateRefresher</c>, lines 447-453) - while
+/// the three that stood alone in their quality folder stayed plain folders.
+/// </para>
+/// <para>
 /// Out of scope: a video lying loose in a quality folder, next to other films' folders. That is
 /// a movie without a folder of its own rather than a folder without a movie, and the container
 /// test above passes over it by design.
