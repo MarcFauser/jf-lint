@@ -1,8 +1,9 @@
 #Requires -Version 7.0
 <#
 .SYNOPSIS
-    Puts an underscore in front of every local poster listed by the "poster from the media
-    folder" tab, so Jellyfin stops preferring it over the one the provider has.
+    Puts an underscore in front of every local poster listed by the "Wrong posters" tab (until
+    7.0.2 "Poster from the media folder"), so Jellyfin stops preferring it over the one the
+    provider has.
 
 .DESCRIPTION
     Jellyfin picks a local image over a downloaded one, and it finds a local image by NAME.

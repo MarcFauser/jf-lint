@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [7.0.2](#702---2026-10-04) - 2026-10-04
 - [7.0.1](#701---2026-09-30) - 2026-09-30
 - [7.0.0](#700---2026-09-30) - 2026-09-30
 - [6.3.0](#630---2026-09-29) - 2026-09-29
@@ -55,6 +56,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [7.0.2] - 2026-10-04
+
+### Changed
+
+- **"Poster from the media folder" is now called "Wrong posters", and its explanation names all
+  four groups.** The name only fitted the first two. Its last group - a landscape picture in the
+  poster slot, a frame from the video stored when the first scan found no match - held 70 movies
+  on 2026-10-04, and nobody looked for them under a name about local files; they were found by
+  hand on *Girls United*. The explanation still called "no poster at all" the last group, which
+  it has not been since the landscape group came in, and it said nothing about the cure: a
+  refresh with `imageRefreshMode=FullRefresh` and `replaceAllImages=true`. A refresh that only
+  fills images keeps the frame, and that is how all 70 got there. One refresh each with images
+  left 7: three for which no provider the library uses has a poster, one local file (*Oxygen*,
+  below), and three without any provider id.
+- **The explanation also names the case the tab cannot see as local.** A plugin that badges
+  posters saves the badged copy into the metadata folder, so a local file it started from no
+  longer looks local here and lands in the landscape group instead. Seen on *Oxygen*: a release
+  screenshot sheet named like the video, which no refresh could replace until the file was
+  renamed.
 
 ## [7.0.1] - 2026-09-30
 
