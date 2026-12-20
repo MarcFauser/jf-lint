@@ -1,17 +1,35 @@
 # Releasing
 
-Notes for publishing a build as a zip on GitHub. **The workflow does not exist yet** — this
-is what has to be decided and what has already been measured, so the day it gets written the
-arguments do not have to be had again.
+Releases are built by GitHub Actions from a clean checkout and published with both zips
+attached (decided 2026-12-20):
+
+* **`.github/workflows/release.yml`** runs for a pushed tag `vX.Y.Z`. It checks that the tag is
+  the `<Version>` in `JfLint.csproj`, publishes both shapes below, packs each with `lang\`,
+  `jf-lint.cmd`, the config template, `README.md`, `CHANGELOG.md` and `LICENSE`, refuses to pack
+  any of the files listed under "What must never go in it", and takes the release notes from the
+  version's section in `CHANGELOG.md` (`.github/scripts/Get-ReleaseNotes.ps1`).
+* **Updates are semi-automatic.** Dependabot (`.github/dependabot.yml`) opens a pull request for a
+  newer .NET SDK in `global.json` or a newer NuGet package. **Merging it is the approval**:
+  `.github/workflows/dependency-release.yml` raises the patch version, writes the CHANGELOG entry
+  (`.github/scripts/Step-PatchVersion.ps1`), tags and calls the release workflow. The
+  framework-dependent zip does not need this for runtime fixes - it runs on the installed
+  .NET 11 Desktop Runtime and picks up its newest patch by itself; the standalone zip carries
+  its runtime and needs the rebuild. Major updates are ignored: a new .NET major is a new target
+  framework, which is a change made by hand.
+* To release by hand: raise the version as for every commit, push, then
+  `git tag vX.Y.Z` and `git push origin vX.Y.Z`.
+
+What follows is what was measured before the workflow was written.
 
 ## Which build
 
-Three shapes, all measured against this repository:
+Three shapes, all measured against this repository - on .NET 10, before the move to .NET 11 in
+7.1.0; the workflow prints the size of each zip it builds:
 
 | | files | size | needs |
 |---|---:|---:|---|
-| Debug, what runs while developing | 7 | 12.2 MB | the .NET 10 SDK to produce |
-| **Release, framework-dependent** | 33 | **18.4 MB** | .NET 10 **Desktop** Runtime on the machine |
+| Debug, what runs while developing | 7 | 12.2 MB | the .NET 11 SDK to produce |
+| **Release, framework-dependent** | 33 | **18.4 MB** | .NET 11 **Desktop** Runtime on the machine |
 | Release, self-contained single file | 2 | **151.6 MB** | nothing |
 
 Both of the release shapes work. They are a real choice, not a formality:
@@ -47,6 +65,10 @@ a path again, and the config compiles exactly as in a normal build:
 
 So the cost is paid once and the tool is then as fast as any other build.
 
+The .NET 11 SDK warns about the switch (NETSDK1244: a "legacy compatibility mode", prefer the
+in-memory default). The warning does not fail the publish, and the reason above still holds: the
+in-memory default leaves Roslyn without reference assemblies as files.
+
 > **`Basic.Reference.Assemblies` is not needed**, and would not have been sufficient on its
 > own. It ships the base class library; `jf-lint-config.csx` says `using JfLint;` and
 > implements `IUserConfig`, which are types out of *this* assembly. Providing those would
@@ -63,8 +85,14 @@ So the cost is paid once and the tool is then as fast as any other build.
 | `jf-lint.cmd` | `PORTING.md`, this file |
 | `README.md`, `CHANGELOG.md` | |
 
-`jf-lint.cmd` looks for `JfLint\bin\Debug\...`, so a release either ships a launcher of its
-own or the layout is flattened. Decide before writing the workflow rather than after.
+The layout is flattened: the published files sit next to `jf-lint.cmd` and `lang\`, and
+`jf-lint.cmd` starts a `jf-lint.exe` beside it before it looks for `JfLint\bin\Debug\...`. The
+tool finds its root as the directory holding both `jf-lint.cmd` and `lang\en.json`, walking up
+from the assembly's folder first and the exe's folder second (`Paths.cs`). The standalone build
+needs the second: it loads its assemblies from the directory it unpacks itself into, measured as
+`%TEMP%\.net\jf-lint\<hash>\jf-lint.dll`, which is not where the zip was put. Measured on
+2026-12-20 for both shapes, packed as the workflow packs them and started from `C:\Windows`
+through `jf-lint.cmd`: each compiled the config beside it and wrote the cache there.
 
 ## What must never go in it
 

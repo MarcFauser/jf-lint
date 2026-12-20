@@ -14,9 +14,20 @@ It reads Jellyfin over its API and, where the JFLint plugin is installed, over t
 routes, which answer the heavier checks in a fraction of the time. Without the plugin the tool
 computes the same finding itself and says so in the tab.
 
+## Download
+
+Every [release](https://github.com/MarcFauser/jf-lint/releases) carries two zips:
+
+- `jf-lint-vX.Y.Z-win-x64.zip` - small; needs the
+  [.NET 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/11.0) on the machine
+- `jf-lint-vX.Y.Z-win-x64-standalone.zip` - one large exe that needs nothing installed; it
+  unpacks itself once on the first start
+
+Unzip, set up the config as below, and start `jf-lint.cmd` (or `jf-lint.exe`).
+
 ## Requirements
 
-- Windows, and the .NET SDK to build it (the tool targets `net11.0-windows`)
+- Windows, and the .NET SDK to build it (the tool targets `net11.0-windows`) - or a release zip
 - A Jellyfin API key (Dashboard -> API Keys)
 - Optional: the JFLint plugin on the server, for the fast routes and the removal actions
 

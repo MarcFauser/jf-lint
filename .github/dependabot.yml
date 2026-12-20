@@ -1,0 +1,21 @@
+# Dependabot opens a pull request for a newer .NET SDK (global.json) or NuGet package. Merging it
+# is the approval: dependency-release.yml then raises the patch version and builds the release.
+# Major updates are left out - a new .NET major means a new target framework, which is a change
+# made by hand, not a rebuild.
+version: 2
+updates:
+  - package-ecosystem: dotnet-sdk
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']

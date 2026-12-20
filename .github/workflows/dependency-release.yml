@@ -1,0 +1,60 @@
+# The semi-automatic update path the user chose on 2026-12-20: Dependabot opens a pull request
+# for a newer .NET SDK (global.json) or NuGet package; MERGING it is the approval. This then
+# raises the patch version, writes the CHANGELOG entry, tags the commit and builds the release -
+# so the standalone build carries the newer .NET runtime.
+#
+# It acts only on a push that changed global.json or a package in JfLint.csproj WITHOUT
+# changing <Version>: every commit made by hand raises the version itself, a Dependabot merge
+# does not. Its own commit is pushed with GITHUB_TOKEN and therefore starts no workflow.
+name: Dependency release
+
+on:
+  push:
+    branches: [main]
+    paths: ['global.json', 'JfLint/JfLint.csproj']
+
+permissions:
+  contents: write
+
+# No concurrency group here: release.yml, which this calls, holds the group "release", and a
+# caller holding the same group would wait on its own callee.
+jobs:
+  bump:
+    runs-on: windows-latest
+    outputs:
+      tag: ${{ steps.bump.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Raise the patch version when a dependency moved
+        id: bump
+        shell: pwsh
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          $pattern = '<Version>(\d+\.\d+\.\d+)</Version>'
+          $old = [regex]::Match((git show "$($env:BEFORE):JfLint/JfLint.csproj" | Out-String), $pattern).Groups[1].Value
+          $new = [regex]::Match((git show "$($env:AFTER):JfLint/JfLint.csproj" | Out-String), $pattern).Groups[1].Value
+          if ($old -ne $new) { "The version moved ($old -> $new): a commit made by hand, nothing to do."; return }
+          $bumps = @(git log --format=%B "$($env:BEFORE)..$($env:AFTER)" | Where-Object { $_ -match '^Bump ' } | Select-Object -Unique)
+          if (-not $bumps.Count) { "No Dependabot update in this push, nothing to do."; return }
+          $reason = '**Rebuilt for a dependency update** (Dependabot): ' + (($bumps | ForEach-Object { $_.Trim().TrimEnd('.') }) -join '; ') + '.'
+          $version = ./.github/scripts/Step-PatchVersion.ps1 -Reason $reason
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add JfLint/JfLint.csproj CHANGELOG.md
+          git commit -m "Rebuild for a dependency update, $version" -m $reason
+          git tag "v$version"
+          git push origin HEAD:main "v$version"
+          if ($LASTEXITCODE) { throw "push exit $LASTEXITCODE" }
+          "tag=v$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+  release:
+    needs: bump
+    if: needs.bump.outputs.tag != ''
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.bump.outputs.tag }}

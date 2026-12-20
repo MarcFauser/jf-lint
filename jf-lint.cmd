@@ -30,6 +30,8 @@ rem  size. The time goes on the server and on SMB, so Release would buy 17 ms an
 rem  stack traces in the crash log.
 set "HERE=%~dp0"
 set "EXE=%HERE%JfLint\bin\Debug\net11.0-windows\jf-lint.exe"
+rem  A release zip has no JfLint\ folder: the published exe sits right here, next to lang\.
+if exist "%HERE%jf-lint.exe" set "EXE=%HERE%jf-lint.exe"
 
 rem ---------------------------------------------------------------------------
 rem  Two ways OUT, and the argument list decides which.

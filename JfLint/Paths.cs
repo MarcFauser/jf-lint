@@ -18,6 +18,24 @@ namespace JfLint;
 /// <c>jf-lint.cmd</c> of its own and no <c>lang\</c> beside it; that folder was removed on
 /// 2026-09-23, and the rule stays because it costs nothing.
 /// </para>
+/// <para>
+/// Where the walk STARTS matters as much, because the tool runs in three kinds of process:
+/// its own exe, a release's single-file exe that unpacks itself into a temp directory, and a
+/// PowerShell probe that loads this dll into pwsh. Each start below is the one that is right
+/// for one of them, tried in that order:
+/// </para>
+/// <list type="number">
+/// <item>the folder of this assembly - the probe's case. Inside pwsh the process belongs to
+/// pwsh, so neither the base directory nor the exe path says anything about this build; the
+/// dll does. Before 7.1.1 the probe fell through to the working directory, and a probe run
+/// from another tree's directory wrote its test entries into that tree's lists.</item>
+/// <item>the folder of the exe - the single-file case. Its assemblies, this one included, sit
+/// in the extraction directory, and the zip was unpacked somewhere else.</item>
+/// <item>the base directory, and last the working directory, as before.</item>
+/// </list>
+/// <para>
+/// For the ordinary exe the first three are the same folder.
+/// </para>
 /// </remarks>
 public static class Paths
 {
@@ -35,7 +53,14 @@ public static class Paths
 
     private static string FindRoot()
     {
-        foreach (var start in new[] { AppContext.BaseDirectory, Environment.CurrentDirectory })
+        var starts = new[]
+        {
+            Path.GetDirectoryName(typeof(Paths).Assembly.Location),
+            Path.GetDirectoryName(Environment.ProcessPath),
+            AppContext.BaseDirectory,
+            Environment.CurrentDirectory,
+        };
+        foreach (var start in starts)
         {
             if (string.IsNullOrEmpty(start))
             {
@@ -56,6 +81,6 @@ public static class Paths
         }
 
         throw new DirectoryNotFoundException(
-            "could not locate the project root - no directory above the executable holds both jf-lint.cmd and lang\\en.json");
+            "could not locate the project root - no directory above the assembly, the executable or the working directory holds both jf-lint.cmd and lang\\en.json");
     }
 }

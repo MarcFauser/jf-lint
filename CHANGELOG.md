@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [7.1.1](#711---2026-12-20) - 2026-12-20
 - [7.1.0](#710---2026-12-20) - 2026-12-20
 - [7.0.3](#703---2026-12-20) - 2026-12-20
 - [7.0.2](#702---2026-10-04) - 2026-10-04
@@ -58,6 +59,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [7.1.1] - 2026-12-20
+
+### Added
+
+- **Release zips on GitHub.** A pushed tag `vX.Y.Z` builds two zips in GitHub Actions from a
+  clean checkout and attaches them to a release: `jf-lint-vX.Y.Z-win-x64.zip` needs the .NET 11
+  Desktop Runtime, `jf-lint-vX.Y.Z-win-x64-standalone.zip` needs nothing installed. The workflow
+  refuses a tag that is not the `<Version>` in `JfLint.csproj` and refuses to pack the config or a
+  personal list. The README says where to download them, `RELEASING.md` how they are made.
+- **Dependabot** watches the .NET SDK in `global.json` (pinned to 11.0.101, rolling forward to the
+  latest patch) and the NuGet packages. Merging one of its pull requests raises the patch version,
+  writes the CHANGELOG entry, tags and releases (`.github/workflows/dependency-release.yml`).
+
+### Fixed
+
+- **The tool looks for its folder from the assembly first, then from the exe.** `Paths.Root`
+  started at the base directory and then the working directory. A probe loads `jf-lint.dll` into
+  pwsh, where the base directory is pwsh's own folder, so the root came from the working
+  directory: a probe run from another checkout's directory wrote its test entries into that
+  checkout's lists. The standalone build unpacks its assemblies into `%TEMP%\.net\jf-lint\`, so
+  there it is the exe's folder that holds `lang\` and the config. Both measured: a dll loaded from
+  a second tree, with this repository as the working directory, now resolves its own tree, and
+  both release builds started from `C:\Windows` through their `jf-lint.cmd` compiled the config
+  beside them.
+- **`jf-lint.cmd` starts a `jf-lint.exe` beside it** before looking for the Debug build, which a
+  release zip does not have.
 
 ## [7.1.0] - 2026-12-20
 
