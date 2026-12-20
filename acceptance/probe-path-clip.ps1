@@ -29,7 +29,7 @@ $ErrorActionPreference = 'Stop'
 [System.Threading.Thread]::CurrentThread.CurrentCulture = [System.Globalization.CultureInfo]::InvariantCulture
 
 $root = Split-Path $PSScriptRoot -Parent
-$dll = Join-Path $root 'JfLint\bin\Debug\net10.0-windows\jf-lint.dll'
+$dll = Join-Path $root 'JfLint\bin\Debug\net11.0-windows\jf-lint.dll'
 . (Join-Path $PSScriptRoot 'assert-fresh-build.ps1')
 Assert-FreshBuild $dll
 

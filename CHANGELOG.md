@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [7.1.0](#710---2026-12-20) - 2026-12-20
 - [7.0.3](#703---2026-12-20) - 2026-12-20
 - [7.0.2](#702---2026-10-04) - 2026-10-04
 - [7.0.1](#701---2026-09-30) - 2026-09-30
@@ -57,6 +58,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [7.1.0] - 2026-12-20
+
+### Changed
+
+- **jf-lint runs on .NET 11** (`net11.0-windows`, `Microsoft.Data.Sqlite` 11.0.1) and needs the
+  .NET 11 Desktop Runtime. .NET 11 is supported until 2028-11-14, the same day as .NET 10.
+- **17 string comparisons name `StringComparison.Ordinal`.** .NET 11 adds `char` overloads
+  (`LastIndexOf('\\')`, `StartsWith('.')`) that CA1307 flags; the comparison was ordinal before
+  and stays so.
+- **The acceptance harness runs in a portable PowerShell 7.7** unpacked under
+  `tmp\pwsh-<version>\`. The probes load `jf-lint.dll` into their own process, and PowerShell 7.6
+  runs on .NET 10: it loads the dll and then fails on the first type with
+  `Unable to find type [JfLint.Session]`, which is how 59 of 73 went red on the first run.
+  `run-all.ps1` picks the portable pwsh by itself (`-PowerShell` overrides it) and refuses to start
+  with one that is too old; a single probe started that way refuses with the reason.
+- **`Jellyfin-Lint-MixedQualityOk.json` is gitignored**, the last personal list the tool writes
+  that was missing there.
 
 ## [7.0.3] - 2026-12-20
 

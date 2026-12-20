@@ -28,6 +28,9 @@ Jellyfin-Lint-MismatchOk.json
 # The same kind of personal list for surplus episodes (SurplusEpisodeOkList.cs).
 Jellyfin-Lint-SurplusEpisodeOk.json
 
+# And for mixed quality, "no better release exists" (MixedQualityOkList.cs).
+Jellyfin-Lint-MixedQualityOk.json
+
 # The parts lists of the TMDB collections. A cache, not a source: it is rebuilt by
 # re-fetching, holds nothing that was decided here, and would otherwise put 223 KB of
 # somebody else's catalogue into the history.

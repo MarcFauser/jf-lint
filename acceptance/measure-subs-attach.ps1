@@ -15,7 +15,7 @@ $ErrorActionPreference = 'Stop'
 [System.Threading.Thread]::CurrentThread.CurrentCulture = [System.Globalization.CultureInfo]::InvariantCulture
 
 $root = Split-Path $PSScriptRoot -Parent
-$dll = Join-Path $root 'JfLint\bin\Debug\net10.0-windows\jf-lint.dll'
+$dll = Join-Path $root 'JfLint\bin\Debug\net11.0-windows\jf-lint.dll'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 Add-Type -Path $dll
 $session = [JfLint.Session]::Open('en')

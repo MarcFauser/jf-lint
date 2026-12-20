@@ -54,7 +54,7 @@ internal static class JellyfinFolderRules
     /// <param name="name">The folder's name.</param>
     /// <returns>True for a dot folder (<c>**/.*</c>, line 103) and for the names above.</returns>
     internal static bool IsIgnoredName(string name)
-        => name.StartsWith('.') || IgnoredFolderNames.Contains(name);
+        => name.StartsWith('.', StringComparison.Ordinal) || IgnoredFolderNames.Contains(name);
 
     /// <summary>
     /// Whether an empty <c>.ignore</c> hides this directory from Jellyfin.

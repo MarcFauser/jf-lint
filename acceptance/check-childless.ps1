@@ -27,7 +27,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path $PSScriptRoot -Parent
-$dll = Join-Path $root 'JfLint\bin\Debug\net10.0-windows\jf-lint.dll'
+$dll = Join-Path $root 'JfLint\bin\Debug\net11.0-windows\jf-lint.dll'
 
 # Refuse to test a stale build. jf-lint.cmd would rebuild by itself, but then the check would
 # be judging code that appeared after it started rather than the build it was pointed at.

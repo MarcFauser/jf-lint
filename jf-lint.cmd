@@ -29,7 +29,7 @@ rem  Measured before choosing: Debug 394 ms against Release 377 ms on a real sca
 rem  size. The time goes on the server and on SMB, so Release would buy 17 ms and cost the
 rem  stack traces in the crash log.
 set "HERE=%~dp0"
-set "EXE=%HERE%JfLint\bin\Debug\net10.0-windows\jf-lint.exe"
+set "EXE=%HERE%JfLint\bin\Debug\net11.0-windows\jf-lint.exe"
 
 rem ---------------------------------------------------------------------------
 rem  Two ways OUT, and the argument list decides which.

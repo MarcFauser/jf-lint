@@ -25,8 +25,8 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path $PSScriptRoot -Parent
-$exe = Join-Path $root 'JfLint\bin\Debug\net10.0-windows\jf-lint.exe'
-$dll = Join-Path $root 'JfLint\bin\Debug\net10.0-windows\jf-lint.dll'
+$exe = Join-Path $root 'JfLint\bin\Debug\net11.0-windows\jf-lint.exe'
+$dll = Join-Path $root 'JfLint\bin\Debug\net11.0-windows\jf-lint.dll'
 . (Join-Path $PSScriptRoot 'assert-fresh-build.ps1')
 Assert-FreshBuild $dll
 

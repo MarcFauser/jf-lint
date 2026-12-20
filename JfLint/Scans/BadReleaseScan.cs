@@ -181,13 +181,13 @@ public static class BadReleaseScan
     {
         var windows = path.Replace('/', '\\');
 
-        var leaf = windows[(windows.LastIndexOf('\\') + 1)..];
+        var leaf = windows[(windows.LastIndexOf('\\', StringComparison.Ordinal) + 1)..];
         var extension = VideoExtension.Match(leaf);
         if (extension.Success) { leaf = leaf[..extension.Index]; }
 
-        var cut = windows.LastIndexOf('\\');
+        var cut = windows.LastIndexOf('\\', StringComparison.Ordinal);
         var parent = cut <= 0 ? string.Empty : windows[..cut];
-        var parentLeaf = parent[(parent.LastIndexOf('\\') + 1)..];
+        var parentLeaf = parent[(parent.LastIndexOf('\\', StringComparison.Ordinal) + 1)..];
 
         return parentLeaf + "|" + leaf;
     }

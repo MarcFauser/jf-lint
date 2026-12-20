@@ -10,15 +10,28 @@ What is left judges on invented inputs where it can — names and paths fed to t
 code, which no repaired library can turn red — and reports the live library beside that.
 
 They are not unit tests and there is nothing to mock. They need a reachable Jellyfin, a
-filled-in `jf-lint-config.csx`, and a built `JfLint\bin\Debug\net10.0-windows\jf-lint.exe`.
+filled-in `jf-lint-config.csx`, and a built `JfLint\bin\Debug\net11.0-windows\jf-lint.exe`.
 
 ## Running them
 
 ```powershell
 pwsh -File acceptance\run-all.ps1                         # everything, with a verdict
 pwsh -File acceptance\run-all.ps1 -Like check             # or a subset
-pwsh -File acceptance\check-seasonyear.ps1                # or one script
+tmp\pwsh-7.7.1\pwsh.exe -File acceptance\check-seasonyear.ps1   # or one script, see below
 ```
+
+### Which PowerShell
+
+The probes load `jf-lint.dll` into the PowerShell process, so that process has to run on the
+.NET the build targets — **.NET 11** since 7.1.0. PowerShell 7.6 runs on .NET 10 and loads the
+dll without complaint, then fails on the first type with `Unable to find type [JfLint.Session]`.
+PowerShell 7.7 is the first release on .NET 11, and it ships only as a zip and a per-user MSIX.
+
+So the harness runs in a **portable** 7.7: unpack `PowerShell-<version>-win-x64.zip` from
+the [PowerShell releases](https://github.com/PowerShell/PowerShell/releases) into
+`tmp\pwsh-<version>\`. `run-all.ps1` picks the newest one there by itself (`-PowerShell` overrides
+it) and refuses to start when the one it would use is too old; a single script started with an
+older pwsh refuses the same way and names the portable one it found.
 
 `run-all.ps1` warms the config cache first (see the next section, it does the rebuild for
 you) and then judges on **the exit code and on `!!`**. Both are needed: measured, only 6 of

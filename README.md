@@ -16,7 +16,7 @@ computes the same finding itself and says so in the tab.
 
 ## Requirements
 
-- Windows, and the .NET SDK to build it (the tool targets `net10.0-windows`)
+- Windows, and the .NET SDK to build it (the tool targets `net11.0-windows`)
 - A Jellyfin API key (Dashboard -> API Keys)
 - Optional: the JFLint plugin on the server, for the fast routes and the removal actions
 

@@ -123,7 +123,7 @@ public static class ExternalAudioScan
         foreach (var dir in directories)
         {
             if (string.Equals(dir.Name, JellyfinFolderRules.ThemeMusicFolder, StringComparison.OrdinalIgnoreCase)
-                || dir.Name.StartsWith('.'))
+                || dir.Name.StartsWith('.', StringComparison.Ordinal))
             {
                 continue;
             }
@@ -154,7 +154,7 @@ public static class ExternalAudioScan
         foreach (var (folder, files) in filesByFolder)
         {
             var name = Path.GetFileName(folder);
-            if (JellyfinFolderRules.ExtrasFolderNames.Contains(name) || name.StartsWith('.'))
+            if (JellyfinFolderRules.ExtrasFolderNames.Contains(name) || name.StartsWith('.', StringComparison.Ordinal))
             {
                 continue;
             }

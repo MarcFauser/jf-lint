@@ -10,7 +10,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path $PSScriptRoot -Parent
-$dll = Join-Path $root 'JfLint\bin\Debug\net10.0-windows\jf-lint.dll'
+$dll = Join-Path $root 'JfLint\bin\Debug\net11.0-windows\jf-lint.dll'
 
 # Refuse to test a stale build, and - the one that bites here - a config cache older than it.
 # Session.Open would then compile the .csx with Roslyn inside a PowerShell that already holds a

@@ -26,6 +26,8 @@ function Assert-FreshBuild([string]$Dll) {
         throw "no build to test: $Dll - run build.cmd"
     }
 
+    Assert-HostRuntime $Dll
+
     # Walk up until the project file turns up, rather than counting directory levels. The
     # first version counted, landed one level off at JfLint\JfLint, found nothing, and took
     # the "deployed copy" exit - so it passed a check whose sources had just been touched.
@@ -81,6 +83,70 @@ function Assert-FreshBuild([string]$Dll) {
     # failure is not "probes cannot open a session", as it was written down before; it is
     # "not with a cache older than the build".
     Update-ConfigCache $Dll
+}
+
+<#
+    The .NET major version a build needs, read from the runtimeconfig.json beside it, or 0 when
+    there is none to read.
+
+    Read from the file rather than from the assembly, because the point is to know BEFORE the
+    assembly is loaded: a PowerShell on an older runtime loads jf-lint.dll without complaint and
+    only fails when a type is first touched, with "Unable to find type [JfLint.Session]" - which
+    names neither the runtime nor the version. Measured 2026-12-20 on pwsh 7.6.11 (.NET 10.0.16)
+    against the net11.0 build: Add-Type -Path succeeded, GetType threw "Could not load file or
+    assembly 'System.Runtime, Version=11.0.0.0'", and 59 of the 73 probes went red that way.
+#>
+function Get-TargetRuntimeMajor([string]$Dll) {
+    $config = [System.IO.Path]::ChangeExtension($Dll, '.runtimeconfig.json')
+    if (-not (Test-Path -LiteralPath $config)) { return 0 }
+
+    $json = Get-Content -LiteralPath $config -Raw | ConvertFrom-Json
+    $core = @($json.runtimeOptions.frameworks | Where-Object { $_.name -eq 'Microsoft.NETCore.App' })
+    if ($core.Count -eq 0) { return 0 }
+
+    return ([version]$core[0].version).Major
+}
+
+<#
+    The newest portable PowerShell unpacked under tmp\pwsh-<version>\, or $null.
+
+    Portable because a system-wide PowerShell is not always an option: 7.7, the first release on
+    .NET 11, ships only as a zip and an MSIX, and an MSIX installs per user. The zip unpacked into
+    tmp\ runs the probes without installing anything.
+#>
+function Find-PortablePwsh([string]$RepoRoot) {
+    $tmp = Join-Path $RepoRoot 'tmp'
+    if (-not (Test-Path -LiteralPath $tmp)) { return $null }
+
+    $found = @(Get-ChildItem -LiteralPath $tmp -Directory -Filter 'pwsh-*' |
+        Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'pwsh.exe') } |
+        ForEach-Object {
+            $parsed = $null
+            if ([version]::TryParse($_.Name.Substring(5), [ref]$parsed)) {
+                [pscustomobject]@{ Version = $parsed; Exe = Join-Path $_.FullName 'pwsh.exe' }
+            }
+        } |
+        Sort-Object Version -Descending)
+
+    if ($found.Count -eq 0) { return $null }
+    return $found[0].Exe
+}
+
+<#
+    Refuses to load a build into a PowerShell whose runtime is older than the one it targets.
+#>
+function Assert-HostRuntime([string]$Dll) {
+    $needed = Get-TargetRuntimeMajor $Dll
+    $have = [System.Environment]::Version.Major
+    if ($needed -eq 0 -or $have -ge $needed) { return }
+
+    $repoRoot = [System.IO.Path]::GetDirectoryName($PSScriptRoot)
+    $portable = Find-PortablePwsh $repoRoot
+    $hint = if ($portable) { "run it with $portable" }
+        else { 'unpack a portable PowerShell built on .NET {0} (the win-x64 zip from github.com/PowerShell/PowerShell/releases) into tmp\pwsh-<version>\ and run it with that' -f $needed }
+
+    throw ('this PowerShell {0} runs on .NET {1}, and {2} targets .NET {3} - it would load and then fail on the first type. {4}.' -f
+        $PSVersionTable.PSVersion, [System.Environment]::Version, [System.IO.Path]::GetFileName($Dll), $needed, $hint)
 }
 
 <#

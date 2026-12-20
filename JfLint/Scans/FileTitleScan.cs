@@ -324,7 +324,7 @@ public static class FileTitleScan
             return false;
         }
 
-        var dot = leaf.LastIndexOf('.');
+        var dot = leaf.LastIndexOf('.', StringComparison.Ordinal);
         var bare = dot > 0 ? leaf[..dot] : leaf;
         return string.Equals(name, leaf, StringComparison.OrdinalIgnoreCase)
                || string.Equals(name, bare, StringComparison.OrdinalIgnoreCase);

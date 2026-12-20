@@ -38,7 +38,7 @@ else { '  de.json is complete  OK' }
 
 # ---- what the C# build asks for ------------------------------------------------------
 
-$dll = Join-Path $root 'JfLint\bin\Debug\net10.0-windows\jf-lint.dll'
+$dll = Join-Path $root 'JfLint\bin\Debug\net11.0-windows\jf-lint.dll'
 if (-not (Test-Path -LiteralPath $dll)) { throw "not built: $dll" }
 
 # Refuse to test a stale build: this loads the assembly directly, so the tool's own

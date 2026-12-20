@@ -10,7 +10,7 @@ namespace JfLint;
 /// </summary>
 /// <remarks>
 /// The exe does not sit next to the tool's own files - while developing it is four levels
-/// down in <c>JfLint\bin\Debug\net10.0-windows</c>. So the root is found by walking up until
+/// down in <c>JfLint\bin\Debug\net11.0-windows</c>. So the root is found by walking up until
 /// a directory holds both <c>lang\en.json</c> and <c>jf-lint.cmd</c>.
 /// <para>
 /// The PAIR is what makes it unambiguous: a directory holding only one of the two is not the

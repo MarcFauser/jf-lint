@@ -168,7 +168,7 @@ internal static class MixedQualityScan
         var current = Normalise(path);
         for (var depth = 0; depth < 6; depth++)
         {
-            var cut = current.LastIndexOf('/');
+            var cut = current.LastIndexOf('/', StringComparison.Ordinal);
             if (cut <= 0) { return null; }
 
             current = current[..cut];
@@ -183,7 +183,7 @@ internal static class MixedQualityScan
     private static string Leaf(string path)
     {
         var n = Normalise(path);
-        var cut = n.LastIndexOf('/');
+        var cut = n.LastIndexOf('/', StringComparison.Ordinal);
         return cut < 0 ? n : n[(cut + 1)..];
     }
 

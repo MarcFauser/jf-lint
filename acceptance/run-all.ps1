@@ -33,7 +33,11 @@ param(
     [string] $Like = '',
 
     # Show the last lines of every red run instead of only naming it.
-    [switch] $Detail
+    [switch] $Detail,
+
+    # The pwsh.exe every probe runs in. Empty means the newest portable one under
+    # tmp\pwsh-<version>\, and the pwsh on the PATH when there is none.
+    [string] $PowerShell = ''
 )
 
 Set-StrictMode -Version Latest
@@ -80,6 +84,28 @@ $newestDll = $dlls[0]
 # It used to only complain there and act here, so the same fix existed twice and the copy a
 # lone probe could get at was the one that did nothing.
 . (Join-Path $PSScriptRoot 'assert-fresh-build.ps1')
+
+# Which PowerShell the probes run in, settled once here instead of 73 times. They load
+# jf-lint.dll into their own process, so that process has to run on the .NET the build
+# targets. Measured 2026-12-20, the first run after moving to net11.0 with the pwsh 7.6.11 on
+# the PATH (.NET 10.0.16): 59 of 73 red, every one of them "Unable to find type", and nothing in
+# the verdict said why. Each probe now refuses on its own (Assert-HostRuntime), and this stops
+# the whole run before it starts, which is one line instead of fifty-nine.
+if ($PowerShell -eq '')
+{
+    $portable = Find-PortablePwsh $root
+    $PowerShell = if ($portable) { $portable } else { 'pwsh' }
+}
+
+$hostRuntime = (& $PowerShell -NoProfile -Command '[System.Environment]::Version.ToString()' | Out-String).Trim()
+$neededMajor = Get-TargetRuntimeMajor $newestDll.FullName
+if ($neededMajor -gt 0 -and ([version]$hostRuntime).Major -lt $neededMajor)
+{
+    throw ('{0} runs on .NET {1} and {2} targets .NET {3}. Pass -PowerShell with a pwsh built on .NET {3}, or unpack a portable one (the win-x64 zip from github.com/PowerShell/PowerShell/releases) into tmp\pwsh-<version>\.' -f
+        $PowerShell, $hostRuntime, $newestDll.FullName, $neededMajor)
+}
+
+'probes run in {0} (.NET {1})' -f $PowerShell, $hostRuntime
 Update-ConfigCache $newestDll.FullName
 
 # Is the server there at all? Asked BEFORE anything runs, because the answer decides what a
@@ -171,7 +197,7 @@ foreach ($p in $probes)
     # takes about 6 minutes with the server up and about 13 with it down - the connect budget
     # gets paid again in each of the 37 processes, and Session.Open alone was 5.06 s of that.
     $clock = [System.Diagnostics.Stopwatch]::StartNew()
-    $text = & pwsh -NoProfile -File $p.FullName 2>&1 | Out-String
+    $text = & $PowerShell -NoProfile -File $p.FullName 2>&1 | Out-String
     $code = $LASTEXITCODE
     $clock.Stop()
 

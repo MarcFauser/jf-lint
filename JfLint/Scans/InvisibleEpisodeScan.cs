@@ -168,7 +168,7 @@ public static class InvisibleEpisodeScan
     private static string FolderOf(string path)
     {
         var windows = path.Replace('/', '\\');
-        var cut = windows.LastIndexOf('\\');
+        var cut = windows.LastIndexOf('\\', StringComparison.Ordinal);
         return cut <= 0 ? path : path[..path.LastIndexOfAny(['/', '\\'])];
     }
 

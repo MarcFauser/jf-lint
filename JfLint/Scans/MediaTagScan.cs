@@ -342,14 +342,14 @@ public static class MediaTagScan
     private static List<string> NameTokens(string path)
     {
         var windows = path.Replace('/', '\\');
-        var cut = windows.LastIndexOf('\\');
+        var cut = windows.LastIndexOf('\\', StringComparison.Ordinal);
         var file = windows[(cut + 1)..];
 
-        var dot = file.LastIndexOf('.');
+        var dot = file.LastIndexOf('.', StringComparison.Ordinal);
         if (dot > 0) { file = file[..dot]; }
 
         var parent = cut <= 0 ? string.Empty : windows[..cut];
-        var folder = parent[(parent.LastIndexOf('\\') + 1)..];
+        var folder = parent[(parent.LastIndexOf('\\', StringComparison.Ordinal) + 1)..];
 
         return Separators.Split(folder + "." + file)
             .Where(t => t.Length > 0)
@@ -666,7 +666,7 @@ public static class MediaTagScan
         var cut = path.LastIndexOfAny(['/', '\\']);
         var folderPath = cut <= 0 ? string.Empty : path[..cut];
         var file = path[(cut + 1)..];
-        var dot = file.LastIndexOf('.');
+        var dot = file.LastIndexOf('.', StringComparison.Ordinal);
         if (dot > 0) { file = file[..dot]; }
 
         var folderName = folderPath[(folderPath.LastIndexOfAny(['/', '\\']) + 1)..];

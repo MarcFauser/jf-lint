@@ -91,7 +91,7 @@ public static class MovieFolderScan
         {
             state.Advance();
             var (rank, finding) = Inspect(map, folder.Path!, lang);
-            var label = folder.Path![(folder.Path!.LastIndexOf('/') + 1)..];
+            var label = folder.Path![(folder.Path!.LastIndexOf('/', StringComparison.Ordinal) + 1)..];
             rows.Add(new Row
             {
                 // One movie: its own page is the useful one. Several: the folder, which lists them.
@@ -133,7 +133,7 @@ public static class MovieFolderScan
 
             // Jellyfin's own paths, so '/' - the server runs on Linux, and a path stored with the
             // other separator would simply never be flagged rather than be flagged wrongly.
-            var cut = movie.Path.LastIndexOf('/');
+            var cut = movie.Path.LastIndexOf('/', StringComparison.Ordinal);
             var directory = cut < 0 ? string.Empty : movie.Path[..cut];
             if (string.Equals(directory, parent.Path, StringComparison.Ordinal))
             {
