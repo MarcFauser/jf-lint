@@ -30,4 +30,33 @@ $body = @($lines[($start + 1)..($end - 1)])
 while ($body.Count -and $body[0].Trim() -eq '') { $body = @($body | Select-Object -Skip 1) }
 while ($body.Count -and $body[-1].Trim() -eq '') { $body = @($body | Select-Object -SkipLast 1) }
 if (-not $body.Count) { throw "the CHANGELOG.md section for $Version is empty" }
-$body -join "`n"
+
+# GitHub renders every newline in release notes as a line break, so the CHANGELOG's wrapped lines
+# came out broken mid-sentence (v7.1.1). A line that continues a list item or a paragraph is joined
+# onto the one before it. Left alone: fenced code, headings, tables, quotes, and a line that starts
+# a list item of its own.
+$joined = [System.Collections.Generic.List[string]]::new()
+$inFence = $false
+foreach ($line in $body)
+{
+    if ($line.TrimStart().StartsWith('```', [System.StringComparison]::Ordinal))
+    {
+        $inFence = -not $inFence
+        $joined.Add($line)
+        continue
+    }
+
+    $previous = if ($joined.Count) { $joined[$joined.Count - 1] } else { '' }
+    $continues = -not $inFence -and $line.Trim() -ne '' -and $previous.Trim() -ne '' `
+        -and $line -notmatch '^\s*([-*+]|\d+\.)\s' -and $line -notmatch '^\s*[#|>]' `
+        -and $previous -notmatch '^\s*[#|>]' -and -not $previous.TrimStart().StartsWith('```', [System.StringComparison]::Ordinal)
+    if ($continues)
+    {
+        $joined[$joined.Count - 1] = $previous.TrimEnd() + ' ' + $line.Trim()
+    }
+    else
+    {
+        $joined.Add($line)
+    }
+}
+$joined -join "`n"

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [7.1.2](#712---2026-12-20) - 2026-12-20
 - [7.1.1](#711---2026-12-20) - 2026-12-20
 - [7.1.0](#710---2026-12-20) - 2026-12-20
 - [7.0.3](#703---2026-12-20) - 2026-12-20
@@ -59,6 +60,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [7.1.2] - 2026-12-20
+
+### Fixed
+
+- **Release notes no longer break mid-sentence.** GitHub renders every newline in a release body
+  as a line break, so the notes of v7.1.1, taken line for line from this file, broke wherever the
+  CHANGELOG wraps. `Get-ReleaseNotes.ps1` now joins a wrapped line onto the list item or paragraph
+  it continues, and leaves code fences, headings, tables, quotes and nested items alone. Checked
+  on a sample with each of those shapes and on the 7.1.1 section: its 21 lines become 6 with the
+  same words, and the previous version of the script fails both checks.
 
 ## [7.1.1] - 2026-12-20
 
