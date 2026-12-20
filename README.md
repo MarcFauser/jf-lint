@@ -1,5 +1,8 @@
 # jf-lint (Jellyfin Lint)
 
+A friend asked me whether I could help him with his Jellyfin library, and that is how this
+project came about.
+
 A Windows tool that looks at a Jellyfin library the way a linter looks at code: one tab per
 check, each listing what is wrong and where. Missing episodes were the first check; today there
 are 31 checks filling 36 tabs - titles that are really file names, folders whose name and
@@ -66,3 +69,8 @@ window. The scan keys are the ones in `JfLint/Scans/ScanRegistry.cs`.
 - [acceptance/README.md](acceptance/README.md) - the checks run against a live server
 - [ARCHITECTURE.md](ARCHITECTURE.md) - the PowerShell tool this replaced, removed on
   2026-09-23; kept for the Jellyfin behaviour it records
+
+## License
+
+[GNU Affero General Public License v3.0](LICENSE), like the
+[JFLint plugin](https://github.com/MarcFauser/jellyfin-plugin-jflint).

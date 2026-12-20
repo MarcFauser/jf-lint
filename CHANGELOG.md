@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [7.0.3](#703---2026-12-20) - 2026-12-20
 - [7.0.2](#702---2026-10-04) - 2026-10-04
 - [7.0.1](#701---2026-09-30) - 2026-09-30
 - [7.0.0](#700---2026-09-30) - 2026-09-30
@@ -56,6 +57,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [7.0.3] - 2026-12-20
+
+### Added
+
+- **A license: GNU AGPL v3.0**, the same as the JFLint plugin, ahead of publishing the repository.
+- **The README says how the project started**: a friend asked for help with his Jellyfin library.
+
+### Changed
+
+- **`acceptance/probe-ask-dialog.ps1` uses invented session names** (`alice`, `LIVINGROOM`)
+  instead of a real user and device name.
+- **`Jellyfin-Lint-SurplusEpisodeOk.json` is gitignored** like the other personal lists the tool
+  writes; it was the only one missing.
 
 ## [7.0.2] - 2026-10-04
 
