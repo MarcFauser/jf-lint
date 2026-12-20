@@ -95,7 +95,7 @@
        banned - including the compiler this whole design needs. The fallback was the
        constraint, not a workaround for one. -->
   <ItemGroup>
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.6.0" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />
 
     <!-- SQLite, so every run can write down how many findings each tab held. The point is a
          graph over time, and a graph wants "this tab, this group, this server, ordered by
