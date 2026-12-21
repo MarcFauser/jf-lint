@@ -476,6 +476,10 @@
   "StRemoveVerifiedGone": "In der Datenbank ist nichts mehr davon \u2014 die Liste kann sie bis zum Neustart weiter zeigen.",
   "StRemoveVerifiedLeft": "{0} Eintrag/Eintr\u00e4ge stehen noch in der Datenbank.",
   "StSearched": "Nach „{0}\" gesucht: {1} passende Zeile(n) über alle Tabs, in {2:F0} ms.",
+  "FailureNoConfig": "jf-lint hat noch keine Konfiguration.\n\n1. Kopiere {0} nach {1}\n2. Trage darin ServerUrl und ApiKey ein (im Jellyfin-Dashboard gibt es die Seite „API-Schlüssel“)\n3. Starte jf-lint erneut\n\nDer Ordner: {2}",
+  "FailureStart": "jf-lint konnte nicht starten:\n\n{0}",
+  "FailureCrashed": "Ein Fehler hat jf-lint beendet:\n\n{0}",
+  "FailureCrashLog": "Die Einzelheiten stehen in {0}",
   "TitleFindings": "{0} Befunde",
   "TitleFindingsPartial": "{0} Befunde aus {1} von {2} Prüfungen"
 }

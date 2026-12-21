@@ -18,6 +18,9 @@ namespace JfLint;
 /// </remarks>
 public static class Program
 {
+    /// <summary>The window's language once the config is read, for a message after that.</summary>
+    private static string? _language;
+
     /// <summary>
     /// The exe entry point. WPF needs STA, hence the attribute.
     /// </summary>
@@ -40,7 +43,13 @@ public static class Program
             // the useful sentence scrolled off above it, and read as "the tool won't start".
             if (SourcesAreNewer() is { } stale)
             {
-                Log.Err("this build is out of date - " + stale + " is newer. Run build.cmd, then start again.");
+                var outdated = "this build is out of date - " + stale + " is newer. Run build.cmd, then start again.";
+                Log.Err(outdated);
+                if (SomebodyIsLooking(args))
+                {
+                    Ui.FailureDialog.Show(outdated, Argument(args, "--lang"));
+                }
+
                 return 2;
             }
 
@@ -63,9 +72,30 @@ public static class Program
         catch (Exception ex)
         {
             Log.Err(ex.GetType().Name + ": " + ex.Message);
+            if (SomebodyIsLooking(args))
+            {
+                Ui.FailureDialog.Show(ex, _language ?? Argument(args, "--lang"));
+            }
+
             return 1;
         }
     }
+
+    /// <summary>
+    /// Whether this start was meant to put a window on the screen.
+    /// </summary>
+    /// <param name="args">The command line.</param>
+    /// <returns>False for everything a script runs.</returns>
+    /// <remarks>
+    /// Then a failure needs a window too: jf-lint.exe has no console to say it on. A script has
+    /// nobody to press OK, so <c>--scan</c>, <c>--selftest</c> and <c>--screenshot</c> must end by
+    /// themselves, whatever happens. <c>--crashtest</c> is not one of them - it exists to show
+    /// what a crash looks like, and this is part of it.
+    /// </remarks>
+    private static bool SomebodyIsLooking(string[] args)
+        => Argument(args, "--scan") is null
+            && Argument(args, "--screenshot") is null
+            && !args.Contains("--selftest", StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Opens the window, which is the normal way in.
@@ -80,6 +110,7 @@ public static class Program
     private static int ShowWindow(string[] args)
     {
         var session = Session.Open(Argument(args, "--lang"));
+        _language = session.Lang.Code;
         Log.Info("server " + session.Config.ServerUrl + ", language " + session.Lang.Code);
 
         var app = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnMainWindowClose };

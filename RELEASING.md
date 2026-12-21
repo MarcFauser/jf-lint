@@ -39,18 +39,18 @@ Both zips come from ONE publish, `dotnet publish JfLint/JfLint.csproj -c Release
 
 ```
 jf-lint.exe  jf-lint-cli.exe  jf-lint.dll  jf-lint.deps.json  jf-lint.runtimeconfig.json
-jf-lint-config.template.csx  README.md  CHANGELOG.md  LICENSE
+jf-lint-config.template.csx  README.md  CHANGELOG.md  LICENSE  THIRD-PARTY-NOTICES.txt
 lang\        en.json, de.json
 bin\         Roslyn, SQLite with its e_sqlite3.dll
 bin\dotnet\  the .NET runtime - the standalone zip only
 ```
 
-Measured for 7.3.0 with the .NET 11.0.1 runtime:
+Measured for 7.4.0 with the .NET 11.0.1 runtime:
 
 | | zip | files | unpacked | needs |
 |---|---:|---:|---:|---|
-| `jf-lint-vX.Y.Z-win-x64.zip` | 5.3 MB | 18 | 13.3 MB | the .NET 11 **Desktop** Runtime |
-| `jf-lint-vX.Y.Z-win-x64-standalone.zip` | 75.3 MB | 302 | 175.3 MB | nothing |
+| `jf-lint-vX.Y.Z-win-x64.zip` | 5.3 MB | 19 | 13.3 MB | the .NET 11 **Desktop** Runtime |
+| `jf-lint-vX.Y.Z-win-x64-standalone.zip` | 75.4 MB | 303 | 175.3 MB | nothing |
 
 *Desktop* Runtime, not the plain one: this is WPF. A user who has the wrong one gets a message from
 the host, not from the tool.
@@ -102,6 +102,23 @@ history database beside `jf-lint.exe` with the same `HistoryStore.Record` the wi
 it back and deletes the file. Without `bin\e_sqlite3.dll` exactly that check fails, and the
 message names the cause: `DllNotFoundException: Unable to load DLL 'e_sqlite3'`.
 
+**And it starts the zip the way a new user does** (since 7.4.0): `jf-lint.exe` without a config,
+then with a typo in it. Both have to come up as a message box, whose text the script reads before
+it closes it - a window program has no console, and until 7.3.4 both starts ended without a word.
+The third start, `jf-lint-cli.exe --scan` without a config, must end without one: a dialog there
+would hang every script. No start is waited for longer than 30 s. The control is the 7.3.0 zip,
+which fails exactly the two message-box cases.
+
+### Licenses of what the zips carry
+
+`THIRD-PARTY-NOTICES.txt` names every package that puts a file into the zips, with its license, and
+holds the license texts (MIT, Apache-2.0 with SQLitePCLRaw's NOTICE, SQLite's). `New-ReleaseZips.ps1`
+reads the packages from `jf-lint.deps.json` and the license from each package's nuspec, and refuses
+to pack when a row is missing or says something else. Dependabot updates are released without a
+person looking, so that is what stops a new transitive package or a changed license: the pull
+request stays open, and the notices are extended there. Broken on purpose before it was trusted -
+a missing row, a wrong license and a missing text each stopped it.
+
 ### Why not a single file any more
 
 Until 7.1.2 the standalone zip held one self-contained single-file exe built with
@@ -123,7 +140,7 @@ a real path without unpacking anything, and both zips are the same program.
 | the published output | `acceptance/` — it needs a live server |
 | `lang\en.json`, `lang\de.json` | |
 | `jf-lint-config.template.csx` | `tmp/` |
-| `README.md`, `CHANGELOG.md`, `LICENSE` | `PORTING.md`, this file |
+| `README.md`, `CHANGELOG.md`, `LICENSE`, `THIRD-PARTY-NOTICES.txt` | `PORTING.md`, this file |
 | | `jf-lint.cmd`, `build.cmd` — the starters of a working copy |
 
 `New-ReleaseZips.ps1` refuses anything else at the top level.

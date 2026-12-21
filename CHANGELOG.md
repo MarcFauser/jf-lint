@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [7.4.0](#740---2026-12-21) - 2026-12-21
 - [7.3.4](#734---2026-12-21) - 2026-12-21
 - [7.3.3](#733---2026-12-21) - 2026-12-21
 - [7.3.2](#732---2026-12-21) - 2026-12-21
@@ -70,6 +71,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [7.4.0] - 2026-12-21
+
+### Added
+
+- **A start that fails says why, in a message box.** `jf-lint.exe` is a window program without a
+  console, so a double-click without a config ended after 0.2 s with nothing on the screen - the
+  first thing anybody does who has just unzipped it. Now it names the two files, the folder and the
+  three steps. A mistake in the config shows the compiler's message with the line, a missing
+  `ServerUrl` or `ApiKey` is named, and a window that an error closes says so and where the crash
+  log is. In English or German like the window. `--scan`, `--selftest` and `--screenshot` never
+  show one: a script has nobody to press OK.
+- **`THIRD-PARTY-NOTICES.txt` in both zips**, with the licenses of Roslyn, Microsoft.Data.Sqlite,
+  SQLitePCLRaw and SQLite, which the zips carry and until now did not name. Packing stops when a
+  package is missing there or states another license, so an automatic update cannot ship one
+  unnoticed.
+
+### Changed
+
+- README: what to expect from Windows at the first start (the programs are not code-signed), how
+  to check a download, and no fixed number of checks and tabs any more - it said 31 and 36 and had
+  been wrong for a while.
+- The release test starts both zips the way a new user does, without a config and with a typo in
+  it, and reads the message boxes. The 7.3.0 zip fails exactly those two cases.
+
+### Fixed
+
+- **Most checks in the window failed with "could not reach ... within 5 s" although the server was
+  there.** The window starts about thirty checks at once, and since the move to .NET 11 (7.1.0) they
+  used up the threads that were also needed to open their connections: 23 of 29 failed on a machine
+  with 16 cores. .NET 10 did the same on a small machine, 11 of 29 with four cores. Every check now
+  has a thread of its own and none fails, with 16 cores or with four. A single check on the
+  command line was never affected.
+- Acceptance: `check-sweep-threads` runs a full sweep in a process that is told it has four cores,
+  and `probe-rowmenu` looks the menu entries up by name - since "Copy rows" was added it had been
+  reading the entry above the one it meant.
 
 ## [7.3.4] - 2026-12-21
 

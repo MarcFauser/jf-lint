@@ -13,9 +13,13 @@
 
     Both have the same top level: jf-lint.exe (the window), jf-lint-cli.exe (the same app as a
     console program, for the command line), jf-lint.dll, the host's two .json files, lang\, the
-    config template, README, CHANGELOG and LICENSE. Everything else lives in bin\. The script
-    refuses anything else at the top level, and the files that must never ship. jf-lint.cmd is the
-    starter of the working copy and is not shipped (since 7.3.0).
+    config template, README, CHANGELOG, LICENSE and THIRD-PARTY-NOTICES.txt. Everything else lives
+    in bin\. The script refuses anything else at the top level, and the files that must never ship.
+    jf-lint.cmd is the starter of the working copy and is not shipped (since 7.3.0).
+
+    It also refuses to pack a package that THIRD-PARTY-NOTICES.txt does not name with the license
+    the package itself states. Dependabot updates are released without a person looking, so a new
+    transitive package or a changed license has to stop them here.
 
     The runtime for the standalone zip is copied from the .NET installation that built the app, in
     the version that SDK bundles (BundledNETCoreAppPackageVersion), as a .NET root: host\fxr,
@@ -59,10 +63,49 @@ foreach ($part in $runtimeParts)
 }
 
 $topLevel = 'jf-lint.exe', 'jf-lint-cli.exe', 'jf-lint.dll', 'jf-lint.deps.json', 'jf-lint.runtimeconfig.json',
-            'jf-lint-config.template.csx', 'README.md', 'CHANGELOG.md', 'LICENSE', 'bin', 'lang'
+            'jf-lint-config.template.csx', 'README.md', 'CHANGELOG.md', 'LICENSE', 'THIRD-PARTY-NOTICES.txt', 'bin', 'lang'
 $never = 'jf-lint-config.csx', 'jf-lint-config.cache.dll', 'Jellyfin-Lint-WpfState.json', 'Jellyfin-Lint-MismatchOk.json',
          'Jellyfin-Lint-SurplusEpisodeOk.json', 'Jellyfin-Lint-MixedQualityOk.json', 'Jellyfin-Lint-TmdbCollections.json',
          'jf-lint-history.db', 'jf-lint-crash.log'
+
+# Every package that puts a file into the zips has a row in the notices: id, license, file. The
+# license is read from the package, as an SPDX expression or as the name of its license file - then
+# the text of that file has to be in the notices as well.
+$notices = [System.IO.File]::ReadAllText((Join-Path $Root 'THIRD-PARTY-NOTICES.txt'))
+$noticesWords = $notices -replace '\s+', ' '
+$packageRoot = ((& dotnet nuget locals global-packages --list | Out-String) -replace '^[^:]*:\s*', '').Trim()
+$deps = [System.IO.File]::ReadAllText((Join-Path $Publish 'jf-lint.deps.json')) | ConvertFrom-Json -AsHashtable
+$noticed = 0
+foreach ($target in $deps.targets.Values)
+{
+    foreach ($library in $target.Keys)
+    {
+        if ($deps.libraries[$library].type -ne 'package') { continue }
+        $files = @(foreach ($group in 'runtime', 'native') { if ($target[$library].ContainsKey($group)) { $target[$library][$group].Keys } })
+        if (-not $files.Count) { continue }
+
+        $id, $packageVersion = $library -split '/'
+        $folder = Join-Path $packageRoot "$($id.ToLowerInvariant())\$($packageVersion.ToLowerInvariant())"
+        $nuspec = [System.IO.File]::ReadAllText((Join-Path $folder "$($id.ToLowerInvariant()).nuspec"))
+        $stated = [regex]::Match($nuspec, '<license type="(expression|file)"[^>]*>([^<]+)</license>')
+        if (-not $stated.Success) { throw "$library states no license in its nuspec - look at it before it ships" }
+        $license = $stated.Groups[2].Value
+        foreach ($file in $files)
+        {
+            $name = [System.IO.Path]::GetFileName($file)
+            $row = '(?m)^\s*' + [regex]::Escape($id) + '\s+' + [regex]::Escape($license) + '\s+' + [regex]::Escape($name) + '\s*$'
+            if ($notices -notmatch $row) { throw "THIRD-PARTY-NOTICES.txt has no row '$id  $license  $name' ($library)" }
+            $noticed++
+        }
+        if ($stated.Groups[1].Value -eq 'file')
+        {
+            $words = ([System.IO.File]::ReadAllText((Join-Path $folder $license)) -replace '\s+', ' ').Trim()
+            if (-not $noticesWords.Contains($words)) { throw "THIRD-PARTY-NOTICES.txt does not hold the text of $license from $library" }
+        }
+    }
+}
+if (-not $noticed) { throw 'no package file found in jf-lint.deps.json - the notices check looked at nothing' }
+"notices: $noticed package files, each named with its license"
 
 $keepCultures = @('de')
 # A language folder has a culture's name AND holds nothing but resource assemblies. The name
@@ -94,7 +137,7 @@ foreach ($kind in 'small', 'standalone')
 
     Copy-Item -Path (Join-Path $Publish '*') -Destination $stage -Recurse
     Copy-Item -LiteralPath (Join-Path $Root 'lang') -Destination $stage -Recurse
-    foreach ($file in 'jf-lint-config.template.csx', 'README.md', 'CHANGELOG.md', 'LICENSE')
+    foreach ($file in 'jf-lint-config.template.csx', 'README.md', 'CHANGELOG.md', 'LICENSE', 'THIRD-PARTY-NOTICES.txt')
     {
         Copy-Item -LiteralPath (Join-Path $Root $file) -Destination $stage
     }

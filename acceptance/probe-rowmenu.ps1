@@ -143,13 +143,20 @@ $sb = {
 
         $grid.ContextMenu.IsOpen = $true
         $window.UpdateLayout()
-        $items = @($grid.ContextMenu.Items | Where-Object { $_ -is [System.Windows.Controls.MenuItem] })
+        # By key, not by position: "Copy rows" became the first entry on 2026-09-18, and from
+        # then on [1] was "Copy diagnosis" - rightly enabled on a missing episode, so it read
+        # as a removal that is enabled where it must not be.
+        $entry = @{}
+        foreach ($item in $grid.ContextMenu.Items)
+        {
+            if ($item -is [System.Windows.Controls.MenuItem]) { $entry[$item.Tag.Key] = $item }
+        }
         $enabled.Add([pscustomobject]@{
             Tab      = $case.Tab
             Rows     = $grid.Items.Count
             Picked   = [bool]$row
-            CopyDiag = $items[0].IsEnabled
-            Remove   = $items[1].IsEnabled
+            CopyDiag = $entry['CopyDiag'].IsEnabled
+            Remove   = $entry['Remove'].IsEnabled
             Expect   = $case.Expect
         })
         $grid.ContextMenu.IsOpen = $false

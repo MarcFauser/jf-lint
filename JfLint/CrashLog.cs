@@ -36,6 +36,16 @@ public static class CrashLog
     private static readonly object Gate = new();
     private static bool _installed;
 
+    /// <summary>Gets a value indicating whether the window went down on an unhandled exception.</summary>
+    /// <remarks>
+    /// The same exception then travels out of the dispatcher into <see cref="Program.Main"/>,
+    /// where it looks like one that stopped the start.
+    /// </remarks>
+    public static bool Crashed { get; private set; }
+
+    /// <summary>Gets a value indicating whether a report about it reached the file.</summary>
+    public static bool Written { get; private set; }
+
     /// <summary>
     /// Registers the handlers. Safe to call more than once.
     /// </summary>
@@ -71,6 +81,7 @@ public static class CrashLog
         Install();
         app.DispatcherUnhandledException += (_, e) =>
         {
+            Crashed = true;
             Write("DispatcherUnhandledException", e.Exception);
 
             // Deliberately NOT setting e.Handled. Carrying on after an unhandled exception
@@ -115,6 +126,7 @@ public static class CrashLog
             }
 
             File.AppendAllText(Path.Combine(Paths.Root, FileName), text.ToString(), new UTF8Encoding(false));
+            Written = true;
         }
         catch (IOException)
         {

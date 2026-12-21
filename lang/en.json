@@ -476,6 +476,10 @@
   "StRemoveVerifiedGone": "The database no longer holds them - the list may still show them until the server restarts.",
   "StRemoveVerifiedLeft": "{0} entr(ies) are still in the database.",
   "StSearched": "Searched for \"{0}\": {1} matching row(s) across the tabs, in {2:F0} ms.",
+  "FailureNoConfig": "jf-lint has no configuration yet.\n\n1. Copy {0} to {1}\n2. Fill in ServerUrl and ApiKey (the Jellyfin dashboard has a page \"API Keys\")\n3. Start jf-lint again\n\nThe folder: {2}",
+  "FailureStart": "jf-lint could not start:\n\n{0}",
+  "FailureCrashed": "An error closed jf-lint:\n\n{0}",
+  "FailureCrashLog": "The details are in {0}",
   "TitleFindings": "{0} findings",
   "TitleFindingsPartial": "{0} findings from {1} of {2} checks"
 }

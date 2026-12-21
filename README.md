@@ -5,10 +5,10 @@ project came about.
 
 A Windows tool that looks at a Jellyfin library the way a linter looks at code: one tab per
 check, each listing what is wrong and where. Missing episodes were the first check; today there
-are 31 checks filling 36 tabs - titles that are really file names, folders whose name and
-match disagree, duplicates, entries gone from disk, one folder per episode, bad releases,
-incomplete collections, files without an audio track in a chosen language, files Jellyfin never
-read, the server log and more. Each tab explains itself in its hint.
+are more than thirty - titles that are really file names, folders whose name and match disagree,
+duplicates, entries gone from disk, one folder per episode, bad releases, incomplete collections,
+files without an audio track in a chosen language, files Jellyfin never read, the server log and
+more. Each tab explains itself in its hint.
 
 It reads Jellyfin over its API and, where the JFLint plugin is installed, over the plugin's
 routes, which answer the heavier checks in a fraction of the time. Without the plugin the tool
@@ -27,7 +27,13 @@ Both unpack to the same layout: `jf-lint.exe`, `jf-lint-cli.exe` and `jf-lint.dl
 next to `lang\` and the config template, everything else in `bin\` (the standalone zip keeps its
 runtime in `bin\dotnet\`). Unzip, set up the config as below, and start `jf-lint.exe` for the
 window; `jf-lint-cli.exe` is the same program for the command line (see Usage). The tool runs
-from where it was unpacked and writes its config cache, lists and history there.
+from where it was unpacked and writes its config cache, lists and history there - so unpack it to
+a folder you may write to, not to `C:\Program Files`. Without a config, or with a mistake in it,
+`jf-lint.exe` says so in a message box instead of opening the window.
+
+The programs are not code-signed, so Windows may stop the first start with "Windows protected
+your PC": *More info*, then *Run anyway*. To check a download first, compare
+`Get-FileHash <zip>` with the SHA-256 that the release page shows next to each file.
 
 ## Requirements
 
@@ -96,4 +102,6 @@ window. The scan keys are the ones in `JfLint/Scans/ScanRegistry.cs`.
 ## License
 
 [GNU Affero General Public License v3.0](LICENSE), like the
-[JFLint plugin](https://github.com/MarcFauser/jellyfin-plugin-jflint).
+[JFLint plugin](https://github.com/MarcFauser/jellyfin-plugin-jflint). The release zips also carry
+Roslyn, Microsoft.Data.Sqlite, SQLitePCLRaw and SQLite under their own licenses, see
+[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).

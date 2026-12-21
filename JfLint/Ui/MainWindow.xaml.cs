@@ -659,7 +659,17 @@ public partial class MainWindow : Window
             RegroupOnly = regroupOnly
         };
 
-        Task.Run(() => _session.Run(scanKey, state, options, shared))
+        // On a thread of its own, not on one of the pool's. A check blocks from its first request
+        // to its last, and a sweep starts about thirty at once: Task.Run gave them every thread
+        // the pool had, and then none was left for HttpClient to finish opening the connections
+        // they were all waiting for. After the five seconds of the connect budget the server
+        // counted as gone. Measured 2026-12-21 on .NET 11 with 16 cores: 23 of 29 checks failed
+        // against a server that takes 80 connections in 32 ms; with room in the pool, none did.
+        Task.Factory.StartNew(
+                () => _session.Run(scanKey, state, options, shared),
+                System.Threading.CancellationToken.None,
+                TaskCreationOptions.LongRunning,
+                TaskScheduler.Default)
             .ContinueWith(
                 task => Dispatcher.InvokeAsync(() => FinishScan(scanKey, task)),
                 TaskScheduler.Default);

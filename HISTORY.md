@@ -218,6 +218,28 @@ the childless rule moved into a function of its own for it, and the title-shift 
 made-up library as its shared fetch - and every case was broken once on purpose before it was
 trusted. The live rows are reported beside them.
 
+Asked whether the tool could be handed to other people now, the answer from the repository was yes
+and the answer from an unzipped release was not quite: without a config, a double-click on
+`jf-lint.exe` did nothing at all. Every test so far had looked at the exit code or at redirected
+output, and there the reason stood in plain words; a person sees neither. It is the finding behind
+`jf-lint-cli.exe` once more, one step further - a window program cannot say anything on a console,
+so a failure has to be a window. 7.4.0 uses a plain system message box rather than the tool's own
+dialog, because that needs a window to belong to and the language files to be there, and either may
+be what is missing. The release test now does what the question did: it starts the zip as somebody
+who has just unzipped it.
+
+Running the acceptance suite for that release turned up something worse. Several window probes were
+red with "could not reach the server within 5 s", they were just as red on 7.3.4, and the server
+took 80 connections in 32 ms. Counted in the real window, 23 of 29 checks failed. The line that
+starts them is the same in all six releases published since the move to .NET 11 the day before, so
+they all have it. The cause was older: about thirty checks started with `Task.Run`, each blocking on
+synchronous requests, held every thread of the pool, and `HttpClient` needs one of those to finish
+connecting. .NET 10 on 16 cores got away with it, .NET 10 on four cores did not (11 of 29). Raising
+the pool's minimum would have hidden it as well, but that is a number to guess; a check that blocks
+for its whole life simply does not belong on the pool, so each gets a thread of its own. The suite
+had been run after the move and had shown these reds, and they were not followed up: some of the
+others only mean that the library no longer holds what they look for, and a suite that is always
+partly red hides the red that counts. Hence a check of its own for this one, on four cores.
 ## Things that were tried and dropped
 
 **Per-season totals.** Season headers showing `<missing> / <total>` would be nice. One query

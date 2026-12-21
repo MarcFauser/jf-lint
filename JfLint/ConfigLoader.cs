@@ -57,6 +57,9 @@ public static class ConfigLoader
     /// <summary>The config file's name, next to the tool.</summary>
     public const string FileName = "jf-lint-config.csx";
 
+    /// <summary>The file it is copied from, which ships with the tool.</summary>
+    public const string TemplateName = "jf-lint-config.template.csx";
+
     /// <summary>The compiled copy, which is a cache and not a source.</summary>
     public const string CacheName = "jf-lint-config.cache.dll";
 
@@ -72,7 +75,7 @@ public static class ConfigLoader
         if (!File.Exists(path))
         {
             throw new FileNotFoundException(
-                "no " + FileName + " - copy jf-lint-config.template.csx to it and fill it in", path);
+                "no " + FileName + " - copy " + TemplateName + " to it and fill it in", path);
         }
 
         var cache = Path.Combine(Paths.Root, CacheName);
