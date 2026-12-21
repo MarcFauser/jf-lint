@@ -35,27 +35,32 @@ $sb = {
     Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
     Add-Type -Path $dll
 
-    function Pump($w) {
+    function Pump($w)
+    {
         $f = [System.Windows.Threading.DispatcherFrame]::new()
         $null = $w.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::ContextIdle, [action]{ $f.Continue = $false })
         [System.Windows.Threading.Dispatcher]::PushFrame($f)
     }
-    function Descend($node, [string]$type) {
+    function Descend($node, [string]$type)
+    {
         $found = [System.Collections.Generic.List[object]]::new()
         $q = [System.Collections.Generic.Queue[object]]::new(); $q.Enqueue($node)
-        while ($q.Count -gt 0) {
+        while ($q.Count -gt 0)
+        {
             $n = $q.Dequeue()
             if ($n.GetType().Name -eq $type) { $found.Add($n) }
             for ($i = 0; $i -lt [System.Windows.Media.VisualTreeHelper]::GetChildrenCount($n); $i++) { $q.Enqueue([System.Windows.Media.VisualTreeHelper]::GetChild($n, $i)) }
         }
         return $found   # no comma: every caller wraps in @() (powershell-traps, 6)
     }
-    function Find-Logical($node, [scriptblock]$match) {
+    function Find-Logical($node, [scriptblock]$match)
+    {
         if (& $match $node) { return $node }
         foreach ($c in [System.Windows.LogicalTreeHelper]::GetChildren($node)) { if ($c -is [System.Windows.DependencyObject]) { $f = Find-Logical $c $match; if ($f) { return $f } } }
         return $null
     }
-    function Depth($node) {
+    function Depth($node)
+    {
         $d = 0; $p = [System.Windows.Media.VisualTreeHelper]::GetParent($node)
         while ($null -ne $p) { if ($p -is [System.Windows.Controls.GroupItem]) { $d++ }; $p = [System.Windows.Media.VisualTreeHelper]::GetParent($p) }
         return $d
@@ -88,10 +93,12 @@ $sb = {
 
     $odd = [System.Collections.Generic.List[string]]::new()
     $placements = 0
-    function Check([string]$step) {
+    function Check([string]$step)
+    {
         $grid.UpdateLayout()
         $byDepth = @{}
-        foreach ($r in @(Descend $grid 'DataGridRow')) {
+        foreach ($r in @(Descend $grid 'DataGridRow'))
+        {
             if (-not $r.IsVisible -or $null -eq $r.Item) { continue }
             $top = $r.TransformToAncestor($grid).Transform([System.Windows.Point]::new(0, 0))
             if ($top.Y -lt 0 -or $top.Y -gt $grid.ActualHeight) { continue }
@@ -103,9 +110,11 @@ $sb = {
             $byDepth[$d].Add($x)
             $script:placements++
         }
-        foreach ($d in $byDepth.Keys) {
+        foreach ($d in $byDepth.Keys)
+        {
             $xs = @($byDepth[$d] | Group-Object | Sort-Object Count -Descending)
-            if ($xs.Count -gt 1) {
+            if ($xs.Count -gt 1)
+            {
                 $odd.Add(('{0}: depth {1}, most rows at x={2}, {3} elsewhere ({4})' -f $step, $d, $xs[0].Name,
                     (@($xs | Select-Object -Skip 1 | ForEach-Object { $_.Count }) | Measure-Object -Sum).Sum,
                     ((@($xs | Select-Object -Skip 1 | ForEach-Object { 'x=' + $_.Name })) -join ', ')))
@@ -116,13 +125,16 @@ $sb = {
     $rand = [System.Random]::new(42)
     $sideways = @(0, 60, 180, 0, 300)
     Check 'start'
-    for ($i = 0; $i -lt 80; $i++) {
+    for ($i = 0; $i -lt 80; $i++)
+    {
         if ($i % 8 -eq 0) { $sv.ScrollToHorizontalOffset($sideways[($i / 8) % $sideways.Count]); Pump $w; Check ('sideways to {0:F0}' -f $sv.HorizontalOffset) }
         $sv.ScrollToVerticalOffset($rand.NextDouble() * $sv.ScrollableHeight); Pump $w
         Check ('jump {0}' -f $i)
-        if ($i % 10 -eq 5) {
+        if ($i % 10 -eq 5)
+        {
             $expanders = @(Descend $grid 'Expander' | Where-Object { $_.IsVisible })
-            if ($expanders.Count -gt 1) {
+            if ($expanders.Count -gt 1)
+            {
                 $expanders[1].IsExpanded = $false; Pump $w; Check ('collapse after jump {0}' -f $i)
                 $expanders[1].IsExpanded = $true; Pump $w; Check ('expand after jump {0}' -f $i)
             }
@@ -138,7 +150,8 @@ $sb = {
     [pscustomobject]$result
 }
 
-function Invoke-Run([bool]$broken) {
+function Invoke-Run([bool]$broken)
+{
     $rs = [runspacefactory]::CreateRunspace()
     $rs.ApartmentState = 'STA'; $rs.ThreadOptions = 'ReuseThread'; $rs.Open()
     $ps = [powershell]::Create(); $ps.Runspace = $rs
@@ -163,7 +176,8 @@ foreach ($x in $broken.Examples) { '              ' + $x }
 ''
 
 $fail = 0
-function Check([string]$what, [bool]$ok, [string]$saw) {
+function Check([string]$what, [bool]$ok, [string]$saw)
+{
     if ($ok) { '  ok      {0}' -f $what }
     else { '  FAILED  {0} - saw: {1}' -f $what, $saw; $script:fail++ }
 }

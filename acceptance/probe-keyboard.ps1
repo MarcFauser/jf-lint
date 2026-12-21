@@ -155,7 +155,8 @@ public static extern System.IntPtr GetForegroundWindow();
                 Key = 'Ctrl+Tab'; From = $before; To = $tabs.SelectedIndex
                 FocusBefore = $onBefore
                 FocusAfter = $(if ($f2) { $f2.GetType().Name } else { '(none)' })
-                Active = $window.IsActive })
+                Active = $window.IsActive
+            })
         }
         foreach ($n in 1, 2, 3, 4)
         {
@@ -169,7 +170,8 @@ public static extern System.IntPtr GetForegroundWindow();
                 Key = 'Ctrl+Shift+Tab'; From = $before; To = $tabs.SelectedIndex
                 FocusBefore = $onBefore
                 FocusAfter = $(if ($f2) { $f2.GetType().Name } else { '(none)' })
-                Active = $window.IsActive })
+                Active = $window.IsActive
+            })
         }
 
         # Plain Tab must NOT change the tab - it moves the focus on instead.
@@ -179,7 +181,8 @@ public static extern System.IntPtr GetForegroundWindow();
         Pump $window 200
         $after = [System.Windows.Input.Keyboard]::FocusedElement
         $rows.Add([pscustomobject]@{ Key = 'Tab'; From = $before; To = $tabs.SelectedIndex
-                                 FocusBefore = ''; FocusAfter = ''; Active = $window.IsActive })
+                                 FocusBefore = ''; FocusAfter = ''; Active = $window.IsActive
+        })
         $movedTo = if ($after) { $after.GetType().Name } else { '(none)' }
     }
     finally
@@ -378,15 +381,21 @@ function Say([string] $label, [hashtable] $verdict)
 function Verdict($steps)
 {
     $live = @($steps | Where-Object { $_.Active })
-    if ($live.Count -eq 0) {
-        return @{ State = 'unmeasured'; Text = '-- the window was not active for a single step, nothing measured' } }
+    if ($live.Count -eq 0)
+    {
+        return @{ State = 'unmeasured'; Text = '-- the window was not active for a single step, nothing measured' }
+    }
 
-    $note = if ($live.Count -lt $steps.Count) {
+    $note = if ($live.Count -lt $steps.Count)
+    {
         ' ({0} of {1} steps skipped, the window was not active)' -f ($steps.Count - $live.Count), $steps.Count
-    } else { '' }
+    }
+    else { '' }
 
-    if (@($live | Where-Object { $_.To -ne $_.From }).Count -eq $live.Count) {
-        return @{ State = 'ok'; Text = 'OK' + $note } }
+    if (@($live | Where-Object { $_.To -ne $_.From }).Count -eq $live.Count)
+    {
+        return @{ State = 'ok'; Text = 'OK' + $note }
+    }
     return @{ State = 'fail'; Text = '!! stuck' + $note }
 }
 
@@ -414,12 +423,14 @@ Say 'leaving works' $(if ($r2.LeftTheGrid) { @{ State = 'ok'; Text = 'OK' } }
 # reader looking for a bug in the comparison rather than at the thing that failed.
 Say 'coming back lands on the row' $(
     if ($r2.BackInGrid -and $r2.BackOnPicked -and $r2.StillSelected) { @{ State = 'ok'; Text = 'OK' } }
-    else {
+    else
+    {
         $missing = @()
         if (-not $r2.BackInGrid) { $missing += 'focus is not in the grid' }
         if (-not $r2.BackOnPicked) { $missing += ('the current row is index {0}, not the {1} that was picked' -f $r2.BackIndex, $r2.PickedIndex) }
         if (-not $r2.StillSelected) { $missing += 'the row lost its selection' }
-        @{ State = 'fail'; Text = '!! ' + ($missing -join '; ') } })
+        @{ State = 'fail'; Text = '!! ' + ($missing -join '; ') }
+    })
 
 ''
 # The closing verdict, and the order of these two tests is the whole point. A measured failure

@@ -31,7 +31,8 @@ $sb = {
     Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
     Add-Type -Path $dll
 
-    function Pump($w) {
+    function Pump($w)
+    {
         $f = [System.Windows.Threading.DispatcherFrame]::new()
         $null = $w.Dispatcher.BeginInvoke(
             [System.Windows.Threading.DispatcherPriority]::Background, [action]{ $f.Continue = $false })
@@ -49,7 +50,8 @@ $sb = {
     $items = @($tabs.Items)
 
     # Where every header sits, relative to the tab control, rounded to the pixel.
-    function Positions() {
+    function Positions()
+    {
         Pump $window
         $tabs.UpdateLayout()
         return , @($items | ForEach-Object {
@@ -83,7 +85,8 @@ $sb = {
     $panel = [System.Windows.Media.VisualTreeHelper]::GetParent($items[0])
     $panelWidth = $panel.ActualWidth
     $rights = @{}
-    foreach ($it in $items) {
+    foreach ($it in $items)
+    {
         $p = $it.TranslatePoint([System.Windows.Point]::new(0, 0), $panel)
         $row = [math]::Round($p.Y)
         $right = $p.X + $it.ActualWidth

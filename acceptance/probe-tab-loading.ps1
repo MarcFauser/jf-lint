@@ -33,7 +33,8 @@ $sb = {
     Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
     Add-Type -Path $dll
 
-    function Pump($w) {
+    function Pump($w)
+    {
         $f = [System.Windows.Threading.DispatcherFrame]::new()
         $null = $w.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [action]{ $f.Continue = $false })
         [System.Windows.Threading.Dispatcher]::PushFrame($f)
@@ -55,7 +56,8 @@ $sb = {
     # second, so a single probe after one pump could easily land after all of them and
     # report a clean zero - which would read as "the tag is never set".
     $deadline = [datetime]::UtcNow.AddMinutes(4)
-    while (-not $script:done -and [datetime]::UtcNow -lt $deadline) {
+    while (-not $script:done -and [datetime]::UtcNow -lt $deadline)
+    {
         $n = 0
         foreach ($t in $tabs.Items) { if ("$($t.Tag)" -eq 'loading') { $n++ } }
         if ($n -gt 0) { $ergebnis.GesehenWaehrend++ }
@@ -75,13 +77,15 @@ $sb = {
     Pump $window; $window.UpdateLayout()
     $null = $tab.ApplyTemplate()
 
-    function Farbe($tab, $wert, $w) {
+    function Farbe($tab, $wert, $w)
+    {
         $tab.Tag = $wert
         Pump $w; $w.UpdateLayout()
         $shell = $tab.Template.FindName('Shell', $tab)
         if ($null -eq $shell) { return 'KEIN Shell' }
         $b = $shell.Background
-        if ($b -is [System.Windows.Media.LinearGradientBrush]) {
+        if ($b -is [System.Windows.Media.LinearGradientBrush])
+        {
             return ($b.GradientStops | ForEach-Object { $_.Color.ToString() }) -join ','
         }
         return "$b"
@@ -107,7 +111,8 @@ if ($out.Count -eq 0) { '  FAILED  the probe returned nothing'; exit 1 }
 $r = $out[-1]
 
 $fail = 0
-function Check([string]$was, [bool]$ok, [string]$gesehen) {
+function Check([string]$was, [bool]$ok, [string]$gesehen)
+{
     if ($ok) { '  ok      {0}' -f $was } else { '  FAILED  {0} - saw: {1}' -f $was, $gesehen; $script:fail++ }
 }
 

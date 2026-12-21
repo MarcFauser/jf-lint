@@ -23,7 +23,8 @@ $dll = Join-Path $root 'JfLint\bin\Debug\net11.0-windows\jf-lint.dll'
 Assert-FreshBuild $dll
 
 $fehler = 0
-function Pruefe([string]$was, [bool]$ok, [string]$gesehen = '') {
+function Pruefe([string]$was, [bool]$ok, [string]$gesehen = '')
+{
     if ($ok) { '  {0,-62} OK' -f $was }
     else { '  {0,-62} !! {1}' -f $was, $gesehen; $script:fehler++ }
 }
@@ -40,7 +41,8 @@ $sb = {
     $listOpen = [System.Type]::GetType('System.Collections.Generic.List`1')
     function Datei($p, $bestaetigt) { [Activator]::CreateInstance($fileType, @($p, $null, $null, $null, [bool]$bestaetigt)) }
 
-    function Stapel($eigen, $dateien) {
+    function Stapel($eigen, $dateien)
+    {
         $list = [Activator]::CreateInstance($listOpen.MakeGenericType($fileType))
         foreach ($d in $dateien) { $null = $list.Add($d) }
         return [Activator]::CreateInstance(
@@ -122,7 +124,8 @@ $null = $ps2.AddScript($sb2.ToString()).AddArgument($dll)
 $out2 = @($ps2.Invoke())
 foreach ($e in $ps2.Streams.Error) { "  ERROR: $e"; $fehler++ }
 $ps2.Dispose(); $rs2.Close()
-if ($out2.Count -gt 0) {
+if ($out2.Count -gt 0)
+{
     $l = $out2[-1]
     '  {0} file(s) with no entry of their own, across {1} series (no floor - this tab is meant to empty)' -f $l.Zeilen, @($l.Serien).Count
     foreach ($s in $l.Serien) { '     {0}' -f $s }

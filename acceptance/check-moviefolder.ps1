@@ -39,8 +39,10 @@ $sb = {
     Add-Type -Path $dll
     $flags = [System.Reflection.BindingFlags]'NonPublic,Static'
 
-    if ($mode -eq 'rule') {
-        function New-SnapshotRow([string]$id, [string]$type, [string]$path, [string]$parent) {
+    if ($mode -eq 'rule')
+    {
+        function New-SnapshotRow([string]$id, [string]$type, [string]$path, [string]$parent)
+        {
             $i = [JfLint.Scans.SnapshotItem]::new()
             $i.Id = $id; $i.Type = $type; $i.Path = $path; $i.ParentId = $parent
             $i
@@ -58,20 +60,23 @@ $sb = {
         $items.Add((New-SnapshotRow 'dangling' 'Movie' '/lib/Movies/2160p/X/x.mkv' 'gone'))
         $items.Add((New-SnapshotRow 'nopath' 'Movie' $null 'r'))
         $result = [JfLint.Scans.MovieFolderScan].GetMethod('Flag', $flags).Invoke($null, @(, $items.AsReadOnly()))
-        foreach ($t in $result) {
+        foreach ($t in $result)
+        {
             [pscustomobject]@{ Folder = $t.Item1.Id; Movies = (@($t.Item2 | ForEach-Object Id) -join ',') }
         }
         return
     }
 
-    if ($mode -eq 'disk') {
+    if ($mode -eq 'disk')
+    {
         $lang = [JfLint.Lang]::Load('en')
         $mapping = [JfLint.PathMapping]::new()
         $mapping.LocalPath = $probeDir
         $mapping.JellyfinPath = '/probe'
         $map = [JfLint.PathMap]::new([JfLint.PathMapping[]]@($mapping))
         $inspect = [JfLint.Scans.MovieFolderScan].GetMethod('Inspect', $flags)
-        foreach ($name in 'sub', 'skipped', 'ignored', 'rules', 'sample', 'three', 'both', 'novideo', 'missing') {
+        foreach ($name in 'sub', 'skipped', 'ignored', 'rules', 'sample', 'three', 'both', 'novideo', 'missing')
+        {
             $r = $inspect.Invoke($null, @($map, ('/probe/' + $name), $lang))
             [pscustomobject]@{ Name = $name; Rank = $r.Item1; Finding = $r.Item2 }
         }
@@ -84,15 +89,18 @@ $sb = {
     $own = @($s.Run('moviefolder', [JfLint.ScanState]::new(), [JfLint.ScanOptions]::new()))
     $snapshot = [JfLint.Scans.LibrarySnapshot]::new($s.Client)
     $viaShared = @($s.Run('moviefolder', [JfLint.ScanState]::new(), [JfLint.ScanOptions]::new(), $snapshot))
-    foreach ($pair in @(@('own', $own), @('shared', $viaShared))) {
-        foreach ($r in @($pair[1] | Where-Object { -not $_.IsPlaceholder })) {
+    foreach ($pair in @(@('own', $own), @('shared', $viaShared)))
+    {
+        foreach ($r in @($pair[1] | Where-Object { -not $_.IsPlaceholder }))
+        {
             [pscustomobject]@{ Source = $pair[0]; Id = $r.ItemId; Rank = $r.Rank; Finding = $r.Finding; Path = $r.JellyfinFolder }
         }
     }
     [pscustomobject]@{ Source = 'meta'; Id = ''; Rank = -1; Finding = [string]$snapshot.Fetched; Path = '' }
 }
 
-function Invoke-Sta($mode) {
+function Invoke-Sta($mode)
+{
     $rs = [runspacefactory]::CreateRunspace()
     $rs.ApartmentState = 'STA'; $rs.ThreadOptions = 'ReuseThread'; $rs.Open()
     $ps = [powershell]::Create(); $ps.Runspace = $rs
@@ -121,7 +129,8 @@ $made = [System.Collections.Generic.List[string]]::new()
 function New-ProbeDir([string]$rel) { $p = Join-Path $probeDir $rel; $null = New-Item -ItemType Directory -Force -Path $p; $made.Add($p) }
 function New-ProbeFile([string]$rel, [string]$text = '') { $p = Join-Path $probeDir $rel; [System.IO.File]::WriteAllText($p, $text); $made.Add($p) }
 $null = New-Item -ItemType Directory -Force -Path $probeDir
-try {
+try
+{
     New-ProbeDir 'sub'; New-ProbeFile 'sub\film.mkv'; New-ProbeDir 'sub\Tonspur'
     New-ProbeDir 'skipped'; New-ProbeFile 'skipped\film.mkv'
     foreach ($d in 'SUBS', 'Theme-Music', 'Featurettes', '.hidden', 'extrafanart') { New-ProbeDir "skipped\$d" }
@@ -146,7 +155,8 @@ try {
         'unmapped' = @(3, 'no Windows path for it - see GetPathMappings in the config')
     }
     $got = @(Invoke-Sta 'disk')
-    foreach ($name in $expect.Keys) {
+    foreach ($name in $expect.Keys)
+    {
         $row = @($got | Where-Object Name -eq $name)
         $want = $expect[$name]
         $ok = $row.Count -eq 1 -and $row[0].Rank -eq $want[0] -and $row[0].Finding -clike $want[1]
@@ -155,9 +165,12 @@ try {
             $(if ($ok) { '' } else { '   !! want [' + $want[0] + '] ' + $want[1] })
     }
     if ($got.Count -ne $expect.Count) { '  !! {0} answers for {1} folders' -f $got.Count, $expect.Count; $fail++ }
-} finally {
+}
+finally
+{
     # Deepest first, files before their folder; nothing recursive.
-    foreach ($p in @($made | Sort-Object { $_.Length } -Descending)) {
+    foreach ($p in @($made | Sort-Object { $_.Length } -Descending))
+    {
         if (Test-Path -LiteralPath $p -PathType Leaf) { [System.IO.File]::Delete($p) }
         elseif (Test-Path -LiteralPath $p -PathType Container) { [System.IO.Directory]::Delete($p, $false) }
     }

@@ -21,8 +21,10 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-function Assert-FreshBuild([string]$Dll) {
-    if (-not (Test-Path -LiteralPath $Dll)) {
+function Assert-FreshBuild([string]$Dll)
+{
+    if (-not (Test-Path -LiteralPath $Dll))
+    {
         throw "no build to test: $Dll - run build.cmd"
     }
 
@@ -37,8 +39,10 @@ function Assert-FreshBuild([string]$Dll) {
     # GetDirectoryName rather than Split-Path: "Split-Path -LiteralPath x -Parent"
     # is an invalid parameter-set combination, and the error names neither of the two.
     $walk = [System.IO.Path]::GetDirectoryName($Dll)
-    for ($i = 0; $i -lt 6 -and $walk; $i++) {
-        if (@(Get-ChildItem -LiteralPath $walk -Filter '*.csproj' -File -ErrorAction SilentlyContinue).Count -gt 0) {
+    for ($i = 0; $i -lt 6 -and $walk; $i++)
+    {
+        if (@(Get-ChildItem -LiteralPath $walk -Filter '*.csproj' -File -ErrorAction SilentlyContinue).Count -gt 0)
+        {
             $sourceDir = $walk
             break
         }
@@ -46,7 +50,8 @@ function Assert-FreshBuild([string]$Dll) {
         $walk = [System.IO.Path]::GetDirectoryName($walk)
     }
 
-    if (-not $sourceDir) {
+    if (-not $sourceDir)
+    {
         # Say it rather than return quietly: "no sources here" and "sources are fine" must
         # not look the same from the outside.
         Write-Host '  (no project file above the dll - a deployed copy, freshness not checked)'
@@ -64,7 +69,8 @@ function Assert-FreshBuild([string]$Dll) {
         Sort-Object LastWriteTimeUtc -Descending |
         Select-Object -First 1
 
-    if ($newest -and $newest.LastWriteTimeUtc -gt $built) {
+    if ($newest -and $newest.LastWriteTimeUtc -gt $built)
+    {
         throw ("the build is older than the sources - {0} changed {1:HH:mm:ss}, the dll is from {2:HH:mm:ss}. Run build.cmd, or this check would pass on code nobody runs." -f
             $newest.Name, $newest.LastWriteTime, (Get-Item -LiteralPath $Dll).LastWriteTime)
     }
@@ -96,7 +102,8 @@ function Assert-FreshBuild([string]$Dll) {
     against the net11.0 build: Add-Type -Path succeeded, GetType threw "Could not load file or
     assembly 'System.Runtime, Version=11.0.0.0'", and 59 of the 73 probes went red that way.
 #>
-function Get-TargetRuntimeMajor([string]$Dll) {
+function Get-TargetRuntimeMajor([string]$Dll)
+{
     $config = [System.IO.Path]::ChangeExtension($Dll, '.runtimeconfig.json')
     if (-not (Test-Path -LiteralPath $config)) { return 0 }
 
@@ -114,7 +121,8 @@ function Get-TargetRuntimeMajor([string]$Dll) {
     .NET 11, ships only as a zip and an MSIX, and an MSIX installs per user. The zip unpacked into
     tmp\ runs the probes without installing anything.
 #>
-function Find-PortablePwsh([string]$RepoRoot) {
+function Find-PortablePwsh([string]$RepoRoot)
+{
     $tmp = Join-Path $RepoRoot 'tmp'
     if (-not (Test-Path -LiteralPath $tmp)) { return $null }
 
@@ -122,7 +130,8 @@ function Find-PortablePwsh([string]$RepoRoot) {
         Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'pwsh.exe') } |
         ForEach-Object {
             $parsed = $null
-            if ([version]::TryParse($_.Name.Substring(5), [ref]$parsed)) {
+            if ([version]::TryParse($_.Name.Substring(5), [ref]$parsed))
+            {
                 [pscustomobject]@{ Version = $parsed; Exe = Join-Path $_.FullName 'pwsh.exe' }
             }
         } |
@@ -135,7 +144,8 @@ function Find-PortablePwsh([string]$RepoRoot) {
 <#
     Refuses to load a build into a PowerShell whose runtime is older than the one it targets.
 #>
-function Assert-HostRuntime([string]$Dll) {
+function Assert-HostRuntime([string]$Dll)
+{
     $needed = Get-TargetRuntimeMajor $Dll
     $have = [System.Environment]::Version.Major
     if ($needed -eq 0 -or $have -ge $needed) { return }
@@ -175,11 +185,14 @@ function Assert-HostRuntime([string]$Dll) {
     context, but jf-lint.dll lives in the default one and would not bind to it without turning
     every probe into reflection calls. The tool's own process has no such conflict.
 #>
-function Update-ConfigCache([string]$Dll) {
+function Update-ConfigCache([string]$Dll)
+{
     $sourceDir = $null
     $walk = [System.IO.Path]::GetDirectoryName($Dll)
-    for ($i = 0; $i -lt 6 -and $walk; $i++) {
-        if (@(Get-ChildItem -LiteralPath $walk -Filter '*.csproj' -File -ErrorAction SilentlyContinue).Count -gt 0) {
+    for ($i = 0; $i -lt 6 -and $walk; $i++)
+    {
+        if (@(Get-ChildItem -LiteralPath $walk -Filter '*.csproj' -File -ErrorAction SilentlyContinue).Count -gt 0)
+        {
             $sourceDir = $walk
             break
         }
@@ -194,7 +207,8 @@ function Update-ConfigCache([string]$Dll) {
     $cache = Join-Path $repoRoot 'jf-lint-config.cache.dll'
     $config = Join-Path $repoRoot 'jf-lint-config.csx'
     $needed = $built
-    if (Test-Path -LiteralPath $config) {
+    if (Test-Path -LiteralPath $config)
+    {
         $configTime = (Get-Item -LiteralPath $config).LastWriteTimeUtc
         if ($configTime -gt $needed) { $needed = $configTime }
     }
@@ -206,7 +220,8 @@ function Update-ConfigCache([string]$Dll) {
     # the assembly the caller is about to load, and warming with a Release exe while the probe
     # loads the Debug dll leaves it stale - run-all.ps1 hit exactly that on 2026-08-24.
     $exe = Join-Path ([System.IO.Path]::GetDirectoryName($Dll)) 'jf-lint.exe'
-    if (-not (Test-Path -LiteralPath $exe)) {
+    if (-not (Test-Path -LiteralPath $exe))
+    {
         throw ("the config cache is older than the build or the config and there is no jf-lint.exe beside {0} to rebuild it with - run the tool once by hand" -f $Dll)
     }
 
@@ -227,14 +242,16 @@ function Update-ConfigCache([string]$Dll) {
 
     $run = Start-Process -FilePath $exe -ArgumentList '--scan', 'paths' `
         -PassThru -Wait -WindowStyle Hidden -RedirectStandardOutput $log
-    if ($run.ExitCode -ne 0) {
+    if ($run.ExitCode -ne 0)
+    {
         $said = @(Get-Content -LiteralPath $log -ErrorAction SilentlyContinue | Where-Object { $_.Trim() } | Select-Object -Last 3)
         throw ("jf-lint.exe --scan paths exited {0} while rebuilding the config cache: {1}" -f
             $run.ExitCode, ($said -join ' / '))
     }
 
     $cacheTime = if (Test-Path -LiteralPath $cache) { (Get-Item -LiteralPath $cache).LastWriteTimeUtc } else { [datetime]::MinValue }
-    if ($cacheTime -lt $needed) {
+    if ($cacheTime -lt $needed)
+    {
         # Almost always the same cause, and the tool is silent about it BY DESIGN: a running
         # instance has the compiled config loaded as a module, Windows locks the file, and
         # ConfigLoader.Compile catches the IOException and carries on from memory - "it just
@@ -242,11 +259,13 @@ function Update-ConfigCache([string]$Dll) {
         # nothing, and "run jf-lint.exe by hand" would send the reader to a run that fails the
         # same way without saying so.
         $holders = @(Get-Process -Name 'jf-lint' -ErrorAction SilentlyContinue)
-        $why = if ($holders.Count -gt 0) {
+        $why = if ($holders.Count -gt 0)
+        {
             ' jf-lint is running (PID ' + (($holders | ForEach-Object { $_.Id }) -join ', ') +
             ') and holds the compiled config open, so nothing could be written. Close it and run this again.'
         }
-        else {
+        else
+        {
             ' Run jf-lint.exe by hand and read what it says.'
         }
 

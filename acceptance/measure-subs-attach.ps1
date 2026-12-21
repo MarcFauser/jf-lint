@@ -19,9 +19,11 @@ $dll = Join-Path $root 'JfLint\bin\Debug\net11.0-windows\jf-lint.dll'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 Add-Type -Path $dll
 $session = [JfLint.Session]::Open('en')
-$roots = @(foreach ($m in $session.User.GetPathMappings()) {
+$roots = @(foreach ($m in $session.User.GetPathMappings())
+{
     if ([string]::IsNullOrEmpty($m.LocalPath)) { continue }
-    foreach ($b in @($session.Config.MediaFolders)) {
+    foreach ($b in @($session.Config.MediaFolders))
+    {
         if ([string]::IsNullOrWhiteSpace($b)) { continue }
         $p = Join-Path $m.LocalPath $b
         if (Test-Path -LiteralPath $p -PathType Container) { $p }
@@ -44,22 +46,26 @@ $subFolders = @('subs','subtitles','untertitel')
 
 # language map, same idea as the scan
 $map = @{}
-foreach ($ci in [System.Globalization.CultureInfo]::GetCultures([System.Globalization.CultureTypes]::NeutralCultures)) {
+foreach ($ci in [System.Globalization.CultureInfo]::GetCultures([System.Globalization.CultureTypes]::NeutralCultures))
+{
     $two = $ci.TwoLetterISOLanguageName
     if (-not $two -or $two.Length -ne 2) { continue }
     $map[$two] = $two
     if ($ci.ThreeLetterISOLanguageName) { $map[$ci.ThreeLetterISOLanguageName] = $two }
     if ($ci.EnglishName) { $map[$ci.EnglishName] = $two }
 }
-foreach ($pair in 'ger=de','fre=fr','dut=nl','chi=zh','cze=cs','gre=el','ice=is','mac=mk','may=ms','rum=ro','slo=sk','alb=sq','arm=hy','baq=eu','bur=my','geo=ka','per=fa','tib=bo','wel=cy','deutsch=de') {
+foreach ($pair in 'ger=de','fre=fr','dut=nl','chi=zh','cze=cs','gre=el','ice=is','mac=mk','may=ms','rum=ro','slo=sk','alb=sq','arm=hy','baq=eu','bur=my','geo=ka','per=fa','tib=bo','wel=cy','deutsch=de')
+{
     $t = $pair.Split('='); $map[$t[0]] = $t[1]
 }
 
-function Get-NameLanguage([string]$remainder) {
+function Get-NameLanguage([string]$remainder)
+{
     # Jellyfin ExternalPathParser.ParseFile, v12.1 lines 68-135, over the part after the video name
     $lang = $null; $langTwo = $null
     $parts = $remainder.Split('.')
-    for ($i = $parts.Count - 1; $i -ge 1; $i--) {
+    for ($i = $parts.Count - 1; $i -ge 1; $i--)
+    {
         $p = $parts[$i]
         if ($p.IndexOf('default', [StringComparison]::OrdinalIgnoreCase) -ge 0) { continue }
         if ($p.IndexOf('foreign', [StringComparison]::OrdinalIgnoreCase) -ge 0 -or $p.IndexOf('forced', [StringComparison]::OrdinalIgnoreCase) -ge 0) { continue }
@@ -71,15 +77,19 @@ function Get-NameLanguage([string]$remainder) {
     return $lang
 }
 
-function Get-Header([string]$path) {
-    try {
+function Get-Header([string]$path)
+{
+    try
+    {
         $n = 0
-        foreach ($line in [System.IO.File]::ReadLines($path)) {
+        foreach ($line in [System.IO.File]::ReadLines($path))
+        {
             if (++$n -gt 80) { break }
             $m = [regex]::Match($line, '^\s*id:\s*([A-Za-z]{2,3})\b')
             if ($m.Success) { return $m.Groups[1].Value }
         }
-    } catch [System.IO.IOException] { } catch [System.UnauthorizedAccessException] { }
+    }
+    catch [System.IO.IOException] { } catch [System.UnauthorizedAccessException] { }
     return $null
 }
 
@@ -87,7 +97,8 @@ $stats = [ordered]@{ subs = 0; inSubFolder = 0; noVideoFolder = 0; subPaired = 0
 $lists = @{ noVideoFolder = [System.Collections.Generic.List[string]]::new(); idxNoSub = [System.Collections.Generic.List[string]]::new(); noVideoMatch = [System.Collections.Generic.List[string]]::new(); langMissing = [System.Collections.Generic.List[string]]::new(); langMismatch = [System.Collections.Generic.List[string]]::new(); multiMatch = [System.Collections.Generic.List[string]]::new(); unattached = [System.Collections.Generic.List[string]]::new(); language = [System.Collections.Generic.List[string]]::new() }
 $extCount = @{}
 
-foreach ($g in ($all | Group-Object Dir)) {
+foreach ($g in ($all | Group-Object Dir))
+{
     $files = @($g.Group)
     $subsHere = @($files | Where-Object { $jfSubExt -contains $_.Ext })
     foreach ($f in @($files | Where-Object { $_.Ext -in '.ssf','.mks','.sami' })) { $extCount[$f.Ext] = 1 + [int]$extCount[$f.Ext] }
@@ -96,7 +107,8 @@ foreach ($g in ($all | Group-Object Dir)) {
     $leaf = Split-Path $g.Name -Leaf
     if ($subFolders -contains $leaf.ToLowerInvariant()) { $stats.inSubFolder += $subsHere.Count; continue }
     $videos = @($files | Where-Object { $videoExt -contains $_.Ext } | ForEach-Object { [System.IO.Path]::GetFileNameWithoutExtension($_.Name) })
-    if ($videos.Count -eq 0) {
+    if ($videos.Count -eq 0)
+    {
         # counted, and then run through the same pairing and matching: every file here ends
         # up unattached (no video to match), exactly as in the scan
         $stats.noVideoFolder += $subsHere.Count
@@ -104,7 +116,8 @@ foreach ($g in ($all | Group-Object Dir)) {
     }
     $idxKeys = @($subsHere | Where-Object Ext -eq '.idx' | ForEach-Object { [System.IO.Path]::GetFileNameWithoutExtension($_.Name) })
     $subKeys = @($subsHere | Where-Object Ext -eq '.sub' | ForEach-Object { [System.IO.Path]::GetFileNameWithoutExtension($_.Name) })
-    foreach ($s in $subsHere) {
+    foreach ($s in $subsHere)
+    {
         $base = [System.IO.Path]::GetFileNameWithoutExtension($s.Name)
         if ($s.Ext -eq '.sub' -and ($idxKeys -ccontains $base)) { $stats.subPaired++; continue }
         if ($s.Ext -eq '.idx' -and -not ($subKeys -ccontains $base)) { $stats.idxNoSub++; $lists.idxNoSub.Add($s.Full); $lists.unattached.Add($s.Full); continue }
@@ -133,13 +146,15 @@ foreach ($g in ($all | Group-Object Dir)) {
 ''
 $stats.GetEnumerator() | ForEach-Object { '{0,-14} {1,6}' -f $_.Key, $_.Value }
 'extensions Jellyfin does not / the scan does not know: ' + (($extCount.GetEnumerator() | ForEach-Object { $_.Key + '=' + $_.Value }) -join ', ')
-foreach ($k in 'idxNoSub','noVideoMatch','langMissing','langMismatch','multiMatch','noVideoFolder') {
+foreach ($k in 'idxNoSub','noVideoMatch','langMissing','langMismatch','multiMatch','noVideoFolder')
+{
     ''
     "--- $k ($($lists[$k].Count))"
     $lists[$k] | Sort-Object | Select-Object -First 40
 }
 
-if ($OutJson) {
+if ($OutJson)
+{
     $doc = [ordered]@{ unattached = @($lists.unattached | Sort-Object); language = @($lists.language | Sort-Object); filesWalked = @($all).Count }
     [System.IO.File]::WriteAllText($OutJson, (ConvertTo-Json -InputObject $doc -Depth 3), [System.Text.UTF8Encoding]::new($false))
 }

@@ -42,31 +42,38 @@ $cases = @(
     @{ What = 'translated title, file in a release folder'
        Path = '/_jellyfin.example/library-mnt/nas-example/Disk 1 - 18 TB/Series/1080p/Dark.Matter.2015.S01.German.AC3D.DL.1080p.BDRip.x265.Repack-FuN/Dark.Matter.S01E01.German.AC3D.DL.1080p.BDRip.x265-FuN.mkv'
        Name = 'Dark Matter - Der Zeitenlaeufer'
-       Want = 'Dark.Matter' }
+       Want = 'Dark.Matter'
+    }
     @{ What = 'anime series, year in the folder'
        Path = '/_jellyfin.example/library-mnt/nas-example/Disk 4 - 6 TB/Anime Series/1080p/Devil.May.Cry.2007.S01.German.DTS.5.1.DL.1080p.BluRay.x264-AST4u/Devil.May.Cry.S01E01.German.DTS.5.1.DL.1080p.BluRay.x264-AST4u.mkv'
        Name = 'Devil May Cry'
-       Want = 'Devil.May.Cry' }
+       Want = 'Devil.May.Cry'
+    }
     @{ What = 'bare S01 folder - has to climb one'
        Path = '/_jellyfin.example/library-mnt/nas-example/Disk 2 - 18 TB/Series/430p/Parker.Lewis.Der.coole.von.der.Schule.1990.S01-S03.German.AC3.DVDRip.x264-iND/S01/S01E00 - Bonus (english).mkv'
        Name = 'Parker Lewis - Der Coole von der Schule'
-       Want = 'Parker.Lewis.Der.coole.von.der.Schule' }
+       Want = 'Parker.Lewis.Der.coole.von.der.Schule'
+    }
     @{ What = 'one folder per episode - has to climb out of it'
        Path = '/_jellyfin.example/library-mnt/nas-example/Disk 1 - 18 TB/Series/1080p/Star.Trek.The.Next.Generation.TNG.Remastered.S01.German.DD20.DL.FS.1080p.BluRay.x264-TVS/Star.Trek.TNG.S01E01E02.Der.Maechtige.Mission.Farpoint.REPACK.READNFO.German.DD20.DL.1080p.FS.BD.x264-TVS/tvs-sttng-dd20-dl-18p-bd-x264-10102-rp.mkv'
        Name = 'Raumschiff Enterprise - Das naechste Jahrhundert'
-       Want = 'Star.Trek.The.Next.Generation.TNG.Remastered' }
+       Want = 'Star.Trek.The.Next.Generation.TNG.Remastered'
+    }
     @{ What = 'Exx without a season number'
        Path = '/_jellyfin.example/library-mnt/nas-example/Disk 3 - 10 TB/Anime Series/1080p/Es.war.einmal.der.Mensch.1980.German.1080p.BluRay.x264-TV4A/Es.war.einmal.der.Mensch.E01.Eine.neue.Welt.entsteht.German.1080p.BluRay.x264-TV4A/tv4a-eswareinmale01-1080p.mkv'
        Name = 'Es war einmal... der Mensch'
-       Want = 'Es.war.einmal.der.Mensch' }
+       Want = 'Es.war.einmal.der.Mensch'
+    }
     @{ What = 'folder naming no episode at all - left whole'
        Path = '/_jellyfin.example/library-mnt/nas-example/Disk 3 - 10 TB/Anime Series/1080p/Wolfs.Rain.German.DTS.DL.1080p.BluRay.x264-AST4u/Wolfs Rain - S00E01.mkv'
        Name = "Wolf's Rain"
-       Want = 'Wolfs.Rain.German.DTS.DL.1080p.BluRay.x264-AST4u' }
+       Want = 'Wolfs.Rain.German.DTS.DL.1080p.BluRay.x264-AST4u'
+    }
     @{ What = 'row pointing at a folder, not a file'
        Path = '/_jellyfin.example/library-mnt/nas-example/Disk 2 - 18 TB/Series/1080p/JAG.Im.Auftrag.der.Ehre.1995.S06.German.DL.720p.HDTV.x264-ATAX'
        Name = 'JAG - Im Auftrag der Ehre'
-       Want = 'JAG.Im.Auftrag.der.Ehre' }
+       Want = 'JAG.Im.Auftrag.der.Ehre'
+    }
 )
 
 $fail = 0
@@ -74,12 +81,14 @@ $fail = 0
 # Before judging anything: was there anything to judge? An empty case list walks through every
 # loop below without a word and prints PASSED. A control on the comparison proves the verdict
 # works, not that data reached it.
-if ($cases.Count -lt 7) {
+if ($cases.Count -lt 7)
+{
     '  FAILED  the case list is short ({0} of 7) - the run below would pass on nothing' -f $cases.Count
     exit 1
 }
 
-foreach ($c in $cases) {
+foreach ($c in $cases)
+{
     $row = [JfLint.Row]::new()
     $row.Series = $c.Name
     $row.JellyfinFolder = $c.Path
@@ -117,24 +126,30 @@ else { '  FAILED  fallback gave: {0}' -f $got2; $fail++ }
 $seasonCases = @(
     @{ What = 'file in a release folder -> the folder, not the file'
        Path = $cases[0].Path
-       Want = 'Dark.Matter.2015.S01.German.AC3D.DL.1080p.BDRip.x265.Repack-FuN' }
+       Want = 'Dark.Matter.2015.S01.German.AC3D.DL.1080p.BDRip.x265.Repack-FuN'
+    }
     @{ What = 'one folder per episode -> the season above it'
        Path = $cases[3].Path
-       Want = 'Star.Trek.The.Next.Generation.TNG.Remastered.S01.German.DD20.DL.FS.1080p.BluRay.x264-TVS' }
+       Want = 'Star.Trek.The.Next.Generation.TNG.Remastered.S01.German.DD20.DL.FS.1080p.BluRay.x264-TVS'
+    }
     @{ What = 'bare S01 folder -> the folder that has a name'
        Path = $cases[2].Path
-       Want = 'Parker.Lewis.Der.coole.von.der.Schule.1990.S01-S03.German.AC3.DVDRip.x264-iND' }
+       Want = 'Parker.Lewis.Der.coole.von.der.Schule.1990.S01-S03.German.AC3.DVDRip.x264-iND'
+    }
     @{ What = 'row already pointing at a folder -> unchanged'
        Path = $cases[6].Path
-       Want = 'JAG.Im.Auftrag.der.Ehre.1995.S06.German.DL.720p.HDTV.x264-ATAX' }
+       Want = 'JAG.Im.Auftrag.der.Ehre.1995.S06.German.DL.720p.HDTV.x264-ATAX'
+    }
 )
 
-if ($seasonCases.Count -lt 4) {
+if ($seasonCases.Count -lt 4)
+{
     '  FAILED  the season case list is short ({0} of 4)' -f $seasonCases.Count
     exit 1
 }
 
-foreach ($c in $seasonCases) {
+foreach ($c in $seasonCases)
+{
     $row = [JfLint.Row]::new()
     $row.JellyfinFolder = $c.Path
     $got = [JfLint.Ui.RowFacts]::ReleaseFolderName($row)

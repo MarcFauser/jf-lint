@@ -55,9 +55,11 @@ $w = [System.Diagnostics.Stopwatch]::StartNew()
 $scanSaid = & (Join-Path $root 'jf-lint.cmd') --scan childless --out $out 2>&1 | Out-String
 $w.Stop()
 
-if (-not (Test-Path -LiteralPath $out)) {
+if (-not (Test-Path -LiteralPath $out))
+{
     '  FAILED  the scan wrote no output at all'
-    foreach ($line in @($scanSaid -split "`r?`n" | Where-Object { $_.Trim().Length -gt 0 })) {
+    foreach ($line in @($scanSaid -split "`r?`n" | Where-Object { $_.Trim().Length -gt 0 }))
+    {
         '          {0}' -f $line.Trim()
     }
     exit 1
@@ -69,7 +71,8 @@ $rows = @(ConvertFrom-Json ([System.IO.File]::ReadAllText($out)))
 $real = @($rows | Where-Object { -not $_.IsPlaceholder })
 
 '  {0} rows in {1:N1} s' -f $real.Count, $w.Elapsed.TotalSeconds
-foreach ($g in (@($real | ForEach-Object { $_.Group }) | Group-Object | Sort-Object Count -Descending)) {
+foreach ($g in (@($real | ForEach-Object { $_.Group }) | Group-Object | Sort-Object Count -Descending))
+{
     '    {0,-16} {1,4}' -f $g.Name, $g.Count
 }
 ''
@@ -151,7 +154,8 @@ $synthetic = {
         @('ep', 'Serie.2006', 'Folder', 'lib', $true),
         @('ep1', 'Staffel 1', 'Folder', 'ep', $false),
         @('ep11', 'Folge 1', 'Episode', 'ep1', $false))
-    foreach ($t in $tree) {
+    foreach ($t in $tree)
+    {
         $item = [Activator]::CreateInstance($itemType, $true)
         $props['Id'].SetValue($item, $t[0]); $props['Name'].SetValue($item, $t[1])
         $props['Type'].SetValue($item, $t[2]); $props['ParentId'].SetValue($item, $t[3])
@@ -173,10 +177,12 @@ foreach ($e in $errors) { "  ERROR: $e" }
 
 $want = @('empty', 'audio')
 '    reported: {0}' -f $(if ($got.Count) { $got -join ', ' } else { '(none)' })
-if ($errors.Count -eq 0 -and ($got -join ',') -ceq ($want -join ',')) {
+if ($errors.Count -eq 0 -and ($got -join ',') -ceq ($want -join ','))
+{
     '  ok      the invented library gives exactly {0}' -f ($want -join ' and ')
 }
-else {
+else
+{
     '  FAILED  the invented library: expected {0}, got {1}' -f ($want -join ', '), $(if ($got.Count) { $got -join ', ' } else { 'nothing' })
     $fail++
 }

@@ -87,8 +87,11 @@ $sb = {
             UpperRows  = if ($upper) { $upper.Items.Count } else { -1 }
             LowerRows  = if ($lower) { $lower.Items.Count } else { -1 }
             FirstColPx = if ($upper) { [math]::Round($upper.Columns[0].ActualWidth) } else { -1 }
-            MenuOk     = if ($upper -and $upper.ContextMenu) {
-                             [object]::ReferenceEquals($upper.ContextMenu.LayoutTransform, $zoom) } else { $false }
+            MenuOk     = if ($upper -and $upper.ContextMenu)
+            {
+                             [object]::ReferenceEquals($upper.ContextMenu.LayoutTransform, $zoom)
+            }
+            else { $false }
         }
     }
 

@@ -22,7 +22,8 @@ $dll = Join-Path $root 'JfLint\bin\Debug\net11.0-windows\jf-lint.dll'
 . (Join-Path $PSScriptRoot 'assert-fresh-build.ps1')
 Assert-FreshBuild $dll
 
-function Invoke-Sta([scriptblock]$Block, [object[]]$Arguments) {
+function Invoke-Sta([scriptblock]$Block, [object[]]$Arguments)
+{
     $rs = [runspacefactory]::CreateRunspace()
     $rs.ApartmentState = 'STA'; $rs.ThreadOptions = 'ReuseThread'; $rs.Open()
     $ps = [powershell]::Create(); $ps.Runspace = $rs
@@ -35,7 +36,8 @@ function Invoke-Sta([scriptblock]$Block, [object[]]$Arguments) {
 }
 
 $failed = 0
-function Report([string]$Label, [bool]$Ok, [string]$Detail = '') {
+function Report([string]$Label, [bool]$Ok, [string]$Detail = '')
+{
     if (-not $Ok) { $script:failed++ }
     '  {0,-52} {1}' -f $Label, $(if ($Ok) { 'OK' } else { '!! ' + $Detail })
 }
@@ -76,7 +78,8 @@ $claimProbe = {
         , @('Ärx264', '')
     )
     if ($cases.Count -ne 22 -or $cases[0].Count -ne 2) { throw "cases unrolled: $($cases.Count) x $($cases[0].Count)" }
-    foreach ($c in $cases) {
+    foreach ($c in $cases)
+    {
         $got = (@($m.Invoke($null, @([string]$c[0]))) | ForEach-Object { $_.Item1 }) -join '+'
         [pscustomobject]@{ Name = $c[0]; Want = $c[1]; Got = $got }
     }
@@ -128,7 +131,8 @@ $rowProbe = {
         , @('hal2', 'Half', "$s/Half.S01.x265/Half.S01E02.mkv", $true, 'hevc')
     )
     if ($rows.Count -ne 16 -or $rows[0].Count -ne 5) { throw "rows unrolled: $($rows.Count) x $($rows[0].Count)" }
-    foreach ($r in $rows) {
+    foreach ($r in $rows)
+    {
         $codec = if ($withCodec) { [string]$r[4] } else { $null }
         $null = $entries.Add([Activator]::CreateInstance($entryType, [object[]]@($r[0], $r[1], $r[2], [bool]$r[3], $codec)))
     }
@@ -142,7 +146,8 @@ foreach ($m in $made) { '    {0,-11} {1}' -f $m.Series, $m.Finding }
 function Rows($id) { return , @($made | Where-Object { $_.Id -eq $id }) }
 # The codec group's rank: fourth of five, after HDR, DV/HDR10+ and resolution.
 $codecRank = 3
-function Want([string]$label, [string]$id, [string]$finding) {
+function Want([string]$label, [string]$id, [string]$finding)
+{
     $r = Rows $id
     Report $label ($r.Count -eq 1 -and $r[0].Finding -ceq $finding -and $r[0].Rank -eq $codecRank -and $r[0].TabKey -eq 'NameVsFile') (
         ($r | ForEach-Object { $_.Finding }) -join ' | ')
@@ -198,7 +203,8 @@ Report '... and keeps its own text' ($codecGroup.Count -eq 1 -and $codecGroup[0]
 Report 'the other five groups are held open as before' (@($fin | Where-Object { $_.Rank -ne $codecRank -and $_.Placeholder -and $_.Finding -eq [char]0x2014 + ' nothing found ' + [char]0x2014 }).Count -eq 5) (
     ($fin | ForEach-Object { '{0}:{1}' -f $_.Rank, $_.Finding }) -join ' | ')
 
-if ($Live) {
+if ($Live)
+{
     ''
     '--- the live library over HTTP (reported, not judged) ---'
     $liveProbe = {

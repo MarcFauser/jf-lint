@@ -49,19 +49,23 @@ $sb = {
     Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
     Add-Type -Path $dll
 
-    function Pump($w) {
+    function Pump($w)
+    {
         $f = [System.Windows.Threading.DispatcherFrame]::new()
         $null = $w.Dispatcher.BeginInvoke(
             [System.Windows.Threading.DispatcherPriority]::ContextIdle, [action]{ $f.Continue = $false })
         [System.Windows.Threading.Dispatcher]::PushFrame($f)
     }
-    function Descend($node, $type) {
+    function Descend($node, $type)
+    {
         $found = @()
         $q = [System.Collections.Generic.Queue[object]]::new(); $q.Enqueue($node)
-        while ($q.Count -gt 0) {
+        while ($q.Count -gt 0)
+        {
             $n = $q.Dequeue()
             if ($n.GetType().Name -eq $type) { $found += $n }
-            for ($i = 0; $i -lt [System.Windows.Media.VisualTreeHelper]::GetChildrenCount($n); $i++) {
+            for ($i = 0; $i -lt [System.Windows.Media.VisualTreeHelper]::GetChildrenCount($n); $i++)
+            {
                 $q.Enqueue([System.Windows.Media.VisualTreeHelper]::GetChild($n, $i))
             }
         }
@@ -76,7 +80,8 @@ $sb = {
     #      template, so an event raised on the grid bubbles away from it and never arrives.
     #      The bubbling half has to start at the viewer, which is where a real wheel event
     #      would pass through on its way up from the row under the pointer.
-    function Wheel($grid, $viewer, $delta) {
+    function Wheel($grid, $viewer, $delta)
+    {
         $pre = [System.Windows.Input.MouseWheelEventArgs]::new(
             [System.Windows.Input.Mouse]::PrimaryDevice, 0, $delta)
         $pre.RoutedEvent = [System.Windows.UIElement]::PreviewMouseWheelEvent
@@ -99,13 +104,15 @@ $sb = {
     # worked while the main window's scans kept the dispatcher busy; on a quiet window it read
     # at 62, 125 and 389 ms of a 250 ms animation, and the values it did read (5, 10, 14.8,
     # 38.8) were exactly the curve at 16 ms steps: the frames were there, the reads were not.
-    function Trace($window, $viewer, $ms) {
+    function Trace($window, $viewer, $ms)
+    {
         $seen = [System.Collections.Generic.List[object]]::new()
         $seen.Add([pscustomobject]@{ Ms = 0.0; V = [math]::Round($viewer.VerticalOffset, 1) })
         $sw = [System.Diagnostics.Stopwatch]::StartNew()
         $onFrame = [EventHandler]{
             $v = [math]::Round($viewer.VerticalOffset, 1)
-            if ($seen[$seen.Count - 1].V -ne $v) {
+            if ($seen[$seen.Count - 1].V -ne $v)
+            {
                 $seen.Add([pscustomobject]@{ Ms = [math]::Round($sw.Elapsed.TotalMilliseconds, 0); V = $v })
             }
         }.GetNewClosure()
@@ -115,11 +122,13 @@ $sb = {
         $stop.Interval = [TimeSpan]::FromMilliseconds($ms)
         $stop.Add_Tick({ $stop.Stop(); $frame.Continue = $false }.GetNewClosure())
         [System.Windows.Media.CompositionTarget]::add_Rendering($onFrame)
-        try {
+        try
+        {
             $stop.Start()
             [System.Windows.Threading.Dispatcher]::PushFrame($frame)
         }
-        finally {
+        finally
+        {
             [System.Windows.Media.CompositionTarget]::remove_Rendering($onFrame)
         }
         # One last read: the final layout pass may come after the last frame event.
@@ -136,10 +145,12 @@ $sb = {
     # A fraction-at-a-moment inherits all of that: the same build measured 21 % in one run and
     # 51 % in the next, which says more about the probe than about the curve. The span does not
     # care when the observation started.
-    function SpanMs($trace, $ende) {
+    function SpanMs($trace, $ende)
+    {
         if ($ende -le 0) { return 0.0 }
         $t10 = $null; $t90 = $null
-        foreach ($s in $trace) {
+        foreach ($s in $trace)
+        {
             if ($null -eq $t10 -and $s.V -ge 0.10 * $ende) { $t10 = $s.Ms }
             if ($null -eq $t90 -and $s.V -ge 0.90 * $ende) { $t90 = $s.Ms }
         }
@@ -165,8 +176,10 @@ $sb = {
 
     $grid = @(Descend $window 'DataGrid')[0]
     $props = @()
-    foreach ($c in $grid.Columns) {
-        if ($c.PSObject.Properties['Binding'] -and $c.Binding -and $c.Binding.Path) {
+    foreach ($c in $grid.Columns)
+    {
+        if ($c.PSObject.Properties['Binding'] -and $c.Binding -and $c.Binding.Path)
+        {
             $p = $c.Binding.Path.Path
             if ($p -and $props -notcontains $p) { $props += $p }
         }
@@ -197,7 +210,8 @@ $sb = {
     # Back to the top between runs, and then let everything in flight finish. The guard in
     # SmoothScroll notices that the viewer is no longer where it last put it and starts the
     # next notch from the real position, so no test hatch is needed - only patience.
-    function Rewind($window, $viewer) {
+    function Rewind($window, $viewer)
+    {
         $viewer.ScrollToVerticalOffset(0)
         for ($i = 0; $i -lt 20; $i++) { Start-Sleep -Milliseconds 20; Pump $window }
         $viewer.ScrollToVerticalOffset(0)
@@ -275,7 +289,8 @@ $r = $out[-1]
 
 $erwartet = $r.WheelLines * 16.0
 $fail = 0
-function Check([string]$what, [bool]$ok, [string]$saw) {
+function Check([string]$what, [bool]$ok, [string]$saw)
+{
     if ($ok) { '  ok      {0}' -f $what }
     else { '  FAILED  {0} - saw: {1}' -f $what, $saw; $script:fail++ }
 }

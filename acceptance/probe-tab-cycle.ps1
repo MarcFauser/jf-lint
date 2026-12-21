@@ -49,7 +49,8 @@ public static extern System.IntPtr GetForegroundWindow();
     function Pump($w, $ms = 0)
     {
         $end = [datetime]::UtcNow.AddMilliseconds($ms)
-        do {
+        do
+        {
             $f = [System.Windows.Threading.DispatcherFrame]::new()
             $null = $w.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [action]{ $f.Continue = $false })
             [System.Windows.Threading.Dispatcher]::PushFrame($f)

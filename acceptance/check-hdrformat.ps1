@@ -21,7 +21,8 @@ $dll = Join-Path $root 'JfLint\bin\Debug\net11.0-windows\jf-lint.dll'
 . (Join-Path $PSScriptRoot 'assert-fresh-build.ps1')
 Assert-FreshBuild $dll
 
-function Invoke-Sta([scriptblock]$Block, [object[]]$Arguments) {
+function Invoke-Sta([scriptblock]$Block, [object[]]$Arguments)
+{
     $rs = [runspacefactory]::CreateRunspace()
     $rs.ApartmentState = 'STA'; $rs.ThreadOptions = 'ReuseThread'; $rs.Open()
     $ps = [powershell]::Create(); $ps.Runspace = $rs
@@ -34,7 +35,8 @@ function Invoke-Sta([scriptblock]$Block, [object[]]$Arguments) {
 }
 
 $failed = 0
-function Report([string]$Label, [bool]$Ok, [string]$Detail = '') {
+function Report([string]$Label, [bool]$Ok, [string]$Detail = '')
+{
     if (-not $Ok) { $script:failed++ }
     '  {0,-56} {1}' -f $Label, $(if ($Ok) { 'OK' } else { '!! ' + $Detail })
 }
@@ -75,7 +77,8 @@ $probe = {
         , @('r', "$m/R.2019.German.DL.2160p.UHD.BluRay.x265-G/r.mkv", 'HDR', 'DOVIWithHDR10')
     )
     if ($cases.Count -ne 17 -or $cases[0].Count -ne 4) { throw "cases unrolled: $($cases.Count) x $($cases[0].Count)" }
-    foreach ($c in $cases) {
+    foreach ($c in $cases)
+    {
         $it = [Activator]::CreateInstance($itemT)
         $itemT.GetProperty('Id').SetValue($it, [string]$c[0])
         $itemT.GetProperty('Name').SetValue($it, [string]$c[0])
@@ -94,7 +97,8 @@ $got = @(Invoke-Sta $probe @($dll))
 foreach ($g in $got) { '    {0}  rank {1,2}  {2}' -f $g.Id, $g.Rank, $g.Finding }
 ''
 function One($id) { return , @($got | Where-Object { $_.Id -eq $id }) }
-function Want([string]$label, [string]$id, [int]$rank, [string]$finding) {
+function Want([string]$label, [string]$id, [int]$rank, [string]$finding)
+{
     $r = One $id
     Report $label ($r.Count -eq 1 -and $r[0].Rank -eq $rank -and $r[0].Finding -ceq $finding) (
         ($r | ForEach-Object { '{0}: {1}' -f $_.Rank, $_.Finding }) -join ' | ')
@@ -145,7 +149,8 @@ $uhdProbe = {
         , @('u7', "$m/Z.2019.German/z.2019.2160p.uhd.bluray.x265.mkv", 'SDR')
     )
     if ($cases.Count -ne 7 -or $cases[0].Count -ne 3) { throw "cases unrolled: $($cases.Count) x $($cases[0].Count)" }
-    foreach ($c in $cases) {
+    foreach ($c in $cases)
+    {
         $it = [Activator]::CreateInstance($itemT)
         $itemT.GetProperty('Id').SetValue($it, [string]$c[0])
         $itemT.GetProperty('Name').SetValue($it, [string]$c[0])
@@ -172,7 +177,8 @@ foreach ($g in $uhd) { '    {0,-3} rank {1,2}  {2}' -f $g.Id, $g.Rank, $g.Findin
 ''
 $note = ' ' + [char]0x2014 + ' the scene NFO says whether the disc itself was SDR'
 function UhdOne($id) { return , @($uhd | Where-Object { $_.Id -eq $id }) }
-function UhdWant([string]$label, [string]$id, [int]$rank, [string]$finding) {
+function UhdWant([string]$label, [string]$id, [int]$rank, [string]$finding)
+{
     $r = UhdOne $id
     Report $label ($r.Count -eq 1 -and $r[0].Rank -eq $rank -and $r[0].Finding -ceq $finding) (
         ($r | ForEach-Object { '{0}: {1}' -f $_.Rank, $_.Finding }) -join ' | ')

@@ -33,7 +33,8 @@ Assert-FreshBuild $dll
 
 $vectors = @(
     @{ n = 'die.planeten.s01e01.venus.german.dl.doku.1080p.bluray.x264-awards.mkv'
-       e = $true;  w = 'the plain case, dotted' },
+       e = $true;  w = 'the plain case, dotted'
+    },
     @{ n = 'tmsf-highscore-s01e01-1080p.mkv';        e = $true;  w = 'hyphenated release' },
     @{ n = 'Show.S01.E01.Title.mkv';                 e = $true;  w = 'separated with a dot - the short token misses this' },
     @{ n = 'Show.S01-E01.Title.mkv';                 e = $true;  w = 'separated with a hyphen - likewise' },
@@ -45,13 +46,17 @@ $vectors = @(
     @{ n = 'abcS01E01xyz.mkv';                       e = $false; w = 'embedded without boundaries - where false alarms start' },
     @{ n = 'Season1Episode1.mkv';                    e = $false; w = 'spelled out, not a marker' },
     @{ n = 'Gintama.S00.The.Movie.1.2010.German.DL.1080p.BluRay.x264-STARS.mkv'
-       e = $false; w = 'ACCEPTED non-finding: S00 without an episode is a special, not a season' },
+       e = $false; w = 'ACCEPTED non-finding: S00 without an episode is a special, not a season'
+    },
     @{ n = 'Gintama.S00.The.Movie.2.2013.German.DL.1080p.BluRay.x264-STARS.mkv'
-       e = $false; w = 'the same, and the pair a folder criterion would have cost' },
+       e = $false; w = 'the same, and the pair a folder criterion would have cost'
+    },
     @{ n = 'Blade.Runner.2049.2017.German.DL.1080p.BluRay.x264-ENCOUNTERS.mkv'
-       e = $false; w = 'an ordinary film with four-digit numbers everywhere' },
+       e = $false; w = 'an ordinary film with four-digit numbers everywhere'
+    },
     @{ n = 'Se7en.1995.German.DL.1080p.BluRay.x264.mkv'
-       e = $false; w = 'a digit inside the title, no marker' })
+       e = $false; w = 'a digit inside the title, no marker'
+    })
 
 $sb = {
     param($dll, $names)
@@ -73,12 +78,15 @@ foreach ($e in $ps.Streams.Error) { "  ERROR: $e" }
 $ps.Dispose(); $rs.Close()
 
 $bad = 0
-if ($verdicts.Count -ne $vectors.Count) {
+if ($verdicts.Count -ne $vectors.Count)
+{
     '  !! the predicate returned {0} answers for {1} vectors' -f $verdicts.Count, $vectors.Count
     $bad++
 }
-else {
-    foreach ($i in 0..($vectors.Count - 1)) {
+else
+{
+    foreach ($i in 0..($vectors.Count - 1))
+    {
         $ok = $verdicts[$i] -eq $vectors[$i].e
         if (-not $ok) { $bad++ }
         '  {0,-70} want {1,-6} got {2,-6} {3}{4}' -f $vectors[$i].n, $vectors[$i].e, $verdicts[$i],
@@ -107,7 +115,8 @@ $scan = {
         ForEach-Object { [pscustomobject]@{ Id = $_.ItemId; Group = $_.Group; Name = $_.Series; Finding = $_.Finding } }
 }
 
-function Stage($n) {
+function Stage($n)
+{
     $rs = [runspacefactory]::CreateRunspace()
     $rs.ApartmentState = 'STA'; $rs.ThreadOptions = 'ReuseThread'; $rs.Open()
     $ps = [powershell]::Create(); $ps.Runspace = $rs
@@ -119,14 +128,16 @@ function Stage($n) {
 }
 
 $byStage = @{}
-foreach ($n in 1, 2, 3) {
+foreach ($n in 1, 2, 3)
+{
     $byStage[$n] = Stage $n
     '  stage {0}: {1,3} row(s) in {2} folder(s)' -f $n, $byStage[$n].Count, (@($byStage[$n] | Group-Object Group).Count)
 }
 
 $keys = @{}
 foreach ($n in 1, 2, 3) { $keys[$n] = (($byStage[$n] | ForEach-Object { $_.Id }) -join ',') }
-foreach ($pair in @(@(1, 2), @(1, 3))) {
+foreach ($pair in @(@(1, 2), @(1, 3)))
+{
     $same = $keys[$pair[0]] -eq $keys[$pair[1]]
     if (-not $same) { $bad++ }
     '  stage {0} = stage {1}: {2}{3}' -f $pair[0], $pair[1], $same, $(if ($same) { '' } else { '   !! DIFFERS' })

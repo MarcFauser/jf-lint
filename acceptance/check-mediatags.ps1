@@ -45,9 +45,11 @@ $w = [System.Diagnostics.Stopwatch]::StartNew()
 $scanSaid = & (Join-Path $root 'jf-lint.cmd') --scan mediatags --out $out 2>&1 | Out-String
 $w.Stop()
 
-if (-not (Test-Path -LiteralPath $out)) {
+if (-not (Test-Path -LiteralPath $out))
+{
     '  FAILED  the scan wrote no output at all'
-    foreach ($line in @($scanSaid -split "`r?`n" | Where-Object { $_.Trim().Length -gt 0 })) {
+    foreach ($line in @($scanSaid -split "`r?`n" | Where-Object { $_.Trim().Length -gt 0 }))
+    {
         '          {0}' -f $line.Trim()
     }
     exit 1
@@ -61,13 +63,15 @@ $tier = @($real | Where-Object { $_.TabKey -eq 'QualityTier' })
 $mix  = @($real | Where-Object { $_.TabKey -eq 'MixedQuality' })
 
 '  {0} rows in {1:N1} s - {2} name vs file, {3} quality tier, {4} mixed quality' -f $real.Count, $w.Elapsed.TotalSeconds, $hdr.Count, $tier.Count, $mix.Count
-foreach ($g in (@($real | ForEach-Object { $_.Group }) | Group-Object | Sort-Object Count -Descending)) {
+foreach ($g in (@($real | ForEach-Object { $_.Group }) | Group-Object | Sort-Object Count -Descending))
+{
     '    {0,-48} {1,4}' -f $g.Name, $g.Count
 }
 ''
 
 $fail = 0
-function Check([string]$what, [bool]$ok, [string]$saw) {
+function Check([string]$what, [bool]$ok, [string]$saw)
+{
     if ($ok) { '  ok      {0}' -f $what }
     else { '  FAILED  {0} - saw: {1}' -f $what, $saw; $script:fail++ }
 }
@@ -126,7 +130,8 @@ Check 'the tier tab has two groups' (@(@($tier | ForEach-Object { $_.Group }) | 
 # the check went red because the library was fixed. The same case is checked on an invented
 # name in check-codecname.ps1, which no repair can take away (checks-pinned-to-library-defects).
 $namen = @($real | ForEach-Object { $_.JellyfinFolder })
-foreach ($n in @('Kingsman.The.Golden.Circle')) {
+foreach ($n in @('Kingsman.The.Golden.Circle'))
+{
     Check ('reports {0}' -f $n) (@($namen | Where-Object { $_ -like "*$n*" }).Count -gt 0) 'not reported'
 }
 
@@ -136,7 +141,8 @@ foreach ($n in @('Kingsman.The.Golden.Circle')) {
 foreach ($g in @(
         @{ N = 'The.Man.in.the.High.Castle'; G = 'name promises HDR' }
         @{ N = 'Mushishi';                   G = 'resolution in the name is wrong' }
-        @{ N = 'Der.Schwarm';                G = 'HDR with a silent name' })) {
+        @{ N = 'Der.Schwarm';                G = 'HDR with a silent name' }))
+        {
     Check ('reports {0} ({1})' -f $g.N, $g.G) `
         (@($namen | Where-Object { $_ -like "*$($g.N)*" }).Count -gt 0) 'not reported'
 }
@@ -158,7 +164,8 @@ Check 'the tier tab holds no episode' `
 # --- the three guards, all of them real false positives during development ---
 foreach ($g in @(
         @{ N = 'Der.Zauberer.von.Oz'; W = 'a 4:3 film at 1488x1080 is properly filed 1080p' }
-        @{ N = 'Vom.Winde.verweht';   W = 'same shape, 1480x1080' })) {
+        @{ N = 'Vom.Winde.verweht';   W = 'same shape, 1480x1080' }))
+        {
     Check ('does not report {0} ({1})' -f $g.N, $g.W) `
         (@($namen | Where-Object { $_ -like "*$($g.N)*" }).Count -eq 0) 'reported'
 }

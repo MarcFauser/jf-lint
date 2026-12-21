@@ -66,7 +66,8 @@ $sb = {
     $cmp = $fk.GetValue($null)
 
     $out = @()
-    foreach ($v in ($idJson | ConvertFrom-Json)) {
+    foreach ($v in ($idJson | ConvertFrom-Json))
+    {
         $d = [System.Collections.Generic.Dictionary[string, string]]::new()
         foreach ($p in $v.PSObject.Properties) { $d[$p.Name] = [string]$p.Value }
         $out += [bool]$mi.Invoke($null, @([object]$d))
@@ -76,7 +77,8 @@ $sb = {
     # The comparer must agree with Jellyfin's own ToLowerInvariant on every pair, which is
     # what justifies using it instead. Reported as one extra boolean at the end.
     $einig = $true
-    foreach ($v in ($nameJson | ConvertFrom-Json)) {
+    foreach ($v in ($nameJson | ConvertFrom-Json))
+    {
         if ($cmp.Equals([string]$v.a, [string]$v.b) -ne ([string]$v.a).ToLowerInvariant().Equals(([string]$v.b).ToLowerInvariant(), 'Ordinal')) { $einig = $false }
     }
     $out += $einig
@@ -98,7 +100,8 @@ $ps.Dispose(); $rs.Close()
 $bad = 0
 '--- IsCandidate: welche Id schuetzt vor dem Namensfallback? ---'
 '{0,-26} {1,-7} {2,-7} {3}' -f 'Ids', 'want', 'got', 'checks'
-for ($i = 0; $i -lt $idVectors.Count; $i++) {
+for ($i = 0; $i -lt $idVectors.Count; $i++)
+{
     $ok = $got[$i] -eq $idVectors[$i].e
     if (-not $ok) { $bad++ }
     '{0,-26} {1,-7} {2,-7} {3}{4}' -f $idVectors[$i].n, $idVectors[$i].e, $got[$i], $idVectors[$i].w, $(if ($ok) { '' } else { '   <<< WEICHT AB' })
@@ -107,7 +110,8 @@ for ($i = 0; $i -lt $idVectors.Count; $i++) {
 ''
 '--- NameKey: welche Namen zieht Jellyfin zusammen? ---'
 '{0,-18} {1,-18} {2,-7} {3,-7} {4}' -f 'A', 'B', 'want', 'got', 'checks'
-for ($i = 0; $i -lt $nameVectors.Count; $i++) {
+for ($i = 0; $i -lt $nameVectors.Count; $i++)
+{
     $g = $got[$idVectors.Count + $i]
     $ok = $g -eq $nameVectors[$i].e
     if (-not $ok) { $bad++ }
@@ -124,10 +128,13 @@ if (-not $einig) { $bad++ }
 # shows today. A probe that demanded a row would be a bet on a defect.
 $out = Join-Path $root 'tmp\verify-layout.json'
 ''
-if (Test-Path -LiteralPath $out) {
+if (Test-Path -LiteralPath $out)
+{
     $rows = @((Get-Content -LiteralPath $out -Raw | ConvertFrom-Json))
     $merge = @($rows | Where-Object { $_.PSObject.Properties['Group'] -and $_.Group -match 'zusammenzieht|collapses' })
     '  library, for information only: {0} name-merge row(s) of {1}' -f $merge.Count, $rows.Count
-} else {
+}
+else
+{
     '  (no tmp\verify-layout.json - run: jf-lint --scan layout --out tmp\verify-layout.json)'
 }

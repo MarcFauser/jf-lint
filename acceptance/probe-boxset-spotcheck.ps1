@@ -41,7 +41,8 @@ $head = @{ Authorization = 'MediaBrowser Token="' + $cfg.ApiKey + '"' }
 $srv = $cfg.ServerUrl.TrimEnd('/')
 
 $fail = 0
-function Check([string]$was, [bool]$ok, [string]$gesehen) {
+function Check([string]$was, [bool]$ok, [string]$gesehen)
+{
     if ($ok) { '  ok      {0}' -f $was } else { '  FAILED  {0} - saw: {1}' -f $was, $gesehen; $script:fail++ }
 }
 
@@ -61,7 +62,8 @@ $sb = {
     Add-Type -Path $dll
 
     $s = [JfLint.Session]::Open('en')
-    function Lauf($s, [string]$key, [int]$stage) {
+    function Lauf($s, [string]$key, [int]$stage)
+    {
         # init-Eigenschaften lassen sich nicht zuweisen - der Hashtable-Cast benutzt denselben
         # Weg wie ein Objektinitialisierer und ist hier die einzige Form, die traegt.
         $o = [JfLint.ScanOptions]@{ FirstStage = $stage }
@@ -83,7 +85,8 @@ $sb = {
     }
 
     $out = @()
-    foreach ($k in $keys) {
+    foreach ($k in $keys)
+    {
         $out += Lauf $s $k 1
         $out += Lauf $s $k 3
     }
@@ -99,7 +102,8 @@ $ps.Dispose(); $rs.Close()
 if ($out.Count -eq 0) { '  FAILED  the probe returned nothing'; exit 1 }
 
 ''
-foreach ($r in $out) {
+foreach ($r in $out)
+{
     '  {0,-14} stage {1}  {2,6:N1} s  {3,5} row(s)  {4} with a collection path' -f $r.Key, $r.Stage, $r.Sekunden, $r.Zeilen, $r.Boxset
 }
 ''
@@ -111,7 +115,8 @@ foreach ($r in $out) {
 $gesamt = (@($out | ForEach-Object { $_.Zeilen }) | Measure-Object -Sum).Sum
 Check 'the row comparison sees rows at all (across the probe)' ($gesamt -gt 0) "$gesamt"
 
-foreach ($k in (@($out | ForEach-Object { $_.Key }) | Sort-Object -Unique)) {
+foreach ($k in (@($out | ForEach-Object { $_.Key }) | Sort-Object -Unique))
+{
     $route = @($out | Where-Object { $_.Key -eq $k -and $_.Stage -eq 1 })[0]
     $http = @($out | Where-Object { $_.Key -eq $k -and $_.Stage -eq 3 })[0]
 

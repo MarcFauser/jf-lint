@@ -79,7 +79,8 @@ $sb = {
         @{ S = 'Queen Millennia'; P = $false },
         @{ S = 'EDENS ZERO'; P = $false },
         @{ S = 'Death Parade'; P = $false },
-        @{ S = ''; P = $true })) {
+        @{ S = ''; P = $true }))
+        {
         $row = [JfLint.Row]::new()
         $row.Group = 'To be flattened (3)'
         $row.GroupFormat = 'To be flattened (' + $slot + ')'
@@ -117,14 +118,16 @@ $sb = {
     # figure - and is handed over with no format, so it has to survive the same filter
     # untouched. That pair is the point of this block.
     $two = [System.Collections.Generic.List[object]]::new()
-    foreach ($e in @('S02E01', 'S02E02', 'S02E03')) {
+    foreach ($e in @('S02E01', 'S02E02', 'S02E03'))
+    {
         $two.Add([JfLint.Scans.MissingRow]::new(
             'Chicago Fire   3 / 24 missing',
             'Season 2   3 missing',
             'Chicago Fire', 'sid', 'seid', 2, 1, $e, 'title', '2020-01-01', 3, 24))
     }
 
-    foreach ($row in $two) {
+    foreach ($row in $two)
+    {
         $row.Group2Format = 'Season 2   ' + $slot + ' missing'
         $row.Group2Total = 3
     }

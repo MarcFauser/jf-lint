@@ -50,7 +50,8 @@ $sb = {
     }
 }
 
-function Run($stage) {
+function Run($stage)
+{
     $rs = [runspacefactory]::CreateRunspace()
     $rs.ApartmentState = 'STA'; $rs.ThreadOptions = 'ReuseThread'; $rs.Open()
     $ps = [powershell]::Create(); $ps.Runspace = $rs
@@ -67,7 +68,8 @@ $own = Run 3
 # The comparison below is trivially true when both sides are empty, and so is every check
 # that follows. A control on the VERDICT proves the judgement works; it says nothing about
 # whether data was put in front of it. So the line is checked before anything is judged.
-if (@($route.Rows).Count -eq 0 -or @($own.Rows).Count -eq 0) {
+if (@($route.Rows).Count -eq 0 -or @($own.Rows).Count -eq 0)
+{
     '  FAILED  one of the two stages returned no rows at all ({0} / {1}) -' -f @($route.Rows).Count, @($own.Rows).Count
     '          the comparison would be empty and green all the same.'
     exit 1
@@ -85,7 +87,8 @@ if (@($route.Rows).Count -eq 0 -or @($own.Rows).Count -eq 0) {
 # drifts is still printed with both numbers. What it buys is that the one KNOWN counting
 # difference cannot hide a new series turning up, and does not leave this check permanently
 # red - a check that is always red teaches its reader to skip it.
-function Ident($line) {
+function Ident($line)
+{
     $parts = @($line -split '\|')
     return '{0}|{1}' -f $parts[0], $parts[1]
 }
@@ -111,9 +114,11 @@ $onlyOwn = @($ownIdent | Where-Object { $_ -notin $routeIdent })
 $ownByIdent = @{}
 foreach ($line in @($own.Rows)) { $ownByIdent[(Ident $line)] = $line }
 $countDiff = @()
-foreach ($line in @($route.Rows)) {
+foreach ($line in @($route.Rows))
+{
     $id = Ident $line
-    if ($ownByIdent.ContainsKey($id) -and $ownByIdent[$id] -ne $line) {
+    if ($ownByIdent.ContainsKey($id) -and $ownByIdent[$id] -ne $line)
+    {
         $countDiff += '{0}  route "{1}"  here "{2}"' -f
             @($id -split '\|')[1], @($line -split '\|')[-1], @($ownByIdent[$id] -split '\|')[-1]
     }
@@ -126,10 +131,12 @@ $countDiff | Select-Object -First 5 | ForEach-Object { '    ' + $_ }
 
 # The finding is only worth something if it still finds something. Floors rather than exact
 # numbers, because flattening one series is supposed to make them drop.
-function Tally($rows, $rank) {
+function Tally($rows, $rank)
+{
     $series = 0
     $folders = 0
-    foreach ($line in @($rows)) {
+    foreach ($line in @($rows))
+    {
         $parts = @($line -split '\|')
         if ([int]$parts[0] -ne $rank) { continue }
         $series++
@@ -267,7 +274,8 @@ $andere = @($madeQuiet | Where-Object { $_.Series -eq 'Andere Serie' })
 # have the structure as well, so they are excluded from rank 1 by hand - and nothing else
 # would notice if that stopped working.
 $ranksBySeries = @{}
-foreach ($line in @($route.Rows)) {
+foreach ($line in @($route.Rows))
+{
     $parts = @($line -split '\|')
     $name = $parts[1]
     if (-not $ranksBySeries.ContainsKey($name)) { $ranksBySeries[$name] = @() }

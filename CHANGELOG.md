@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [7.3.3](#733---2026-12-21) - 2026-12-21
 - [7.3.2](#732---2026-12-21) - 2026-12-21
 - [7.3.1](#731---2026-12-21) - 2026-12-21
 - [7.3.0](#730---2026-12-21) - 2026-12-21
@@ -68,6 +69,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [7.3.3] - 2026-12-21
+
+### Changed
+
+- **The acceptance scripts put their braces on lines of their own**, as the PSScriptAnalyzer
+  settings ask (`PSPlaceOpenBrace` and `PSPlaceCloseBrace`, `OnSameLine = $false`): 484 findings
+  in 54 of the 74 scripts, now none. Layout only. Every changed script has the same tokens apart
+  from newlines and the same syntax tree as before (the comparison caught a `ForEach-Object`
+  block moved to its own line on purpose), line endings stay as they were, every other analyzer
+  rule counts exactly as before, and `check-childless`, `check-titleshift` and `check-evidence`
+  pass. The two `for` loops that shared one line in `probe-path-clip.ps1` were unfolded by hand.
+  No release of its own.
 
 ## [7.3.2] - 2026-12-21
 

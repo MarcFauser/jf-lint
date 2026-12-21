@@ -59,7 +59,8 @@ $sb = {
         @{ G = 'Z first - what Jellyfin got wrong'; Rank = 0; S = 'Yankee'; K = '000002' },
         @{ G = 'Z first - what Jellyfin got wrong'; Rank = 0; S = 'Xray';   K = '000001' },
         @{ G = 'A second - merely untidy';          Rank = 1; S = 'Bravo';  K = '000004' },
-        @{ G = 'A second - merely untidy';          Rank = 1; S = 'Alpha';  K = '000003' })) {
+        @{ G = 'A second - merely untidy';          Rank = 1; S = 'Alpha';  K = '000003' }))
+        {
         $row = [JfLint.Row]::new()
         $row.Group = $r.G
         $row.Rank = $r.Rank
@@ -94,24 +95,28 @@ $sb = {
     #   PowerShell cannot reach its members at all and reports the very same "property 'Name'
     #   cannot be found". Casting to the public base CollectionViewGroup is what makes Name
     #   readable.
-    function GroupOrder($v) {
+    function GroupOrder($v)
+    {
         if ($null -eq $v.Groups) { return @() }
         return @(@($v.Groups) | Where-Object { $null -ne $_ } |
             Where-Object { $_ -is [System.Windows.Data.CollectionViewGroup] } |
             ForEach-Object { ([System.Windows.Data.CollectionViewGroup]$_).Name })
     }
 
-    function RowOrder($v) {
+    function RowOrder($v)
+    {
         return @(@($v) | Where-Object { $_ -is [JfLint.Row] } | ForEach-Object { $_.Series })
     }
 
     $groupsBefore = GroupOrder $view
     $rowsBefore = RowOrder $view
 
-    if ($useGridSort) {
+    if ($useGridSort)
+    {
         $null = [JfLint.Ui.GridSort]::Apply($grid, $col)
     }
-    else {
+    else
+    {
         # What WPF does on its own for a clicked header.
         $view.SortDescriptions.Clear()
         $view.SortDescriptions.Add(
@@ -126,7 +131,8 @@ $sb = {
     }
 }
 
-function Run($useGridSort) {
+function Run($useGridSort)
+{
     $rs = [runspacefactory]::CreateRunspace()
     $rs.ApartmentState = 'STA'; $rs.ThreadOptions = 'ReuseThread'; $rs.Open()
     $ps = [powershell]::Create(); $ps.Runspace = $rs
@@ -146,8 +152,10 @@ if ($null -eq $wpf -or $null -eq $ours) { '  FAILED  a run produced nothing at a
 $fail = 0
 
 # The line before the verdict: were there rows to sort in the first place?
-foreach ($r in @(@{ N = 'WPF'; R = $wpf }, @{ N = 'GridSort'; R = $ours })) {
-    if (@($r.R.RowsBefore).Count -ne 4 -or @($r.R.GroupsBefore).Count -ne 2) {
+foreach ($r in @(@{ N = 'WPF'; R = $wpf }, @{ N = 'GridSort'; R = $ours }))
+{
+    if (@($r.R.RowsBefore).Count -ne 4 -or @($r.R.GroupsBefore).Count -ne 2)
+    {
         '  FAILED  {0}: the table did not hold 4 rows in 2 groups to begin with' -f $r.N
         $fail++
     }
@@ -159,28 +167,34 @@ foreach ($r in @(@{ N = 'WPF'; R = $wpf }, @{ N = 'GridSort'; R = $ours })) {
 ''
 
 # 1. The control: WPF on its own MUST move the groups, or this probe tests nothing.
-if (($wpf.GroupsBefore -join '|') -ne ($wpf.GroupsAfter -join '|')) {
+if (($wpf.GroupsBefore -join '|') -ne ($wpf.GroupsAfter -join '|'))
+{
     '  ok      the complaint reproduces: WPF re-orders the groups'
 }
-else {
+else
+{
     '  FAILED  WPF left the groups alone - then there is nothing here to fix'
     $fail++
 }
 
 # 2. The fix: the groups stay exactly where the rows put them.
-if (($ours.GroupsBefore -join '|') -eq ($ours.GroupsAfter -join '|')) {
+if (($ours.GroupsBefore -join '|') -eq ($ours.GroupsAfter -join '|'))
+{
     '  ok      GridSort keeps the group order'
 }
-else {
+else
+{
     '  FAILED  GridSort moved the groups too: {0}' -f ($ours.GroupsAfter -join ' | ')
     $fail++
 }
 
 # 3. And it still sorts. A fix that quietly stopped sorting would pass check 2.
-if (($ours.RowsBefore -join '|') -ne ($ours.RowsAfter -join '|')) {
+if (($ours.RowsBefore -join '|') -ne ($ours.RowsAfter -join '|'))
+{
     '  ok      the rows below did re-order: {0}' -f ($ours.RowsAfter -join ', ')
 }
-else {
+else
+{
     '  FAILED  nothing sorted at all - the rows are in their original order'
     $fail++
 }
@@ -188,10 +202,12 @@ else {
 # 4. Within each group, ascending. Rank first must not disturb the column sort.
 $first = @($ours.RowsAfter)[0..1]
 $second = @($ours.RowsAfter)[2..3]
-if (($first -join '|') -eq 'Xray|Yankee' -and ($second -join '|') -eq 'Alpha|Bravo') {
+if (($first -join '|') -eq 'Xray|Yankee' -and ($second -join '|') -eq 'Alpha|Bravo')
+{
     '  ok      sorted within each group, not across them'
 }
-else {
+else
+{
     '  FAILED  rows within the groups are wrong: {0}' -f ($ours.RowsAfter -join ', ')
     $fail++
 }

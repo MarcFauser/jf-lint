@@ -39,7 +39,8 @@ $sb = {
         }
 }
 
-function Run($stage) {
+function Run($stage)
+{
     $rs = [runspacefactory]::CreateRunspace()
     $rs.ApartmentState = 'STA'; $rs.ThreadOptions = 'ReuseThread'; $rs.Open()
     $ps = [powershell]::Create(); $ps.Runspace = $rs
@@ -70,17 +71,20 @@ $own = Run 3
 # on `@($own.Id)` at the line above, because member access on an empty array is a StrictMode
 # error. It never reached the guard at all, and the operator would have seen a property
 # message instead of the reason.
-if ($rows.Count -eq 0 -or $own.Count -eq 0) {
+if ($rows.Count -eq 0 -or $own.Count -eq 0)
+{
     '  !! one side returned nothing - the comparison proves nothing and is NOT a pass'
 }
-else {
+else
+{
     $onlyRoute = @(@($rows.Id) | Where-Object { $_ -notin @($own.Id) })
     $onlyOwn = @(@($own.Id) | Where-Object { $_ -notin @($rows.Id) })
     '  only from the route {0}, only here {1}' -f $onlyRoute.Count, $onlyOwn.Count
     '  identical row by row    : {0}' -f $(if ($onlyRoute.Count -eq 0 -and $onlyOwn.Count -eq 0) { 'OK' } else { '!! they contradict each other' })
 
     $all = @($rows) + @($own)
-    foreach ($id in @($onlyRoute + $onlyOwn) | Select-Object -First 6) {
+    foreach ($id in @($onlyRoute + $onlyOwn) | Select-Object -First 6)
+    {
         $hit = @($all | Where-Object { $_.Id -eq $id })[0]
         '    {0}  {1}' -f $id, $(if ($hit) { $hit.Name } else { '' })
     }
@@ -95,8 +99,10 @@ $checks = @(
     @{ t = 'series in a folder of that name    '; n = @($rows | Where-Object { $_.Name -in 'The Sarah Jane Adventures', 'KontaktLos' }).Count; want = 0 },
     @{ t = 'acronym titles, no release words   '; n = @($rows | Where-Object {
             $_.Name -match '^([A-Za-z]\.){2,}' -and
-            $_.Name -notmatch '\d{3,4}p|BluRay|WEB|German|x26[45]|HDTV' }).Count; want = 0 })
-foreach ($c in $checks) {
+            $_.Name -notmatch '\d{3,4}p|BluRay|WEB|German|x26[45]|HDTV' }).Count; want = 0
+    })
+foreach ($c in $checks)
+{
     '  {0} {1,4}   {2}' -f $c.t, $c.n, $(if ($c.n -eq $c.want) { 'OK' } else { '!! expected ' + $c.want })
 }
 
@@ -147,26 +153,32 @@ $flagVectors = @(
     @{ n = 'ind-storagewarscanada-s01e30.Mini-Roy';         e = $true;  w = 'the same, and the title has a hyphen of its own' },
     @{ n = 'Kopf-An-Kopf-Rennen.Teil.2';                    e = $false; w = 'capitalised BEFORE the dot - still a title' },
     @{ n = 'Mr.Robot.S03E02.German.AC3.DL.1080p.BluRay.x265-FuN'
-                                                            e = $true;  w = 'dotted AND capitalised - the dotted half must stay case-blind' })
+                                                            e = $true;  w = 'dotted AND capitalised - the dotted half must stay case-blind'
+    })
 
 # The second half of the rule: which dotted names are cleared again. Four parameters, and each
 # vector holds exactly one of them wrong, so a failure says which fact stopped counting.
 $clearVectors = @(
     @{ t = 'Mr. Robot: a real title that reads like a file'
        n = 'eps3.1_undo.gz'; p = '/m/Mr.Robot.S03E02.German.AC3.DL.1080p.BluRay.x265-FuN.mkv'
-       l = 'Mr.Robot.S03E02.German.AC3.DL.1080p.BluRay.x265-FuN.mkv'; i = $true;  e = $true },
+       l = 'Mr.Robot.S03E02.German.AC3.DL.1080p.BluRay.x265-FuN.mkv'; i = $true;  e = $true
+    },
     @{ t = 'the same, but not identified                 '
        n = 'eps3.1_undo.gz'; p = '/m/Mr.Robot.S03E02.German.AC3.DL.1080p.BluRay.x265-FuN.mkv'
-       l = 'Mr.Robot.S03E02.German.AC3.DL.1080p.BluRay.x265-FuN.mkv'; i = $false; e = $false },
+       l = 'Mr.Robot.S03E02.German.AC3.DL.1080p.BluRay.x265-FuN.mkv'; i = $false; e = $false
+    },
     @{ t = 'a name carrying release evidence             '
-       n = 'Lost.S01E01.German.DL.1080p.BluRay.x264-iND'; p = '/m/x/y.mkv'; l = 'y.mkv'; i = $true; e = $false },
+       n = 'Lost.S01E01.German.DL.1080p.BluRay.x264-iND'; p = '/m/x/y.mkv'; l = 'y.mkv'; i = $true; e = $false
+    },
     @{ t = 'a film whose FOLDER is the release           '
        n = 'Starfire.aka.Solar.Crisis'
        p = '/m/Movies/Starfire.aka.Solar.Crisis.1990.German.1080p/bhd-starf-720p.mkv'
-       l = 'bhd-starf-720p.mkv'; i = $true; e = $false },
+       l = 'bhd-starf-720p.mkv'; i = $true; e = $false
+    },
     @{ t = 'a title that IS its file                     '
        n = 'Burn.Notice.The.Fall.of.Sam.Axe'; p = '/m/Burn.Notice.The.Fall.of.Sam.Axe.mkv'
-       l = 'Burn.Notice.The.Fall.of.Sam.Axe.mkv'; i = $true; e = $false })
+       l = 'Burn.Notice.The.Fall.of.Sam.Axe.mkv'; i = $true; e = $false
+    })
 
 # Halves B and C with their shared gate, added 2026-09-24 for 3.0.0: an unidentified entry whose
 # title is its leaf, or the START of it, cut where Jellyfin cuts (NamingOptions.cs line 154,
@@ -174,33 +186,47 @@ $clearVectors = @(
 # property of the rule - the gate, the cut characters, case, and where in the name the title sits.
 $namedVectors = @(
     @{ n = 'black'; l = 'black-1080p.divorce.s01e01.Der.Scheidungswunsch.mkv'; i = $false; e = $true
-       w = 'the stub Jellyfin keeps: a group prefix (Divorce S01)' },
+       w = 'the stub Jellyfin keeps: a group prefix (Divorce S01)'
+    },
     @{ n = 'Futurama'; l = 'Futurama.1999.S08E11.German.DL.EAC3.1080p.DSNP.WEB.H264-ZeroTwo.mkv'; i = $false; e = $true
-       w = 'the series name, cut at the year' },
+       w = 'the series name, cut at the year'
+    },
     @{ n = 'Archer.S03E11'; l = 'Archer.S03E11.German.DD+20.DL.1080p.NetflixHD.x264-4SF.mkv'; i = $false; e = $true
-       w = 'one dot - half A needs two' },
+       w = 'one dot - half A needs two'
+    },
     @{ n = 'rwp-detectorists.s02e07'; l = 'rwp-detectorists.s02e07.720p.mkv'; i = $false; e = $true
-       w = 'one hyphen - half A needs two' },
+       w = 'one hyphen - half A needs two'
+    },
     @{ n = 'Futurama'; l = 'Futurama.1999.S08E11.German.DL.EAC3.1080p.DSNP.WEB.H264-ZeroTwo.mkv'; i = $true; e = $false
-       w = 'the same, identified - the gate' },
+       w = 'the same, identified - the gate'
+    },
     @{ n = 'A Quiet Place'; l = 'A Quiet Place (2018).mkv'; i = $true; e = $false
-       w = 'a well named film - why the gate exists' },
+       w = 'a well named film - why the gate exists'
+    },
     @{ n = 'A Quiet Place'; l = 'A Quiet Place (2018).mkv'; i = $false; e = $true
-       w = 'the same unidentified - cut at the space' },
+       w = 'the same unidentified - cut at the space'
+    },
     @{ n = 'Time'; l = 'Timeless.S01E01.German.1080p.mkv'; i = $false; e = $false
-       w = 'goes on with a letter - no cut there' },
+       w = 'goes on with a letter - no cut there'
+    },
     @{ n = 'Pilot'; l = "Pilot's.Revenge.mkv"; i = $false; e = $false
-       w = 'an apostrophe is not one of the cuts' },
+       w = 'an apostrophe is not one of the cuts'
+    },
     @{ n = 'Pilot'; l = 'Pilot[1080p].mkv'; i = $false; e = $true
-       w = 'a bracket is' },
+       w = 'a bracket is'
+    },
     @{ n = 'Ohio'; l = 'tvr-divorce-s02e04.Ohio-1080p.mkv'; i = $false; e = $false
-       w = 'a title from the MIDDLE of the name is not this half' },
+       w = 'a title from the MIDDLE of the name is not this half'
+    },
     @{ n = 'futurama'; l = 'FUTURAMA.1999.S08E11.mkv'; i = $false; e = $true
-       w = 'case-blind, like half B' },
+       w = 'case-blind, like half B'
+    },
     @{ n = 'Mein Film'; l = 'Mein Film.mkv'; i = $false; e = $true
-       w = 'half B as before: the leaf without its extension' },
+       w = 'half B as before: the leaf without its extension'
+    },
     @{ n = 'Mein Film.mkv.x'; l = 'Mein Film.mkv'; i = $false; e = $false
-       w = 'longer than the leaf' })
+       w = 'longer than the leaf'
+    })
 
 $predicates = {
     param($dll, $flags, $clears, $named)
@@ -232,13 +258,16 @@ foreach ($e in $ps2.Streams.Error) { "  ERROR: $e" }
 $ps2.Dispose(); $rs2.Close()
 
 $vectorCount = $flagVectors.Count + $clearVectors.Count + $namedVectors.Count
-if ($verdicts.Count -ne $vectorCount) {
+if ($verdicts.Count -ne $vectorCount)
+{
     '  !! the predicates returned {0} answers for {1} vectors' -f $verdicts.Count, $vectorCount
 }
-else {
+else
+{
     $bad = 0
     '  reads as a file name:'
-    foreach ($i in 0..($flagVectors.Count - 1)) {
+    foreach ($i in 0..($flagVectors.Count - 1))
+    {
         $ok = $verdicts[$i] -eq $flagVectors[$i].e
         if (-not $ok) { $bad++ }
         '    {0,-46} want {1,-6} got {2,-6} {3}{4}' -f $flagVectors[$i].n, $flagVectors[$i].e, $verdicts[$i], $flagVectors[$i].w,
@@ -246,7 +275,8 @@ else {
     }
 
     '  cleared again:'
-    foreach ($i in 0..($clearVectors.Count - 1)) {
+    foreach ($i in 0..($clearVectors.Count - 1))
+    {
         $got = $verdicts[$flagVectors.Count + $i]
         $ok = $got -eq $clearVectors[$i].e
         if (-not $ok) { $bad++ }
@@ -255,7 +285,8 @@ else {
     }
 
     '  named after its file (unidentified only):'
-    foreach ($i in 0..($namedVectors.Count - 1)) {
+    foreach ($i in 0..($namedVectors.Count - 1))
+    {
         $got = $verdicts[$flagVectors.Count + $clearVectors.Count + $i]
         $v = $namedVectors[$i]
         $ok = $got -eq $v.e

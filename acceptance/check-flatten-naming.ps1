@@ -91,7 +91,8 @@ $cases = @(
     }
 )
 
-function PlannedVideo($releasePath) {
+function PlannedVideo($releasePath)
+{
     $out = & $script -Path $releasePath 2>&1 | Out-String
     $m = [regex]::Match($out, '(?m)^\s*video\s+(.+?)\s*$')
     if (-not $m.Success) { return '<no video line>  ::  ' + ($out -replace '\s+', ' ').Trim() }
@@ -99,10 +100,13 @@ function PlannedVideo($releasePath) {
 }
 
 $fail = 0
-try {
-    foreach ($case in $cases) {
+try
+{
+    foreach ($case in $cases)
+    {
         $releasePath = Join-Path $stage $case.Release
-        foreach ($folder in $case.Folders.Keys) {
+        foreach ($folder in $case.Folders.Keys)
+        {
             $dir = Join-Path $releasePath $folder
             $null = New-Item -ItemType Directory -Path $dir -Force
             $null = New-Item -ItemType File -Path (Join-Path $dir $case.Folders[$folder])
@@ -122,7 +126,8 @@ try {
     '  {0,-34}: {1}' -f 'and it can go red', $(if ($got -ne $brokenExpect) { 'OK  the old, cut-in-half name is not what comes out' } else { '!! the defect is back' })
     if ($got -eq $brokenExpect) { $fail++ }
 }
-finally {
+finally
+{
     # In the finally, because a throw above would otherwise leave made-up releases lying in
     # tmp\ that look like real ones to the next person who opens it.
     if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }

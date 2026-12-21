@@ -40,15 +40,18 @@ $sb = {
     Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
     Add-Type -Path $dll
 
-    function Pump($w) {
+    function Pump($w)
+    {
         $f = [System.Windows.Threading.DispatcherFrame]::new()
         $null = $w.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::ContextIdle, [action]{ $f.Continue = $false })
         [System.Windows.Threading.Dispatcher]::PushFrame($f)
     }
-    function Descend($node, [string]$type) {
+    function Descend($node, [string]$type)
+    {
         $found = [System.Collections.Generic.List[object]]::new()
         $q = [System.Collections.Generic.Queue[object]]::new(); $q.Enqueue($node)
-        while ($q.Count -gt 0) {
+        while ($q.Count -gt 0)
+        {
             $n = $q.Dequeue()
             if ($n.GetType().Name -eq $type) { $found.Add($n) }
             for ($i = 0; $i -lt [System.Windows.Media.VisualTreeHelper]::GetChildrenCount($n); $i++) { $q.Enqueue([System.Windows.Media.VisualTreeHelper]::GetChild($n, $i)) }
@@ -68,7 +71,8 @@ $sb = {
     $endStyle = $main.FindResource('Text_Ellipsis')
 
     # A box of a given width at x = 60 in a white window, so ink outside it can be seen.
-    function Render([object]$style, [string]$text, [double]$boxWidth) {
+    function Render([object]$style, [string]$text, [double]$boxWidth)
+    {
         $tb = [System.Windows.Controls.TextBlock]::new()
         $tb.Style = $style
         $tb.FontSize = 12
@@ -98,12 +102,15 @@ $sb = {
         $px = [byte[]]::new($stride * $rtb.PixelHeight)
         $rtb.CopyPixels($px, $stride, 0)
         $minX = -1; $maxX = -1
-        for ($x = 0; $x -lt $rtb.PixelWidth; $x++) {
-            for ($y = 0; $y -lt $rtb.PixelHeight; $y++) {
+        for ($x = 0; $x -lt $rtb.PixelWidth; $x++)
+        {
+            for ($y = 0; $y -lt $rtb.PixelHeight; $y++)
+            {
                 $o = $y * $stride + $x * 4
                 # Alpha first: an unpainted pixel is transparent BLACK and would pass as ink.
                 if ($px[$o + 3] -lt 200) { continue }
-                if ($px[$o] -lt 160 -and $px[$o + 1] -lt 160 -and $px[$o + 2] -lt 160) {
+                if ($px[$o] -lt 160 -and $px[$o + 1] -lt 160 -and $px[$o + 2] -lt 160)
+                {
                     if ($minX -lt 0) { $minX = $x }
                     $maxX = $x
                     break
@@ -130,7 +137,8 @@ $sb = {
     $out.MonoTextLeft = $rm.TextLeft; $out.MonoTextRight = $rm.TextRight
 
     # How far the last ink moves relative to the right edge over 21 widths.
-    function Travel([object]$style) {
+    function Travel([object]$style)
+    {
         $gaps = @()
         for ($b = 380.0; $b -le 420.0; $b += 2.0) { $r = Render $style $long $b; $gaps += ($b - 1 - $r.Last) }
         return ($gaps | Measure-Object -Maximum).Maximum - ($gaps | Measure-Object -Minimum).Minimum
@@ -165,7 +173,8 @@ $sb = {
     $cells = @(Descend $grid 'DataGridCell' | Where-Object { $_.Column -eq $pathColumn[0] -and $_.IsVisible })
     $out.GridCells = $cells.Count
     $aligned = 0; $overflowing = 0; $clipped = 0; $maskedCut = 0; $maskedWhole = 0; $fadeCell = $null
-    foreach ($c in $cells) {
+    foreach ($c in $cells)
+    {
         $tb = @(Descend $c 'TextBlock')[0]
         $left = $tb.TransformToAncestor($c).Transform([System.Windows.Point]::new(0, 0)).X
         $right = $tb.TransformToAncestor($c).Transform([System.Windows.Point]::new($tb.ActualWidth, 0)).X
@@ -174,7 +183,8 @@ $sb = {
         $frame = [System.Windows.Media.VisualTreeHelper]::GetParent($tb)
         $masked = $frame -is [System.Windows.Controls.Border] -and $null -ne $frame.OpacityMask
         if ([math]::Abs($right - $inner) -le 2) { $aligned++ }
-        if ($left -lt 0) {
+        if ($left -lt 0)
+        {
             $overflowing++
             if ($masked) { $maskedCut++ }
             if ($null -eq $fadeCell) { $fadeCell = $frame }
@@ -195,7 +205,8 @@ $sb = {
     # (30 % black on white is about 178), of the text further in dark. A mask that is set but
     # never drawn would pass the check above and fail this one.
     $out.EdgeDarkest = -1; $out.BodyDarkest = -1; $out.Sampled = 'no cut cell'
-    if ($null -ne $fadeCell) {
+    if ($null -ne $fadeCell)
+    {
         # Render() carries the grid's own offset in its parent into the bitmap (the blank strip at
         # the top of the image), so bitmap coordinates are grid coordinates plus that offset - the
         # first version sampled 65 px too high, in the header, and found nothing.
@@ -209,12 +220,18 @@ $sb = {
         # every pixel under alpha 200 - as the standalone renders above can, on a white window -
         # and found no ink at all, "255 at the edge, 255 further in". Premultiplied, over white
         # the shown value is colour + (255 - alpha).
-        function Darkest([int]$from, [int]$to) {
+        function Darkest([int]$from, [int]$to)
+        {
             $d = 255
-            for ($x = $from; $x -le $to; $x++) { for ($y = $y0; $y -le $y1; $y++) {
-                $i = $y * $stride + $x * 4
-                $v = [Math]::Min([Math]::Min($px[$i], $px[$i + 1]), $px[$i + 2]) + (255 - $px[$i + 3])
-                if ($v -lt $d) { $d = $v } } }
+            for ($x = $from; $x -le $to; $x++)
+            {
+                for ($y = $y0; $y -le $y1; $y++)
+                {
+                    $i = $y * $stride + $x * 4
+                    $v = [Math]::Min([Math]::Min($px[$i], $px[$i + 1]), $px[$i + 2]) + (255 - $px[$i + 3])
+                    if ($v -lt $d) { $d = $v }
+                }
+            }
             return $d
         }
         $out.EdgeDarkest = Darkest $x0 ($x0 + 3)
@@ -239,7 +256,8 @@ $ps.Dispose(); $rs.Close()
 if ($null -eq $r) { '  FAILED  the probe returned nothing'; exit 1 }
 
 $fail = 0
-function Check([string]$what, [bool]$ok, [string]$saw) {
+function Check([string]$what, [bool]$ok, [string]$saw)
+{
     if ($ok) { '  ok      {0}' -f $what }
     else { '  FAILED  {0} - saw: {1}' -f $what, $saw; $script:fail++ }
 }

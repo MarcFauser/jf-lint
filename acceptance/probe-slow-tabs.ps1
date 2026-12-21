@@ -43,23 +43,27 @@ $sb = {
 
     $flags = [System.Reflection.BindingFlags]'Public,NonPublic,Instance'
 
-    function Pump($w) {
+    function Pump($w)
+    {
         $f = [System.Windows.Threading.DispatcherFrame]::new()
         $null = $w.Dispatcher.BeginInvoke(
             [System.Windows.Threading.DispatcherPriority]::Background, [action]{ $f.Continue = $false })
         [System.Windows.Threading.Dispatcher]::PushFrame($f)
     }
-    function Field($o, $name) {
+    function Field($o, $name)
+    {
         $f = $o.GetType().GetField($name, [System.Reflection.BindingFlags]'Public,NonPublic,Instance')
         if (-not $f) { throw ("no field '" + $name + "' on " + $o.GetType().FullName) }
         $f.GetValue($o)
     }
-    function Prop($o, $name) {
+    function Prop($o, $name)
+    {
         $p = $o.GetType().GetProperty($name, [System.Reflection.BindingFlags]'Public,NonPublic,Instance')
         if (-not $p) { throw ("no property '" + $name + "' on " + $o.GetType().FullName) }
         $p.GetValue($o)
     }
-    function Call($o, $name, $argList) {
+    function Call($o, $name, $argList)
+    {
         $m = $o.GetType().GetMethod($name, [System.Reflection.BindingFlags]'Public,NonPublic,Instance')
         if (-not $m) { throw ("no method '" + $name + "' on " + $o.GetType().FullName) }
         $m.Invoke($o, $argList)
@@ -68,7 +72,8 @@ $sb = {
     # The message a reset tab shows. Found by walking the page's TextBlock fields, because a
     # captured primary-constructor parameter lands in a compiler-named field and "message" is
     # not always there under its own name.
-    function MessageShown($page, [string]$wanted) {
+    function MessageShown($page, [string]$wanted)
+    {
         $hit = $page.GetType().GetFields([System.Reflection.BindingFlags]'NonPublic,Instance') |
             Where-Object { $_.FieldType -eq [System.Windows.Controls.TextBlock] } |
             ForEach-Object { $_.GetValue($page) } |
@@ -107,7 +112,8 @@ $sb = {
     $out.LoadSlowEnabledAtStart = [bool]((Field $window '_buttons')['LoadSlow'].IsEnabled)
 
     # --- 2. as if the button had been pressed and every check had come back --------------
-    function FakeRows([string]$series) {
+    function FakeRows([string]$series)
+    {
         $list = [System.Collections.Generic.List[JfLint.IScanRow]]::new()
         $r = [JfLint.Row]::new()
         $r.Series = $series; $r.Group = 'probe'; $r.Rank = 0

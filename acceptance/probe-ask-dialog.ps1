@@ -30,7 +30,8 @@ $sb = {
     Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
     Add-Type -Path $dll
 
-    function Pump($w) {
+    function Pump($w)
+    {
         $frame = [System.Windows.Threading.DispatcherFrame]::new()
         $null = $w.Dispatcher.BeginInvoke(
             [System.Windows.Threading.DispatcherPriority]::Background,
@@ -39,7 +40,8 @@ $sb = {
     }
 
     # Screen size of an element, i.e. AFTER every transform above it.
-    function ScreenSize($el) {
+    function ScreenSize($el)
+    {
         $a = $el.PointToScreen([System.Windows.Point]::new(0, 0))
         $b = $el.PointToScreen([System.Windows.Point]::new($el.ActualWidth, $el.ActualHeight))
         [pscustomobject]@{ W = [math]::Round($b.X - $a.X, 1); H = [math]::Round($b.Y - $a.Y, 1) }
@@ -99,7 +101,8 @@ $sb = {
     $zoom = $window.FindName('Zoom')
     $sizes = @()
     $script:ringOffsets = @()
-    foreach ($factor in 1.0, 1.4) {
+    foreach ($factor in 1.0, 1.4)
+    {
         $zoom.ScaleX = $factor; $zoom.ScaleY = $factor
         Pump $window
 
@@ -111,7 +114,8 @@ $sb = {
             # OwnedWindows, not Application.Current.Windows: there is no Application in a
             # bare runspace, and Current is null.
             $dlg = @($window.OwnedWindows | Where-Object { $_.Title -eq 'probe' })[0]
-            if ($dlg) {
+            if ($dlg)
+            {
                 $script:tick++
                 $dlg.UpdateLayout()
                 $script:seen = ScreenSize $dlg.Content
@@ -125,7 +129,8 @@ $sb = {
                 # blocks the dispatcher, so the animation clock cannot advance either and the
                 # first attempt reported a ring standing still that was turning perfectly
                 # well. A measurement that stops the thing it measures proves nothing.
-                if ($factor -eq 1.0) {
+                if ($factor -eq 1.0)
+                {
                     $btn = [System.Windows.Input.FocusManager]::GetFocusedElement($dlg)
                     $script:ringOn = "$($btn.Content)"
                     $ring = $btn.Template.FindName('Ants', $btn)
@@ -138,7 +143,8 @@ $sb = {
 
                 # And a picture of it, once, so the buttons can be LOOKED at rather than
                 # asserted about - a style that resolved to null still measures fine.
-                if ($factor -eq 1.0) {
+                if ($factor -eq 1.0)
+                {
                     # DesiredSize, not ActualSize: a window with SizeToContent has not always
                     # finished growing when this fires, and the first picture had the buttons
                     # cut off at the bottom - which looks exactly like a button that is not
@@ -191,7 +197,8 @@ $sb = {
         $list = @($content.Children | Where-Object { $_ -is [System.Windows.Controls.ListBox] })[0]
         $bar = @($content.Children | Where-Object {
             $_ -is [System.Windows.Controls.StackPanel] -and $_.Orientation -eq 'Horizontal' })[0]
-        if ($script:askPhase -eq 0) {
+        if ($script:askPhase -eq 0)
+        {
             $script:askBefore = $list.ActualHeight
             $dlg.SizeToContent = [System.Windows.SizeToContent]::Manual
             $dlg.Height = $dlg.ActualHeight + 300
@@ -224,7 +231,8 @@ $sb = {
     $none = [System.Collections.Generic.List[JfLint.Victim]]::new()
     $removalSizes = @()
     $grow = @()
-    foreach ($factor in 1.0, 1.4) {
+    foreach ($factor in 1.0, 1.4)
+    {
         $zoom.ScaleX = $factor; $zoom.ScaleY = $factor
         Pump $window
         $dlg = [JfLint.Ui.Removal]::BuildConfirm($window, $session.Lang, $victims, $none, $zoom)
@@ -328,7 +336,8 @@ $agDetail = 'list {0} -> {1} (wanted +300), gap below the buttons {2}' -f $ag.Li
 '  ... and Enter presses           : {0}' -f $(if ($r.RemovalDefaultIsCancel -like '*Cancel*') { 'OK  ' + $r.RemovalDefaultIsCancel } else { '!! ' + $r.RemovalDefaultIsCancel })
 # 300 screen pixels taller is 300 / zoom layout units, since the content carries the zoom. The list
 # has to take nearly all of it, and the buttons have to stay at the bottom edge.
-foreach ($g in @($r.RemovalGrow)) {
+foreach ($g in @($r.RemovalGrow))
+{
     $want = 300 / $g.Factor
     $ok = ($g.ListAfter - $g.ListBefore) -ge 0.9 * $want -and $g.GapBelow -le 1
     $detail = 'list {0} -> {1} (wanted +{2:N0}), gap below the buttons {3}' -f $g.ListBefore, $g.ListAfter, $want, $g.GapBelow

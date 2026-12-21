@@ -37,12 +37,14 @@ $root = Split-Path $PSScriptRoot -Parent
 $src = Join-Path $root 'JfLint'
 
 $fail = 0
-function Check([string]$was, [bool]$ok, [string]$gesehen) {
+function Check([string]$was, [bool]$ok, [string]$gesehen)
+{
     if ($ok) { '  ok      {0}' -f $was } else { '  FAILED  {0} - saw: {1}' -f $was, $gesehen; $script:fail++ }
 }
 
 # --- der Pruefling: EINE Funktion, die synthetische wie echte Abfragen beurteilt -----------
-function Test-Query([string]$span) {
+function Test-Query([string]$span)
+{
     $hatBenutzer = $span.Contains('userId')
     $hatSchalter = $span.Contains('NoBoxSetCollapse') -or $span.Contains('collapseBoxSetItems')
     $rekursiv = $span.Contains('Recursive=true')
@@ -55,7 +57,8 @@ function Test-Query([string]$span) {
     else { 'untyped' }
 
     $nenntFilm = $false
-    if ($form -eq 'typed') {
+    if ($form -eq 'typed')
+    {
         $t = [regex]::Match($span, 'IncludeItemTypes=([A-Za-z,]+)').Groups[1].Value
         $nenntFilm = ($t -split ',') -contains 'Movie'
     }
@@ -85,7 +88,8 @@ $vektoren = @(
     @{ n = 'ParentId flat (measured equal)'; q = 'client.GetJson<R>("/Items?ParentId=" + id + "&Fields=Path").Items;'; r = $false }
     @{ n = 'ParentId RECURSIVE, bare'; q = 'client.GetJson<R>("/Items?ParentId=" + id + "&Recursive=true&Fields=Path").Items;'; r = $true }
 )
-foreach ($v in $vektoren) {
+foreach ($v in $vektoren)
+{
     $u = Test-Query $v.q
     Check ('vector: ' + $v.n) ($u.Riskant -eq $v.r) ('Riskant={0}, erwartet {1}, Form={2}' -f $u.Riskant, $v.r, $u.Form)
 }
@@ -103,7 +107,8 @@ $dynDateien = @(Get-ChildItem -LiteralPath $src -Recurse -Filter *.cs |
 '  {0} Datei(en) mit dynamischem Typ: {1}' -f $dynDateien.Count, (@($dynDateien | ForEach-Object { $_.Name }) -join ', ')
 Check 'dynamic-type sites were located at all' ($dynDateien.Count -gt 0) '0 - the exemption below checks nothing'
 
-foreach ($d in $dynDateien) {
+foreach ($d in $dynDateien)
+{
     $t = [System.IO.File]::ReadAllText($d.FullName)
     $rufe = @([regex]::Matches($t, '\b\w+\(client,\s*"([A-Za-z,]+)"\s*(,([^)]*))?\)'))
     $liste = @($rufe | ForEach-Object { '{0}({1})' -f $_.Groups[1].Value, ($_.Groups[3].Value.Trim()) })
@@ -113,7 +118,8 @@ foreach ($d in $dynDateien) {
     # und niemand hat sie geprueft.
     Check ('call sites found in ' + $d.Name) ($rufe.Count -gt 0) '0 - cannot judge this exemption'
 
-    foreach ($r in $rufe) {
+    foreach ($r in $rufe)
+    {
         $typen = @($r.Groups[1].Value -split ',')
         if ($typen -notcontains 'Movie') { continue }
         $rest = $r.Groups[3].Value
@@ -127,13 +133,15 @@ foreach ($d in $dynDateien) {
 '--- 3) Der echte Bestand'
 $dateien = @(Get-ChildItem -LiteralPath $src -Recurse -Filter *.cs)
 $funde = @()
-foreach ($f in $dateien) {
+foreach ($f in $dateien)
+{
     # Doc-Kommentare raus: dort stehen Abfragen als PROSA und wuerden mitgezaehlt.
     $zeilen = @([System.IO.File]::ReadAllLines($f.FullName) |
             ForEach-Object { if ($_.TrimStart().StartsWith('///')) { '' } else { $_ } })
     $t = $zeilen -join "`n"
 
-    foreach ($m in [regex]::Matches($t, '"/Items\?')) {
+    foreach ($m in [regex]::Matches($t, '"/Items\?'))
+    {
         $ende = $t.IndexOf(';', $m.Index)
         if ($ende -lt 0) { $ende = [Math]::Min($t.Length, $m.Index + 500) }
         $span = $t.Substring($m.Index, $ende - $m.Index)
@@ -148,7 +156,8 @@ foreach ($f in $dateien) {
 }
 
 '  {0} /Items-Abfragen in {1} Quelldateien' -f $funde.Count, $dateien.Count
-foreach ($g in ($funde | Group-Object { $_.Urteil.Form } | Sort-Object Name)) {
+foreach ($g in ($funde | Group-Object { $_.Urteil.Form } | Sort-Object Name))
+{
     '      {0,-12} {1,3}' -f $g.Name, $g.Count
 }
 
@@ -159,7 +168,8 @@ Check 'the source itself has a query carrying the flag' (@($funde | Where-Object
 Check 'the source itself has a query carrying a user' (@($funde | Where-Object { $_.Urteil.Benutzer }).Count -gt 0) 'none does - the scan cannot see a user'
 Check 'no user-less movie query is missing the flag' ($riskant.Count -eq 0) ("{0} query/queries" -f $riskant.Count)
 
-foreach ($x in $riskant) {
+foreach ($x in $riskant)
+{
     ''
     '      {0}:{1}   Form={2}' -f $x.Datei, $x.Zeile, $x.Urteil.Form
     '      {0}' -f $x.Flach

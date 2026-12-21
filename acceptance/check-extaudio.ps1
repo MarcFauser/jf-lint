@@ -36,22 +36,26 @@ $sb = {
     Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
     Add-Type -Path $dll
 
-    if ($mode -eq 'tree') {
+    if ($mode -eq 'tree')
+    {
         $lang = [JfLint.Lang]::Load('en')
         $inspect = [JfLint.Scans.ExternalAudioScan].GetMethod('InspectRoot', [System.Reflection.BindingFlags]'NonPublic,Static')
-        foreach ($r in $inspect.Invoke($null, @($probeDir, $lang))) {
+        foreach ($r in $inspect.Invoke($null, @($probeDir, $lang)))
+        {
             [pscustomobject]@{ Rank = $r.Rank; Finding = $r.Finding; Rel = $r.JellyfinFolder.Substring($probeDir.Length + 1) }
         }
         return
     }
 
     $s = [JfLint.Session]::Open('en')
-    foreach ($r in @($s.Run('extaudio', [JfLint.ScanState]::new(), [JfLint.ScanOptions]::new()))) {
+    foreach ($r in @($s.Run('extaudio', [JfLint.ScanState]::new(), [JfLint.ScanOptions]::new())))
+    {
         [pscustomobject]@{ Rank = $r.Rank; Placeholder = $r.IsPlaceholder; Group = $r.Group; Finding = $r.Finding; Path = $r.JellyfinFolder }
     }
 }
 
-function Invoke-Sta($mode) {
+function Invoke-Sta($mode)
+{
     $rs = [runspacefactory]::CreateRunspace()
     $rs.ApartmentState = 'STA'; $rs.ThreadOptions = 'ReuseThread'; $rs.Open()
     $ps = [powershell]::Create(); $ps.Runspace = $rs
@@ -70,7 +74,8 @@ $made = [System.Collections.Generic.List[string]]::new()
 function New-ProbeDir([string]$rel) { $p = Join-Path $probeDir $rel; $null = New-Item -ItemType Directory -Force -Path $p; $made.Add($p) }
 function New-ProbeFile([string]$rel, [string]$text = '') { $p = Join-Path $probeDir $rel; [System.IO.File]::WriteAllText($p, $text); $made.Add($p) }
 $null = New-Item -ItemType Directory -Force -Path $probeDir
-try {
+try
+{
     New-ProbeDir 'subfolder'; New-ProbeFile 'subfolder\Film.mkv'; New-ProbeDir 'subfolder\Tonspur'; New-ProbeFile 'subfolder\Tonspur\track.dts'; New-ProbeFile 'subfolder\Tonspur\track.txt'
     New-ProbeDir 'theme'; New-ProbeFile 'theme\Film.mkv'; New-ProbeDir 'theme\theme-music'; New-ProbeFile 'theme\theme-music\theme.opus'
     New-ProbeDir 'themecaps'; New-ProbeFile 'themecaps\Film.mkv'; New-ProbeDir 'themecaps\THEME-MUSIC'; New-ProbeFile 'themecaps\THEME-MUSIC\song.mp3'
@@ -94,9 +99,12 @@ try {
     foreach ($g in $got) { '  {0}{1}' -f $g, $(if ($g -cin $expect) { '' } else { '   !! not expected' }) }
     foreach ($m in $missing) { '  !! missing: {0}' -f $m }
     if ($missing.Count -gt 0 -or $extra.Count -gt 0) { $fail++ } else { '  {0} rows as expected, nothing else  OK' -f $got.Count }
-} finally {
+}
+finally
+{
     # Deepest first, files before their folder; nothing recursive.
-    foreach ($p in @($made | Sort-Object { $_.Length } -Descending)) {
+    foreach ($p in @($made | Sort-Object { $_.Length } -Descending))
+    {
         if (Test-Path -LiteralPath $p -PathType Leaf) { [System.IO.File]::Delete($p) }
         elseif (Test-Path -LiteralPath $p -PathType Container) { [System.IO.Directory]::Delete($p, $false) }
     }
@@ -107,14 +115,16 @@ try {
 
 # ------------------------------------------------------------------ 2. the walk, live
 if ($SkipLive) { '--- 2. live walk skipped (-SkipLive) ---' }
-else {
+else
+{
     '--- 2. the walk over every library root, live ---'
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
     $live = @(Invoke-Sta 'live')
     $watch.Stop()
     $real = @($live | Where-Object { -not $_.Placeholder })
     '  {0} row(s) in {1:F0} s' -f $real.Count, $watch.Elapsed.TotalSeconds
-    foreach ($grp in @($live | Group-Object Rank | Sort-Object Name)) {
+    foreach ($grp in @($live | Group-Object Rank | Sort-Object Name))
+    {
         '  {0}' -f $grp.Group[0].Group
         foreach ($r in @($grp.Group | Where-Object { -not $_.Placeholder })) { '    {0}  <- {1}' -f $r.Finding, $r.Path }
     }

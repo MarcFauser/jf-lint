@@ -41,7 +41,8 @@ $sb = {
     $grid = [System.Windows.Controls.DataGrid]::new()
     $grid.AutoGenerateColumns = $false
     $grid.ItemsSource = $rows
-    foreach ($c in @(@{H='Series'; W=300}, @{H='Finding'; W=330}, @{H='Path'; W=500})) {
+    foreach ($c in @(@{H='Series'; W=300}, @{H='Finding'; W=330}, @{H='Path'; W=500}))
+    {
         $col = [System.Windows.Controls.DataGridTextColumn]::new()
         $col.Header = $c.H
         $col.Width = [System.Windows.Controls.DataGridLength]::new($c.W)
@@ -49,7 +50,8 @@ $sb = {
         $grid.Columns.Add($col)
     }
 
-    if ($suppress) {
+    if ($suppress)
+    {
         $style = [System.Windows.Style]::new([System.Windows.Controls.DataGridCell])
         $handler = [System.Windows.RequestBringIntoViewEventHandler]{ param($s, $e) $e.Handled = $true }
         $style.Setters.Add([System.Windows.EventSetter]::new(
@@ -69,29 +71,36 @@ $sb = {
         [action]{ $frame.Continue = $false })
     [System.Windows.Threading.Dispatcher]::PushFrame($frame)
 
-    function Viewer($d) {
+    function Viewer($d)
+    {
         $q = [System.Collections.Generic.Queue[object]]::new(); $q.Enqueue($d)
-        while ($q.Count -gt 0) {
+        while ($q.Count -gt 0)
+        {
             $n = $q.Dequeue()
             if ($n -is [System.Windows.Controls.ScrollViewer]) { return $n }
-            for ($i = 0; $i -lt [System.Windows.Media.VisualTreeHelper]::GetChildrenCount($n); $i++) {
+            for ($i = 0; $i -lt [System.Windows.Media.VisualTreeHelper]::GetChildrenCount($n); $i++)
+            {
                 $q.Enqueue([System.Windows.Media.VisualTreeHelper]::GetChild($n, $i))
             }
         }
         return $null
     }
-    function CellOf($row, $index) {
+    function CellOf($row, $index)
+    {
         $p = [System.Windows.Media.VisualTreeHelper]::GetChild($row, 0)
         $q = [System.Collections.Generic.Queue[object]]::new(); $q.Enqueue($p)
         $seen = 0
-        while ($q.Count -gt 0) {
+        while ($q.Count -gt 0)
+        {
             $n = $q.Dequeue()
-            if ($n -is [System.Windows.Controls.DataGridCell]) {
+            if ($n -is [System.Windows.Controls.DataGridCell])
+            {
                 if ($seen -eq $index) { return $n }
                 $seen++
                 continue
             }
-            for ($i = 0; $i -lt [System.Windows.Media.VisualTreeHelper]::GetChildrenCount($n); $i++) {
+            for ($i = 0; $i -lt [System.Windows.Media.VisualTreeHelper]::GetChildrenCount($n); $i++)
+            {
                 $q.Enqueue([System.Windows.Media.VisualTreeHelper]::GetChild($n, $i))
             }
         }
@@ -116,7 +125,8 @@ $sb = {
     }
 }
 
-function Run($suppress) {
+function Run($suppress)
+{
     $rs = [runspacefactory]::CreateRunspace()
     $rs.ApartmentState = 'STA'; $rs.ThreadOptions = 'ReuseThread'; $rs.Open()
     $ps = [powershell]::Create(); $ps.Runspace = $rs

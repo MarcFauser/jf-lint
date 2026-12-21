@@ -26,7 +26,8 @@ $dll = Join-Path $root 'JfLint\bin\Debug\net11.0-windows\jf-lint.dll'
 . (Join-Path $PSScriptRoot 'assert-fresh-build.ps1')
 Assert-FreshBuild $dll
 
-function Invoke-Sta([scriptblock]$Block, [object[]]$Arguments) {
+function Invoke-Sta([scriptblock]$Block, [object[]]$Arguments)
+{
     $rs = [runspacefactory]::CreateRunspace()
     $rs.ApartmentState = 'STA'; $rs.ThreadOptions = 'ReuseThread'; $rs.Open()
     $ps = [powershell]::Create(); $ps.Runspace = $rs
@@ -39,7 +40,8 @@ function Invoke-Sta([scriptblock]$Block, [object[]]$Arguments) {
 }
 
 $failed = 0
-function Report([string]$Label, [bool]$Ok, [string]$Detail = '') {
+function Report([string]$Label, [bool]$Ok, [string]$Detail = '')
+{
     if (-not $Ok) { $script:failed++ }
     '  {0,-44} {1}' -f $Label, $(if ($Ok) { 'OK' } else { '!! ' + $Detail })
 }
@@ -83,7 +85,8 @@ $ancestorProbe = {
         @{ Roots = @('/x', '/y'); Want = $null }              # only "/" in common - the route refuses a bare root
         @{ Roots = @(); Want = $null }
     )
-    foreach ($c in $cases) {
+    foreach ($c in $cases)
+    {
         $list = [System.Collections.Generic.List[string]]::new()
         foreach ($r in $c.Roots) { $list.Add($r) }
         [pscustomobject]@{ Roots = ($c.Roots -join ','); Want = $c.Want; Got = $m.Invoke($null, @(, $list)) }
@@ -215,11 +218,13 @@ $own = @(Invoke-Sta $liveProbe @($dll, 3))[-1]
 Report 'the route reports no fallback' ($route.Fallbacks -eq 0) 'the plugin did not answer'
 Report 'stage 3 reports one' ($own.Fallbacks -gt 0) 'then the measurement did not measure stage 3'
 
-if (@($route.Rows).Count -eq 0 -and @($own.Rows).Count -eq 0) {
+if (@($route.Rows).Count -eq 0 -and @($own.Rows).Count -eq 0)
+{
     '  the same series both ways                    not compared - both stages are empty, which is'
     '                                               the state this tab works towards, not a result'
 }
-else {
+else
+{
     function Ident($line) { $p = @($line -split '\|'); return '{0}|{1}' -f $p[0], $p[1] }
     $a = @(@($route.Rows) | ForEach-Object { Ident $_ })
     $b = @(@($own.Rows) | ForEach-Object { Ident $_ })

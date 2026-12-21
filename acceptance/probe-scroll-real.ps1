@@ -31,19 +31,23 @@ $sb = {
     Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
     Add-Type -Path $dll
 
-    function Pump($w) {
+    function Pump($w)
+    {
         $f = [System.Windows.Threading.DispatcherFrame]::new()
         $null = $w.Dispatcher.BeginInvoke(
             [System.Windows.Threading.DispatcherPriority]::Background, [action]{ $f.Continue = $false })
         [System.Windows.Threading.Dispatcher]::PushFrame($f)
     }
-    function Descend($node, $type) {
+    function Descend($node, $type)
+    {
         $found = @()
         $q = [System.Collections.Generic.Queue[object]]::new(); $q.Enqueue($node)
-        while ($q.Count -gt 0) {
+        while ($q.Count -gt 0)
+        {
             $n = $q.Dequeue()
             if ($n.GetType().Name -eq $type) { $found += $n }
-            for ($i = 0; $i -lt [System.Windows.Media.VisualTreeHelper]::GetChildrenCount($n); $i++) {
+            for ($i = 0; $i -lt [System.Windows.Media.VisualTreeHelper]::GetChildrenCount($n); $i++)
+            {
                 $q.Enqueue([System.Windows.Media.VisualTreeHelper]::GetChild($n, $i))
             }
         }
@@ -71,8 +75,10 @@ $sb = {
 
     # Column bindings, so the synthetic rows carry the property names this grid really binds.
     $props = @()
-    foreach ($c in $grid.Columns) {
-        if ($c.PSObject.Properties['Binding'] -and $c.Binding -and $c.Binding.Path) {
+    foreach ($c in $grid.Columns)
+    {
+        if ($c.PSObject.Properties['Binding'] -and $c.Binding -and $c.Binding.Path)
+        {
             $p = $c.Binding.Path.Path
             if ($p -and $props -notcontains $p) { $props += $p }
         }
@@ -103,7 +109,8 @@ $sb = {
     $sw.Stop()
 
     $realized = 0
-    for ($i = 0; $i -lt $grid.Items.Count; $i++) {
+    for ($i = 0; $i -lt $grid.Items.Count; $i++)
+    {
         if ($null -ne $grid.ItemContainerGenerator.ContainerFromIndex($i)) { $realized++ }
     }
 

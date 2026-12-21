@@ -40,7 +40,8 @@ $sb = {
     Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
     Add-Type -Path $dll
 
-    function Pump($w) {
+    function Pump($w)
+    {
         $frame = [System.Windows.Threading.DispatcherFrame]::new()
         $null = $w.Dispatcher.BeginInvoke(
             [System.Windows.Threading.DispatcherPriority]::Background,
@@ -51,9 +52,12 @@ $sb = {
     # Every DataGrid the window built, by the name BuildTab gives it ("Grid_" + tab key).
     # Walked over the LOGICAL tree: a tab that has never been shown has no visual tree yet,
     # and its grid is exactly the one this probe is about.
-    function AllGrids($node, $bag) {
-        foreach ($child in [System.Windows.LogicalTreeHelper]::GetChildren($node)) {
-            if ($child -is [System.Windows.DependencyObject]) {
+    function AllGrids($node, $bag)
+    {
+        foreach ($child in [System.Windows.LogicalTreeHelper]::GetChildren($node))
+        {
+            if ($child -is [System.Windows.DependencyObject])
+            {
                 if ($child -is [System.Windows.Controls.DataGrid]) { $bag[$child.Name] = $child }
                 AllGrids $child $bag
             }
@@ -61,9 +65,11 @@ $sb = {
     }
 
     # What a menu looks like, as a string that survives the runspace boundary.
-    function Shape($menu) {
+    function Shape($menu)
+    {
         if ($null -eq $menu) { return '<no menu>' }
-        $parts = foreach ($i in $menu.Items) {
+        $parts = foreach ($i in $menu.Items)
+        {
             if ($i -is [System.Windows.Controls.Separator]) { '---' }
             elseif ($i -is [System.Windows.Controls.MenuItem]) { [string]$i.Header }
             else { '?' }
@@ -89,7 +95,8 @@ $sb = {
     $out = [ordered]@{}
     $out.GridNames = ($grids.Keys | Sort-Object) -join ', '
 
-    foreach ($needed in 'Grid_AppLog', 'Grid_Log') {
+    foreach ($needed in 'Grid_AppLog', 'Grid_Log')
+    {
         if (-not $grids.ContainsKey($needed)) { throw "no $needed among: $($out.GridNames)" }
     }
 
@@ -111,9 +118,11 @@ $sb = {
     $out.FindingShape = Shape $finding.ContextMenu
 
     # 3. Each copy entry must target its own grid, not a shared one.
-    function CopyItem($grid) {
+    function CopyItem($grid)
+    {
         if ($null -eq $grid.ContextMenu) { return $null }
-        foreach ($i in $grid.ContextMenu.Items) {
+        foreach ($i in $grid.ContextMenu.Items)
+        {
             if ($i -is [System.Windows.Controls.MenuItem] -and
                 $i.Command -eq [System.Windows.Input.ApplicationCommands]::Copy) { return $i }
         }
@@ -134,7 +143,8 @@ $sb = {
     $out.CanExecuteWithNothing = [System.Windows.Input.ApplicationCommands]::Copy.CanExecute($null, $appLog)
 
     $out.AppLogRowCount = $appLog.Items.Count
-    if ($appLog.Items.Count -gt 0) {
+    if ($appLog.Items.Count -gt 0)
+    {
         $appLog.SelectedItem = $appLog.Items[0]
         Pump $window
     }
@@ -152,16 +162,20 @@ $sb = {
     try { $savedText = [System.Windows.Clipboard]::GetText() } catch { $savedText = $null }
 
     $saved = $null
-    try {
+    try
+    {
         $live = [System.Windows.Clipboard]::GetDataObject()
-        if ($null -ne $live) {
+        if ($null -ne $live)
+        {
             $copy = [System.Windows.DataObject]::new()
             $kept = $false
-            foreach ($fmt in $live.GetFormats()) {
+            foreach ($fmt in $live.GetFormats())
+            {
                 # Per format, because a single unreadable one must not cost the others. Some
                 # formats throw on GetData by design (they are not serializable out of the
                 # owning process), and there is nothing to do about those but skip them.
-                try {
+                try
+                {
                     $value = $live.GetData($fmt)
                     if ($null -ne $value) { $copy.SetData($fmt, $value); $kept = $true }
                 }
@@ -173,9 +187,12 @@ $sb = {
     }
     catch { $saved = $null }
 
-    function Restore($obj) {
-        for ($try = 1; $try -le 10; $try++) {
-            try {
+    function Restore($obj)
+    {
+        for ($try = 1; $try -le 10; $try++)
+        {
+            try
+            {
                 if ($null -eq $obj) { [System.Windows.Clipboard]::Clear() }
                 else { [System.Windows.Clipboard]::SetDataObject($obj, $true) }
                 return $true
@@ -186,7 +203,8 @@ $sb = {
         return $false
     }
 
-    try {
+    try
+    {
         # A sentinel rather than Clear(), and a wait rather than a single read. Measured:
         # Clear() immediately before the copy makes the run FLICKER - one run in three came
         # back with an empty clipboard and a green build, because the clipboard has one
@@ -200,7 +218,8 @@ $sb = {
         Pump $window
 
         $got = $sentinel
-        for ($wait = 1; $wait -le 20 -and $got -eq $sentinel; $wait++) {
+        for ($wait = 1; $wait -le 20 -and $got -eq $sentinel; $wait++)
+        {
             Start-Sleep -Milliseconds 50
             try { $got = [System.Windows.Clipboard]::GetText() } catch { }
             Pump $window
@@ -209,7 +228,8 @@ $sb = {
         $out.Copied = if ($got -eq $sentinel) { '' } else { $got }
         $out.SentinelSurvived = ($got -eq $sentinel)
     }
-    finally {
+    finally
+    {
         $out.Restored = Restore $saved
 
         # The restore is itself asserted, not assumed: it failed on the first run and said

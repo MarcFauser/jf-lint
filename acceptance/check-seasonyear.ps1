@@ -18,7 +18,8 @@ $dll = Join-Path $root 'JfLint\bin\Debug\net11.0-windows\jf-lint.dll'
 . (Join-Path $PSScriptRoot 'assert-fresh-build.ps1')
 Assert-FreshBuild $dll
 
-function Invoke-Sta([scriptblock]$Block, [object[]]$Arguments) {
+function Invoke-Sta([scriptblock]$Block, [object[]]$Arguments)
+{
     $rs = [runspacefactory]::CreateRunspace()
     $rs.ApartmentState = 'STA'; $rs.ThreadOptions = 'ReuseThread'; $rs.Open()
     $ps = [powershell]::Create(); $ps.Runspace = $rs
@@ -31,7 +32,8 @@ function Invoke-Sta([scriptblock]$Block, [object[]]$Arguments) {
 }
 
 $failed = 0
-function Report([string]$Label, [bool]$Ok, [string]$Detail = '') {
+function Report([string]$Label, [bool]$Ok, [string]$Detail = '')
+{
     if (-not $Ok) { $script:failed++ }
     '  {0,-44} {1}' -f $Label, $(if ($Ok) { 'OK' } else { '!! ' + $Detail })
 }
@@ -106,7 +108,8 @@ $rowProbe = {
         , @('d', '', '/m/Series/1080p/Nameless.S02.2001.x', $false)
     )
     if ($rows.Count -ne 4 -or $rows[0].Count -ne 4) { throw "rows unrolled: $($rows.Count) x $($rows[0].Count)" }
-    foreach ($r in $rows) {
+    foreach ($r in $rows)
+    {
         if (-not $withBroken -and -not $r[3]) { continue }
         $null = $entries.Add([Activator]::CreateInstance($entryType, [object[]]$r))
     }

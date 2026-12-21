@@ -34,13 +34,15 @@ $sb = {
     Add-Type -Path $dll
     $asm = [JfLint.Session].Assembly
 
-    function Pump($w) {
+    function Pump($w)
+    {
         $f = [System.Windows.Threading.DispatcherFrame]::new()
         $null = $w.Dispatcher.BeginInvoke(
             [System.Windows.Threading.DispatcherPriority]::Background, [action]{ $f.Continue = $false })
         [System.Windows.Threading.Dispatcher]::PushFrame($f)
     }
-    function Field($o, $name) {
+    function Field($o, $name)
+    {
         $f = $o.GetType().GetField($name, [System.Reflection.BindingFlags]'Public,NonPublic,Instance')
         if (-not $f) { throw ("no field '" + $name + "' on " + $o.GetType().FullName) }
         # The comma, or a HashSet leaves the function as its elements (powershell-traps, 6):
@@ -48,14 +50,16 @@ $sb = {
         # answered True before and after - a check that could not fail.
         , $f.GetValue($o)
     }
-    function Prop($o, $name) {
+    function Prop($o, $name)
+    {
         $p = $o.GetType().GetProperty($name, [System.Reflection.BindingFlags]'Public,NonPublic,Instance')
         if (-not $p) { throw ("no property '" + $name + "' on " + $o.GetType().FullName) }
         $p.GetValue($o)
     }
     # Every visible TextBlock the page holds, as a list: the message is one of them, and a header
     # TextBlock the tab has since replaced with a plain string may still be another.
-    function MessageShown($page) {
+    function MessageShown($page)
+    {
         $hit = $page.GetType().GetFields([System.Reflection.BindingFlags]'NonPublic,Instance') |
             Where-Object { $_.FieldType -eq [System.Windows.Controls.TextBlock] } |
             ForEach-Object { $_.GetValue($page) } |
@@ -63,10 +67,13 @@ $sb = {
             ForEach-Object { $_.Text }
         return @($hit)
     }
-    function Find-Picker($node) {
+    function Find-Picker($node)
+    {
         if ($node -is [System.Windows.Controls.ComboBox]) { return $node }
-        foreach ($child in [System.Windows.LogicalTreeHelper]::GetChildren($node)) {
-            if ($child -is [System.Windows.DependencyObject]) {
+        foreach ($child in [System.Windows.LogicalTreeHelper]::GetChildren($node))
+        {
+            if ($child -is [System.Windows.DependencyObject])
+            {
                 $found = Find-Picker $child
                 if ($found) { return $found }
             }
@@ -90,12 +97,14 @@ $sb = {
     $all = @([JfLint.Ui.TabRegistry]::All)
     $tabItem = $window.FindName('Tabs_Main').Items[[array]::IndexOf($all, ($all | Where-Object Key -eq 'AudioLang'))]
     # A split header is a TextBlock of Runs, one colour per group - its Text property is empty.
-    function Header() {
+    function Header()
+    {
         $hd = $tabItem.Header
         if ($hd -isnot [System.Windows.Controls.TextBlock]) { return "$hd" }
         return (@($hd.Inlines | ForEach-Object { if ($_ -is [System.Windows.Documents.Run]) { $_.Text } }) -join '')
     }
-    function WaitIdle([int]$seconds) {
+    function WaitIdle([int]$seconds)
+    {
         $watch = [System.Diagnostics.Stopwatch]::StartNew()
         while ($running.ContainsKey($key) -and $watch.Elapsed.TotalSeconds -lt $seconds) { Pump $window; Start-Sleep -Milliseconds 50 }
         Pump $window
@@ -144,7 +153,8 @@ $sb = {
     # --- 2. pick German: no cache yet, so the plugin is asked, and only the plugin ----------
     # Made a real change first when German is already the pick, or setting it would change
     # nothing and start nothing; and the cache emptied, or the startup run's fetch would answer.
-    if ($picker.SelectedItem -and $picker.SelectedItem.Code -eq 'de') {
+    if ($picker.SelectedItem -and $picker.SelectedItem.Code -eq 'de')
+    {
         $picker.SelectedItem = @($picker.ItemsSource | Where-Object Code -eq '')[0]
         $null = WaitIdle 30
     }
@@ -165,9 +175,11 @@ $sb = {
     $tFetch = $asm.GetType('JfLint.Scans.AudioFetch', $true)
     # $filteredFor: the language the made-up fetch claims the server already filtered for, or $null
     # for one that holds every file.
-    function New-PlantedFetch($filteredFor) {
+    function New-PlantedFetch($filteredFor)
+    {
         $items = [Activator]::CreateInstance([System.Collections.Generic.List`1].MakeGenericType($tItem))
-        foreach ($spec in @(@('probe-a', @('deu')), @('probe-b', @('eng')), @('probe-e', @()))) {
+        foreach ($spec in @(@('probe-a', @('deu')), @('probe-b', @('eng')), @('probe-e', @())))
+        {
             $tracks = [Activator]::CreateInstance([System.Collections.Generic.List`1].MakeGenericType($tTrack))
             $langs = [object[]]$spec[1]
             for ($i = 0; $i -lt $langs.Count; $i++) { $tracks.Add([Activator]::CreateInstance($tTrack, [object[]]@($i, $langs[$i], 'ac3', $null, '5.1', 6))) }
@@ -254,13 +266,18 @@ Check 'the Windows languages on top, then one line' ($r.PickerSeparators -eq 1 -
 Check 'below the line all 251 languages, the top ones included' ($r.PickerBelow -eq 251) "$($r.PickerBelow)"
 Check 'the line cannot be picked' ($r.PickerSeparatorEnabled -is [bool] -and -not $r.PickerSeparatorEnabled) "IsEnabled=$($r.PickerSeparatorEnabled)"
 ''
-if ($r.StateLanguage) {
+if ($r.StateLanguage)
+{
     # The tab's pick beats the config, so it is the one the start must show.
     '  the window state names "{0}" (the user''s pick), so the start is not the no-language case' -f $r.StateLanguage
     Check 'the stored pick is the one picked at the start' ($r.PickedAtStart -eq $r.StateLanguage) $r.PickedAtStart
-} elseif ($r.ConfigLanguage) {
+}
+elseif ($r.ConfigLanguage)
+{
     '  the config names "{0}", so the start is not the no-language case - section skipped' -f $r.ConfigLanguage
-} else {
+}
+else
+{
     Check 'no language in config or state: "none" is picked' ($r.PickedAtStart -eq '') $r.PickedAtStart
     Check 'and the tab is unrun' (-not $r.StartHasRun) "$($r.StartHasRun)"
     Check 'saying why' (@($r.StartMessage -split ' \| ') -contains $r.NoLanguageText) $r.StartMessage
@@ -269,10 +286,13 @@ if ($r.StateLanguage) {
 ''
 Check 'picking German starts the check' $r.DeStarted "$($r.DeStarted)"
 Check 'and the pick is remembered in the state' ($r.StateAfterDe -eq 'de') "$($r.StateAfterDe)"
-if ($r.DeHasRun) {
+if ($r.DeHasRun)
+{
     '  the plugin sends audio tracks: {0} rows in {1:N1} s' -f $r.DeRows, $r.DeSeconds
     Check 'answered from the plugin, not over HTTP' ($r.DeRows -gt 0 -and $r.DeSeconds -lt 30) "rows=$($r.DeRows) seconds=$($r.DeSeconds)"
-} else {
+}
+else
+{
     Check 'without the plugin field it stays unrun and says why' (@($r.DeMessage -split ' \| ' | Where-Object { $_.StartsWith($r.NeedsButtonHead) }).Count -eq 1) $r.DeMessage
     Check 'and does not fall back to HTTP by itself' ($r.DeSeconds -lt 30) "$($r.DeSeconds) s"
 }

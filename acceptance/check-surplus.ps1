@@ -54,7 +54,8 @@ $sb = {
 
     $surplus = $type.GetMethod('IsSurplus', $bind, $null, @([bool], [bool], [int], [System.Nullable[int]]), $null)
     if (-not $surplus) { throw 'IsSurplus(bool,bool,int,int?) not found' }
-    foreach ($c in $cases) {
+    foreach ($c in $cases)
+    {
         [pscustomobject]@{ Kind = 'predicate'; Value = [bool]$surplus.Invoke($null, [object[]]$c) }
     }
 
@@ -80,12 +81,15 @@ $ps.Dispose(); $rs.Close()
 $verdicts = @($answers | Where-Object Kind -eq 'predicate' | ForEach-Object { $_.Value })
 $keys = @($answers | Where-Object Kind -eq 'key' | ForEach-Object { $_.Value })
 
-if ($verdicts.Count -ne $vectors.Count) {
+if ($verdicts.Count -ne $vectors.Count)
+{
     '  !! the predicate returned {0} answers for {1} vectors' -f $verdicts.Count, $vectors.Count
     $bad++
 }
-else {
-    foreach ($i in 0..($vectors.Count - 1)) {
+else
+{
+    foreach ($i in 0..($vectors.Count - 1))
+    {
         $ok = $verdicts[$i] -eq $vectors[$i].e
         if (-not $ok) { $bad++ }
         '  file={0,-5} id={1,-5} nr={2,-3} ceiling={3,-4} want {4,-6} got {5,-6} {6}{7}' -f `
@@ -107,12 +111,15 @@ $wantKeys = @(
     @{ e = '';           w = 'no season number - likewise' },
     @{ e = 'series-1|0'; w = 'season ZERO is a real season, not a missing value' })
 
-if ($keys.Count -ne $wantKeys.Count) {
+if ($keys.Count -ne $wantKeys.Count)
+{
     '  !! got {0} keys for {1} cases' -f $keys.Count, $wantKeys.Count
     $bad++
 }
-else {
-    foreach ($i in 0..($wantKeys.Count - 1)) {
+else
+{
+    foreach ($i in 0..($wantKeys.Count - 1))
+    {
         $ok = $keys[$i] -eq $wantKeys[$i].e
         if (-not $ok) { $bad++ }
         '  want {0,-14} got {1,-14} {2}{3}' -f `
@@ -163,14 +170,17 @@ $rows | Where-Object Rank -eq 0 | Group-Object Name | Sort-Object Count -Descend
 # OK list cannot file is a row the user can never put away, and an empty key is exactly what
 # the SeasonId bug produced on the way in.
 $keyless = @($rows | Where-Object { -not $_.Key })
-if ($rows.Count -gt 0 -and $keyless.Count -gt 0) {
+if ($rows.Count -gt 0 -and $keyless.Count -gt 0)
+{
     '  !! {0} row(s) carry no decision key - they could never be marked' -f $keyless.Count
     $bad++
 }
-elseif ($rows.Count -gt 0) {
+elseif ($rows.Count -gt 0)
+{
     '  every row carries a decision key   OK'
 }
-else {
+else
+{
     '  no rows today, so the key assertion proved nothing (that is a report, not a pass)'
 }
 

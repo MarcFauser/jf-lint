@@ -70,7 +70,8 @@ $sb2 = {
     [pscustomobject]@{ Ghost = $ghost.Finding; Alive = $alive.Finding }
 }
 
-function Run($block, $arguments) {
+function Run($block, $arguments)
+{
     $rs = [runspacefactory]::CreateRunspace()
     $rs.ApartmentState = 'STA'; $rs.ThreadOptions = 'ReuseThread'; $rs.Open()
     $ps = [powershell]::Create(); $ps.Runspace = $rs

@@ -32,14 +32,16 @@ $sb = {
     Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
     Add-Type -Path $dll
 
-    if ($mode -eq 'disk') {
+    if ($mode -eq 'disk')
+    {
         $lang = [JfLint.Lang]::Load('en')
         $mapping = [JfLint.PathMapping]::new()
         $mapping.LocalPath = $probeDir
         $mapping.JellyfinPath = '/probe'
         $map = [JfLint.PathMap]::new([JfLint.PathMapping[]]@($mapping))
         $inspect = [JfLint.Scans.UnreadFileScan].GetMethod('Inspect', [System.Reflection.BindingFlags]'NonPublic,Static')
-        foreach ($name in 'zeros.mkv', 'zerohead.mkv', 'data.mkv', 'empty.mkv', 'short.mkv', 'missing.mkv') {
+        foreach ($name in 'zeros.mkv', 'zerohead.mkv', 'data.mkv', 'empty.mkv', 'short.mkv', 'missing.mkv')
+        {
             $result = $inspect.Invoke($null, @($map, ('/probe/' + $name), $lang))
             [pscustomobject]@{ Name = $name; Rank = $result.Item1; Finding = $result.Item2 }
         }
@@ -52,15 +54,18 @@ $sb = {
     $own = @($s.Run('unread', [JfLint.ScanState]::new(), [JfLint.ScanOptions]::new()))
     $snapshot = [JfLint.Scans.LibrarySnapshot]::new($s.Client)
     $viaShared = @($s.Run('unread', [JfLint.ScanState]::new(), [JfLint.ScanOptions]::new(), $snapshot))
-    foreach ($pair in @(@('own', $own), @('shared', $viaShared))) {
-        foreach ($r in @($pair[1] | Where-Object { -not $_.IsPlaceholder })) {
+    foreach ($pair in @(@('own', $own), @('shared', $viaShared)))
+    {
+        foreach ($r in @($pair[1] | Where-Object { -not $_.IsPlaceholder }))
+        {
             [pscustomobject]@{ Source = $pair[0]; Id = $r.ItemId; Rank = $r.Rank; Finding = $r.Finding; Path = $r.JellyfinFolder }
         }
     }
     [pscustomobject]@{ Source = 'meta'; Id = ''; Rank = -1; Finding = [string]$snapshot.Fetched; Path = '' }
 }
 
-function Invoke-Sta($mode) {
+function Invoke-Sta($mode)
+{
     $rs = [runspacefactory]::CreateRunspace()
     $rs.ApartmentState = 'STA'; $rs.ThreadOptions = 'ReuseThread'; $rs.Open()
     $ps = [powershell]::Create(); $ps.Runspace = $rs
@@ -76,13 +81,15 @@ $fail = 0
 # ------------------------------------------------------------------ 1. the disk reading
 '--- 1. the first kilobyte, on made-up files ---'
 $made = [System.Collections.Generic.List[string]]::new()
-function New-ProbeFile([string]$name, [byte[]]$bytes) {
+function New-ProbeFile([string]$name, [byte[]]$bytes)
+{
     $p = Join-Path $probeDir $name
     [System.IO.File]::WriteAllBytes($p, $bytes)
     $made.Add($p)
 }
 $null = New-Item -ItemType Directory -Force -Path $probeDir
-try {
+try
+{
     # A Matroska file starts with the EBML signature 1A 45 DF A3; the rest is padding.
     $ebml = [byte[]]::new(2048); $ebml[0] = 0x1A; $ebml[1] = 0x45; $ebml[2] = 0xDF; $ebml[3] = 0xA3
     $zeroHead = [byte[]]::new(4096); for ($i = 1024; $i -lt 4096; $i++) { $zeroHead[$i] = 0x55 }
@@ -102,7 +109,8 @@ try {
         'unmapped' = @(2, 'no Windows path for it - see GetPathMappings in the config')
     }
     $got = @(Invoke-Sta 'disk')
-    foreach ($name in $expect.Keys) {
+    foreach ($name in $expect.Keys)
+    {
         $row = @($got | Where-Object Name -eq $name)
         $want = $expect[$name]
         $ok = $row.Count -eq 1 -and $row[0].Rank -eq $want[0] -and $row[0].Finding -clike $want[1]
@@ -111,7 +119,9 @@ try {
             $(if ($ok) { '' } else { '   !! want [' + $want[0] + '] ' + $want[1] })
     }
     if ($got.Count -ne $expect.Count) { '  !! {0} answers for {1} files' -f $got.Count, $expect.Count; $fail++ }
-} finally {
+}
+finally
+{
     foreach ($p in $made) { if (Test-Path -LiteralPath $p) { [System.IO.File]::Delete($p) } }
     [System.IO.Directory]::Delete($probeDir, $false)
 }

@@ -69,7 +69,8 @@ $ps.Dispose(); $rs.Close()
 
 $bad = 0
 '{0,-42} {1,-6} {2,-6} {3}' -f 'Name', 'want', 'got', 'checks'
-foreach ($i in 0..($vectors.Count - 1)) {
+foreach ($i in 0..($vectors.Count - 1))
+{
     $ok = $got[$i] -eq $vectors[$i].e
     if (-not $ok) { $bad++ }
     '{0,-42} {1,-6} {2,-6} {3} {4}' -f $vectors[$i].n, $vectors[$i].e, $got[$i], $vectors[$i].w, $(if ($ok) { '' } else { '   <<< WEICHT AB' })

@@ -34,13 +34,15 @@ $items = @($walk.Items)
 $size = 150
 $live = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 $batches = [math]::Ceiling($items.Count / $size)
-for ($i = 0; $i -lt $items.Count; $i += $size) {
+for ($i = 0; $i -lt $items.Count; $i += $size)
+{
     $slice = $items[$i..([math]::Min($i + $size - 1, $items.Count - 1))]
     $ids = ($slice | ForEach-Object { $_.Id }) -join ','
     $answer = (Invoke-WebRequest -Uri ($u + '/Items?Recursive=true&Limit=' + $size + '&Ids=' + $ids) `
         -Headers $h -UseBasicParsing).Content | ConvertFrom-Json
     foreach ($a in @($answer.Items)) { $null = $live.Add($a.Id) }
-    if ((($i / $size) % 40) -eq 0) {
+    if ((($i / $size) % 40) -eq 0)
+    {
         Write-Host ('    ... {0} of {1} batches' -f [int]($i / $size), $batches)
     }
 }
@@ -54,7 +56,8 @@ $watch.Stop()
 '  ghosts : {0}' -f $ghosts.Count
 '  measured in {0:N1} s' -f $watch.Elapsed.TotalSeconds
 ''
-if ($ghosts.Count -gt 0) {
+if ($ghosts.Count -gt 0)
+{
     '  The ghosts, by type:'
     $ghosts | Group-Object Type | ForEach-Object { '    {0,-8} {1,5}' -f $_.Name, $_.Count }
     '  Examples:'

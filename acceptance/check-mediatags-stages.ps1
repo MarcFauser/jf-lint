@@ -30,13 +30,15 @@ $dll = Join-Path $root 'JfLint\bin\Debug\net11.0-windows\jf-lint.dll'
 Assert-FreshBuild $dll
 
 $fail = 0
-function Check([string]$what, [bool]$ok, [string]$saw) {
+function Check([string]$what, [bool]$ok, [string]$saw)
+{
     if ($ok) { '  ok      {0}' -f $what }
     else { '  FAILED  {0} - saw: {1}' -f $what, $saw; $script:fail++ }
 }
 
 $out = @{}
-foreach ($stage in 1, 3) {
+foreach ($stage in 1, 3)
+{
     $file = Join-Path $root "tmp\check-mediatags-stage$stage.json"
     if (Test-Path -LiteralPath $file) { [System.IO.File]::Delete($file) }
 
@@ -44,7 +46,8 @@ foreach ($stage in 1, 3) {
     $said = & (Join-Path $root 'jf-lint.cmd') --scan mediatags --stage $stage --out $file 2>&1 | Out-String
     $w.Stop()
 
-    if (-not (Test-Path -LiteralPath $file)) {
+    if (-not (Test-Path -LiteralPath $file))
+    {
         '  FAILED  stage {0} wrote no output at all' -f $stage
         foreach ($line in @($said -split "`r?`n" | Where-Object { $_.Trim().Length -gt 0 })) { '          {0}' -f $line.Trim() }
         exit 1
@@ -59,7 +62,8 @@ foreach ($stage in 1, 3) {
 # A row's identity, everything that is shown to the user. Placeholders carry no item and are
 # compared by their text, which is what makes an empty group that fills up on one stage only
 # show as a difference rather than being skipped.
-function Key($r) {
+function Key($r)
+{
     '{0}|{1}|{2}|{3}|{4}|{5}' -f $r.TabKey, $r.Rank, $r.ItemId, $r.Series, $r.Finding, $r.JellyfinFolder
 }
 

@@ -47,9 +47,11 @@ $w = [System.Diagnostics.Stopwatch]::StartNew()
 $scanSaid = & (Join-Path $root 'jf-lint.cmd') --scan badrelease --out $out 2>&1 | Out-String
 $w.Stop()
 
-if (-not (Test-Path -LiteralPath $out)) {
+if (-not (Test-Path -LiteralPath $out))
+{
     '  FAILED  the scan wrote no output at all'
-    foreach ($line in @($scanSaid -split "`r?`n" | Where-Object { $_.Trim().Length -gt 0 })) {
+    foreach ($line in @($scanSaid -split "`r?`n" | Where-Object { $_.Trim().Length -gt 0 }))
+    {
         '          {0}' -f $line.Trim()
     }
     exit 1
@@ -61,7 +63,8 @@ $rows = @(ConvertFrom-Json ([System.IO.File]::ReadAllText($out)))
 $real = @($rows | Where-Object { -not $_.IsPlaceholder })
 
 '  {0} rows in {1:N1} s' -f $real.Count, $w.Elapsed.TotalSeconds
-foreach ($g in (@($real | ForEach-Object { $_.Group }) | Group-Object | Sort-Object Count -Descending)) {
+foreach ($g in (@($real | ForEach-Object { $_.Group }) | Group-Object | Sort-Object Count -Descending))
+{
     '    {0,-46} {1,4}' -f $g.Name, $g.Count
 }
 ''
@@ -80,14 +83,16 @@ $haystacks = @($real | ForEach-Object {
 # 1. Positive control. Measured by hand against the whole library on 2026-08-25: exactly four
 #    entries carry a picture tag, and these are they. Named individually rather than counted,
 #    because a count would still pass if the rule found four different ones.
-foreach ($name in 'Oppenheimer', 'M3GAN', 'Ich.Einfach.Unverbesserlich.4', 'Der.Super.Mario.Galaxy.Film') {
+foreach ($name in 'Oppenheimer', 'M3GAN', 'Ich.Einfach.Unverbesserlich.4', 'Der.Super.Mario.Galaxy.Film')
+{
     $hit = @($haystacks | Where-Object { $_ -like "*$name*" })
     if ($hit.Count -gt 0) { '  ok      found {0}' -f $name }
     else { '  FAILED  did not find {0}' -f $name; $fail++ }
 }
 
 # 2. The extension guard. Both are HDTV recordings that merely END in .ts.
-foreach ($name in 'Cherry.2000', 'Wing.Commander') {
+foreach ($name in 'Cherry.2000', 'Wing.Commander')
+{
     $wrong = @($haystacks | Where-Object { $_ -like "*$name*" })
     if ($wrong.Count -eq 0) { '  ok      {0} is not reported (.ts is an extension, not a tag)' -f $name }
     else { '  FAILED  reported an HDTV .ts file: {0}' -f $wrong[0]; $fail++ }
@@ -95,7 +100,8 @@ foreach ($name in 'Cherry.2000', 'Wing.Commander') {
 
 # 3. The title guard. "Line" is part of the name in both, and LiNE is not a token for exactly
 #    this reason.
-foreach ($name in 'High.Lane', 'Horizon.Line') {
+foreach ($name in 'High.Lane', 'Horizon.Line')
+{
     $wrong = @($haystacks | Where-Object { $_ -like "*$name*" })
     if ($wrong.Count -eq 0) { '  ok      {0} is not reported (the word is in the title)' -f $name }
     else { '  FAILED  matched a word inside a title: {0}' -f $wrong[0]; $fail++ }

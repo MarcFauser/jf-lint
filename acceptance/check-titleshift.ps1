@@ -72,9 +72,11 @@ $w = [System.Diagnostics.Stopwatch]::StartNew()
 $scanSaid = & (Join-Path $root 'jf-lint.cmd') --scan titleshift --out $out 2>&1 | Out-String
 $w.Stop()
 
-if (-not (Test-Path -LiteralPath $out)) {
+if (-not (Test-Path -LiteralPath $out))
+{
     '  FAILED  the scan wrote no output at all'
-    foreach ($line in @($scanSaid -split "`r?`n" | Where-Object { $_.Trim().Length -gt 0 })) {
+    foreach ($line in @($scanSaid -split "`r?`n" | Where-Object { $_.Trim().Length -gt 0 }))
+    {
         '          {0}' -f $line.Trim()
     }
     exit 1
@@ -84,7 +86,8 @@ $rows = @(ConvertFrom-Json ([System.IO.File]::ReadAllText($out)))
 $real = @($rows | Where-Object { -not $_.IsPlaceholder })
 
 '  {0} rows in {1:N1} s' -f $real.Count, $w.Elapsed.TotalSeconds
-foreach ($g in (@($real | ForEach-Object { $_.Group }) | Group-Object | Sort-Object Count -Descending)) {
+foreach ($g in (@($real | ForEach-Object { $_.Group }) | Group-Object | Sort-Object Count -Descending))
+{
     '    {0,-62} {1,4}' -f $g.Name, $g.Count
 }
 ''
@@ -94,7 +97,8 @@ $series = @($real | ForEach-Object { $_.Series })
 
 # 1. Reported, not judged: the rows per series. 48 on 2026-12-21 (Die Jetsons 33, DuckTales
 #    (2017) 13, Becker 2); fixing any of them is what the tab is for.
-foreach ($g in (@($series | ForEach-Object { $_ -replace ' S\d+E\d+$', '' }) | Group-Object | Sort-Object Count -Descending)) {
+foreach ($g in (@($series | ForEach-Object { $_ -replace ' S\d+E\d+$', '' }) | Group-Object | Sort-Object Count -Descending))
+{
     '  live    {0,4}  {1}' -f $g.Count, $g.Name
 }
 ''
@@ -112,7 +116,8 @@ else { '  FAILED  reported Mission Erde S03E20, whose title matches its own epis
 #    than on under-reporting: it breaks the moment the self-exclusion or the "titles already
 #    agree" exit is removed.
 $selbst = 0
-foreach ($r in $real) {
+foreach ($r in $real)
+{
     $eigen = [regex]::Match($r.Series, 'S\d\dE\d\d$')
     $fremd = [regex]::Matches($r.Finding, 'S\d\dE\d\d')
     if (-not $eigen.Success -or $fremd.Count -eq 0) { continue }
@@ -177,7 +182,8 @@ $synthetic = {
         @('l104', $s2, 2, 104, 'Fremder Titel', 'Lange.Serie.S02E104.German.1080p.WEB.x264-GRP.mkv'))
 
     $made = [System.Collections.Generic.List[JfLint.Scans.SnapshotItem]]::new()
-    foreach ($c in $cases) {
+    foreach ($c in $cases)
+    {
         $made.Add([JfLint.Scans.SnapshotItem]@{
             Id = $c[0]; Type = 'Episode'; SeriesName = $c[1]; ParentIndexNumber = $c[2]; IndexNumber = $c[3]
             Name = $c[4]; Path = '/m/' + $c[1].Replace(' ', '.') + '/' + $c[5]
@@ -190,7 +196,8 @@ $synthetic = {
     $snapshot = $ctor.Invoke(@(, $made))
 
     $session = [JfLint.Session]::Open('en')
-    foreach ($row in @($session.Run('titleshift', [JfLint.ScanState]::new(), $null, $snapshot))) {
+    foreach ($row in @($session.Run('titleshift', [JfLint.ScanState]::new(), $null, $snapshot)))
+    {
         if ($row.IsPlaceholder) { continue }
         $owner = [regex]::Matches($row.Finding, 'S\d+E\d+')
         '{0}|{1}|{2}' -f $row.Rank, $row.ItemId, $owner[$owner.Count - 1].Value
@@ -210,10 +217,12 @@ $want = @('0|e02|S01E03', '1|e04|S01E09', '1|e05|S01E11', '1|l101|S02E103')
 $missing = @($want | Where-Object { $_ -notin $got })
 $extra = @($got | Where-Object { $_ -notin $want })
 foreach ($line in $got) { '    rank|item|owner  {0}' -f $line }
-if ($errors.Count -eq 0 -and $missing.Count -eq 0 -and $extra.Count -eq 0) {
+if ($errors.Count -eq 0 -and $missing.Count -eq 0 -and $extra.Count -eq 0)
+{
     '  ok      the invented library gives exactly the {0} expected rows' -f $want.Count
 }
-else {
+else
+{
     '  FAILED  the invented library: {0} missing, {1} too many, {2} error(s)' -f $missing.Count, $extra.Count, $errors.Count
     foreach ($m in $missing) { '          missing  {0}' -f $m }
     foreach ($x in $extra) { '          too many {0}' -f $x }

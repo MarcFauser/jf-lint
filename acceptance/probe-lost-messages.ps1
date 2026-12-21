@@ -29,19 +29,22 @@ $sb = {
     Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
     Add-Type -Path $dll
 
-    function Pump($w) {
+    function Pump($w)
+    {
         $f = [System.Windows.Threading.DispatcherFrame]::new()
         $null = $w.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [action]{ $f.Continue = $false })
         [System.Windows.Threading.Dispatcher]::PushFrame($f)
     }
-    function Field($o, $name) {
+    function Field($o, $name)
+    {
         # A primary-constructor parameter that gets captured lands in a compiler-named
         # field ("<warning>P"), so the plain name is not always there. Null rather than a
         # crash, and the caller looks again by type.
         $f = $o.GetType().GetField($name, [System.Reflection.BindingFlags]'Public,NonPublic,Instance')
         if ($f) { $f.GetValue($o) } else { $null }
     }
-    function Call($o, $name, $argList) {
+    function Call($o, $name, $argList)
+    {
         $m = $o.GetType().GetMethod($name, [System.Reflection.BindingFlags]'Public,NonPublic,Instance')
         if (-not $m) { throw ("no method '" + $name + "' on " + $o.GetType().FullName) }
         $m.Invoke($o, $argList)
@@ -78,7 +81,8 @@ $sb = {
     Call $page 'ShowWarning' @($out.WarningText)
     Pump $window
     $warn = Field $page 'warning'
-    if (-not $warn) {
+    if (-not $warn)
+    {
         # A primary-constructor parameter that is captured lands in a compiler-named field,
         # so it has to be found by type instead.
         #

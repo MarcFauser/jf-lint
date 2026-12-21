@@ -43,7 +43,8 @@ $sb = {
     }
 
     $view = [System.Windows.Data.CollectionViewSource]::GetDefaultView($rows)
-    if ($grouped) {
+    if ($grouped)
+    {
         $view.GroupDescriptions.Add([System.Windows.Data.PropertyGroupDescription]::new('Group'))
     }
 
@@ -56,7 +57,8 @@ $sb = {
     [System.Windows.Controls.VirtualizingPanel]::SetScrollUnit($grid, $unit)
     $grid.ItemsSource = $view
 
-    foreach ($c in @('Series', 'Finding')) {
+    foreach ($c in @('Series', 'Finding'))
+    {
         $col = [System.Windows.Controls.DataGridTextColumn]::new()
         $col.Header = $c
         $col.Width = [System.Windows.Controls.DataGridLength]::new(300)
@@ -73,12 +75,15 @@ $sb = {
         [System.Windows.Threading.DispatcherPriority]::Background, [action]{ $frame.Continue = $false })
     [System.Windows.Threading.Dispatcher]::PushFrame($frame)
 
-    function Viewer($d) {
+    function Viewer($d)
+    {
         $q = [System.Collections.Generic.Queue[object]]::new(); $q.Enqueue($d)
-        while ($q.Count -gt 0) {
+        while ($q.Count -gt 0)
+        {
             $n = $q.Dequeue()
             if ($n -is [System.Windows.Controls.ScrollViewer]) { return $n }
-            for ($i = 0; $i -lt [System.Windows.Media.VisualTreeHelper]::GetChildrenCount($n); $i++) {
+            for ($i = 0; $i -lt [System.Windows.Media.VisualTreeHelper]::GetChildrenCount($n); $i++)
+            {
                 $q.Enqueue([System.Windows.Media.VisualTreeHelper]::GetChild($n, $i))
             }
         }
@@ -106,7 +111,8 @@ $sb = {
 
     # Realized containers: the guard that the setting did not switch virtualization off.
     $realized = 0
-    for ($i = 0; $i -lt $grid.Items.Count; $i++) {
+    for ($i = 0; $i -lt $grid.Items.Count; $i++)
+    {
         if ($null -ne $grid.ItemContainerGenerator.ContainerFromIndex($i)) { $realized++ }
     }
 
@@ -123,7 +129,8 @@ $sb = {
     }
 }
 
-function Run($unit, $grouped) {
+function Run($unit, $grouped)
+{
     $rs = [runspacefactory]::CreateRunspace()
     $rs.ApartmentState = 'STA'; $rs.ThreadOptions = 'ReuseThread'; $rs.Open()
     $ps = [powershell]::Create(); $ps.Runspace = $rs
@@ -139,14 +146,16 @@ $pixel = Run 'Pixel' $true
 $pixelFlat = Run 'Pixel' $false
 
 '  {0,-16} {1,9} {2,9} {3,8} {4,8} {5,9} {6,10}' -f 'run', 'extent', 'viewport', 'step 1', 'step 2', 'ms / 20L', 'realized'
-foreach ($r in @($item, $pixel, $pixelFlat)) {
+foreach ($r in @($item, $pixel, $pixelFlat))
+{
     '  {0,-16} {1,9} {2,9} {3,8} {4,8} {5,9} {6,10}' -f `
         ("$($r.Unit)$(if (-not $r.Grouped) { ', flat' })"), $r.Extent, $r.Viewport, $r.Step1, $r.Step2, $r.MsPer20, "$($r.Realized) / $($r.Total)"
 }
 ''
 
 $fail = 0
-function Check([string]$what, [bool]$ok, [string]$saw) {
+function Check([string]$what, [bool]$ok, [string]$saw)
+{
     if ($ok) { '  ok      {0}' -f $what }
     else { '  FAILED  {0} - saw: {1}' -f $what, $saw; $script:fail++ }
 }

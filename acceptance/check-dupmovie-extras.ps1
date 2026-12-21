@@ -26,7 +26,8 @@ $sb = {
     $ErrorActionPreference = 'Stop'
     Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
     Add-Type -Path $dll
-    if ($labelVectors) {
+    if ($labelVectors)
+    {
         $m = [JfLint.Scans.DuplicatesScan].GetMethod('AudioLabel', [System.Reflection.BindingFlags]'NonPublic,Static,Public')
         if (-not $m) { throw 'AudioLabel not found' }
         foreach ($v in $labelVectors) { [string]$m.Invoke($null, [object[]]@($v[0], $v[1], $v[2], $v[3], $v[4])) }
@@ -40,7 +41,8 @@ $sb = {
         ForEach-Object { [pscustomobject]@{ Path = $_.JellyfinFolder; Finding = $_.Finding } }
 }
 
-function Invoke-Sta($stage, $labelVectors) {
+function Invoke-Sta($stage, $labelVectors)
+{
     $rs = [runspacefactory]::CreateRunspace()
     $rs.ApartmentState = 'STA'; $rs.ThreadOptions = 'ReuseThread'; $rs.Open()
     $ps = [powershell]::Create(); $ps.Runspace = $rs
@@ -74,8 +76,10 @@ $labels = @(
 $got = @(Invoke-Sta 1 ([object[]]@($labels | ForEach-Object { , [object[]]$_.v })))
 $bad = 0
 if ($got.Count -ne $labels.Count) { '  !! {0} answers for {1} vectors' -f $got.Count, $labels.Count; $bad++ }
-else {
-    for ($i = 0; $i -lt $labels.Count; $i++) {
+else
+{
+    for ($i = 0; $i -lt $labels.Count; $i++)
+    {
         $ok = $got[$i] -ceq $labels[$i].e
         if (-not $ok) { $bad++ }
         '  {0,-34} got {1,-34}{2}' -f $labels[$i].e, $got[$i], $(if ($ok) { '' } else { '!! DIFFERS' })
@@ -92,14 +96,16 @@ $k = ([regex]::Match($cfg, 'ApiKey\s*=\s*"([^"]+)"')).Groups[1].Value
 $h = @{ Authorization = 'MediaBrowser Token="' + $k + '"' }
 $route = @((Invoke-WebRequest -Uri ($u + '/JFLint/DuplicateMovieDB') -Headers $h -UseBasicParsing).Content | ConvertFrom-Json)
 $raw = @{}
-for ($i = 0; $i -lt $route.Count; $i += 100) {
+for ($i = 0; $i -lt $route.Count; $i += 100)
+{
     $batch = @($route[$i..([math]::Min($i + 99, $route.Count - 1))] | ForEach-Object Id)
     $resp = (Invoke-WebRequest -Uri ($u + '/Items?Ids=' + ($batch -join ',') + '&Fields=MediaStreams&EnableImages=false') -Headers $h -UseBasicParsing).Content | ConvertFrom-Json
     foreach ($x in $resp.Items) { $raw[$x.Id] = $x }
 }
 function Field($o, $n) { if ($o.PSObject.Properties[$n]) { [string]$o.$n } else { '' } }
 $expectRuntime = @{}; $expectAudio = @{}
-foreach ($g in @($route | Group-Object IdentityKey)) {
+foreach ($g in @($route | Group-Object IdentityKey))
+{
     $mins = @($g.Group | ForEach-Object { if ($raw.ContainsKey($_.Id) -and $raw[$_.Id].RunTimeTicks) { [math]::Round($raw[$_.Id].RunTimeTicks / 600000000.0) } else { '?' } })
     $sigs = @($g.Group | ForEach-Object {
             $it = $raw[$_.Id]
@@ -112,7 +118,8 @@ foreach ($g in @($route | Group-Object IdentityKey)) {
 
 $rows1 = @(Invoke-Sta 1 $null)
 '  rows from the plugin stage: {0} (route holds {1})' -f $rows1.Count, $route.Count
-function Split-Finding([string]$f) {
+function Split-Finding([string]$f)
+{
     $body = ($f -split ' — ')[0]
     $parts = @($body -split ' · ')
     $identity = $parts[-1]
@@ -123,7 +130,8 @@ function Split-Finding([string]$f) {
 }
 $shown = @($rows1 | ForEach-Object { $p = Split-Finding $_.Finding; $p | Add-Member -NotePropertyName Path -NotePropertyValue $_.Path -PassThru })
 $mismatch = 0; $rtGroups = 0; $auGroups = 0
-foreach ($g in @($shown | Group-Object Identity)) {
+foreach ($g in @($shown | Group-Object Identity))
+{
     $rtShown = @($g.Group | Where-Object Runtime).Count
     $auShown = @($g.Group | Where-Object Audio).Count
     # all or nothing within a group - a partly shown group is itself a failure
@@ -144,12 +152,14 @@ if ($rtGroups -eq 0 -or $rtGroups -eq $groups -or $auGroups -eq 0 -or $auGroups 
 
 # ------------------------------------------------------------------ 3. the stages
 '--- 3. stage 1 (DB route) against stage 2 (library route) and stage 3 (HTTP) ---'
-foreach ($stage in 2, 3) {
+foreach ($stage in 2, 3)
+{
     $rowsN = @(Invoke-Sta $stage $null)
     $byPathN = @{}
     foreach ($r in $rowsN) { $byPathN[$r.Path] = Split-Finding $r.Finding }
     $common = 0; $differ = 0
-    foreach ($r in $shown) {
+    foreach ($r in $shown)
+    {
         if (-not $byPathN.ContainsKey($r.Path)) { continue }
         $common++
         $o = $byPathN[$r.Path]
@@ -165,13 +175,15 @@ foreach ($stage in 2, 3) {
 # itself - are RunTimeTicks and AudioStreams on its rows (JFLint 12.37 and later), and are their
 # values Jellyfin's, field by field.
 '--- 4. RunTimeTicks and AudioStreams on the plugin routes ---'
-foreach ($routeName in 'DuplicateMovieDB', 'DuplicateMovie') {
+foreach ($routeName in 'DuplicateMovieDB', 'DuplicateMovie')
+{
     $rr = @((Invoke-WebRequest -Uri ($u + '/JFLint/' + $routeName) -Headers $h -UseBasicParsing).Content | ConvertFrom-Json -AsHashtable)
     $carry = @($rr | Where-Object { $_.ContainsKey('AudioStreams') -and $_.ContainsKey('RunTimeTicks') })
     if ($carry.Count -eq 0) { '  {0}: fields on 0 of {1} rows - plugin older than 12.37, stage 1/2 fetch them instead' -f $routeName, $rr.Count; continue }
     $nullAudio = @($carry | Where-Object { $null -eq $_.AudioStreams }).Count
     $rtSame = 0; $auSame = 0; $shownBad = 0
-    foreach ($row in $carry) {
+    foreach ($row in $carry)
+    {
         $it = $raw[$row.Id]
         if ($null -eq $it) { continue }
         $rtItem = if ($it.PSObject.Properties['RunTimeTicks']) { $it.RunTimeTicks } else { $null }

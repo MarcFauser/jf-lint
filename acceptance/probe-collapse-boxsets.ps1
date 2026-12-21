@@ -40,12 +40,14 @@ $head = @{ Authorization = 'MediaBrowser Token="' + $cfg.ApiKey + '"' }
 $srv = $cfg.ServerUrl.TrimEnd('/')
 
 function Get-Prop($o, [string]$n) { if ($null -eq $o) { return $null }; $p = $o.PSObject.Properties[$n]; if ($p) { return $p.Value }; return $null }
-function Hash($keys) {
+function Hash($keys)
+{
     $t = (@($keys | Sort-Object) -join "`n")
     $b = [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($t))
     return [System.Convert]::ToHexString($b).Substring(0, 16)
 }
-function MovieKeys([string]$query) {
+function MovieKeys([string]$query)
+{
     # Der + gehoert ans ZEILENENDE - am Zeilenanfang ist der Ausdruck davor schon zu Ende.
     $url = "$srv/Items?Recursive=true&IncludeItemTypes=Movie&Fields=Path" +
     "&EnableImages=false&EnableUserData=false&Limit=200000&" + $query
@@ -68,7 +70,8 @@ $sb = {
     $w.Stop()
 
     $typen = @{}
-    foreach ($r in $alle) {
+    foreach ($r in $alle)
+    {
         $t = if ($r.Type) { $r.Type } else { '(ohne Typ)' }
         if (-not $typen.ContainsKey($t)) { $typen[$t] = 0 }
         $typen[$t]++
@@ -94,7 +97,8 @@ if ($out.Count -eq 0) { '  FAILED  the probe returned nothing'; exit 1 }
 $r = $out[-1]
 
 $fail = 0
-function Check([string]$was, [bool]$ok, [string]$gesehen) {
+function Check([string]$was, [bool]$ok, [string]$gesehen)
+{
     if ($ok) { '  ok      {0}' -f $was } else { '  FAILED  {0} - saw: {1}' -f $was, $gesehen; $script:fail++ }
 }
 
@@ -104,7 +108,8 @@ foreach ($t in ($r.Typen.Keys | Sort-Object)) { '      {0,-10} {1,6}' -f $t, $r.
 
 # Ohne Zeilen ist jeder Vergleich darunter leer und gruen.
 Check 'the snapshot returned rows at all' ($r.Gesamt -gt 0) "$($r.Gesamt)"
-foreach ($t in 'Series', 'Season', 'Episode', 'Movie') {
+foreach ($t in 'Series', 'Season', 'Episode', 'Movie')
+{
     Check ("it still carries " + $t) ($r.Typen.ContainsKey($t) -and $r.Typen[$t] -gt 0) 'none of that type'
 }
 Check 'no collection folder is mixed in with the movies' ($r.Sammlung -eq 0) "$($r.Sammlung) row(s) with [boxset] in the path"

@@ -31,7 +31,8 @@ $want = [ordered]@{
     bad      = '(?m)^\s*Bad\s*=\s*(.+?)\s*$'
 }
 $expr = [ordered]@{}
-foreach ($k in $want.Keys) {
+foreach ($k in $want.Keys)
+{
     $m = [regex]::Matches($src, $want[$k])
     if ($m.Count -ne 1) { throw ("lifted {0} occurrence(s) of '{1}' from run-all.ps1, wanted exactly 1" -f $m.Count, $k) }
     $expr[$k] = $m[0].Groups[1].Value
@@ -86,7 +87,8 @@ $cases = @(
 )
 
 $bad = 0
-foreach ($c in $cases) {
+foreach ($c in $cases)
+{
     $got = & $judge $c.Code $c.Marked $c.Cannot $c.Up $c.Net
     $ok = $got -eq $c.Want
     if (-not $ok) { $bad++ }
@@ -101,7 +103,8 @@ foreach ($c in $cases) {
 # survives this file.
 $spread = @($cases | ForEach-Object { & $judge $_.Code $_.Marked $_.Cannot $_.Up $_.Net } | Sort-Object -Unique)
 'distinct verdicts produced: {0}' -f ($spread -join ', ')
-if ($spread.Count -lt 4) {
+if ($spread.Count -lt 4)
+{
     'FAILED the judge only ever produced {0} of the 4 verdicts - these cases cannot tell them apart' -f $spread.Count
     $bad++
 }

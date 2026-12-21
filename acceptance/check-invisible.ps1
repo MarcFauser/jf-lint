@@ -50,9 +50,11 @@ $w = [System.Diagnostics.Stopwatch]::StartNew()
 $scanSaid = & (Join-Path $root 'jf-lint.cmd') --scan invisible --out $out 2>&1 | Out-String
 $w.Stop()
 
-if (-not (Test-Path -LiteralPath $out)) {
+if (-not (Test-Path -LiteralPath $out))
+{
     '  FAILED  the scan wrote no output at all'
-    foreach ($line in @($scanSaid -split "`r?`n" | Where-Object { $_.Trim().Length -gt 0 })) {
+    foreach ($line in @($scanSaid -split "`r?`n" | Where-Object { $_.Trim().Length -gt 0 }))
+    {
         '          {0}' -f $line.Trim()
     }
     exit 1
@@ -70,11 +72,13 @@ $fail = 0
 # 1. and 2. The line the scan prints about itself. Parsed rather than assumed - if the wording
 #    changes this goes red, which is the correct outcome for a check that depends on it.
 $m = [regex]::Match($scanSaid, 'invisible: (\d+) of (\d+) series to verify, from (\d+) episodes')
-if (-not $m.Success) {
+if (-not $m.Success)
+{
     '  FAILED  the scan did not report its candidate count - this check cannot judge anything'
     $fail++
 }
-else {
+else
+{
     $kandidaten = [int]$m.Groups[1].Value
     $serien = [int]$m.Groups[2].Value
     $folgen = [int]$m.Groups[3].Value
@@ -102,7 +106,8 @@ else {
     # 3. The prefilter has to actually filter. Verifying every series would work and cost 64 s
     #    instead of 22; if this ratio ever approaches 1 the saving is gone and nobody would
     #    notice from the results alone.
-    if ($serien -ge 500 -and $kandidaten -le ($serien / 10)) {
+    if ($serien -ge 500 -and $kandidaten -le ($serien / 10))
+    {
         '  ok      the prefilter cut {0} series to {1}' -f $serien, $kandidaten
     }
     else { '  FAILED  prefilter cut {0} to {1} - that is no longer a saving' -f $serien, $kandidaten; $fail++ }

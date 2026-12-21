@@ -34,7 +34,8 @@ $sb = {
     function Pump($w, $ms = 0)
     {
         $end = [datetime]::UtcNow.AddMilliseconds($ms)
-        do {
+        do
+        {
             $f = [System.Windows.Threading.DispatcherFrame]::new()
             $null = $w.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [action]{ $f.Continue = $false })
             [System.Windows.Threading.Dispatcher]::PushFrame($f)
@@ -45,7 +46,8 @@ $sb = {
     function Find-Button($el, $needle)
     {
         if ($el -is [System.Windows.Controls.Button] -and "$($el.Content)" -like $needle) { return $el }
-        for ($i = 0; $i -lt [System.Windows.Media.VisualTreeHelper]::GetChildrenCount($el); $i++) {
+        for ($i = 0; $i -lt [System.Windows.Media.VisualTreeHelper]::GetChildrenCount($el); $i++)
+        {
             $hit = Find-Button ([System.Windows.Media.VisualTreeHelper]::GetChild($el, $i)) $needle
             if ($hit) { return $hit }
         }

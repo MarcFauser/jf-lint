@@ -185,9 +185,11 @@ $sb = {
     $logGrid = Find-Grid $tabs
     $logRowsBefore = $logGrid.Items.Count
     $logHeader = $tabs.Items[$tabs.SelectedIndex].Header
-    $logHeaderText = if ($logHeader -is [System.Windows.Controls.TextBlock]) {
+    $logHeaderText = if ($logHeader -is [System.Windows.Controls.TextBlock])
+    {
         ($logHeader.Inlines | ForEach-Object { $_.Text }) -join ''
-    } else { [string]$logHeader }
+    }
+    else { [string]$logHeader }
 
     $logBox = $null
     $stack = [System.Collections.Stack]::new(); $stack.Push($window)
@@ -212,9 +214,11 @@ $sb = {
     }
     $logRowsAfter = $logGrid.Items.Count
     $logHeaderAfter = $tabs.Items[$tabs.SelectedIndex].Header
-    $logHeaderAfterText = if ($logHeaderAfter -is [System.Windows.Controls.TextBlock]) {
+    $logHeaderAfterText = if ($logHeaderAfter -is [System.Windows.Controls.TextBlock])
+    {
         ($logHeaderAfter.Inlines | ForEach-Object { $_.Text }) -join ''
-    } else { [string]$logHeaderAfter }
+    }
+    else { [string]$logHeaderAfter }
     $logBox.Text = ''
 
     $window.Close()

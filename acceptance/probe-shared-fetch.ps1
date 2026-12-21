@@ -33,7 +33,8 @@ $sb = {
     $s = [JfLint.Session]::Open('en')
     $o = [JfLint.ScanOptions]::new()
 
-    function Schluessel($rows) {
+    function Schluessel($rows)
+    {
         return @($rows | Where-Object { -not $_.IsPlaceholder } |
             ForEach-Object { '{0}|{1}|{2}' -f $_.Series, $_.Finding, $_.JellyfinFolder }) | Sort-Object
     }
@@ -85,7 +86,8 @@ if ($out.Count -eq 0) { '  FAILED  the probe returned nothing'; exit 1 }
 $r = $out[-1]
 
 $fail = 0
-function Check([string]$was, [bool]$ok, [string]$gesehen) {
+function Check([string]$was, [bool]$ok, [string]$gesehen)
+{
     if ($ok) { '  ok      {0}' -f $was } else { '  FAILED  {0} - saw: {1}' -f $was, $gesehen; $script:fail++ }
 }
 

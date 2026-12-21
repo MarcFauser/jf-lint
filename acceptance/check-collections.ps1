@@ -25,7 +25,8 @@ $dll = Join-Path $root 'JfLint\bin\Debug\net11.0-windows\jf-lint.dll'
 . (Join-Path $PSScriptRoot 'assert-fresh-build.ps1')
 Assert-FreshBuild $dll
 
-function Card([string]$id, [string]$title, [string]$filler = '') {
+function Card([string]$id, [string]$title, [string]$filler = '')
+{
     '<div class="card"><a data-media-type="movie" href="/movie/' + $id + '-slug">' +
     '<div class="image">' + $filler + '<img alt="' + $title + '" class="poster"></div></a></div>'
 }
@@ -34,42 +35,50 @@ $vectors = @(
     @{ n = 'one card';
        h = (Card '447332' 'A Quiet Place');
        e = '447332=A Quiet Place';
-       w = 'the base case' }
+       w = 'the base case'
+    }
 
     @{ n = 'TWO cards, title between';
        h = (Card '447332' 'A Quiet Place') + (Card '520763' 'A Quiet Place 2');
        e = '447332=A Quiet Place|520763=A Quiet Place 2';
-       w = 'greedy would give card 1 the SECOND title' }
+       w = 'greedy would give card 1 the SECOND title'
+    }
 
     @{ n = 'three cards in a row';
        h = (Card '11' 'Krieg der Sterne') + (Card '1891' 'Das Imperium') + (Card '1892' 'Die Rueckkehr');
        e = '11=Krieg der Sterne|1891=Das Imperium|1892=Die Rueckkehr';
-       w = 'no drift across a longer page' }
+       w = 'no drift across a longer page'
+    }
 
     @{ n = 'same film linked twice';
        h = (Card '447332' 'A Quiet Place') + (Card '447332' 'A Quiet Place');
        e = '447332=A Quiet Place';
-       w = 'deduplicated, or the count is inflated' }
+       w = 'deduplicated, or the count is inflated'
+    }
 
     @{ n = 'alt too far away';
        h = '<a href="/movie/999999-x">' + ('.' * 500) + '<img alt="Weit weg">';
        e = '';
-       w = 'the 400-char bound holds' }
+       w = 'the 400-char bound holds'
+    }
 
     @{ n = 'umlauts and punctuation in the title';
        h = (Card '658' 'James Bond 007 - Goldfinger: Grose Prufung');
        e = '658=James Bond 007 - Goldfinger: Grose Prufung';
-       w = 'the title is taken whole' }
+       w = 'the title is taken whole'
+    }
 
     @{ n = 'a page with no film cards';
        h = '<div>Diese Sammlung ist leer.</div>';
        e = '';
-       w = 'no parts rather than a wrong one' }
+       w = 'no parts rather than a wrong one'
+    }
 
     @{ n = 'a person link must not count';
        h = '<a href="/person/1234-jemand"><img alt="Jemand"></a>' + (Card '660' 'Feuerball');
        e = '660=Feuerball';
-       w = 'only /movie/ is a part' })
+       w = 'only /movie/ is a part'
+    })
 
 $sb = {
     param($dll, $pages)
@@ -80,10 +89,12 @@ $sb = {
         'PartOnPage', [System.Reflection.BindingFlags]'NonPublic,Static')
     if (-not $f) { throw 'PartOnPage not found' }
     $rx = $f.GetValue($null)
-    foreach ($p in $pages) {
+    foreach ($p in $pages)
+    {
         $seen = [System.Collections.Generic.HashSet[string]]::new()
         $out = @()
-        foreach ($m in $rx.Matches([string]$p)) {
+        foreach ($m in $rx.Matches([string]$p))
+        {
             $id = $m.Groups[1].Value
             if (-not $seen.Add($id)) { continue }
             $out += ($id + '=' + $m.Groups[3].Value)
@@ -102,11 +113,13 @@ $ps.Dispose(); $rs.Close()
 
 $bad = 0
 '{0,-34} {1}' -f 'Case', 'checks'
-foreach ($i in 0..($vectors.Count - 1)) {
+foreach ($i in 0..($vectors.Count - 1))
+{
     $ok = $got[$i] -ceq $vectors[$i].e
     if (-not $ok) { $bad++ }
     '{0,-34} {1}{2}' -f $vectors[$i].n, $vectors[$i].w, $(if ($ok) { '' } else { '   <<< WEICHT AB' })
-    if (-not $ok) {
+    if (-not $ok)
+    {
         '      want: {0}' -f $vectors[$i].e
         '      got : {0}' -f $got[$i]
     }
@@ -117,13 +130,16 @@ foreach ($i in 0..($vectors.Count - 1)) {
 # Reported, never asserted: every one of these numbers falls when the user buys a missing
 # sequel or files a stray film, and a check that goes red for THAT is a bet on a defect.
 $out = Join-Path $root 'tmp\collections.json'
-if (Test-Path -LiteralPath $out) {
+if (Test-Path -LiteralPath $out)
+{
     $rows = @((Get-Content -LiteralPath $out -Raw | ConvertFrom-Json))
     if ($rows.Count -gt 0 -and $rows[0].PSObject.Properties['Rows']) { $rows = @($rows.Rows) }
     ''
     '  library, for information only: {0} row(s)' -f $rows.Count
     $rows | Group-Object Group | Sort-Object Name | ForEach-Object { '    {0,-46} {1}' -f $_.Name, $_.Count }
-} else {
+}
+else
+{
     ''
     '  (no tmp\collections.json yet - run: jf-lint --scan collections --out tmp\collections.json)'
 }
