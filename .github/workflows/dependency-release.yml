@@ -59,13 +59,19 @@ jobs:
           $old = [regex]::Match((git show "$($env:BEFORE):JfLint/JfLint.csproj" | Out-String), $pattern).Groups[1].Value
           $new = [regex]::Match((git show "$($env:AFTER):JfLint/JfLint.csproj" | Out-String), $pattern).Groups[1].Value
           if ($old -ne $new) { "The version moved ($old -> $new): a commit made by hand, nothing to do."; return }
-          # A single update's commit says "Bump X from a to b"; a grouped one says "Bump the ...
-          # group" and lists each package as "Updates `X` from a to b". The list names packages.
+          # The title is "Bump X from a to b", or "Bump the dependencies group with N update(s)"
+          # for the weekly group, which does not name the package. The body does: "Bumps X from a
+          # to b" for one package (measured on #2, 2026-12-21), and "Updates `X` from a to b" per
+          # package for several. Markdown links in those lines are reduced to their text.
           $messages = @(git log --format=%B "$($env:BEFORE)..$($env:AFTER)")
           $bumps = @($messages | Where-Object { $_ -match '^Bump ' } | Select-Object -Unique)
           if (-not $bumps.Count) { "No Dependabot update in this push, nothing to do."; return }
-          $updates = @($messages | Where-Object { $_ -match '^Updates `[^`]+` from \S+ to \S+' } | Select-Object -Unique)
-          $list = (@($(if ($updates.Count) { $updates } else { $bumps })) | ForEach-Object { $_.Trim().TrimEnd('.') }) -join '; '
+          $packages = @($messages |
+              ForEach-Object { [regex]::Replace($_, '\[([^\]]+)\]\([^)]*\)', '$1') } |
+              Where-Object { $_ -match '^(Bumps|Updates) `?[^`\s]+`? from \S+ to \S+' } |
+              ForEach-Object { ($_ -replace '^(Bumps|Updates) ', '') -replace '`', '' } |
+              Select-Object -Unique)
+          $list = (@($(if ($packages.Count) { $packages } else { $bumps })) | ForEach-Object { $_.Trim().TrimEnd('.') }) -join '; '
           # What shipped can only have changed if something outside .github/ did.
           $changed = @(git diff --name-only $env:BEFORE $env:AFTER)
           $release = @($changed | Where-Object { -not $_.StartsWith('.github/', [System.StringComparison]::Ordinal) }).Count -gt 0

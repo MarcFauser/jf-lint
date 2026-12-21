@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [7.2.2](#722---2026-12-21) - 2026-12-21
 - [7.2.1](#721---2026-12-21) - 2026-12-21
 - [7.2.0](#720---2026-12-21) - 2026-12-21
 - [7.1.4](#714---2026-12-21) - 2026-12-21
@@ -65,11 +66,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [7.2.2] - 2026-12-21
+
+### Fixed
+
+- **The CHANGELOG entry of an automatic update names the packages.** Dependabot's weekly group
+  titles its commit "Bump the dependencies group with N update(s)"; the package and versions are
+  only in the body - "Bumps X from a to b" for one package, "Updates `X` from a to b" for each of
+  several. The entry now lists those. No release of its own: the program did not change, and the
+  next release carries this entry along.
+
 ## [7.2.1] - 2026-12-21
 
 ### Changed
 
 - **Rebuilt for a dependency update** (Dependabot): Bump the dependencies group with 1 update (#2).
+  That update is Microsoft.CodeAnalysis.CSharp (Roslyn) from 5.6.0 to 5.13.0, the compiler that
+  compiles `jf-lint-config.csx` at start. The first release made entirely by the automatic path:
+  tested, merged, versioned and published without a hand on it. (This sentence was added in
+  7.2.2; the generated line above did not name the package.)
 
 ## [7.2.0] - 2026-12-21
 
