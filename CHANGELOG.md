@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [7.3.0](#730---2026-12-21) - 2026-12-21
 - [7.2.2](#722---2026-12-21) - 2026-12-21
 - [7.2.1](#721---2026-12-21) - 2026-12-21
 - [7.2.0](#720---2026-12-21) - 2026-12-21
@@ -65,6 +66,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [7.3.0] - 2026-12-21
+
+### Added
+
+- **`jf-lint-cli.exe`, the command line that works in a console.** The same program as
+  `jf-lint.exe`, built as a console program: its log appears in the console, the shell waits for
+  it, and the exit code is 0 or 1. `jf-lint.exe` is a window program, and Windows does not attach
+  one to the console it was started from - measured in real console windows, `jf-lint.exe --scan`
+  and `jf-lint.cmd --scan` showed nothing at all, from cmd and from pwsh; only a redirect did. The
+  README's command-line examples now use `jf-lint-cli.exe`. Both exes are made by the same SDK
+  task and differ only in that one flag.
+
+### Changed
+
+- **The release zips no longer carry `jf-lint.cmd`.** It stays in the repository as the starter of
+  a working copy, and there it now hands the command line to `jf-lint-cli.exe`, so its output
+  shows too. In a release, `jf-lint.exe` opens the window and `jf-lint-cli.exe` is the command line.
+- The tool finds its folder by `jf-lint-config.template.csx` next to `lang\en.json` instead of
+  `jf-lint.cmd`, which is not in the zips any more.
+- The release test starts `jf-lint-cli.exe` for the scan and `jf-lint.exe` for `--selftest`, checks
+  that one is a console and the other a window program, and where each took its runtime from.
 
 ## [7.2.2] - 2026-12-21
 

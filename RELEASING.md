@@ -38,19 +38,19 @@ Both zips come from ONE publish, `dotnet publish JfLint/JfLint.csproj -c Release
 -p:JfLintReleaseLayout=true`, and unpack to the same folder structure:
 
 ```
-jf-lint.exe  jf-lint.dll  jf-lint.deps.json  jf-lint.runtimeconfig.json
-jf-lint.cmd  jf-lint-config.template.csx  README.md  CHANGELOG.md  LICENSE
+jf-lint.exe  jf-lint-cli.exe  jf-lint.dll  jf-lint.deps.json  jf-lint.runtimeconfig.json
+jf-lint-config.template.csx  README.md  CHANGELOG.md  LICENSE
 lang\        en.json, de.json
 bin\         Roslyn, SQLite with its e_sqlite3.dll
 bin\dotnet\  the .NET runtime - the standalone zip only
 ```
 
-Measured for 7.1.3 with the .NET 11.0.1 runtime:
+Measured for 7.3.0 with the .NET 11.0.1 runtime:
 
 | | zip | files | unpacked | needs |
 |---|---:|---:|---:|---|
-| `jf-lint-vX.Y.Z-win-x64.zip` | 5.3 MB | 20 | 13.6 MB | the .NET 11 **Desktop** Runtime |
-| `jf-lint-vX.Y.Z-win-x64-standalone.zip` | 75.4 MB | 304 | 175.6 MB | nothing |
+| `jf-lint-vX.Y.Z-win-x64.zip` | 5.3 MB | 18 | 13.3 MB | the .NET 11 **Desktop** Runtime |
+| `jf-lint-vX.Y.Z-win-x64-standalone.zip` | 75.3 MB | 302 | 175.3 MB | nothing |
 
 *Desktop* Runtime, not the plain one: this is WPF. A user who has the wrong one gets a message from
 the host, not from the tool.
@@ -60,6 +60,14 @@ through code in the tool:
 
 * **`jf-lint.dll` and the two `.json` files sit next to `jf-lint.exe`** because the host looks for
   them there.
+* **`jf-lint-cli.exe` is the same app host as a console program.** `jf-lint.exe` is a window
+  program, and Windows does not attach a window program to the console it was started from:
+  measured in real console windows on 2026-12-21, its log did not appear and the shell did not
+  wait, from cmd and from pwsh alike - and the `jf-lint.cmd` the zips carried until 7.2.2 only
+  added the wait and the exit code, not the output. A console program gets all three. The target
+  `JfLintCreateCliAppHost` in `JfLint.csproj` makes it with the SDK's own `CreateAppHost` task,
+  `WindowsGraphicalUserInterface` off and everything else as for `jf-lint.exe`, so it runs the same
+  `jf-lint.dll` with the same version, icon and .NET search options.
 * **The packages are in `bin\`** because the target `JfLintPackagesToBin` in `JfLint.csproj` puts
   `bin\` in front of each package file's `DestinationSubDirectory`. The SDK copies the file there
   and writes the path into `jf-lint.deps.json` as `localPath`, and the host loads it from there
@@ -76,14 +84,15 @@ through code in the tool:
   always English; `ConfigLoader` formats it with the invariant culture. `lang\` is not their
   place either: it holds the tool's own translations, JSON files the tool reads itself.
 * **The tool finds its own folder** by walking up from `jf-lint.dll` to the folder holding both
-  `jf-lint.cmd` and `lang\en.json` (`Paths.cs`). In a release that is the folder the dll is in;
+  `jf-lint-config.template.csx` and `lang\en.json` (`Paths.cs`). In a release that is the folder the dll is in;
   in a development build it is four levels up; in a probe that loads the dll into pwsh it is the
   tree being tested. Config, cache, lists and history live there.
 
-`Test-ReleaseZip.ps1` checks exactly these points for each zip, from the host's trace and from a
-run against a server that does not exist: the config compiles (Roslyn from `bin\`), the cache is
-written beside `jf-lint.exe`, the run ends at the missing server, and hostfxr and the Desktop
-runtime come from `bin\dotnet` or from an installed .NET, as the zip says. Broken on purpose before
+`Test-ReleaseZip.ps1` checks exactly these points for each zip, from the host's traces and from a
+run against a server that does not exist: `jf-lint.exe` is a window and `jf-lint-cli.exe` a
+console program, the config compiles (Roslyn from `bin\`), the cache is written beside the exes,
+the scan run by `jf-lint-cli.exe` ends at the missing server with exit code 1, and for both exes
+hostfxr and the Desktop runtime come from `bin\dotnet` or from an installed .NET, as the zip says. Broken on purpose before
 it was trusted: without `bin\dotnet` the standalone zip fails the two runtime checks, without
 Roslyn's C# assembly the small one fails the three that need the config to compile.
 
@@ -114,11 +123,10 @@ a real path without unpacking anything, and both zips are the same program.
 | the published output | `acceptance/` — it needs a live server |
 | `lang\en.json`, `lang\de.json` | |
 | `jf-lint-config.template.csx` | `tmp/` |
-| `jf-lint.cmd` | `PORTING.md`, this file |
-| `README.md`, `CHANGELOG.md`, `LICENSE` | |
+| `README.md`, `CHANGELOG.md`, `LICENSE` | `PORTING.md`, this file |
+| | `jf-lint.cmd`, `build.cmd` — the starters of a working copy |
 
-`New-ReleaseZips.ps1` refuses anything else at the top level. `jf-lint.cmd` starts the
-`jf-lint.exe` beside it before it looks for `JfLint\bin\Debug\...`.
+`New-ReleaseZips.ps1` refuses anything else at the top level.
 
 ## What must never go in it
 

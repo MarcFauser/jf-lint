@@ -19,7 +19,7 @@
          nothing that runs, minor for a new ability, major for a broken interface. No tags.
          Collecting work under [Unreleased] meant the title bar said 2.1.0 over five days of
          new tabs and groups. -->
-    <Version>7.2.2</Version>
+    <Version>7.3.0</Version>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- Off. It was load-bearing while the Add-Type route existed; it is a style choice now,
@@ -113,6 +113,72 @@
         <DestinationSubDirectory>bin\%(ResourceCopyLocalItems.DestinationSubDirectory)</DestinationSubDirectory>
       </ResourceCopyLocalItems>
     </ItemGroup>
+  </Target>
+
+  <!-- jf-lint-cli.exe: the same app host for the same jf-lint.dll, built as a CONSOLE program.
+
+       jf-lint.exe is a window program (WinExe), and a window program is not attached to the
+       console it was started from: measured 2026-12-21 in real console windows, its log lines did
+       not appear and the shell did not wait for it - not from cmd, not from pwsh, and not through
+       jf-lint.cmd either, which only added the wait and the exit code. Only a redirect showed the
+       output. A console program gets all three by itself, which is why Windows tools with a window
+       and a command line ship two entry points (devenv.exe and devenv.com).
+
+       Built by the SDK's own CreateAppHost task, the one that makes jf-lint.exe - with
+       WindowsGraphicalUserInterface off and otherwise the same inputs, so it carries the same
+       version, icon and .NET search options (AppRelative;Global in the release layout). Created
+       on every build, so the Debug build has it too, and copied into the output and the publish
+       folder under its own name; jf-lint.exe and its creation are untouched. -->
+  <!-- In a target, not at the top of the file: IntermediateOutputPath is set by the SDK's targets,
+       which are imported after this project's body - a property up here would see it empty and
+       put the file into the project folder, shared by every configuration (it did, once). -->
+  <Target Name="JfLintCliPaths">
+    <PropertyGroup>
+      <JfLintCliAppHost>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\$(IntermediateOutputPath)apphost-cli.exe'))</JfLintCliAppHost>
+      <JfLintCliName>$(AssemblyName)-cli.exe</JfLintCliName>
+    </PropertyGroup>
+  </Target>
+
+  <Target Name="JfLintCreateCliAppHost"
+          AfterTargets="_CreateAppHost"
+          DependsOnTargets="JfLintCliPaths"
+          Inputs="@(IntermediateAssembly);$(AppHostSourcePath);$(MSBuildProjectFullPath)"
+          Outputs="$(JfLintCliAppHost)"
+          Condition="'$(AppHostSourcePath)' != '' and Exists('$(AppHostSourcePath)') and Exists('@(IntermediateAssembly)')">
+    <CreateAppHost Condition="'$(AppHostDotNetSearch)' == ''"
+                   AppHostSourcePath="$(AppHostSourcePath)"
+                   AppHostDestinationPath="$(JfLintCliAppHost)"
+                   AppBinaryName="$(AssemblyName)$(TargetExt)"
+                   IntermediateAssembly="@(IntermediateAssembly->'%(FullPath)')"
+                   WindowsGraphicalUserInterface="false"
+                   Retries="$(CopyRetryCount)"
+                   RetryDelayMilliseconds="$(CopyRetryDelayMilliseconds)" />
+    <CreateAppHost Condition="'$(AppHostDotNetSearch)' != ''"
+                   AppHostSourcePath="$(AppHostSourcePath)"
+                   AppHostDestinationPath="$(JfLintCliAppHost)"
+                   AppBinaryName="$(AssemblyName)$(TargetExt)"
+                   IntermediateAssembly="@(IntermediateAssembly->'%(FullPath)')"
+                   WindowsGraphicalUserInterface="false"
+                   Retries="$(CopyRetryCount)"
+                   RetryDelayMilliseconds="$(CopyRetryDelayMilliseconds)"
+                   DotNetSearchLocations="$(AppHostDotNetSearch)"
+                   AppRelativeDotNet="$(AppHostRelativeDotNet)" />
+    <ItemGroup>
+      <FileWrites Include="$(JfLintCliAppHost)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="JfLintCliToOutput" AfterTargets="CopyFilesToOutputDirectory" DependsOnTargets="JfLintCliPaths">
+    <Copy Condition="Exists('$(JfLintCliAppHost)')" SourceFiles="$(JfLintCliAppHost)" DestinationFiles="$(OutDir)$(JfLintCliName)"
+          SkipUnchangedFiles="true" Retries="$(CopyRetryCount)" RetryDelayMilliseconds="$(CopyRetryDelayMilliseconds)" />
+    <ItemGroup Condition="Exists('$(JfLintCliAppHost)')">
+      <FileWrites Include="$(OutDir)$(JfLintCliName)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="JfLintCliToPublish" AfterTargets="CopyFilesToPublishDirectory" DependsOnTargets="JfLintCliPaths">
+    <Copy Condition="Exists('$(JfLintCliAppHost)')" SourceFiles="$(JfLintCliAppHost)" DestinationFiles="$(PublishDir)$(JfLintCliName)"
+          Retries="$(CopyRetryCount)" RetryDelayMilliseconds="$(CopyRetryDelayMilliseconds)" />
   </Target>
 
   <!-- Roslyn, so the tool can compile ../jf-lint-config.csx at RUNTIME.

@@ -11,12 +11,12 @@ namespace JfLint;
 /// <remarks>
 /// The exe does not sit next to the tool's own files - while developing it is four levels
 /// down in <c>JfLint\bin\Debug\net11.0-windows</c>. So the root is found by walking up until
-/// a directory holds both <c>lang\en.json</c> and <c>jf-lint.cmd</c>.
+/// a directory holds both <c>lang\en.json</c> and <c>jf-lint-config.template.csx</c>.
 /// <para>
 /// The PAIR is what makes it unambiguous: a directory holding only one of the two is not the
-/// root. It mattered while the retired PowerShell tool sat in <c>powershell\</c> with a
-/// <c>jf-lint.cmd</c> of its own and no <c>lang\</c> beside it; that folder was removed on
-/// 2026-09-23, and the rule stays because it costs nothing.
+/// root. Both files are in the working copy and in every release zip. Until 7.3.0 the second
+/// one was <c>jf-lint.cmd</c>, which the release zips no longer carry: their command line is
+/// <c>jf-lint-cli.exe</c>.
 /// </para>
 /// <para>
 /// The walk starts at the folder of THIS assembly, jf-lint.dll, and nowhere else. That one
@@ -64,7 +64,7 @@ public static class Paths
         var dir = new DirectoryInfo(start);
         for (var i = 0; i < 10 && dir is not null; i++)
         {
-            if (File.Exists(Path.Combine(dir.FullName, "jf-lint.cmd"))
+            if (File.Exists(Path.Combine(dir.FullName, "jf-lint-config.template.csx"))
                 && File.Exists(Path.Combine(dir.FullName, "lang", "en.json")))
             {
                 return dir.FullName;
@@ -74,6 +74,6 @@ public static class Paths
         }
 
         throw new DirectoryNotFoundException(
-            "could not locate the project root - neither " + start + " nor any of the nine folders above it holds both jf-lint.cmd and lang\\en.json");
+            "could not locate the project root - neither " + start + " nor any of the nine folders above it holds both jf-lint-config.template.csx and lang\\en.json");
     }
 }

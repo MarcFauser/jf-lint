@@ -30,8 +30,11 @@ rem  size. The time goes on the server and on SMB, so Release would buy 17 ms an
 rem  stack traces in the crash log.
 set "HERE=%~dp0"
 set "EXE=%HERE%JfLint\bin\Debug\net11.0-windows\jf-lint.exe"
-rem  A release zip has no JfLint\ folder: the published exe sits right here, next to lang\.
-if exist "%HERE%jf-lint.exe" set "EXE=%HERE%jf-lint.exe"
+rem  The command line goes to the console twin of the exe, built next to it since 7.3.0. jf-lint.exe
+rem  is a window program: run from here its log lines never reached the console (measured
+rem  2026-12-21), only a redirect showed them. jf-lint-cli.exe is the same app as a console program.
+set "CLI=%HERE%JfLint\bin\Debug\net11.0-windows\jf-lint-cli.exe"
+rem  This file is the starter for the working copy only; a release zip ships the two exes instead.
 
 rem ---------------------------------------------------------------------------
 rem  Two ways OUT, and the argument list decides which.
@@ -77,6 +80,7 @@ rem  would be a statement about the launch and not about the run.
 exit /b 0
 
 :foreground
+if exist "%CLI%" set "EXE=%CLI%"
 "%EXE%" %*
 rem  NOT inside a parenthesised block, and that is the whole point. cmd expands %ERRORLEVEL%
 rem  when it PARSES a block, so the same line one indent further in returns the code from

@@ -11,9 +11,11 @@
         jf-lint-vX.Y.Z-win-x64.zip              the app; runs on the installed .NET Desktop Runtime
         jf-lint-vX.Y.Z-win-x64-standalone.zip   the same plus that runtime in bin\dotnet
 
-    Both have the same top level: jf-lint.exe, jf-lint.dll, the host's two .json files, jf-lint.cmd,
-    lang\, the config template, README, CHANGELOG and LICENSE. Everything else lives in bin\. The
-    script refuses anything else at the top level, and the files that must never ship.
+    Both have the same top level: jf-lint.exe (the window), jf-lint-cli.exe (the same app as a
+    console program, for the command line), jf-lint.dll, the host's two .json files, lang\, the
+    config template, README, CHANGELOG and LICENSE. Everything else lives in bin\. The script
+    refuses anything else at the top level, and the files that must never ship. jf-lint.cmd is the
+    starter of the working copy and is not shipped (since 7.3.0).
 
     The runtime for the standalone zip is copied from the .NET installation that built the app, in
     the version that SDK bundles (BundledNETCoreAppPackageVersion), as a .NET root: host\fxr,
@@ -56,7 +58,7 @@ foreach ($part in $runtimeParts)
     if (-not (Test-Path -LiteralPath (Join-Path $DotnetRoot $part))) { throw "the SDK bundles .NET $runtimeVersion, but $DotnetRoot has no $part" }
 }
 
-$topLevel = 'jf-lint.exe', 'jf-lint.dll', 'jf-lint.deps.json', 'jf-lint.runtimeconfig.json', 'jf-lint.cmd',
+$topLevel = 'jf-lint.exe', 'jf-lint-cli.exe', 'jf-lint.dll', 'jf-lint.deps.json', 'jf-lint.runtimeconfig.json',
             'jf-lint-config.template.csx', 'README.md', 'CHANGELOG.md', 'LICENSE', 'bin', 'lang'
 $never = 'jf-lint-config.csx', 'jf-lint-config.cache.dll', 'Jellyfin-Lint-WpfState.json', 'Jellyfin-Lint-MismatchOk.json',
          'Jellyfin-Lint-SurplusEpisodeOk.json', 'Jellyfin-Lint-MixedQualityOk.json', 'Jellyfin-Lint-TmdbCollections.json',
@@ -92,7 +94,7 @@ foreach ($kind in 'small', 'standalone')
 
     Copy-Item -Path (Join-Path $Publish '*') -Destination $stage -Recurse
     Copy-Item -LiteralPath (Join-Path $Root 'lang') -Destination $stage -Recurse
-    foreach ($file in 'jf-lint.cmd', 'jf-lint-config.template.csx', 'README.md', 'CHANGELOG.md', 'LICENSE')
+    foreach ($file in 'jf-lint-config.template.csx', 'README.md', 'CHANGELOG.md', 'LICENSE')
     {
         Copy-Item -LiteralPath (Join-Path $Root $file) -Destination $stage
     }

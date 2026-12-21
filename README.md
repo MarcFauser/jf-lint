@@ -23,11 +23,11 @@ Every [release](https://github.com/MarcFauser/jf-lint/releases) carries two zips
 - `jf-lint-vX.Y.Z-win-x64-standalone.zip` - the same plus the .NET runtime, so it needs nothing
   installed
 
-Both unpack to the same layout: `jf-lint.exe` and `jf-lint.dll` at the top next to
-`jf-lint.cmd`, `lang\` and the config template, everything else in `bin\` (the standalone zip
-keeps its runtime in `bin\dotnet\`). Unzip, set up the config as below, and start `jf-lint.cmd`
-(or `jf-lint.exe`). The tool runs from where it was unpacked and writes its config cache, lists
-and history there.
+Both unpack to the same layout: `jf-lint.exe`, `jf-lint-cli.exe` and `jf-lint.dll` at the top
+next to `lang\` and the config template, everything else in `bin\` (the standalone zip keeps its
+runtime in `bin\dotnet\`). Unzip, set up the config as below, and start `jf-lint.exe` for the
+window; `jf-lint-cli.exe` is the same program for the command line (see Usage). The tool runs
+from where it was unpacked and writes its config cache, lists and history there.
 
 ## Requirements
 
@@ -56,20 +56,27 @@ and history there.
 
 ## Usage
 
+From a release zip, `jf-lint.exe` opens the window. In a working copy of this repository,
+`jf-lint.cmd` does the same and builds once if there is no exe yet:
+
 ```bat
 jf-lint.cmd                                  rem the window; builds once if there is no exe
 build.cmd                                    rem build after a source change
 ```
 
-The same exe answers on the command line, for scripts and checks:
+On the command line, for scripts and checks, use `jf-lint-cli.exe`. It is the same program
+built as a console program, so its log appears in the console, the shell waits for it, and the
+exit code is 0 or 1. `jf-lint.exe` is a window program: Windows does not attach it to the
+console it was started from, so from a console it shows nothing and the shell does not wait.
+In a working copy, `jf-lint.cmd` hands the command line to `jf-lint-cli.exe` by itself.
 
 ```bat
-jf-lint.cmd --scan mismatch                  rem one check; the log says how many rows
-jf-lint.cmd --scan mismatch --out rows.json  rem ... and the rows themselves, as JSON
-jf-lint.cmd --scan mismatch --diag           rem the copyable diagnosis of the first rows
-jf-lint.cmd --scan filetitle --stage 3       rem skip the plugin route, compute it here
-jf-lint.cmd --scan audiolang --audio-language de   rem files without a German audio track
-jf-lint.cmd --selftest                       rem writes and reads a throwaway history database
+jf-lint-cli.exe --scan mismatch                  rem one check; the log says how many rows
+jf-lint-cli.exe --scan mismatch --out rows.json  rem ... and the rows themselves, as JSON
+jf-lint-cli.exe --scan mismatch --diag           rem the copyable diagnosis of the first rows
+jf-lint-cli.exe --scan filetitle --stage 3       rem skip the plugin route, compute it here
+jf-lint-cli.exe --scan audiolang --audio-language de   rem files without a German audio track
+jf-lint-cli.exe --selftest                       rem writes and reads a throwaway history database
 ```
 
 `--lang en|de` picks the language, `--days N` how much server log the log check reads,

@@ -198,6 +198,15 @@ by side against the same main would refuse each other's merge every week, so a m
 group makes it one. The one gap the test had - SQLite is only written by the window - is closed by
 `--selftest`, which runs the window's history code on a throwaway file.
 
+Then the question why the zips carried `jf-lint.cmd` at all, next to an exe. Its one job there
+was the command line, and looking at that in real console windows - reading the screen buffer,
+not a redirected stream - showed that the command line had never shown anything in a console:
+`jf-lint.exe` is a window program, Windows does not attach it to the console it was started
+from, and the `.cmd` only added the wait and the exit code. Every test redirected, so every test
+saw the output. 7.3.0 adds `jf-lint-cli.exe`, the same app host for the same dll built as a
+console program by the SDK's own task, and the zips drop the `.cmd`; in the working copy it stays
+as the starter and passes the command line to the console exe.
+
 ## Things that were tried and dropped
 
 **Per-season totals.** Season headers showing `<missing> / <total>` would be nice. One query
