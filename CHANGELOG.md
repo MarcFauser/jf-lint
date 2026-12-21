@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [7.3.1](#731---2026-12-21) - 2026-12-21
 - [7.3.0](#730---2026-12-21) - 2026-12-21
 - [7.2.2](#722---2026-12-21) - 2026-12-21
 - [7.2.1](#721---2026-12-21) - 2026-12-21
@@ -66,6 +67,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [7.3.1] - 2026-12-21
+
+### Fixed
+
+- **Two acceptance checks measured the library of August 2026.** `check-childless` asked for two
+  folders that have since been fixed (Transformers deleted on 2026-09-30, Captain Marvel's film
+  unpacked); it now names two folders that the disk showed as empty on 2026-12-21, where 94
+  folders held nothing but `checksum.blake2s` - the same 94 the scan lists. `check-titleshift`
+  expected at least 240 rows and three series that were fixed on 2026-09-24; its bounds were
+  measured again against deliberate breaks of the extractor (48 rows healthy, 38 without the
+  umlaut step), and a new guard catches the false row that break produces. Both checks say what
+  they can no longer see: the library holds no case for the "nothing playable below it" rule of
+  the first, nor for the episode-marker and hyphen breaks of the second. No release of its own:
+  the program did not change.
 
 ## [7.3.0] - 2026-12-21
 

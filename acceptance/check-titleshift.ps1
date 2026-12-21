@@ -29,6 +29,24 @@
     need raising or lowering when it changes - when that happens, move the number and update
     the measured figure beside it rather than deleting the line.
 
+    RE-MEASURED 2026-12-21, because the library had changed under it. A-Team, Knight Rider, Die
+    Bill Cosby Show and DuckTales (1987) - the bulk of the 265 - were fixed on 2026-09-24, so
+    the tab rightly showed 48. The same three breaks were applied again, one at a time and all
+    together, each time on the Debug build with the source put back from git afterwards:
+
+                        healthy   marker   hyphen   umlaut   all three
+        rows               48        48       48       38        38
+        Die Jetsons        33        33       33       24        24
+        neighbour group     5         5        5        5         5
+
+    Two things follow, and both are written into the guards below. Today's library has no case
+    that the marker or the hyphen break touches, so this check cannot see either of them any
+    more - it only catches the transliteration. And the umlaut break did NOT only under-report:
+    it added a row that is wrong (Mission Erde S03E20, "ausser kontrolle" read as S01E09, because
+    without the transliteration the file no longer matches its own "Außer Kontrolle"). So the
+    paragraph above is true for the three guards it was written about, not in general, and one
+    "must not be reported" guard is back - this time measured to fire.
+
     Read-only. About 20 s, one library query over every episode.
 #>
 Set-StrictMode -Version Latest
@@ -67,28 +85,37 @@ foreach ($g in (@($real | ForEach-Object { $_.Group }) | Group-Object | Sort-Obj
 $fail = 0
 $series = @($real | ForEach-Object { $_.Series })
 
-# 1. The whole list. 265 measured; the three-way break gave 203.
-if ($real.Count -ge 240) { '  ok      {0} rows (265 measured 2026-08-26, a broken extractor gave 203)' -f $real.Count }
-else { '  FAILED  only {0} rows, expected at least 240 - the extractor has regressed' -f $real.Count; $fail++ }
+# 1. The whole list. 48 measured on 2026-12-21; without the transliteration it gave 38.
+#    (265 and 203 on 2026-08-26, before four series were fixed.)
+if ($real.Count -ge 44) { '  ok      {0} rows (48 measured 2026-12-21, a broken transliteration gave 38)' -f $real.Count }
+else { '  FAILED  only {0} rows, expected at least 44 - the extractor has regressed' -f $real.Count; $fail++ }
 
-# 2. The two blocks that were read row by row and are genuine off-by-one shifts: the catalogue
-#    counts the pilot as a double episode, the release does not, so everything after it sits
-#    one slot early. 67 and 65 measured; broken they fell to 45 and 44.
-foreach ($paar in @(@('Das A-Team', 60, 67), @('Knight Rider', 60, 65), @('Die Bill Cosby Show', 40, 46))) {
-    $n = @($series | Where-Object { $_ -like ($paar[0] + '*') }).Count
+# 2. The block that carries the list: Die Jetsons season 2, where release and catalogue order
+#    the episodes differently, so file titles name episodes many slots away. 33 measured; the
+#    broken transliteration dropped it to 24 (titles like "Die Mondfloehe" against "Die
+#    Mondflöhe"). A-Team, Knight Rider and Bill Cosby stood here until they were fixed.
+foreach ($paar in @(, @('Die Jetsons', 29, 33))) {
+    $n = @($series | Where-Object { $_ -like ($paar[0] + ' S*') }).Count
     if ($n -ge $paar[1]) { '  ok      {0}: {1} rows (measured {2})' -f $paar[0], $n, $paar[2] }
     else { '  FAILED  {0}: {1} rows, expected at least {2}' -f $paar[0], $n, $paar[1]; $fail++ }
 }
 
-# 3. Both groups, and the severe one carries the bulk. Counted by group rather than by the
-#    wording of the finding, so it holds in either language.
+# 3. Both groups. Counted by group rather than by the wording of the finding, so it holds in
+#    either language. The guard that stood here next - "the neighbour group carries the bulk,
+#    at least 180" - is gone: the neighbour group is 5 rows healthy and 5 broken, so no bound
+#    on it could fire, and the bulk is in the other group now.
 $groups = @(@($real | ForEach-Object { $_.Group }) | Select-Object -Unique)
 if ($groups.Count -eq 2) { '  ok      both groups present' }
 else { '  FAILED  expected two groups, found {0}' -f $groups.Count; $fail++ }
 
-$severe = @($real | Where-Object { $_.Group -eq $real[0].Group }).Count
-if ($severe -ge 180) { '  ok      {0} neighbour-shift rows (210 measured, 162 when broken)' -f $severe }
-else { '  FAILED  {0} neighbour-shift rows, expected at least 180' -f $severe; $fail++ }
+# 3a. The over-report the broken transliteration produced. The file is named
+#     "...S03E20.ausser.kontrolle...", Jellyfin calls the episode "Außer Kontrolle", and S01E09
+#     of the same series carries the same title. Normalised both ways the file matches its own
+#     episode and is no finding; without the umlaut step it matches S01E09 instead. Measured to
+#     fire on 2026-12-21. If that file is ever renamed, this guard goes quiet rather than red.
+$wrongRow = @($series | Where-Object { $_ -like 'Mission Erde* S03E20' })
+if ($wrongRow.Count -eq 0) { '  ok      Mission Erde S03E20 is not reported (its title is its own)' }
+else { '  FAILED  reported Mission Erde S03E20, whose title matches its own episode'; $fail++ }
 
 # 4. A row must never name ITSELF as the owner of its title. That is the one guard here that
 #    can fire on a logic fault rather than on under-reporting: it breaks the moment the

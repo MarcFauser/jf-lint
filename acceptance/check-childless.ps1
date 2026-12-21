@@ -21,7 +21,8 @@
     - but a check that cannot run is worth nothing, and --scan/--out is the same code path
     without the conflict.
 
-    Read-only. Slow: about nine minutes, nearly all of it waiting on two library queries.
+    Read-only. The scan took 1.9 s on 2026-12-21 (Jellyfin 12.4 on NVMe). In August 2026 this
+    said "about nine minutes", on a different server setup; the two are not a comparison.
 #>
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -68,29 +69,41 @@ foreach ($g in (@($real | ForEach-Object { $_.Group }) | Group-Object | Sort-Obj
 $fail = 0
 $names = @($real | ForEach-Object { $_.Series })
 
-# 1. Positive control. Measured against the disk on 2026-08-10, before the check existed: 96
-#    folders under Movies with nothing playable below them, 95 of them holding only a
-#    checksum.blake2s and one a 9.7 GB release that was never extracted. The number moves when
-#    the library does, so this asks for the order of magnitude and for two folders by name.
+# 1. Positive control, measured against the DISK rather than against the scan. First on
+#    2026-08-10, before the check existed: 96 folders under Movies with nothing playable below
+#    them, 95 holding only a checksum.blake2s and one a 9.7 GB release that was never extracted.
+#    Again on 2026-12-21, walking every folder under the 27 Movies paths on the shares: 2,218
+#    folders, 94 with no video file below them, every one holding nothing but checksum.blake2s,
+#    all on one disk (its Movies\1080p and Movies\720p) - and the scan's 94 rows were the same
+#    94 folders, name for name. The number moves when the library does, so this asks for the
+#    order of magnitude and for two folders by name.
 $movies = @($real | Where-Object { $_.Group -eq 'Movies' }).Count
-if ($movies -ge 90) { '  ok      Movies: {0} rows (the disk said 96 on 2026-08-10)' -f $movies }
-else { '  FAILED  Movies: {0} rows, expected about 96' -f $movies; $fail++ }
+if ($movies -ge 90) { '  ok      Movies: {0} rows (the disk said 94 on 2026-12-21)' -f $movies }
+else { '  FAILED  Movies: {0} rows, expected about 94' -f $movies; $fail++ }
 
-foreach ($name in 'Captain.Marvel.2019.German.DL.DTS.Dubbed.1080p.BluRay.x264-PsO',
-                  'Transformers.2007.German.DTS.1080p.BluRay.x264-EFQ') {
-    if ($names -contains $name) { '  ok      found {0}' -f $name.Split('.')[0] }
+# One from each quality folder, both seen on the disk on 2026-12-21 holding nothing but
+# checksum.blake2s. The two named here until then were fixed in the library and are no longer
+# findings: the user deleted Transformers.2007...-EFQ on 2026-09-30, and
+# Captain.Marvel.2019...-PsO has its film unpacked now. A name that goes red here is a folder
+# that was cleaned up - check it on the disk, then replace it with one that still is a finding.
+foreach ($name in 'Dragon.Wars.BluRay.720p.AC3.German.x264',
+                  'Wir.Waren.Helden.German.2002.DTS.BluRay.1080p.x264-x264Crew') {
+    if ($names -contains $name) { '  ok      found {0}' -f $name }
     else { '  FAILED  did not find {0}' -f $name; $fail++ }
 }
 
-# Those two are not decoration. Captain Marvel holds no library item at all - it is the
-# unextracted release - and Transformers still holds a Tonspur subfolder, which is why the
-# rule is "nothing playable below it" and not "no children": counting children clears
-# Transformers while the folder shows nothing all the same. 95 against 96.
+# What this list can no longer show. Transformers held a Tonspur subfolder and nothing else,
+# which is why the rule is "nothing playable below it" and not "no children": counting
+# children cleared Transformers while the folder showed nothing all the same, 95 against 96.
+# On 2026-12-21 no empty folder on the disk had a subfolder (0 of 94), and the scan switched
+# to "no children" on purpose (every item below a folder counted as content, folders too)
+# passed this check with the same 94 rows. That case is not in the library any more, so nothing here can catch it.
 
-# 2. The control that can fail. This folder holds 20 films, so a check that listed every
-#    folder, or one that only looked one level down, would report it.
+# 2. The control that can fail. This folder holds films (20 in August 2026, 27 video files on
+#    the disk on 2026-12-21), so a check that listed every folder, or one that only looked one
+#    level down, would report it.
 $wrong = @($names | Where-Object { $_ -like 'Bud.Spencer*' })
-if ($wrong.Count -eq 0) { '  ok      the 20-film folder is not reported' }
+if ($wrong.Count -eq 0) { '  ok      the Bud Spencer collection folder is not reported' }
 else { '  FAILED  reported a folder that holds films: {0}' -f $wrong[0]; $fail++ }
 
 # 3. Safety. The fix for these is on the disk; removing the library entry changes nothing and
