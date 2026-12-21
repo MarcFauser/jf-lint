@@ -41,7 +41,7 @@ $sb = {
     $grid = [System.Windows.Controls.DataGrid]::new()
     $grid.AutoGenerateColumns = $false
     $grid.ItemsSource = $rows
-    foreach ($c in @(@{H='Series'; W=300}, @{H='Finding'; W=330}, @{H='Path'; W=500}))
+    foreach ($c in @(@{ H = 'Series'; W = 300 }, @{ H = 'Finding'; W = 330 }, @{ H = 'Path'; W = 500 }))
     {
         $col = [System.Windows.Controls.DataGridTextColumn]::new()
         $col.Header = $c.H

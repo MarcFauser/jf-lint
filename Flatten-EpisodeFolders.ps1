@@ -508,7 +508,8 @@ if ($partSet.Count -gt 0)
                 $dm = [regex]::Match($d.Name, '(?i)(?<![a-z])(?:S\d{2})?E(\d{2,3})(?![\d])')
                 $named.Add([pscustomobject]@{
                     Part  = $pn
-                    Title = Get-TitleWithoutPart (Get-EpisodeTitle $d.Name ($dm.Index + $dm.Length)) $pn })
+                    Title = Get-TitleWithoutPart (Get-EpisodeTitle $d.Name ($dm.Index + $dm.Length)) $pn
+                })
             }
             if ($bad) { continue }
             $partShape[$pe] = 'folders'
@@ -822,7 +823,8 @@ foreach ($dir in $dirs)
 
     $plan.Add([pscustomobject]@{ From = $video.FullName; To = Join-Path $root "$newStem$($video.Extension)"; Size = $video.Length; Kind = 'video' })
     $claims.Add([pscustomobject]@{ Season = $tgtSeason; Episode = $tgtEpNo; Part = $partNo
-                                   Variant = $(if ($variant) { $variant.Slot } else { '-' }); Name = $video.Name })
+                                   Variant = $(if ($variant) { $variant.Slot } else { '-' }); Name = $video.Name
+    })
 
     # Shape B: the remaining halves. They share this folder, its title and its episode number
     # - only the part number differs, and each file carries its own. Handled here rather than
@@ -864,7 +866,8 @@ foreach ($dir in $dirs)
 
             $plan.Add([pscustomobject]@{ From = $half.FullName; To = Join-Path $root "$hNew$($half.Extension)"; Size = $half.Length; Kind = 'video' })
             $claims.Add([pscustomobject]@{ Season = $tgtSeason; Episode = $tgtEpNo; Part = $hMark.Number
-                                           Variant = '-'; Name = $half.Name })
+                                           Variant = '-'; Name = $half.Name
+            })
             $partStems[$hMark.Number] = [pscustomobject]@{ New = $hNew; Old = $hStem }
         }
     }
