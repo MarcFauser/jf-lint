@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [7.2.1](#721---2026-12-21) - 2026-12-21
 - [7.2.0](#720---2026-12-21) - 2026-12-21
 - [7.1.4](#714---2026-12-21) - 2026-12-21
 - [7.1.3](#713---2026-12-21) - 2026-12-21
@@ -63,6 +64,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [7.2.1] - 2026-12-21
+
+### Changed
+
+- **Rebuilt for a dependency update** (Dependabot): Bump the dependencies group with 1 update (#2).
 
 ## [7.2.0] - 2026-12-21
 
