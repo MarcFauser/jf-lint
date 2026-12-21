@@ -31,7 +31,7 @@ Both zips come from ONE publish, `dotnet publish JfLint/JfLint.csproj -c Release
 jf-lint.exe  jf-lint.dll  jf-lint.deps.json  jf-lint.runtimeconfig.json
 jf-lint.cmd  jf-lint-config.template.csx  README.md  CHANGELOG.md  LICENSE
 lang\        en.json, de.json
-bin\         Roslyn, SQLite with its e_sqlite3.dll, their German resources
+bin\         Roslyn, SQLite with its e_sqlite3.dll
 bin\dotnet\  the .NET runtime - the standalone zip only
 ```
 
@@ -59,7 +59,12 @@ through code in the tool:
   `AppHostRelativeDotNet` is `bin\dotnet`. The standalone zip finds its own runtime there; the
   small zip has none and falls through to the installed one. `New-ReleaseZips.ps1` copies the
   runtime the SDK bundles, as a .NET root with its license files, and keeps WPF's and WinForms'
-  messages in English and German only (the other twelve languages were 204 files).
+  messages in English and German only (the other twelve languages were 204 files): German
+  reaches the window, a text box's menu says Kopieren and Einfügen.
+* **Roslyn's translations are not shipped at all** (`SatelliteResourceLanguages` is `en`). Its
+  messages only appear in the "does not compile" error, which goes into the log, and the log is
+  always English; `ConfigLoader` formats it with the invariant culture. `lang\` is not their
+  place either: it holds the tool's own translations, JSON files the tool reads itself.
 * **The tool finds its own folder** by walking up from `jf-lint.dll` to the folder holding both
   `jf-lint.cmd` and `lang\en.json` (`Paths.cs`). In a release that is the folder the dll is in;
   in a development build it is four levels up; in a probe that loads the dll into pwsh it is the

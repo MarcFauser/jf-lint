@@ -19,7 +19,7 @@
          nothing that runs, minor for a new ability, major for a broken interface. No tags.
          Collecting work under [Unreleased] meant the title bar said 2.1.0 over five days of
          new tabs and groups. -->
-    <Version>7.1.3</Version>
+    <Version>7.1.4</Version>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- Off. It was load-bearing while the Add-Type route existed; it is a style choice now,
@@ -31,6 +31,14 @@
          into it by way of some other switch. -->
     <PublishTrimmed>false</PublishTrimmed>
     <PublishAot>false</PublishAot>
+
+    <!-- None of Roslyn's 13 translations, in any build. They hold nothing but compiler messages,
+         and the only place those appear is the "does not compile" error in the log, which is
+         always English - ConfigLoader formats it with the invariant culture, so a translation
+         would never be read. "en" has no satellite folder: English is built into the
+         assemblies. The German texts that DO reach the window (WPF's Kopieren, Einfügen in a
+         text box's menu) are part of the .NET Desktop Runtime, not of this list. -->
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
 
     <!-- Conditional because logo\ is gitignored: the icon is the user's, not the project's,
          and a fresh clone still has to build. Without it the exe just gets the default.
@@ -61,7 +69,7 @@
        and only for publishing; the Debug build the probes load stays flat.
 
          jf-lint.exe, jf-lint.dll, jf-lint.deps.json, jf-lint.runtimeconfig.json   the app
-         bin\                 the packages (Roslyn, SQLite) and their German resources
+         bin\                 the packages (Roslyn, SQLite)
          bin\dotnet\          the .NET runtime - only in the standalone zip
 
        The two .json files have to sit next to jf-lint.dll: the host looks for them there.
@@ -91,8 +99,6 @@
     <!-- The symbols go into jf-lint.dll, so the crash log keeps its line numbers without a
          jf-lint.pdb beside the exe. -->
     <DebugType>embedded</DebugType>
-    <!-- Roslyn ships its messages in 13 languages; the tool speaks English and German. -->
-    <SatelliteResourceLanguages>en;de</SatelliteResourceLanguages>
   </PropertyGroup>
 
   <Target Name="JfLintPackagesToBin" AfterTargets="ResolvePackageAssets" Condition="'$(JfLintReleaseLayout)' == 'true'">

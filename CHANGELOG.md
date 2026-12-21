@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [7.1.4](#714---2026-12-21) - 2026-12-21
 - [7.1.3](#713---2026-12-21) - 2026-12-21
 - [7.1.2](#712---2026-12-20) - 2026-12-20
 - [7.1.1](#711---2026-12-20) - 2026-12-20
@@ -61,6 +62,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [7.1.4] - 2026-12-21
+
+### Fixed
+
+- **A config that does not compile is reported in English on every Windows.** The compiler's
+  message took Windows' display language: under de-DE, CS0103 came out as "Der Name ... ist im
+  aktuellen Kontext nicht vorhanden" inside an otherwise English log. `ConfigLoader` now formats
+  it with the invariant culture.
+
+### Changed
+
+- **Roslyn's translations are no longer shipped**, in no build: after the fix above nothing reads
+  them. 7.1.3 had its German ones in `bin\de\`; the 13 language folders of a Debug build are gone
+  too. WPF's German texts in the standalone runtime stay, because they reach the window (a text
+  box's menu says Kopieren and Einfügen).
 
 ## [7.1.3] - 2026-12-21
 

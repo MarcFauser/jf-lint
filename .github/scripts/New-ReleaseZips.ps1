@@ -111,11 +111,13 @@ foreach ($kind in 'small', 'standalone')
             Copy-Item -LiteralPath (Join-Path $DotnetRoot $file) -Destination $runtimeRoot
         }
 
-        # Only the languages the tool speaks, as for Roslyn (SatelliteResourceLanguages in
-        # JfLint.csproj). WPF and WinForms carry their messages in 13 languages - measured for
-        # 11.0.1: 221 files, 17.1 MB unpacked. English is built into the assemblies and has no
-        # folder; a language without one falls back to it. Anything here that is not a language
-        # folder stops the script instead of being deleted.
+        # Only the languages the window speaks. WPF and WinForms carry their texts in 13
+        # languages - measured for 11.0.1: 221 files, 17.1 MB unpacked - and German is kept
+        # because some of it reaches the window: the menu of a text box says Kopieren and
+        # Einfügen from de\PresentationFramework.resources.dll. English is built into the
+        # assemblies and has no folder; a language without one falls back to it. (Roslyn's
+        # translations are not shipped at all, see SatelliteResourceLanguages in JfLint.csproj.)
+        # Anything here that is not a language folder stops the script instead of being deleted.
         foreach ($part in $runtimeParts)
         {
             foreach ($dir in Get-ChildItem -LiteralPath (Join-Path $runtimeRoot $part) -Directory)

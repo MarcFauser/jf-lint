@@ -180,6 +180,13 @@ current now, and Dependabot watches them. The workflow also starts each zip befo
 it, against a server that does not exist, and reads the host's trace to see where the runtime
 and the packages came from; each check was broken once on purpose before it was trusted.
 
+7.1.3 still shipped Roslyn's German translations in `bin\de\`, and the question "why not in
+`lang\`?" led to looking at what they held: compiler messages, nothing else, and the only place
+those appear is the "does not compile" error in the log - which is meant to be English and was
+not: `Diagnostic.ToString()` follows Windows' display language. So 7.1.4 formats that error with
+the invariant culture and ships none of Roslyn's translations. WPF's German texts stay in the
+standalone runtime, because those do reach the window.
+
 ## Things that were tried and dropped
 
 **Per-season totals.** Season headers showing `<missing> / <total>` would be nice. One query

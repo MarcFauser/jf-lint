@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -99,9 +100,15 @@ public static class ConfigLoader
             // Formatted the way csc reports it, so the line is clickable and the message is
             // the one the user would get from a normal build. A config that does not compile
             // has to say WHERE, or it is no better than a runtime null.
+            //
+            // In English, whatever Windows speaks: this text goes into the log, and the log is
+            // always English. Diagnostic.ToString() takes the UI culture - measured with Roslyn
+            // 5.6 under de-DE, CS0103 came out as 'Der Name "x" ist im aktuellen Kontext nicht
+            // vorhanden.' The invariant culture gets Roslyn's neutral, English text, which is
+            // also why the project ships none of Roslyn's translations (SatelliteResourceLanguages).
             var errors = result.Diagnostics
                 .Where(d => d.Severity == DiagnosticSeverity.Error)
-                .Select(d => "  " + d.ToString());
+                .Select(d => "  " + CSharpDiagnosticFormatter.Instance.Format(d, CultureInfo.InvariantCulture));
             throw new InvalidOperationException(
                 FileName + " does not compile:" + Environment.NewLine + string.Join(Environment.NewLine, errors));
         }
