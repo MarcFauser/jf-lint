@@ -3,15 +3,22 @@
     The "folders holding nothing" tab.
 
     One stage only - there is no plugin route for it yet - so what has to be checked is not
-    that two stages agree but that the rule itself is the right one. Four things:
+    that two stages agree but that the rule itself is the right one.
 
-      1. it finds what was found on the disk by hand   (positive control)
-      2. it does NOT report a folder that holds films  (the control that can fail)
-      3. no row offers to delete anything              (safety, and easy to break later)
-      4. every row links to its item
+    THE RULE IS JUDGED ON AN INVENTED LIBRARY, the live rows only reported - since 2026-12-21,
+    the same cut check-filetitle and check-flatten made on 2026-09-02. Until then the positive
+    control was the real library: about 96 rows and two folders by name. Both named folders were
+    fixed (Transformers deleted on 2026-09-30, Captain Marvel's film unpacked), and the check went
+    red for the one reason a check must never go red. Worse, the library no longer holds the case
+    the rule exists for - a folder with only a Tonspur subfolder left - so switched to "no
+    children" on purpose, the scan passed with the same 94 rows. An invented folder cannot be
+    tidied away. ChildlessFolderScan.HoldingNothing is the rule, apart from the queries for this.
 
-    Point 2 is the one worth having. A check that reported every folder would pass point 1
-    perfectly and be worthless, and that is exactly the shape of a guard that cannot fire.
+    On the live rows, only what can go red on a fault and never by tidying:
+
+      1. it does NOT report a folder that holds films  (the control that can fail)
+      2. no row offers to delete anything              (safety, and easy to break later)
+      3. every row links to its item
 
     Why this one drives the EXE rather than loading the dll into a runspace like its
     neighbours: [JfLint.Session]::Open compiles the .csx config with Roslyn, and PowerShell 7.6
@@ -19,7 +26,8 @@
     assembly's manifest definition does not match the assembly reference". That is not specific
     to this check - the same three lines fail for every acceptance script that starts a session
     - but a check that cannot run is worth nothing, and --scan/--out is the same code path
-    without the conflict.
+    without the conflict. The invented library needs no session at all: the rule is a function
+    of two lists, so the dll is loaded and that one method called.
 
     Read-only. The scan took 1.9 s on 2026-12-21 (Jellyfin 12.4 on NVMe). In August 2026 this
     said "about nine minutes", on a different server setup; the two are not a comparison.
@@ -69,54 +77,109 @@ foreach ($g in (@($real | ForEach-Object { $_.Group }) | Group-Object | Sort-Obj
 $fail = 0
 $names = @($real | ForEach-Object { $_.Series })
 
-# 1. Positive control, measured against the DISK rather than against the scan. First on
-#    2026-08-10, before the check existed: 96 folders under Movies with nothing playable below
-#    them, 95 holding only a checksum.blake2s and one a 9.7 GB release that was never extracted.
-#    Again on 2026-12-21, walking every folder under the 27 Movies paths on the shares: 2,218
-#    folders, 94 with no video file below them, every one holding nothing but checksum.blake2s,
-#    all on one disk (its Movies\1080p and Movies\720p) - and the scan's 94 rows were the same
-#    94 folders, name for name. The number moves when the library does, so this asks for the
-#    order of magnitude and for two folders by name.
-$movies = @($real | Where-Object { $_.Group -eq 'Movies' }).Count
-if ($movies -ge 90) { '  ok      Movies: {0} rows (the disk said 94 on 2026-12-21)' -f $movies }
-else { '  FAILED  Movies: {0} rows, expected about 94' -f $movies; $fail++ }
+# Reported, not judged. Measured against the DISK twice: 96 folders on 2026-08-10, and on
+# 2026-12-21, walking every folder under the 27 Movies paths, 94 with no video file below them,
+# each holding nothing but checksum.blake2s - the same 94 folders the scan listed, name for name.
+'  live    {0} folder(s) reported (94 on 2026-12-21, the same 94 the disk showed)' -f $real.Count
+''
 
-# One from each quality folder, both seen on the disk on 2026-12-21 holding nothing but
-# checksum.blake2s. The two named here until then were fixed in the library and are no longer
-# findings: the user deleted Transformers.2007...-EFQ on 2026-09-30, and
-# Captain.Marvel.2019...-PsO has its film unpacked now. A name that goes red here is a folder
-# that was cleaned up - check it on the disk, then replace it with one that still is a finding.
-foreach ($name in 'Dragon.Wars.BluRay.720p.AC3.German.x264',
-                  'Wir.Waren.Helden.German.2002.DTS.BluRay.1080p.x264-x264Crew') {
-    if ($names -contains $name) { '  ok      found {0}' -f $name }
-    else { '  FAILED  did not find {0}' -f $name; $fail++ }
-}
-
-# What this list can no longer show. Transformers held a Tonspur subfolder and nothing else,
-# which is why the rule is "nothing playable below it" and not "no children": counting
-# children cleared Transformers while the folder showed nothing all the same, 95 against 96.
-# On 2026-12-21 no empty folder on the disk had a subfolder (0 of 94), and the scan switched
-# to "no children" on purpose (every item below a folder counted as content, folders too)
-# passed this check with the same 94 rows. That case is not in the library any more, so nothing here can catch it.
-
-# 2. The control that can fail. This folder holds films (20 in August 2026, 27 video files on
+# 1. The control that can fail. This folder holds films (20 in August 2026, 27 video files on
 #    the disk on 2026-12-21), so a check that listed every folder, or one that only looked one
-#    level down, would report it.
+#    level down, would report it. It cannot go red by tidying - an emptied collection would be
+#    a correct row, and nobody empties a collection to tidy it.
 $wrong = @($names | Where-Object { $_ -like 'Bud.Spencer*' })
 if ($wrong.Count -eq 0) { '  ok      the Bud Spencer collection folder is not reported' }
 else { '  FAILED  reported a folder that holds films: {0}' -f $wrong[0]; $fail++ }
 
-# 3. Safety. The fix for these is on the disk; removing the library entry changes nothing and
+# 2. Safety. The fix for these is on the disk; removing the library entry changes nothing and
 #    the next scan brings it straight back. A row that cannot be fixed by deleting must not
 #    offer to delete - Victims is what the removal acts on.
 $victims = @($real | Where-Object { @($_.Victims).Count -gt 0 }).Count
 if ($victims -eq 0) { '  ok      no row offers to delete anything' }
 else { '  FAILED  {0} row(s) carry victims' -f $victims; $fail++ }
 
-# 4. And the link has to point somewhere, which is the other half of the same decision.
+# 3. And the link has to point somewhere, which is the other half of the same decision.
 $noId = @($real | Where-Object { [string]::IsNullOrEmpty($_.ItemId) }).Count
 if ($noId -eq 0) { '  ok      every row links to its item' }
 else { '  FAILED  {0} row(s) have no item id' -f $noId; $fail++ }
+
+''
+'--- the rule on an invented library ---'
+# Six folders directly under a library, and below them what Jellyfin's recursive query returns:
+# every item with its parent, the six candidates included. Exactly two may come back, in order.
+# Each case says which wrong rule it catches; each was seen to fail against it on 2026-12-21.
+$synthetic = {
+    param($dll)
+    Set-StrictMode -Version Latest
+    $ErrorActionPreference = 'Stop'
+    Add-Type -Path $dll
+
+    $scan = [JfLint.Scans.ChildlessFolderScan]
+    $rule = $scan.GetMethod('HoldingNothing', [System.Reflection.BindingFlags]'NonPublic,Static')
+    $itemType = $scan.GetNestedType('Item', [System.Reflection.BindingFlags]'NonPublic')
+    if (-not $rule -or -not $itemType) { throw 'ChildlessFolderScan.HoldingNothing or its Item type not found' }
+
+    # The open generic by NAME, as in check-flatten: a type literal would need its backtick
+    # escaped, and this scriptblock travels as text.
+    $listType = [System.Type]::GetType('System.Collections.Generic.List`1').MakeGenericType($itemType)
+    $folders = [Activator]::CreateInstance($listType)
+    $below = [Activator]::CreateInstance($listType)
+    $props = @{}
+    foreach ($p in 'Id', 'Name', 'Type', 'ParentId') { $props[$p] = $itemType.GetProperty($p) }
+
+    # id, name, type, parent, candidate (a folder directly under the library)
+    $tree = @(
+        # Nothing below it: reported.
+        @('empty', 'Leer.2001.Release', 'Folder', 'lib', $true),
+        # Only a folder below it: reported. A rule of "no children" misses it.
+        @('audio', 'Nur.Tonspur.2002.Release', 'Folder', 'lib', $true),
+        @('audio1', 'Tonspur', 'Folder', 'audio', $false),
+        # A film directly below it.
+        @('film', 'Ein.Film.2003.Release', 'Folder', 'lib', $true),
+        @('film1', 'Ein Film', 'Movie', 'film', $false),
+        # A film two levels down. A rule that looks one level down reports it.
+        @('box', 'Sammlung.2004', 'Folder', 'lib', $true),
+        @('box1', 'Teil 1', 'Folder', 'box', $false),
+        @('box11', 'Erster Film', 'Movie', 'box1', $false),
+        # A video four levels down.
+        @('deep', 'Tief.2005', 'Folder', 'lib', $true),
+        @('deep1', 'a', 'Folder', 'deep', $false),
+        @('deep2', 'b', 'Folder', 'deep1', $false),
+        @('deep3', 'c', 'Folder', 'deep2', $false),
+        @('deep4', 'Ein Video', 'Video', 'deep3', $false),
+        # An episode below a season folder.
+        @('ep', 'Serie.2006', 'Folder', 'lib', $true),
+        @('ep1', 'Staffel 1', 'Folder', 'ep', $false),
+        @('ep11', 'Folge 1', 'Episode', 'ep1', $false))
+    foreach ($t in $tree) {
+        $item = [Activator]::CreateInstance($itemType, $true)
+        $props['Id'].SetValue($item, $t[0]); $props['Name'].SetValue($item, $t[1])
+        $props['Type'].SetValue($item, $t[2]); $props['ParentId'].SetValue($item, $t[3])
+        $null = $below.Add($item)
+        if ($t[4]) { $null = $folders.Add($item) }
+    }
+
+    foreach ($f in @($rule.Invoke($null, @($folders, $below)))) { [string]$props['Id'].GetValue($f) }
+}
+
+$rs = [runspacefactory]::CreateRunspace()
+$rs.ApartmentState = 'STA'; $rs.ThreadOptions = 'ReuseThread'; $rs.Open()
+$ps = [powershell]::Create(); $ps.Runspace = $rs
+$null = $ps.AddScript($synthetic.ToString()).AddArgument($dll)
+$got = @($ps.Invoke() | ForEach-Object { [string]$_ })
+$errors = @($ps.Streams.Error)
+$ps.Dispose(); $rs.Close()
+foreach ($e in $errors) { "  ERROR: $e" }
+
+$want = @('empty', 'audio')
+'    reported: {0}' -f $(if ($got.Count) { $got -join ', ' } else { '(none)' })
+if ($errors.Count -eq 0 -and ($got -join ',') -ceq ($want -join ',')) {
+    '  ok      the invented library gives exactly {0}' -f ($want -join ' and ')
+}
+else {
+    '  FAILED  the invented library: expected {0}, got {1}' -f ($want -join ', '), $(if ($got.Count) { $got -join ', ' } else { 'nothing' })
+    $fail++
+}
 
 ''
 if ($fail -eq 0) { '  PASSED' } else { '  {0} CHECK(S) FAILED' -f $fail; exit 1 }

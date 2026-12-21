@@ -280,6 +280,34 @@ delimiter for Jellyfin. And the walk live over every library root, reported, not
 `-SkipLive` leaves it out. Broken once on purpose - the `.ignore` test taken out of the subfolder
 rule - it went red on exactly the two hidden folders.
 
+## `check-childless.ps1` — "Folders holding nothing"
+
+Two parts since 2026-12-21. The rule on six made-up folders under a library, fed to
+`ChildlessFolderScan.HoldingNothing` by reflection: one with nothing below it, one with only a
+`Tonspur` subfolder, one with a film directly below, one with a film two levels down, one with a
+video four levels down, one with an episode below a season folder - exactly the first two may come
+back. And live, the scan as the command line runs it: the rows reported, not expected, and judged
+only where tidying cannot turn them red - the Bud Spencer collection folder is not reported, no row
+offers to delete, every row links to its item. Until that day the live rows were the positive
+control, and two named folders went red because they had been fixed; the library also no longer held
+a folder with only a subfolder left, so a rule of "no children" passed. Broken on purpose twice -
+folders counted as content, and only the direct parent marked - it went red on exactly the
+`Tonspur` folder and on the three deeper ones.
+
+## `check-titleshift.ps1` — "Title belongs elsewhere"
+
+Two parts since 2026-12-21. The whole scan on a made-up library, handed in as the sweep's shared
+fetch (an internal `LibrarySnapshot` constructor over rows that are already there): a neighbour's
+title, a title with hyphens as separators, `oe` against `ö`, `ss` against `ß` with another episode
+spelled `ss`, a title two episodes share, a title only another series has, a file with no title,
+and a three-digit double episode. Exactly four rows may come back, with their ranks and owners. And
+live, reported per series, judged only where tidying cannot turn it red: no row names itself, every
+row links to its item, Mission Erde S03E20 is not reported. Until that day the live numbers had
+lower bounds, and four fixed series took 265 rows down to 48 - against which two of the three
+extractor breaks the bounds were built for changed nothing. Broken on purpose eight ways (two-digit
+marker, no hyphen split, no `ß` step, no `Ö` step, shared titles counted, series ignored, a wider
+neighbour, both self-exits removed), it went red each time on the case written for it.
+
 ## `probe-tab-rows.ps1` — the tab headers stay where they are
 
 WPF's `TabPanel` moves the row holding the selected tab down to the content, so with the strip in

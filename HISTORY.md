@@ -207,6 +207,17 @@ saw the output. 7.3.0 adds `jf-lint-cli.exe`, the same app host for the same dll
 console program by the SDK's own task, and the zips drop the `.cmd`; in the working copy it stays
 as the starter and passes the command line to the console exe.
 
+The same day two acceptance checks turned out to have been red since September, both for the
+reason a check must never go red: the user had fixed what they counted. 7.3.1 re-measured them
+against the library as it now was - and with that bet on today's findings again, the very mistake
+check-filetitle and check-flatten had been rebuilt for on 2026-09-02. The re-measurement also showed
+why that is more than an inconvenience: the tidied library no longer held a folder with only a
+subfolder left, nor a file name that two of the three deliberate extractor breaks would touch, so
+the live numbers could not see those faults at all. 7.3.2 judges both rules on invented libraries -
+the childless rule moved into a function of its own for it, and the title-shift scan takes a
+made-up library as its shared fetch - and every case was broken once on purpose before it was
+trusted. The live rows are reported beside them.
+
 ## Things that were tried and dropped
 
 **Per-season totals.** Season headers showing `<missing> / <total>` would be nice. One query

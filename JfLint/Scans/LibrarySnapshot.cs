@@ -131,6 +131,22 @@ public sealed class LibrarySnapshot
             LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
+    /// <summary>
+    /// Initializes a new instance of the <see cref="LibrarySnapshot"/> class over rows that
+    /// are already there.
+    /// </summary>
+    /// <param name="items">The library to hand out, usually an invented one.</param>
+    /// <remarks>
+    /// For the acceptance checks, which reach it by reflection: a scan that reads the shared
+    /// fetch can then be run end to end on a library nobody can tidy away. The real library
+    /// keeps losing the cases a check needs - the title-shift check lost its four series to a
+    /// clean-up on 2026-09-24 and its extractor breaks became invisible against what was left.
+    /// </remarks>
+    internal LibrarySnapshot(IReadOnlyList<SnapshotItem> items)
+    {
+        _items = new Lazy<IReadOnlyList<SnapshotItem>>(items);
+    }
+
     /// <summary>Gets whether anybody has actually asked for the rows yet.</summary>
     /// <remarks>
     /// For the acceptance check: "it fetched once" and "it never fetched" both leave one

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [7.3.2](#732---2026-12-21) - 2026-12-21
 - [7.3.1](#731---2026-12-21) - 2026-12-21
 - [7.3.0](#730---2026-12-21) - 2026-12-21
 - [7.2.2](#722---2026-12-21) - 2026-12-21
@@ -67,6 +68,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [7.3.2] - 2026-12-21
+
+### Changed
+
+- **`check-childless` and `check-titleshift` judge the rule on invented cases, and only report the
+  live library.** 7.3.1 had tied them to today's library again, which is how they went red in the
+  first place - fixing a finding is what the tabs are for. `check-childless` feeds six made-up
+  folders to the rule; `check-titleshift` runs the whole scan on a made-up library of 17 episodes.
+  Each case was broken on purpose and went red on the fault it is written for - ten breaks in all,
+  among them the "folders only below it" case and the episode-marker and hyphen breaks that the
+  real library could no longer show. On the live rows they keep only what tidying cannot turn red.
+- `ChildlessFolderScan`: the rule (`HoldingNothing`) sits apart from the two queries, and
+  `LibrarySnapshot` has an internal constructor over rows that are already there, both for the
+  checks above. The tool behaves as before: the scan lists the same 94 folders. No release of its
+  own.
 
 ## [7.3.1] - 2026-12-21
 

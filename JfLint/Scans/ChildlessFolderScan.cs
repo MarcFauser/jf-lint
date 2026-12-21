@@ -124,33 +124,7 @@ public static class ChildlessFolderScan
             + "&EnableUserData=false&Limit=200000"
             + JellyfinClient.NoBoxSetCollapse).Items;
 
-        var parentOf = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var item in below.Where(i => !string.IsNullOrEmpty(i.Id)
-                                              && !string.IsNullOrEmpty(i.ParentId)))
-        {
-            parentOf[item.Id!] = item.ParentId!;
-        }
-
-        // Everything that is not a folder marks its whole line of ancestors as holding
-        // something. Walking up from each of those is cheaper than walking down from every
-        // candidate, and the depth cap is there because a cycle in the data would otherwise
-        // hang the scan rather than report it.
-        var holdsSomething = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var item in below.Where(i => !string.Equals(i.Type, "Folder", StringComparison.Ordinal)))
-        {
-            var id = item.ParentId;
-            for (var depth = 0; depth < 64 && !string.IsNullOrEmpty(id); depth++)
-            {
-                if (!holdsSomething.Add(id!))
-                {
-                    break;
-                }
-
-                id = parentOf.TryGetValue(id!, out var up) ? up : null;
-            }
-        }
-
-        foreach (var folder in folders.Where(f => !holdsSomething.Contains(f.Id!)))
+        foreach (var folder in HoldingNothing(folders, below))
         {
             yield return new Row
             {
@@ -166,6 +140,55 @@ public static class ChildlessFolderScan
                 SortKey = folder.Name ?? string.Empty
             };
         }
+    }
+
+    /// <summary>
+    /// Picks the folders that have nothing below them but other folders.
+    /// </summary>
+    /// <param name="folders">The candidates: the folders directly under a library.</param>
+    /// <param name="below">Everything below that library, each with its parent.</param>
+    /// <returns>The candidates with nothing playable underneath, in their given order.</returns>
+    /// <remarks>
+    /// <para>
+    /// Apart from the queries so that it can be fed an invented library, and that is the only
+    /// reason. The case that made the rule "nothing playable below it" rather than "no
+    /// children" - a release folder whose film was deleted but whose <c>Tonspur</c> subfolder
+    /// stayed - was tidied out of the real library on 2026-09-30, and with it the only way a
+    /// check against the server could tell the two rules apart. Measured 2026-12-21: switched to
+    /// "no children" on purpose, the scan returned the same 94 rows.
+    /// </para>
+    /// <para>
+    /// Everything that is not a folder marks its whole line of ancestors as holding something.
+    /// Walking up from each of those is cheaper than walking down from every candidate, and the
+    /// depth cap is there because a cycle in the data would otherwise hang the scan rather than
+    /// report it.
+    /// </para>
+    /// </remarks>
+    private static List<Item> HoldingNothing(List<Item> folders, List<Item> below)
+    {
+        var parentOf = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in below.Where(i => !string.IsNullOrEmpty(i.Id)
+                                              && !string.IsNullOrEmpty(i.ParentId)))
+        {
+            parentOf[item.Id!] = item.ParentId!;
+        }
+
+        var holdsSomething = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in below.Where(i => !string.Equals(i.Type, "Folder", StringComparison.Ordinal)))
+        {
+            var id = item.ParentId;
+            for (var depth = 0; depth < 64 && !string.IsNullOrEmpty(id); depth++)
+            {
+                if (!holdsSomething.Add(id!))
+                {
+                    break;
+                }
+
+                id = parentOf.TryGetValue(id!, out var up) ? up : null;
+            }
+        }
+
+        return folders.Where(f => !holdsSomething.Contains(f.Id!)).ToList();
     }
 
     /// <summary>
