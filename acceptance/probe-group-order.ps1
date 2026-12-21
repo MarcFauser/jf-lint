@@ -26,9 +26,8 @@ $ErrorActionPreference = 'Stop'
 # NOT Split-Path -LiteralPath .. -Parent: that combination is not a valid parameter set, and
 # the error it throws names neither parameter.
 $root = [System.IO.Path]::GetDirectoryName($PSScriptRoot)
-$dll = @(Get-ChildItem -LiteralPath $root -Recurse -Filter 'jf-lint.dll' -File |
-    Where-Object { $_.FullName -notmatch '\\obj\\' } |
-    Sort-Object LastWriteTime -Descending)
+$dllPath = Join-Path $root 'JfLint\bin\Debug\net11.0-windows\jf-lint.dll'
+$dll = @(if (Test-Path -LiteralPath $dllPath) { Get-Item -LiteralPath $dllPath })
 
 if ($dll.Count -eq 0) { '  FAILED  no jf-lint.dll - build first'; exit 1 }
 

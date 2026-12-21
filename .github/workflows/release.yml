@@ -1,9 +1,14 @@
-# Builds both release shapes from a clean checkout and publishes them as a GitHub release.
-# Runs for a pushed tag vX.Y.Z, and is called by dependency-release.yml (a tag pushed with
-# GITHUB_TOKEN does not start another workflow, so that one calls this directly).
+# Builds both release zips from a clean checkout, starts each one the way a user would, and
+# publishes them as a GitHub release. Runs for a pushed tag vX.Y.Z, and is called by
+# dependency-release.yml (a tag pushed with GITHUB_TOKEN does not start another workflow, so that
+# one calls this directly).
+#
+# One publish feeds both zips: the release layout in JfLint.csproj (jf-lint.exe and jf-lint.dll at
+# the top, the packages in bin\). The standalone zip adds the .NET runtime this SDK bundles, in
+# bin\dotnet. New-ReleaseZips.ps1 explains the rest.
 #
 # A clean checkout is the point: jf-lint-config.csx (it holds the API key) and the personal lists
-# are gitignored, so they cannot be in here. The Pack step checks it anyway.
+# are gitignored, so they cannot be in here. New-ReleaseZips.ps1 checks it anyway.
 name: Release
 
 on:
@@ -26,11 +31,11 @@ jobs:
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.tag || github.ref }}
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
 
@@ -41,31 +46,28 @@ jobs:
           if ("v$v" -cne $env:TAG) { throw "tag $env:TAG does not match <Version>$v</Version>" }
           "VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-      - name: Publish (framework-dependent and standalone)
+      - name: Publish the release layout
         shell: pwsh
         run: |
-          dotnet publish JfLint/JfLint.csproj -c Release -r win-x64 --self-contained false -o out/small
-          if ($LASTEXITCODE) { throw "publish (framework-dependent) exit $LASTEXITCODE" }
-          dotnet publish JfLint/JfLint.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o out/standalone
-          if ($LASTEXITCODE) { throw "publish (standalone) exit $LASTEXITCODE" }
+          dotnet publish JfLint/JfLint.csproj -c Release -r win-x64 -p:JfLintReleaseLayout=true -o out/app
+          if ($LASTEXITCODE) { throw "publish exit $LASTEXITCODE" }
 
-      - name: Pack
+      - name: Pack both zips
+        shell: pwsh
+        run: ./.github/scripts/New-ReleaseZips.ps1 -Publish out/app -OutDir out
+
+      # Each zip is unpacked and started from another folder with a config whose server does not
+      # exist. Passing means: the config compiled with Roslyn from bin\, the tool found its own
+      # folder, and the host took the runtime from where the zip says. The history database is
+      # only written by the window after a scan, so SQLite is checked as far as the host goes.
+      - name: Start each zip
         shell: pwsh
         run: |
-          $never = 'jf-lint-config.csx', 'jf-lint-config.cache.dll', 'Jellyfin-Lint-WpfState.json', 'Jellyfin-Lint-MismatchOk.json',
-                   'Jellyfin-Lint-SurplusEpisodeOk.json', 'Jellyfin-Lint-TmdbCollections.json', 'jf-lint-history.db'
-          foreach ($kind in @(@{ From = 'out/small'; Name = "jf-lint-v$env:VERSION-win-x64" },
-                              @{ From = 'out/standalone'; Name = "jf-lint-v$env:VERSION-win-x64-standalone" }))
+          foreach ($zip in "out/jf-lint-v$env:VERSION-win-x64.zip", "out/jf-lint-v$env:VERSION-win-x64-standalone.zip")
           {
-              $stage = Join-Path 'pack' $kind.Name
-              $null = New-Item -ItemType Directory -Path $stage
-              Copy-Item -Path "$($kind.From)/*" -Destination $stage -Recurse
-              Copy-Item -Path lang -Destination $stage -Recurse
-              Copy-Item -Path jf-lint.cmd, jf-lint-config.template.csx, README.md, CHANGELOG.md, LICENSE -Destination $stage
-              foreach ($f in $never) { if (Test-Path -LiteralPath (Join-Path $stage $f)) { throw "$f must never ship" } }
-              if (-not (Test-Path -LiteralPath (Join-Path $stage 'jf-lint.exe'))) { throw "no jf-lint.exe in $($kind.Name)" }
-              Compress-Archive -Path $stage -DestinationPath "$($kind.Name).zip"
-              '{0}.zip: {1:N1} MB, {2} files' -f $kind.Name, ((Get-Item "$($kind.Name).zip").Length / 1MB), @(Get-ChildItem $stage -Recurse -File).Count
+              "--- $zip"
+              ./.github/scripts/Test-ReleaseZip.ps1 -Zip $zip -WorkDir out/smoke
+              if ($LASTEXITCODE) { throw "$zip failed $LASTEXITCODE check(s)" }
           }
 
       - name: Publish the release
@@ -74,6 +76,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ./.github/scripts/Get-ReleaseNotes.ps1 -Version $env:VERSION | Out-File -FilePath notes.md -Encoding utf8
-          gh release create $env:TAG "jf-lint-v$env:VERSION-win-x64.zip" "jf-lint-v$env:VERSION-win-x64-standalone.zip" `
+          gh release create $env:TAG "out/jf-lint-v$env:VERSION-win-x64.zip" "out/jf-lint-v$env:VERSION-win-x64-standalone.zip" `
               --title "jf-lint v$env:VERSION" --notes-file notes.md --verify-tag
           if ($LASTEXITCODE) { throw "gh release create exit $LASTEXITCODE" }

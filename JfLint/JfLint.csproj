@@ -19,7 +19,7 @@
          nothing that runs, minor for a new ability, major for a broken interface. No tags.
          Collecting work under [Unreleased] meant the title bar said 2.1.0 over five days of
          new tabs and groups. -->
-    <Version>7.1.2</Version>
+    <Version>7.1.3</Version>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- Off. It was load-bearing while the Add-Type route existed; it is a style choice now,
@@ -35,9 +35,10 @@
     <!-- Conditional because logo\ is gitignored: the icon is the user's, not the project's,
          and a fresh clone still has to build. Without it the exe just gets the default.
 
-         It belongs in THIS group, not the single-file one below. It spent a while down there
-         by accident - the group was split to add IncludeAllContentForSelfExtract and the cut
-         landed above this line - so the ordinary build silently lost its icon. The exe went
+         It belongs in THIS group, not in a conditional publish group below. It once spent a while
+         in the single-file group (gone since 7.1.3) by accident - the group was split to add
+         IncludeAllContentForSelfExtract and the cut landed above this line - so the ordinary
+         build silently lost its icon. The exe went
          from 1,244,160 to 162,304 bytes, and the difference is the icon file to within 450
          bytes. Nothing else said a word.
 
@@ -56,28 +57,57 @@
          they travel, which is the part that actually had to be guaranteed. -->
   </PropertyGroup>
 
-  <!-- Only when publishing a single file, so the ordinary build is untouched.
+  <!-- The release layout, switched on by the release workflow with -p:JfLintReleaseLayout=true
+       and only for publishing; the Debug build the probes load stays flat.
 
-       Without this, a single-file build of THIS tool is useless and then impossible. Useless
-       because Roslyn needs reference assemblies as FILES and a bundled app has none - the
-       config could not be compiled, measured as "no trusted platform assemblies". Impossible
-       because the single-file analyzer then fails the build outright: IL3000 on the
-       Assembly.Location that the config cache compares against, and warnings are errors here.
+         jf-lint.exe, jf-lint.dll, jf-lint.deps.json, jf-lint.runtimeconfig.json   the app
+         bin\                 the packages (Roslyn, SQLite) and their German resources
+         bin\dotnet\          the .NET runtime - only in the standalone zip
 
-       Self-extraction settles both. The bundle unpacks to a per-version temp directory on
-       first run, so every assembly has a real path again: TPA is populated, Location works,
-       and the config compiles exactly as it does in a normal build.
+       The two .json files have to sit next to jf-lint.dll: the host looks for them there.
 
-       Measured, publishing self-contained win-x64:
-         first run   2.40 s   unpacking, plus compiling the config
-         after that  0.44 s   identical to the framework-dependent build's 0.45 s
+       The packages get there through the host's own mechanism, not a copy step: the target below
+       puts bin\ in front of each package file's DestinationSubDirectory, the SDK copies it there
+       and writes that path into jf-lint.deps.json as "localPath", and the host loads the file
+       from it (dotnet/runtime release/11.0, hostpolicy/deps_entry.cpp to_dir_path; dotnet/sdk
+       release/11.0.1xx, ResolvedFile.cs reads DestinationSubDirectory and
+       DependencyContextBuilder.cs writes localPath, which release/10.0.1xx did not - so this
+       needs the .NET 11 SDK and host). Measured: setting DestinationSubPath instead changed
+       nothing, neither the copy nor the deps file.
 
-       So Basic.Reference.Assemblies is NOT needed. It would also not have been enough on its
-       own: it ships the base class library, and jf-lint-config.csx says `using JfLint;` and
-       implements IUserConfig - types from this assembly, which that package cannot provide. -->
-  <PropertyGroup Condition="'$(PublishSingleFile)' == 'true'">
-    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
+       The runtime gets there through the app host: AppRelative first, so the standalone zip runs
+       on the runtime it carries in bin\dotnet; Global second, so the small zip, which carries
+       none, runs on the installed .NET 11 Desktop Runtime. Documented since .NET 9 as
+       AppHostDotNetSearch and AppHostRelativeDotNet; both only affect the published exe.
+
+       This replaced a single-file standalone (7.1.1), which unpacked all 426 files of the app
+       into %TEMP%\.net\jf-lint\ on first start and ran from there. Roslyn needs its reference
+       assemblies as files, so it could not run from the bundle itself; the layout above gives
+       every assembly a real path without unpacking anything. -->
+  <PropertyGroup Condition="'$(JfLintReleaseLayout)' == 'true'">
+    <SelfContained>false</SelfContained>
+    <AppHostDotNetSearch>AppRelative;Global</AppHostDotNetSearch>
+    <AppHostRelativeDotNet>bin\dotnet</AppHostRelativeDotNet>
+    <!-- The symbols go into jf-lint.dll, so the crash log keeps its line numbers without a
+         jf-lint.pdb beside the exe. -->
+    <DebugType>embedded</DebugType>
+    <!-- Roslyn ships its messages in 13 languages; the tool speaks English and German. -->
+    <SatelliteResourceLanguages>en;de</SatelliteResourceLanguages>
   </PropertyGroup>
+
+  <Target Name="JfLintPackagesToBin" AfterTargets="ResolvePackageAssets" Condition="'$(JfLintReleaseLayout)' == 'true'">
+    <ItemGroup>
+      <RuntimeCopyLocalItems>
+        <DestinationSubDirectory>bin\%(RuntimeCopyLocalItems.DestinationSubDirectory)</DestinationSubDirectory>
+      </RuntimeCopyLocalItems>
+      <NativeCopyLocalItems>
+        <DestinationSubDirectory>bin\%(NativeCopyLocalItems.DestinationSubDirectory)</DestinationSubDirectory>
+      </NativeCopyLocalItems>
+      <ResourceCopyLocalItems>
+        <DestinationSubDirectory>bin\%(ResourceCopyLocalItems.DestinationSubDirectory)</DestinationSubDirectory>
+      </ResourceCopyLocalItems>
+    </ItemGroup>
+  </Target>
 
   <!-- Roslyn, so the tool can compile ../jf-lint-config.csx at RUNTIME.
 
@@ -102,9 +132,9 @@
          time" without anyone parsing anything - which a file of lines would have made the
          reader's problem. Any tool opens the result; this one never has to grow a viewer.
 
-         It brings a native library along (SQLitePCLRaw), which is why the single-file publish
-         above matters: IncludeAllContentForSelfExtract unpacks it to a real path, exactly as
-         it already has to for Roslyn's reference assemblies. -->
+         It brings a native library along (SQLitePCLRaw, e_sqlite3.dll). In the release layout
+         it goes to bin\ with the rest, and the host adds the folder of every native file in
+         jf-lint.deps.json to the native search path. -->
     <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.1" />
   </ItemGroup>
 

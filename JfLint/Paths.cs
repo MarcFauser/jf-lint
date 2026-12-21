@@ -19,22 +19,23 @@ namespace JfLint;
 /// 2026-09-23, and the rule stays because it costs nothing.
 /// </para>
 /// <para>
-/// Where the walk STARTS matters as much, because the tool runs in three kinds of process:
-/// its own exe, a release's single-file exe that unpacks itself into a temp directory, and a
-/// PowerShell probe that loads this dll into pwsh. Each start below is the one that is right
-/// for one of them, tried in that order:
+/// The walk starts at the folder of THIS assembly, jf-lint.dll, and nowhere else. That one
+/// start is right in every kind of process the code runs in:
 /// </para>
-/// <list type="number">
-/// <item>the folder of this assembly - the probe's case. Inside pwsh the process belongs to
-/// pwsh, so neither the base directory nor the exe path says anything about this build; the
-/// dll does. Before 7.1.1 the probe fell through to the working directory, and a probe run
-/// from another tree's directory wrote its test entries into that tree's lists.</item>
-/// <item>the folder of the exe - the single-file case. Its assemblies, this one included, sit
-/// in the extraction directory, and the zip was unpacked somewhere else.</item>
-/// <item>the base directory, and last the working directory, as before.</item>
+/// <list type="bullet">
+/// <item>a release: jf-lint.dll sits beside jf-lint.exe at the top of the unpacked zip, so the
+/// walk ends where it starts. Only the framework and the packages live in bin\.</item>
+/// <item>a development build: the dll is in <c>JfLint\bin\Debug\net11.0-windows</c>, four
+/// levels below the root.</item>
+/// <item>a PowerShell probe that loads the dll into pwsh: the process belongs to pwsh, so its
+/// exe path and base directory say nothing about this build - the dll does, and the probe
+/// gets the tree it is testing.</item>
 /// </list>
 /// <para>
-/// For the ordinary exe the first three are the same folder.
+/// Until 7.1.3 the exe path, the base directory and the working directory were tried as
+/// well. They existed for two layouts that are gone - a single-file release that unpacked its
+/// dll into a temp folder, and probes that fell through to whatever directory they were run
+/// from - and a fallback start can only ever find a root that belongs to something else.
 /// </para>
 /// </remarks>
 public static class Paths
@@ -53,34 +54,26 @@ public static class Paths
 
     private static string FindRoot()
     {
-        var starts = new[]
+        var start = Path.GetDirectoryName(typeof(Paths).Assembly.Location);
+        if (string.IsNullOrEmpty(start))
         {
-            Path.GetDirectoryName(typeof(Paths).Assembly.Location),
-            Path.GetDirectoryName(Environment.ProcessPath),
-            AppContext.BaseDirectory,
-            Environment.CurrentDirectory,
-        };
-        foreach (var start in starts)
+            throw new DirectoryNotFoundException(
+                "jf-lint.dll was not loaded from a file, so there is no folder to find the project root from");
+        }
+
+        var dir = new DirectoryInfo(start);
+        for (var i = 0; i < 10 && dir is not null; i++)
         {
-            if (string.IsNullOrEmpty(start))
+            if (File.Exists(Path.Combine(dir.FullName, "jf-lint.cmd"))
+                && File.Exists(Path.Combine(dir.FullName, "lang", "en.json")))
             {
-                continue;
+                return dir.FullName;
             }
 
-            var dir = new DirectoryInfo(start);
-            for (var i = 0; i < 10 && dir is not null; i++)
-            {
-                if (File.Exists(Path.Combine(dir.FullName, "jf-lint.cmd"))
-                    && File.Exists(Path.Combine(dir.FullName, "lang", "en.json")))
-                {
-                    return dir.FullName;
-                }
-
-                dir = dir.Parent;
-            }
+            dir = dir.Parent;
         }
 
         throw new DirectoryNotFoundException(
-            "could not locate the project root - no directory above the assembly, the executable or the working directory holds both jf-lint.cmd and lang\\en.json");
+            "could not locate the project root - neither " + start + " nor any of the nine folders above it holds both jf-lint.cmd and lang\\en.json");
     }
 }

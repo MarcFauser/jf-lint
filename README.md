@@ -20,10 +20,14 @@ Every [release](https://github.com/MarcFauser/jf-lint/releases) carries two zips
 
 - `jf-lint-vX.Y.Z-win-x64.zip` - small; needs the
   [.NET 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/11.0) on the machine
-- `jf-lint-vX.Y.Z-win-x64-standalone.zip` - one large exe that needs nothing installed; it
-  unpacks itself once on the first start
+- `jf-lint-vX.Y.Z-win-x64-standalone.zip` - the same plus the .NET runtime, so it needs nothing
+  installed
 
-Unzip, set up the config as below, and start `jf-lint.cmd` (or `jf-lint.exe`).
+Both unpack to the same layout: `jf-lint.exe` and `jf-lint.dll` at the top next to
+`jf-lint.cmd`, `lang\` and the config template, everything else in `bin\` (the standalone zip
+keeps its runtime in `bin\dotnet\`). Unzip, set up the config as below, and start `jf-lint.cmd`
+(or `jf-lint.exe`). The tool runs from where it was unpacked and writes its config cache, lists
+and history there.
 
 ## Requirements
 

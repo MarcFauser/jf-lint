@@ -145,6 +145,41 @@ in the tab, not a hard-coded German.
 Building it found that the distinction was already broken for every tab: a tab that had never
 been filled showed "(0)" while its first scan ran, and after a first scan that failed.
 
+## 2026-12-21 - a release that runs where it was unzipped
+
+The first GitHub release, 7.1.1, carried a standalone zip built as a self-contained single
+file with `IncludeAllContentForSelfExtract`. That shape had been chosen months earlier and was
+carried over without being questioned. It works, but not in place: Roslyn compiles the config
+and needs every reference assembly as a file, so on its first start the exe unpacked all 426
+files into `%TEMP%\.net\jf-lint\<hash>\` and ran from there. The symptom showed up first, in
+`Paths.cs`: the tool's own dll was no longer in the folder the user had unzipped, so a start at
+the exe's folder was added to the search, next to the assembly's, the base directory's and the
+working directory's. Four starts for one question is a sign the layout is wrong, not the search.
+
+So the layout was fixed instead. Both zips now come from one framework-dependent publish:
+`jf-lint.exe`, `jf-lint.dll` and the host's two json files at the top, the packages in `bin\`,
+and for the standalone zip the .NET runtime in `bin\dotnet\`. None of it needs code in the
+tool. The .NET 11 SDK writes where each package file was copied into `jf-lint.deps.json` as
+`localPath` (the 10.0 SDK did not), the copy follows the file's `DestinationSubDirectory`
+(setting `DestinationSubPath`, the obvious name, changes nothing), the host loads from that
+path, and the app host looks for its runtime in `bin\dotnet` first
+and in the installed location second (`AppHostDotNetSearch`, `AppHostRelativeDotNet`, there
+since .NET 9). `Paths.cs` is back to one start, the dll's folder - in a release that is the
+folder of the exe, in a probe it is the tree under test.
+
+Two alternatives were on the table and dropped. A flat folder, every package and runtime file
+next to the exe, would have run in place too, but it is the same pile the single file was
+hiding, just unpacked. And the suggestion to take the exe's folder when it is at most one
+level above the dll, otherwise the dll's: in every layout that ships, the dll sits next to the
+exe, so the rule always comes out as "the dll's folder", and the only process where the two
+differ is pwsh running a probe, where the dll is the right answer.
+
+The same release had its workflows written with `actions/checkout` and `actions/setup-dotnet`
+v4 from memory, while v7 and v6 were current - the versions were never looked up. They are
+current now, and Dependabot watches them. The workflow also starts each zip before it publishes
+it, against a server that does not exist, and reads the host's trace to see where the runtime
+and the packages came from; each check was broken once on purpose before it was trusted.
+
 ## Things that were tried and dropped
 
 **Per-season totals.** Season headers showing `<missing> / <total>` would be nice. One query

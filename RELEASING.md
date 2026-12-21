@@ -4,76 +4,90 @@ Releases are built by GitHub Actions from a clean checkout and published with bo
 attached (decided 2026-12-20):
 
 * **`.github/workflows/release.yml`** runs for a pushed tag `vX.Y.Z`. It checks that the tag is
-  the `<Version>` in `JfLint.csproj`, publishes both shapes below, packs each with `lang\`,
-  `jf-lint.cmd`, the config template, `README.md`, `CHANGELOG.md` and `LICENSE`, refuses to pack
-  any of the files listed under "What must never go in it", and takes the release notes from the
-  version's section in `CHANGELOG.md` (`.github/scripts/Get-ReleaseNotes.ps1`).
+  the `<Version>` in `JfLint.csproj`, publishes once with the release layout below, packs both
+  zips (`.github/scripts/New-ReleaseZips.ps1`, which refuses anything listed under "What must
+  never go in it"), unpacks and starts each one (`.github/scripts/Test-ReleaseZip.ps1`), and
+  takes the release notes from the version's section in `CHANGELOG.md`
+  (`.github/scripts/Get-ReleaseNotes.ps1`).
 * **Updates are semi-automatic.** Dependabot (`.github/dependabot.yml`) opens a pull request for a
-  newer .NET SDK in `global.json` or a newer NuGet package. **Merging it is the approval**:
-  `.github/workflows/dependency-release.yml` raises the patch version, writes the CHANGELOG entry
-  (`.github/scripts/Step-PatchVersion.ps1`), tags and calls the release workflow. The
-  framework-dependent zip does not need this for runtime fixes - it runs on the installed
-  .NET 11 Desktop Runtime and picks up its newest patch by itself; the standalone zip carries
-  its runtime and needs the rebuild. Major updates are ignored: a new .NET major is a new target
-  framework, which is a change made by hand.
+  newer .NET SDK in `global.json`, a newer NuGet package or a newer GitHub Action. **Merging it is
+  the approval**: `.github/workflows/dependency-release.yml` raises the patch version and writes
+  the CHANGELOG entry (`.github/scripts/Step-PatchVersion.ps1`). For the SDK and the packages it
+  also tags and calls the release workflow; an update of the workflows alone changes nothing that
+  ships, so it gets a version and no release. The small zip does not need a rebuild for runtime
+  fixes - it runs on the installed .NET 11 Desktop Runtime and picks up its newest patch by
+  itself; the standalone zip carries its runtime and does. Major updates of the SDK and the
+  packages are ignored: a new .NET major is a new target framework, which is a change made by
+  hand. Major updates of the Actions are not: they are how the workflows move to a newer Node.
 * To release by hand: raise the version as for every commit, push, then
   `git tag vX.Y.Z` and `git push origin vX.Y.Z`.
 
-What follows is what was measured before the workflow was written.
+## The release layout
 
-## Which build
+Both zips come from ONE publish, `dotnet publish JfLint/JfLint.csproj -c Release -r win-x64
+-p:JfLintReleaseLayout=true`, and unpack to the same folder structure:
 
-Three shapes, all measured against this repository - on .NET 10, before the move to .NET 11 in
-7.1.0; the workflow prints the size of each zip it builds:
+```
+jf-lint.exe  jf-lint.dll  jf-lint.deps.json  jf-lint.runtimeconfig.json
+jf-lint.cmd  jf-lint-config.template.csx  README.md  CHANGELOG.md  LICENSE
+lang\        en.json, de.json
+bin\         Roslyn, SQLite with its e_sqlite3.dll, their German resources
+bin\dotnet\  the .NET runtime - the standalone zip only
+```
 
-| | files | size | needs |
-|---|---:|---:|---|
-| Debug, what runs while developing | 7 | 12.2 MB | the .NET 11 SDK to produce |
-| **Release, framework-dependent** | 33 | **18.4 MB** | .NET 11 **Desktop** Runtime on the machine |
-| Release, self-contained single file | 2 | **151.6 MB** | nothing |
+Measured for 7.1.3 with the .NET 11.0.1 runtime:
 
-Both of the release shapes work. They are a real choice, not a formality:
+| | zip | files | unpacked | needs |
+|---|---:|---:|---:|---|
+| `jf-lint-vX.Y.Z-win-x64.zip` | 5.3 MB | 20 | 13.6 MB | the .NET 11 **Desktop** Runtime |
+| `jf-lint-vX.Y.Z-win-x64-standalone.zip` | 75.4 MB | 304 | 175.6 MB | nothing |
 
-**Framework-dependent** is eight times smaller, and the runtime it needs is a normal Windows
-install that many machines already have. But *Desktop* Runtime, not the plain one — this is
-WPF, and the plain runtime is not enough. A user who has the wrong one gets a message from
+*Desktop* Runtime, not the plain one: this is WPF. A user who has the wrong one gets a message from
 the host, not from the tool.
 
-**Self-contained single file** is one file that runs anywhere and needs nothing installed.
-Its 151.6 MB is the entire runtime plus WPF plus Roslyn.
+**How each part gets where it is** - all of it through the .NET host's own mechanisms, none of it
+through code in the tool:
 
-### The single-file build needs one switch, and without it it is not merely worse
+* **`jf-lint.dll` and the two `.json` files sit next to `jf-lint.exe`** because the host looks for
+  them there.
+* **The packages are in `bin\`** because the target `JfLintPackagesToBin` in `JfLint.csproj` puts
+  `bin\` in front of each package file's `DestinationSubDirectory`. The SDK copies the file there
+  and writes the path into `jf-lint.deps.json` as `localPath`, and the host loads it from there
+  and puts the folder of every native file on the native search path. That needs the .NET 11
+  SDK and host: `release/10.0.1xx` of the SDK writes no `localPath`.
+* **The runtime is in `bin\dotnet`** because `AppHostDotNetSearch` is `AppRelative;Global` and
+  `AppHostRelativeDotNet` is `bin\dotnet`. The standalone zip finds its own runtime there; the
+  small zip has none and falls through to the installed one. `New-ReleaseZips.ps1` copies the
+  runtime the SDK bundles, as a .NET root with its license files, and keeps WPF's and WinForms'
+  messages in English and German only (the other twelve languages were 204 files).
+* **The tool finds its own folder** by walking up from `jf-lint.dll` to the folder holding both
+  `jf-lint.cmd` and `lang\en.json` (`Paths.cs`). In a release that is the folder the dll is in;
+  in a development build it is four levels up; in a probe that loads the dll into pwsh it is the
+  tree being tested. Config, cache, lists and history live there.
 
-`IncludeAllContentForSelfExtract` is set in `JfLint.csproj`, conditional on
-`PublishSingleFile`, so the ordinary build is untouched. It is not a tuning knob:
+`Test-ReleaseZip.ps1` checks exactly these points for each zip, from the host's trace and from a
+run against a server that does not exist: the config compiles (Roslyn from `bin\`), the cache is
+written beside `jf-lint.exe`, the run ends at the missing server, and hostfxr and the Desktop
+runtime come from `bin\dotnet` or from an installed .NET, as the zip says. Broken on purpose before
+it was trusted: without `bin\dotnet` the standalone zip fails the two runtime checks, without
+Roslyn's C# assembly the small one fails the three that need the config to compile. SQLite is only
+written by the window after a scan, so CI cannot exercise it; the same layout was checked locally
+with a probe app that opened a database from `bin\` and failed with `DllNotFoundException` once
+`bin\e_sqlite3.dll` was moved away.
 
-* **Without it the tool cannot work.** Roslyn compiles `jf-lint-config.csx` at startup and
-  needs reference assemblies as *files*; a bundled app has none. Measured before the switch
-  existed: `no trusted platform assemblies - the config cannot be compiled`.
-* **And it cannot even be built.** The single-file analyzer raises IL3000 on the
-  `Assembly.Location` that the config cache compares against, and this project treats
-  warnings as errors, so the publish fails outright.
+### Why not a single file any more
 
-With it, the bundle unpacks to a per-version temp directory on first run, every assembly has
-a path again, and the config compiles exactly as in a normal build:
+Until 7.1.2 the standalone zip held one self-contained single-file exe built with
+`IncludeAllContentForSelfExtract`. Roslyn needs its reference assemblies as files, so the bundle
+could not run in place: on the first start it unpacked all 426 files, 146.5 MB, into
+`%TEMP%\.net\jf-lint\<hash>\` and ran from there. That put the tool's own dll somewhere other than
+the zip, which `Paths.cs` then had to cover with an extra start at the exe's folder, and the .NET 11
+SDK already called the switch a legacy mode (NETSDK1244). The layout above gives every assembly
+a real path without unpacking anything, and both zips are the same program.
 
-| | |
-|---|---:|
-| first run — unpacking, plus compiling the config | 2.40 s |
-| every run after that | 0.44 s |
-| the framework-dependent build, for comparison | 0.45 s |
-
-So the cost is paid once and the tool is then as fast as any other build.
-
-The .NET 11 SDK warns about the switch (NETSDK1244: a "legacy compatibility mode", prefer the
-in-memory default). The warning does not fail the publish, and the reason above still holds: the
-in-memory default leaves Roslyn without reference assemblies as files.
-
-> **`Basic.Reference.Assemblies` is not needed**, and would not have been sufficient on its
-> own. It ships the base class library; `jf-lint-config.csx` says `using JfLint;` and
-> implements `IUserConfig`, which are types out of *this* assembly. Providing those would
-> have meant embedding a reference assembly of the tool itself as a resource. The
-> self-extraction switch makes the whole question go away.
+> **`Basic.Reference.Assemblies` was never an alternative.** It ships the base class library;
+> `jf-lint-config.csx` says `using JfLint;` and implements `IUserConfig`, which are types out of
+> *this* assembly.
 
 ## What goes in the zip
 
@@ -83,26 +97,21 @@ in-memory default leaves Roslyn without reference assemblies as files.
 | `lang\en.json`, `lang\de.json` | |
 | `jf-lint-config.template.csx` | `tmp/` |
 | `jf-lint.cmd` | `PORTING.md`, this file |
-| `README.md`, `CHANGELOG.md` | |
+| `README.md`, `CHANGELOG.md`, `LICENSE` | |
 
-The layout is flattened: the published files sit next to `jf-lint.cmd` and `lang\`, and
-`jf-lint.cmd` starts a `jf-lint.exe` beside it before it looks for `JfLint\bin\Debug\...`. The
-tool finds its root as the directory holding both `jf-lint.cmd` and `lang\en.json`, walking up
-from the assembly's folder first and the exe's folder second (`Paths.cs`). The standalone build
-needs the second: it loads its assemblies from the directory it unpacks itself into, measured as
-`%TEMP%\.net\jf-lint\<hash>\jf-lint.dll`, which is not where the zip was put. Measured on
-2026-12-20 for both shapes, packed as the workflow packs them and started from `C:\Windows`
-through `jf-lint.cmd`: each compiled the config beside it and wrote the cache there.
+`New-ReleaseZips.ps1` refuses anything else at the top level. `jf-lint.cmd` starts the
+`jf-lint.exe` beside it before it looks for `JfLint\bin\Debug\...`.
 
 ## What must never go in it
 
-Three files, and all three are already gitignored — so a workflow that packs from a clean
-checkout cannot pick them up. That is a reason to pack from the checkout, not a reason to
-skip the check:
+Everything the tool writes beside itself, and all of it is gitignored — so a workflow that packs
+from a clean checkout cannot pick it up. That is a reason to pack from the checkout, not a reason
+to skip the check; the full list is `$never` in `New-ReleaseZips.ps1`. The ones that matter:
 
 * `jf-lint-config.csx` — **holds the API key**
 * `Jellyfin-Lint-WpfState.json` — window geometry, harmless but personal
-* `Jellyfin-Lint-MismatchOk.json` — names folders on the author's disk
+* `Jellyfin-Lint-MismatchOk.json` and the other `…Ok.json` lists — name folders on the author's disk
+* `jf-lint-history.db` — the findings of every run
 
 **And the history.** It was rewritten on 2026-07-30 to take local paths out of it. Before the
 first push to a public remote, that wants checking rather than trusting — the project memory

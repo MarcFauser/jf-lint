@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [7.1.3](#713---2026-12-21) - 2026-12-21
 - [7.1.2](#712---2026-12-20) - 2026-12-20
 - [7.1.1](#711---2026-12-20) - 2026-12-20
 - [7.1.0](#710---2026-12-20) - 2026-12-20
@@ -60,6 +61,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [7.1.3] - 2026-12-21
+
+### Changed
+
+- **Both release zips have one clean layout.** `jf-lint.exe` and `jf-lint.dll` sit at the top
+  next to `jf-lint.cmd`, `lang\` and the config template; Roslyn, SQLite and everything else they
+  bring are in `bin\`, and the standalone zip keeps its .NET runtime in `bin\dotnet\`. Both zips
+  come from one publish and are the same program. The standalone zip used to hold one
+  single-file exe that unpacked 426 files into `%TEMP%\.net\jf-lint\` on its first start and ran
+  from there; it now runs where it was unzipped and unpacks nothing. The layout is made by the
+  .NET host's own means (`localPath` in `jf-lint.deps.json`, `AppHostRelativeDotNet`), not by code
+  in the tool, and needs the .NET 11 SDK to build. The standalone runtime keeps WPF's messages in
+  English and German only, as Roslyn's already were. Zip sizes: 5.3 MB and 75.4 MB (7.1.1: 7.0 MB
+  and 67.2 MB).
+- **The tool finds its folder from `jf-lint.dll` alone.** The extra starts at the exe, the base
+  directory and the working directory are gone: they only existed for the single-file layout and
+  for probes run from a foreign directory, and a fallback could only ever find a folder that
+  belongs to something else.
+- **Every probe and the acceptance harness load the Debug build of their own tree.** Ten probes
+  and `run-all.ps1` used to take the newest `jf-lint.dll` anywhere below the root, which could be
+  a Release publish or a copy in `tmp\`.
+- **The release workflow starts each zip before it publishes it** (`Test-ReleaseZip.ps1`): with a
+  server that does not exist, from another folder, and with the host's trace on. It checks that
+  the config compiles with Roslyn from `bin\`, that the cache is written beside `jf-lint.exe`,
+  and where hostfxr and the Desktop runtime came from. Broken on purpose before it was trusted.
+- **The workflows use `actions/checkout` v7 and `actions/setup-dotnet` v6**, the current
+  releases, instead of v4 on Node 20. Dependabot now watches the Actions too, majors included; an
+  update that only touches the workflows raises the version without a release, because the
+  released files do not change.
 
 ## [7.1.2] - 2026-12-20
 

@@ -67,19 +67,14 @@ if ($probes.Count -eq 0) { throw "no probes matched '$Like' in $PSScriptRoot" }
 # first Add-Type, so a resolve handler could not help; only compiling in another process can.
 # assert-fresh-build.ps1 says the same thing and tells the reader to do this by hand - which
 # is right for one probe and wrong for a harness that exists to be run right after a build.
-# The cache has to be newer than the DLL the probes load, and that is not the same thing as
-# the newest exe. Ten of them search for the newest jf-lint.dll, which after building Debug
-# last is the Debug one - while the newest EXE is still Release. Measured 2026-08-24: cache
-# 20:16:02, Release dll 20:15:59, Debug dll 20:17:18. Warming with the Release exe found its
-# own cache fresh, wrote nothing, and every probe loading the Debug dll then died on Roslyn.
-# So the newest DLL decides, and the exe beside it does the warming.
-$dlls = @(Get-ChildItem -LiteralPath $root -Recurse -Filter 'jf-lint.dll' -File |
-    Where-Object { $_.FullName -notmatch '\\obj\\' } |
-    Sort-Object LastWriteTime -Descending)
-
-if ($dlls.Count -eq 0) { throw 'no jf-lint.dll - build first' }
-
-$newestDll = $dlls[0]
+# The cache has to be newer than the DLL the probes load, so the exe beside THAT dll does the
+# warming. Every probe loads the Debug build of this tree. Until 7.1.3 ten of them took the
+# newest jf-lint.dll anywhere below the root instead - a Release publish, a copy in tmp\ - and
+# this harness followed them (measured 2026-08-24: warming with the Release exe found its own
+# cache fresh, wrote nothing, and every probe loading the Debug dll then died on Roslyn). One
+# fixed path for all of them ends that class of mismatch.
+$probeDll = Get-Item -LiteralPath (Join-Path $root 'JfLint\bin\Debug\net11.0-windows\jf-lint.dll') -ErrorAction Ignore
+if ($null -eq $probeDll) { throw 'no JfLint\bin\Debug\net11.0-windows\jf-lint.dll - run build.cmd first' }
 # The remedy itself lives in assert-fresh-build.ps1, which is what a single probe reaches for.
 # It used to only complain there and act here, so the same fix existed twice and the copy a
 # lone probe could get at was the one that did nothing.
@@ -98,15 +93,15 @@ if ($PowerShell -eq '')
 }
 
 $hostRuntime = (& $PowerShell -NoProfile -Command '[System.Environment]::Version.ToString()' | Out-String).Trim()
-$neededMajor = Get-TargetRuntimeMajor $newestDll.FullName
+$neededMajor = Get-TargetRuntimeMajor $probeDll.FullName
 if ($neededMajor -gt 0 -and ([version]$hostRuntime).Major -lt $neededMajor)
 {
     throw ('{0} runs on .NET {1} and {2} targets .NET {3}. Pass -PowerShell with a pwsh built on .NET {3}, or unpack a portable one (the win-x64 zip from github.com/PowerShell/PowerShell/releases) into tmp\pwsh-<version>\.' -f
-        $PowerShell, $hostRuntime, $newestDll.FullName, $neededMajor)
+        $PowerShell, $hostRuntime, $probeDll.FullName, $neededMajor)
 }
 
 'probes run in {0} (.NET {1})' -f $PowerShell, $hostRuntime
-Update-ConfigCache $newestDll.FullName
+Update-ConfigCache $probeDll.FullName
 
 # Is the server there at all? Asked BEFORE anything runs, because the answer decides what a
 # failure MEANS, and a verdict printed while the run is going has to be right the first time.

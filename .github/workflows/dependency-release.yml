@@ -1,17 +1,20 @@
 # The semi-automatic update path the user chose on 2026-12-20: Dependabot opens a pull request
-# for a newer .NET SDK (global.json) or NuGet package; MERGING it is the approval. This then
-# raises the patch version, writes the CHANGELOG entry, tags the commit and builds the release -
-# so the standalone build carries the newer .NET runtime.
+# for a newer .NET SDK (global.json), NuGet package or GitHub Action; MERGING it is the approval.
+# This then raises the patch version and writes the CHANGELOG entry - every commit raises the
+# version, and a Dependabot merge does not do it itself.
 #
-# It acts only on a push that changed global.json or a package in JfLint.csproj WITHOUT
-# changing <Version>: every commit made by hand raises the version itself, a Dependabot merge
-# does not. Its own commit is pushed with GITHUB_TOKEN and therefore starts no workflow.
+# Only an SDK or package update is also tagged and released, so the standalone zip carries the
+# newer .NET runtime. An update that touched nothing but .github/workflows changes how the zips
+# are built, not what is in them, and a release of identical files would say otherwise.
+#
+# It acts only on a push WITHOUT a change to <Version>: every commit made by hand raises the
+# version itself. Its own commit is pushed with GITHUB_TOKEN and therefore starts no workflow.
 name: Dependency release
 
 on:
   push:
     branches: [main]
-    paths: ['global.json', 'JfLint/JfLint.csproj']
+    paths: ['global.json', 'JfLint/JfLint.csproj', '.github/workflows/**']
 
 permissions:
   contents: write
@@ -24,7 +27,7 @@ jobs:
     outputs:
       tag: ${{ steps.bump.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -41,16 +44,30 @@ jobs:
           if ($old -ne $new) { "The version moved ($old -> $new): a commit made by hand, nothing to do."; return }
           $bumps = @(git log --format=%B "$($env:BEFORE)..$($env:AFTER)" | Where-Object { $_ -match '^Bump ' } | Select-Object -Unique)
           if (-not $bumps.Count) { "No Dependabot update in this push, nothing to do."; return }
-          $reason = '**Rebuilt for a dependency update** (Dependabot): ' + (($bumps | ForEach-Object { $_.Trim().TrimEnd('.') }) -join '; ') + '.'
+          $list = ($bumps | ForEach-Object { $_.Trim().TrimEnd('.') }) -join '; '
+          # What shipped can only have changed if something outside .github/ did.
+          $changed = @(git diff --name-only $env:BEFORE $env:AFTER)
+          $release = @($changed | Where-Object { -not $_.StartsWith('.github/', [System.StringComparison]::Ordinal) }).Count -gt 0
+          $reason = if ($release) { "**Rebuilt for a dependency update** (Dependabot): $list." }
+                    else { "**Build workflow updated** (Dependabot): $list. The released files are unchanged, so there is no release for this version." }
           $version = ./.github/scripts/Step-PatchVersion.ps1 -Reason $reason
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add JfLint/JfLint.csproj CHANGELOG.md
-          git commit -m "Rebuild for a dependency update, $version" -m $reason
-          git tag "v$version"
-          git push origin HEAD:main "v$version"
-          if ($LASTEXITCODE) { throw "push exit $LASTEXITCODE" }
-          "tag=v$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          if ($release)
+          {
+              git commit -m "Rebuild for a dependency update, $version" -m $reason
+              git tag "v$version"
+              git push origin HEAD:main "v$version"
+              if ($LASTEXITCODE) { throw "push exit $LASTEXITCODE" }
+              "tag=v$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          }
+          else
+          {
+              git commit -m "Record a build workflow update, $version" -m $reason
+              git push origin HEAD:main
+              if ($LASTEXITCODE) { throw "push exit $LASTEXITCODE" }
+          }
 
   release:
     needs: bump
