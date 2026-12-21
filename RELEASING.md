@@ -4,21 +4,31 @@ Releases are built by GitHub Actions from a clean checkout and published with bo
 attached (decided 2026-12-20):
 
 * **`.github/workflows/release.yml`** runs for a pushed tag `vX.Y.Z`. It checks that the tag is
-  the `<Version>` in `JfLint.csproj`, publishes once with the release layout below, packs both
-  zips (`.github/scripts/New-ReleaseZips.ps1`, which refuses anything listed under "What must
-  never go in it"), unpacks and starts each one (`.github/scripts/Test-ReleaseZip.ps1`), and
-  takes the release notes from the version's section in `CHANGELOG.md`
-  (`.github/scripts/Get-ReleaseNotes.ps1`).
-* **Updates are semi-automatic.** Dependabot (`.github/dependabot.yml`) opens a pull request for a
-  newer .NET SDK in `global.json`, a newer NuGet package or a newer GitHub Action. **Merging it is
-  the approval**: `.github/workflows/dependency-release.yml` raises the patch version and writes
-  the CHANGELOG entry (`.github/scripts/Step-PatchVersion.ps1`). For the SDK and the packages it
-  also tags and calls the release workflow; an update of the workflows alone changes nothing that
-  ships, so it gets a version and no release. The small zip does not need a rebuild for runtime
-  fixes - it runs on the installed .NET 11 Desktop Runtime and picks up its newest patch by
-  itself; the standalone zip carries its runtime and does. Major updates of the SDK and the
-  packages are ignored: a new .NET major is a new target framework, which is a change made by
-  hand. Major updates of the Actions are not: they are how the workflows move to a newer Node.
+  the `<Version>` in `JfLint.csproj`, runs `.github/scripts/Invoke-ReleaseBuild.ps1` - publish
+  once with the release layout below, pack both zips (`New-ReleaseZips.ps1`, which refuses
+  anything listed under "What must never go in it"), unpack and start each one
+  (`Test-ReleaseZip.ps1`) - and takes the release notes from the version's section in
+  `CHANGELOG.md` (`Get-ReleaseNotes.ps1`).
+* **Updates are automatic, behind the same test** (decided 2026-12-21; until then merging a
+  Dependabot pull request by hand was the approval). Dependabot (`.github/dependabot.yml`) opens
+  ONE pull request a week for a newer .NET SDK in `global.json`, NuGet packages and GitHub
+  Actions together - a multi-ecosystem group, because separate pull requests tested side by side
+  would move main under each other. `.github/workflows/dependency-update.yml` then:
+  1. merges the pull request into the current main and runs `Invoke-ReleaseBuild.ps1` on it,
+     read-only;
+  2. squash-merges, only if main and the pull request are still what was tested;
+  3. calls `dependency-release.yml`, which raises the patch version, writes the CHANGELOG entry
+     (`Step-PatchVersion.ps1`) and, for the SDK and the packages, tags and releases. It is
+     called, not triggered: a merge made with GITHUB_TOKEN starts no push workflow.
+
+  A red test leaves the pull request open, and that is the only case that needs a person: fix it
+  on the pull request, or merge by hand - `dependency-release.yml` also runs for a push to main.
+  An update of the workflows alone changes nothing that ships, so it gets a version and no
+  release. The small zip does not need a rebuild for runtime fixes - it runs on the installed
+  .NET 11 Desktop Runtime and picks up its newest patch by itself; the standalone zip carries its
+  runtime and does. Major updates of the SDK and the packages are ignored: a new .NET major is a
+  new target framework, which is a change made by hand. Major updates of the Actions are not:
+  they are how the workflows move to a newer Node.
 * To release by hand: raise the version as for every commit, push, then
   `git tag vX.Y.Z` and `git push origin vX.Y.Z`.
 
@@ -75,10 +85,13 @@ run against a server that does not exist: the config compiles (Roslyn from `bin\
 written beside `jf-lint.exe`, the run ends at the missing server, and hostfxr and the Desktop
 runtime come from `bin\dotnet` or from an installed .NET, as the zip says. Broken on purpose before
 it was trusted: without `bin\dotnet` the standalone zip fails the two runtime checks, without
-Roslyn's C# assembly the small one fails the three that need the config to compile. SQLite is only
-written by the window after a scan, so CI cannot exercise it; the same layout was checked locally
-with a probe app that opened a database from `bin\` and failed with `DllNotFoundException` once
-`bin\e_sqlite3.dll` was moved away.
+Roslyn's C# assembly the small one fails the three that need the config to compile.
+
+SQLite is only written by the window after a scan, which no headless start reaches, so the zip is
+started a second time with **`--selftest`** (since 7.2.0): it writes one run into a throwaway
+history database beside `jf-lint.exe` with the same `HistoryStore.Record` the window uses, reads
+it back and deletes the file. Without `bin\e_sqlite3.dll` exactly that check fails, and the
+message names the cause: `DllNotFoundException: Unable to load DLL 'e_sqlite3'`.
 
 ### Why not a single file any more
 

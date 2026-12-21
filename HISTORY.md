@@ -187,6 +187,17 @@ not: `Diagnostic.ToString()` follows Windows' display language. So 7.1.4 formats
 the invariant culture and ships none of Roslyn's translations. WPF's German texts stay in the
 standalone runtime, because those do reach the window.
 
+The same evening the update path went from semi-automatic to automatic. Semi-automatic had been
+chosen the day before for a reason that no longer held: nothing tested a zip before it was
+published, so a Dependabot merge had to be a person's decision. Now that every zip is started
+before release, a Dependabot pull request goes through exactly that test and is merged when it
+passes (7.2.0). Two details decide whether that works without a person. A merge made with
+GITHUB_TOKEN starts no other workflow, so the update workflow calls the version bump and the
+release itself. And Dependabot opens one pull request per ecosystem by default; three tested side
+by side against the same main would refuse each other's merge every week, so a multi-ecosystem
+group makes it one. The one gap the test had - SQLite is only written by the window - is closed by
+`--selftest`, which runs the window's history code on a throwaway file.
+
 ## Things that were tried and dropped
 
 **Per-season totals.** Season headers showing `<missing> / <total>` would be nice. One query

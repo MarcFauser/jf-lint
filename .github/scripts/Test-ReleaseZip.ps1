@@ -14,7 +14,10 @@
       - the standalone zip ran on the runtime in bin\dotnet, the small one on an installed runtime
       - the run ended at the server, which is the only thing that cannot work here
 
-    The scan itself fails, on purpose: there is no server.
+    The scan itself fails, on purpose: there is no server. A second start with --selftest writes a
+    run into a throwaway history database beside jf-lint.exe and reads it back - the one part a
+    scan never reaches, because only the window records history. That is SQLite and its native
+    e_sqlite3.dll actually working, not just resolving.
 #>
 param(
     [Parameter(Mandatory)][string]$Zip,
@@ -48,11 +51,14 @@ try
 {
     $output = & (Join-Path $app 'jf-lint.cmd') --scan mismatch 2>&1 | Out-String
     $exit = $LASTEXITCODE
+    Remove-Item Env:\COREHOST_TRACE, Env:\COREHOST_TRACEFILE
+    $selfOutput = & (Join-Path $app 'jf-lint.cmd') --selftest 2>&1 | Out-String
+    $selfExit = $LASTEXITCODE
 }
 finally
 {
     Pop-Location
-    Remove-Item Env:\COREHOST_TRACE, Env:\COREHOST_TRACEFILE
+    Remove-Item Env:\COREHOST_TRACE, Env:\COREHOST_TRACEFILE -ErrorAction Ignore
 }
 $hostLog = [System.IO.File]::ReadAllText($trace)
 
@@ -82,6 +88,8 @@ Test-Case 'the run ended at the missing server, exit code 1'      ($exit -eq 1 -
 Test-Case 'Roslyn resolves from bin\'                            ($tpaFiles -contains (Join-Path $bin 'Microsoft.CodeAnalysis.CSharp.dll'))
 Test-Case 'SQLite resolves from bin\'                            ($tpaFiles -contains (Join-Path $bin 'Microsoft.Data.Sqlite.dll'))
 Test-Case 'bin\ is on the native search path (e_sqlite3.dll)'    (@($native -split ';') -contains ($bin + '\'))
+Test-Case 'the history database was written and read back'       ($selfExit -eq 0 -and $selfOutput -match 'selftest: history database OK - SQLite \d+\.\d+')
+Test-Case 'the selftest left no database behind'                  (@(Get-ChildItem -LiteralPath $app -Filter 'jf-lint-selftest-*').Count -eq 0)
 if ($standalone)
 {
     Test-Case 'hostfxr came from bin\dotnet'                      (Test-Under $fxr $runtime)
@@ -97,6 +105,7 @@ else
 if ($fails)
 {
     '--- program output'; $output
+    '--- selftest output'; $selfOutput
     "--- host trace: $trace"
 }
 "failures: $fails"

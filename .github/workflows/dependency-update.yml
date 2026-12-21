@@ -1,0 +1,102 @@
+# Dependabot's pull requests are tested and merged without anyone pressing a button - the user's
+# choice on 2026-12-21, once the release workflow started every zip before publishing it. A red
+# test leaves the pull request open; that is the only case that needs a person.
+#
+#   test     the pull request merged into the CURRENT main, then exactly what a release has to
+#            pass (Invoke-ReleaseBuild.ps1: build with warnings as errors, both zips, each one
+#            started, the history database written and read back). Read-only.
+#   merge    squash-merges, but only if main is still the commit that was tested and the pull
+#            request still has the head that was tested.
+#   release  dependency-release.yml: raises the patch version, and for an SDK or package update
+#            tags and releases. Called directly, because a merge made with GITHUB_TOKEN starts no
+#            push workflow (GitHub docs, "When GITHUB_TOKEN triggers workflow runs").
+#
+# For a run started by Dependabot, GITHUB_TOKEN is read-only unless a job asks for more, which
+# is why only the merge and release jobs do. No secrets are used.
+name: Dependency update
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+# One run per pull request; a newer push to the same pull request replaces the older run.
+concurrency:
+  group: dependency-update-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    outputs:
+      base: ${{ steps.merge.outputs.base }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      # Not GitHub's merge ref: that one is computed against main as it was when the pull request
+      # was last pushed, and Dependabot does not rebase a pull request that is merely behind.
+      - name: Merge the pull request into the current main
+        id: merge
+        shell: pwsh
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          $base = (git rev-parse HEAD | Out-String).Trim()
+          git fetch origin $env:HEAD_SHA
+          if ($LASTEXITCODE) { throw "fetch exit $LASTEXITCODE" }
+          git -c user.name=ci -c user.email=ci@invalid merge --no-ff --no-edit $env:HEAD_SHA
+          if ($LASTEXITCODE) { throw "the pull request does not merge into main ($base)" }
+          "testing $env:HEAD_SHA merged into main $base"
+          "base=$base" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Build, pack and start both zips
+        shell: pwsh
+        run: ./.github/scripts/Invoke-ReleaseBuild.ps1 -OutDir out
+
+  merge:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      after: ${{ steps.merge.outputs.after }}
+    steps:
+      - name: Merge, if main and the pull request are still what was tested
+        id: merge
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE: ${{ needs.test.outputs.base }}
+        run: |
+          $main = (gh api "repos/$env:REPO/git/ref/heads/main" --jq .object.sha | Out-String).Trim()
+          if ($main -ne $env:BASE) { throw "main moved from $env:BASE to $main after the test - re-run all jobs of this workflow" }
+          gh pr merge $env:PR --repo $env:REPO --squash --match-head-commit $env:HEAD_SHA
+          if ($LASTEXITCODE) { throw "merge exit $LASTEXITCODE" }
+          $after = (gh pr view $env:PR --repo $env:REPO --json mergeCommit --jq .mergeCommit.oid | Out-String).Trim()
+          if (-not $after) { throw 'merged, but GitHub reports no merge commit' }
+          "merged as $after"
+          "after=$after" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+  release:
+    needs: [test, merge]
+    permissions:
+      contents: write
+    uses: ./.github/workflows/dependency-release.yml
+    with:
+      before: ${{ needs.test.outputs.base }}
+      after: ${{ needs.merge.outputs.after }}

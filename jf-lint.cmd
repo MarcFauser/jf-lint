@@ -54,7 +54,7 @@ rem  one of them stopped piping. A green tick resting on a coincidence.
 rem ---------------------------------------------------------------------------
 set "ARGS=%*"
 set "SYNC="
-if defined ARGS echo(%ARGS%| findstr /i /c:"--scan" /c:"--out" /c:"--screenshot" >nul && set "SYNC=1"
+if defined ARGS echo(%ARGS%| findstr /i /c:"--scan" /c:"--out" /c:"--screenshot" /c:"--selftest" >nul && set "SYNC=1"
 
 if exist "%EXE%" goto :run
 

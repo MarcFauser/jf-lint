@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [7.2.0](#720---2026-12-21) - 2026-12-21
 - [7.1.4](#714---2026-12-21) - 2026-12-21
 - [7.1.3](#713---2026-12-21) - 2026-12-21
 - [7.1.2](#712---2026-12-20) - 2026-12-20
@@ -62,6 +63,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [7.2.0] - 2026-12-21
+
+### Added
+
+- **`jf-lint.cmd --selftest`** writes one run into a throwaway history database beside
+  `jf-lint.exe`, with the same code the window uses after a scan, reads it back and deletes it.
+  No config, server or window needed. If SQLite cannot load, it says why, down to the missing
+  `e_sqlite3.dll`. The release workflow runs it on both zips, so SQLite is now tested before a
+  release instead of only resolved.
+
+### Changed
+
+- **Dependency updates are automatic.** Dependabot opens one pull request a week for the .NET
+  SDK, the NuGet packages and the GitHub Actions together. A workflow merges it into the current
+  main, builds, packs and starts both zips exactly as a release does, and only if all of that
+  passes merges it, raises the version and, for the SDK or a package, publishes the release. A
+  failing update stays open as a pull request. Until now each update waited for a merge by hand.
+- The release workflow and the update workflow share one script for building, packing and
+  starting the zips (`Invoke-ReleaseBuild.ps1`), so an update passes the same test a release does.
 
 ## [7.1.4] - 2026-12-21
 

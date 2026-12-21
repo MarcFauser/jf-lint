@@ -52,6 +52,11 @@ public static class Program
                 return CrashTest();
             }
 
+            if (args.Contains("--selftest", StringComparer.OrdinalIgnoreCase))
+            {
+                return SelfTest();
+            }
+
             var scan = Argument(args, "--scan");
             return scan is null ? ShowWindow(args) : RunScan(scan, args);
         }
@@ -297,6 +302,67 @@ public static class Program
         };
         timer.Start();
         return app.Run();
+    }
+
+    /// <summary>
+    /// Writes one run into a throwaway history database beside the tool and reads it back.
+    /// </summary>
+    /// <returns>0 when the run came back as written; anything wrong throws.</returns>
+    /// <remarks>
+    /// <para>
+    /// For the release workflow, which starts every zip before publishing it. Everything else a
+    /// start needs is reached by <c>--scan</c> with a server that does not exist - the config is
+    /// compiled, the folder found, the runtime chosen - but the history is only written by the
+    /// window after a scan, so SQLite and its native e_sqlite3.dll would go out untested. This
+    /// runs exactly that code, <see cref="HistoryStore.Record"/>, on a file of its own.
+    /// </para>
+    /// <para>
+    /// Beside the real history on purpose: that folder is where the tool has to be able to write
+    /// it. No config, no server, no window.
+    /// </para>
+    /// </remarks>
+    private static int SelfTest()
+    {
+        var path = System.IO.Path.Combine(Paths.Root, "jf-lint-selftest-" + Guid.NewGuid().ToString("N") + ".db");
+        try
+        {
+            var runId = new HistoryStore(path).Record(
+                "http://selftest.invalid", null, "selftest", DateTime.UtcNow, true, [new TabCount("selftest", null, null, 42)]);
+
+            using var db = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + path);
+            db.Open();
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = "SELECT sqlite_version(), (SELECT count FROM findings WHERE run_id = $run AND tab = 'selftest')";
+            cmd.Parameters.AddWithValue("$run", runId);
+            using var reader = cmd.ExecuteReader();
+            if (!reader.Read() || reader.IsDBNull(1) || reader.GetInt64(1) != 42)
+            {
+                throw new InvalidOperationException("selftest: the history database did not return the run it was given");
+            }
+
+            Log.Info("selftest: history database OK - SQLite " + reader.GetString(0) + ", run " + runId + " written and read back");
+            return 0;
+        }
+        catch (Exception ex) when (ex is not InvalidOperationException)
+        {
+            // Rethrown with the root cause in the message. Without e_sqlite3.dll the first thing
+            // to fail is SqliteConnection's type initialiser, and its own message says only that
+            // - the DllNotFoundException naming the file is two levels further in.
+            var root = ex.GetBaseException();
+            throw new InvalidOperationException(
+                "selftest: the history database failed - " + root.GetType().Name + ": " + root.Message, ex);
+        }
+        finally
+        {
+            // Only when the file exists: then SQLite worked, and its pool, which keeps the file
+            // open where Windows will not delete it, can be cleared. Without the native library
+            // the pool cannot even be touched - it would throw again and bury the cause above.
+            if (System.IO.File.Exists(path))
+            {
+                Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+                System.IO.File.Delete(path);
+            }
+        }
     }
 
     private sealed class ServerIdentity

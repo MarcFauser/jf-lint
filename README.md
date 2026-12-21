@@ -69,6 +69,7 @@ jf-lint.cmd --scan mismatch --out rows.json  rem ... and the rows themselves, as
 jf-lint.cmd --scan mismatch --diag           rem the copyable diagnosis of the first rows
 jf-lint.cmd --scan filetitle --stage 3       rem skip the plugin route, compute it here
 jf-lint.cmd --scan audiolang --audio-language de   rem files without a German audio track
+jf-lint.cmd --selftest                       rem writes and reads a throwaway history database
 ```
 
 `--lang en|de` picks the language, `--days N` how much server log the log check reads,

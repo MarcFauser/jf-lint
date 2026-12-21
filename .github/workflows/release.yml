@@ -1,7 +1,7 @@
 # Builds both release zips from a clean checkout, starts each one the way a user would, and
 # publishes them as a GitHub release. Runs for a pushed tag vX.Y.Z, and is called by
 # dependency-release.yml (a tag pushed with GITHUB_TOKEN does not start another workflow, so that
-# one calls this directly).
+# one calls this directly) - which itself is called by dependency-update.yml after a merge.
 #
 # One publish feeds both zips: the release layout in JfLint.csproj (jf-lint.exe and jf-lint.dll at
 # the top, the packages in bin\). The standalone zip adds the .NET runtime this SDK bundles, in
@@ -46,29 +46,12 @@ jobs:
           if ("v$v" -cne $env:TAG) { throw "tag $env:TAG does not match <Version>$v</Version>" }
           "VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-      - name: Publish the release layout
+      # Publish, pack both zips, and start each one from another folder with a config whose server
+      # does not exist, plus --selftest for the history database. The same script gates every
+      # Dependabot update before it is merged (dependency-update.yml).
+      - name: Build, pack and start both zips
         shell: pwsh
-        run: |
-          dotnet publish JfLint/JfLint.csproj -c Release -r win-x64 -p:JfLintReleaseLayout=true -o out/app
-          if ($LASTEXITCODE) { throw "publish exit $LASTEXITCODE" }
-
-      - name: Pack both zips
-        shell: pwsh
-        run: ./.github/scripts/New-ReleaseZips.ps1 -Publish out/app -OutDir out
-
-      # Each zip is unpacked and started from another folder with a config whose server does not
-      # exist. Passing means: the config compiled with Roslyn from bin\, the tool found its own
-      # folder, and the host took the runtime from where the zip says. The history database is
-      # only written by the window after a scan, so SQLite is checked as far as the host goes.
-      - name: Start each zip
-        shell: pwsh
-        run: |
-          foreach ($zip in "out/jf-lint-v$env:VERSION-win-x64.zip", "out/jf-lint-v$env:VERSION-win-x64-standalone.zip")
-          {
-              "--- $zip"
-              ./.github/scripts/Test-ReleaseZip.ps1 -Zip $zip -WorkDir out/smoke
-              if ($LASTEXITCODE) { throw "$zip failed $LASTEXITCODE check(s)" }
-          }
+        run: ./.github/scripts/Invoke-ReleaseBuild.ps1 -OutDir out
 
       - name: Publish the release
         shell: pwsh

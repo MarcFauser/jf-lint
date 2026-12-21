@@ -1,31 +1,41 @@
 # Dependabot opens a pull request for a newer .NET SDK (global.json), NuGet package or GitHub
-# Action. Merging it is the approval: dependency-release.yml then raises the patch version, and
-# for the SDK and the packages also builds the release.
+# Action; dependency-update.yml tests it, merges it when the test passes, and dependency-release.yml
+# raises the patch version and, for the SDK and the packages, builds the release.
+#
+# ONE pull request a week for all three, through a multi-ecosystem group. With one per ecosystem
+# the three would be tested side by side against the same main, the first merge would move main
+# under the other two, and their merge step would refuse - every week, by design.
 #
 # Major updates of the SDK and the packages are left out - a new .NET major means a new target
 # framework, which is a change made by hand, not a rebuild. Actions are the opposite: a new major
 # is usually a newer Node runtime. 7.1.1 shipped its workflows with checkout and setup-dotnet v4
 # (Node 20) while v7 and v6 were current; this keeps that from happening again.
-# "directory: /" covers .github/workflows.
+# "directory: /" covers .github/workflows. "patterns" is required in a multi-ecosystem group.
 version: 2
-updates:
-  - package-ecosystem: github-actions
-    directory: /
+
+multi-ecosystem-groups:
+  dependencies:
     schedule:
       interval: weekly
 
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    patterns: ['*']
+    multi-ecosystem-group: dependencies
+
   - package-ecosystem: dotnet-sdk
     directory: /
-    schedule:
-      interval: weekly
+    patterns: ['*']
+    multi-ecosystem-group: dependencies
     ignore:
       - dependency-name: '*'
         update-types: ['version-update:semver-major']
 
   - package-ecosystem: nuget
     directory: /
-    schedule:
-      interval: weekly
+    patterns: ['*']
+    multi-ecosystem-group: dependencies
     ignore:
       - dependency-name: '*'
         update-types: ['version-update:semver-major']

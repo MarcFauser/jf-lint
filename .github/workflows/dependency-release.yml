@@ -1,20 +1,35 @@
-# The semi-automatic update path the user chose on 2026-12-20: Dependabot opens a pull request
-# for a newer .NET SDK (global.json), NuGet package or GitHub Action; MERGING it is the approval.
-# This then raises the patch version and writes the CHANGELOG entry - every commit raises the
-# version, and a Dependabot merge does not do it itself.
+# After a Dependabot update reached main, this raises the patch version and writes the CHANGELOG
+# entry - every commit raises the version, and a Dependabot merge does not do it itself.
+#
+# Two ways in:
+#   - called by dependency-update.yml, which tested the pull request and merged it (the automatic
+#     path the user chose on 2026-12-21). A merge made with GITHUB_TOKEN starts no push workflow,
+#     so that one calls this directly and says which commits to look at.
+#   - a push to main, for a Dependabot pull request merged by hand (for instance one whose test
+#     failed and was fixed).
 #
 # Only an SDK or package update is also tagged and released, so the standalone zip carries the
 # newer .NET runtime. An update that touched nothing but .github/workflows changes how the zips
 # are built, not what is in them, and a release of identical files would say otherwise.
 #
-# It acts only on a push WITHOUT a change to <Version>: every commit made by hand raises the
-# version itself. Its own commit is pushed with GITHUB_TOKEN and therefore starts no workflow.
+# It acts only WITHOUT a change to <Version>: every commit made by hand raises the version
+# itself. Its own commit is pushed with GITHUB_TOKEN and therefore starts no workflow.
 name: Dependency release
 
 on:
   push:
     branches: [main]
     paths: ['global.json', 'JfLint/JfLint.csproj', '.github/workflows/**']
+  workflow_call:
+    inputs:
+      before:
+        description: main before the merge
+        required: true
+        type: string
+      after:
+        description: the merge commit on main
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -27,24 +42,30 @@ jobs:
     outputs:
       tag: ${{ steps.bump.outputs.tag }}
     steps:
+      # At the merge commit itself, so the push below fails loudly if main moved in between.
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.after || github.sha }}
           fetch-depth: 0
 
       - name: Raise the patch version when a dependency moved
         id: bump
         shell: pwsh
         env:
-          BEFORE: ${{ github.event.before }}
-          AFTER: ${{ github.sha }}
+          BEFORE: ${{ inputs.before || github.event.before }}
+          AFTER: ${{ inputs.after || github.sha }}
         run: |
           $pattern = '<Version>(\d+\.\d+\.\d+)</Version>'
           $old = [regex]::Match((git show "$($env:BEFORE):JfLint/JfLint.csproj" | Out-String), $pattern).Groups[1].Value
           $new = [regex]::Match((git show "$($env:AFTER):JfLint/JfLint.csproj" | Out-String), $pattern).Groups[1].Value
           if ($old -ne $new) { "The version moved ($old -> $new): a commit made by hand, nothing to do."; return }
-          $bumps = @(git log --format=%B "$($env:BEFORE)..$($env:AFTER)" | Where-Object { $_ -match '^Bump ' } | Select-Object -Unique)
+          # A single update's commit says "Bump X from a to b"; a grouped one says "Bump the ...
+          # group" and lists each package as "Updates `X` from a to b". The list names packages.
+          $messages = @(git log --format=%B "$($env:BEFORE)..$($env:AFTER)")
+          $bumps = @($messages | Where-Object { $_ -match '^Bump ' } | Select-Object -Unique)
           if (-not $bumps.Count) { "No Dependabot update in this push, nothing to do."; return }
-          $list = ($bumps | ForEach-Object { $_.Trim().TrimEnd('.') }) -join '; '
+          $updates = @($messages | Where-Object { $_ -match '^Updates `[^`]+` from \S+ to \S+' } | Select-Object -Unique)
+          $list = (@($(if ($updates.Count) { $updates } else { $bumps })) | ForEach-Object { $_.Trim().TrimEnd('.') }) -join '; '
           # What shipped can only have changed if something outside .github/ did.
           $changed = @(git diff --name-only $env:BEFORE $env:AFTER)
           $release = @($changed | Where-Object { -not $_.StartsWith('.github/', [System.StringComparison]::Ordinal) }).Count -gt 0
