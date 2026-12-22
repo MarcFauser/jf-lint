@@ -240,6 +240,16 @@ for its whole life simply does not belong on the pool, so each gets a thread of 
 had been run after the move and had shown these reds, and they were not followed up: some of the
 others only mean that the library no longer holds what they look for, and a suite that is always
 partly red hides the red that counts. Hence a check of its own for this one, on four cores.
+
+And the seven that were red for the library's sake were rebuilt the next day (7.4.1). 7.3.2 had
+given two checks an invented library by cutting a rule out of its scan or handing it a made-up
+fetch, and the note about check-invisible said that one could not get any: its rule sits between two
+requests. That was true of the cut and not of the thing. Every scan talks to the server through one
+`HttpClient`, so a made-up server behind that one runs all of them end to end, unchanged - and it
+tests what a cut never could, whether the query asks for what the rule reads. The two window probes
+had been rewriting the user's own list of decisions and restoring it afterwards; run from a folder
+of their own, they do not open it.
+
 ## Things that were tried and dropped
 
 **Per-season totals.** Season headers showing `<missing> / <total>` would be nice. One query

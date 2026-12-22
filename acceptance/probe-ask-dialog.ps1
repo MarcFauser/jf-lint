@@ -75,6 +75,7 @@ $sb = {
     # The four expensive checks are not what this probe is about - measured, they are
     # 72 % of a sweep's scan time. Their tabs are still built and still empty; a tab
     # that never ran is left out of the history rather than written as a zero.
+    $window.MaySaveState = $false   # or closing it writes this position over the user's
     $window.SkipSlowScans = $true
     $window.Left = -10000
     $window.Show()

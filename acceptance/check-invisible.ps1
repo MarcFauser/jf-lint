@@ -2,36 +2,29 @@
 <#
     The "series shows fewer than it holds" tab.
 
-    THE PROBLEM THIS FILE HAD TO SOLVE FIRST: the finding is a fault in the library, not a
-    property of it, so once the three broken series are repaired there is nothing left to find
-    and every "it reports X" guard becomes unfireable - the same trap check-titleshift fell
-    into, where three guards stayed green while the scan was broken in three places.
+    THE RULE IS JUDGED ON AN INVENTED LIBRARY, the live numbers only reported - since 2026-12-22.
+    The finding is a fault in the library, not a property of it, so once the broken series are
+    repaired there is nothing left to find. This file first leaned on the prefilter's candidate
+    count instead: 29 of 1,584 series on 2026-08-30, from 375 episodes with a missing or dangling
+    parent. That number is a defect count too - it fell to 7 series, and in December to 0 - and the
+    check went red over a clean library.
 
-    An empty result and a prefilter that silently stopped selecting anything look exactly
-    alike from the outside. So the scan says its candidate count out loud, and that number is
-    what this file checks. It comes from the 375 episodes with a missing or dangling parent,
-    which are a NORMAL feature of this library - a healthy series has 19 of them - so it stays
-    well above zero whether or not anything is broken. If the field ever stops arriving, or the
-    query is mistyped, or an invalid Fields value voids the list, the count collapses to zero
-    and this check goes red while the row count would not have moved.
+    It also claimed that a zero would mean "the ParentId field is not arriving". It would not: an
+    episode without the field IS an episode without a parent, so a lost field makes every series a
+    candidate and the ratio below goes red. Zero means clean, and nothing else.
 
-    Four things:
+    What the invented library asks, end to end through the shipped scan (invented-library.ps1):
 
-      1. the scan ran and wrote output
-      2. it examined a plausible number of candidates    (the guard that survives a repair)
-      3. it verified far fewer series than exist          (the whole point of the prefilter)
-      4. every reported row is shaped correctly
+      1. a series that lists none of its episodes, and one that lists some, are reported - the
+         worst first
+      2. a series whose episodes merely lack a parent but are all listed is not
+      3. the expensive question is asked of the suspects ONLY - that is the whole point of the
+         prefilter, and it is read off the requests
 
-    Measured 2026-08-30, before the repair: 29 of 1,584 series verified, from 375 episodes,
-    3 rows - NCIS: Origins 18 of 18, Redo of Healer 12 of 12, Special 7 12 of 12, all showing
-    nothing at all. After a repair the rows go away and points 2 and 3 carry the file.
+    On the live library: the scan still says its own numbers, the prefilter still filters, and
+    every reported row is shaped correctly. None of the three can go red by tidying.
 
-    And that is not a hope: the three were repaired the same day and this file was run again.
-    0 rows, still PASSED, on 26 of 1,584 series from 333 episodes. The drop of exactly 42
-    parentless episodes - 375 minus 333 - is the 18 plus 12 plus 12 that came back, which is
-    a pleasant way to confirm that the count measures what it claims to.
-
-    Read-only. About 20 s: two library queries plus one request per candidate.
+    Read-only. Two library queries plus one request per candidate.
 #>
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -40,8 +33,61 @@ $root = Split-Path $PSScriptRoot -Parent
 $dll = Join-Path $root 'JfLint\bin\Debug\net11.0-windows\jf-lint.dll'
 
 . (Join-Path $PSScriptRoot 'assert-fresh-build.ps1')
+. (Join-Path $PSScriptRoot 'invented-library.ps1')
 Assert-FreshBuild $dll
 
+$fail = 0
+
+'--- the rule on an invented library ---'
+Import-InventedLibrary $dll
+
+# One episode: its series, the parent it hangs off ('' for none) and whether a file backs it.
+function Episode([string]$Id, [string]$Series, [string]$Parent, [bool]$File = $true)
+{
+    $e = @{ Id = $Id; Type = 'Episode'; Name = $Id; SeriesId = $Series; SeriesName = 'Serie ' + $Series }
+    if ($Parent) { $e.ParentId = $Parent }
+    if ($File) { $e.Path = '/m/{0}.S01.German-GRP/{1}.mkv' -f $Series, $Id }
+    return $e
+}
+
+$library = @(
+    @{ Id = 'fine-s1'; Type = 'Season'; Name = 'Season 1' }, @{ Id = 'virtual-s1'; Type = 'Season'; Name = 'Season 1' }
+    @{ Id = 'flat'; Type = 'Series'; Name = 'Serie flat' }
+
+    # Nothing hangs off anything and nothing is listed. The server does name one entry under
+    # "lost" - a missing episode, which has no path and does not count.
+    (Episode 'lost-1' 'lost' ''), (Episode 'lost-2' 'lost' ''), (Episode 'lost-3' 'lost' ''), (Episode 'lost-v' 'lost' '' $false)
+    # More of the same, so it has to come first.
+    (Episode 'gone-1' 'gone' ''), (Episode 'gone-2' 'gone' ''), (Episode 'gone-3' 'gone' ''), (Episode 'gone-4' 'gone' '')
+    # The parent is an id that no longer exists: one of three is still listed.
+    (Episode 'half-1' 'half' 'deleted'), (Episode 'half-2' 'half' 'deleted'), (Episode 'half-3' 'half' 'deleted')
+    # Parentless and healthy, like Cosmo & Wanda: the server lists all of them. A suspect, no row.
+    (Episode 'quirk-1' 'quirk' ''), (Episode 'quirk-2' 'quirk' '')
+
+    # Never asked about: a proper season, episodes straight under their series, and a series whose
+    # only parentless entry is a missing episode.
+    (Episode 'fine-1' 'fine' 'fine-s1'), (Episode 'fine-2' 'fine' 'fine-s1')
+    (Episode 'flat-1' 'flat' 'flat')
+    (Episode 'virtual-1' 'virtual' 'virtual-s1'), (Episode 'virtual-2' 'virtual' '' $false))
+
+$made = New-InventedSession -Items $library -ListedUnder @{
+    lost = @('lost-v'); gone = @(); half = @('half-2'); quirk = @('quirk-1', 'quirk-2')
+    fine = @(); flat = @(); virtual = @()
+}
+
+$lang = $made.Session.Lang
+$got = @(Get-InventedRow $made 'invisible' | ForEach-Object { '{0} of {1}|{2}|{3}|{4}|{5}' -f $_.Rank, $_.GroupTotal, $_.ItemId, $_.Series, $_.JellyfinFolder, $_.Finding })
+Compare-Invented 'the series that hide episodes' -Invented $made -Fail ([ref]$fail) -Got $got -Want @(
+    '0 of 2|gone|Serie gone|/m/gone.S01.German-GRP|' + $lang.T('TabInvisibleFinding', '4', '4', '0')
+    '0 of 2|lost|Serie lost|/m/lost.S01.German-GRP|' + $lang.T('TabInvisibleFinding', '3', '3', '0')
+    '1 of 1|half|Serie half|/m/half.S01.German-GRP|' + $lang.T('TabInvisibleFinding', '2', '3', '1'))
+
+$askedAbout = @($made.Server.Asked | ForEach-Object { [regex]::Match($_, '[?&]parentId=([^&]+)') } |
+    Where-Object { $_.Success } | ForEach-Object { $_.Groups[1].Value } | Sort-Object)
+Compare-Invented 'the series asked about one by one' -Invented $made -Fail ([ref]$fail) -Got $askedAbout -Want @('gone', 'half', 'lost', 'quirk')
+
+''
+'--- the real library ---'
 $out = Join-Path $root 'tmp\check-invisible.json'
 if (Test-Path -LiteralPath $out) { [System.IO.File]::Delete($out) }
 
@@ -63,14 +109,11 @@ if (-not (Test-Path -LiteralPath $out))
 $rows = @(ConvertFrom-Json ([System.IO.File]::ReadAllText($out)))
 $real = @($rows | Where-Object { -not $_.IsPlaceholder })
 
-'  {0} rows in {1:N1} s' -f $real.Count, $w.Elapsed.TotalSeconds
+'  live    {0} rows in {1:N1} s (reported, not judged)' -f $real.Count, $w.Elapsed.TotalSeconds
 foreach ($r in $real) { '    {0,-44} {1}' -f $r.Series, $r.Finding }
-''
 
-$fail = 0
-
-# 1. and 2. The line the scan prints about itself. Parsed rather than assumed - if the wording
-#    changes this goes red, which is the correct outcome for a check that depends on it.
+# 1. The line the scan prints about itself. Parsed rather than assumed - if the wording changes
+#    this goes red, which is the correct outcome for a check that depends on it.
 $m = [regex]::Match($scanSaid, 'invisible: (\d+) of (\d+) series to verify, from (\d+) episodes')
 if (-not $m.Success)
 {
@@ -79,48 +122,29 @@ if (-not $m.Success)
 }
 else
 {
-    $kandidaten = [int]$m.Groups[1].Value
-    $serien = [int]$m.Groups[2].Value
-    $folgen = [int]$m.Groups[3].Value
-    '  ok      the scan reported its own numbers: {0} of {1} series, {2} episodes' -f $kandidaten, $serien, $folgen
+    $candidates = [int]$m.Groups[1].Value
+    $series = [int]$m.Groups[2].Value
+    '  live    {0} candidate series, from {1} episodes with a missing or dangling parent (29 and 375 on 2026-08-30)' -f $candidates, [int]$m.Groups[3].Value
 
-    # The guard that survives a repair - and the floor is 1, not the 100 and 5 it was written
-    # with. Both numbers count a DEFECT in the library, so they are meant to fall: 375 episodes
-    # and 29 series on 2026-08-30, 65 and 7 on 2026-09-02 after orphaned entries were removed.
-    # The check went red for the one reason a check must never go red, and the numbers were the
-    # only thing that had changed.
-    #
-    # What is actually being asked here is whether the prefilter still SELECTS - the scan's own
-    # remark says so ("with nothing wrong this check reports no rows, and then an empty result
-    # and a prefilter that silently stopped selecting look exactly alike"). Only zero answers
-    # that, so only zero fails. The magnitude is printed and judged nowhere.
-    #
-    # The day the library holds none of these at all, this stops being answerable from live data
-    # and needs an invented case, the way check-flatten's rank 0 got one on 2026-09-02.
-    if ($folgen -ge 1) { '  ok      {0} episodes with a missing or dangling parent (375 on 2026-08-30, falling)' -f $folgen }
-    else { '  FAILED  no such episodes at all - the ParentId field is not arriving, or the library is finally clean' ; $fail++ }
-
-    if ($kandidaten -ge 1) { '  ok      {0} candidate series (29 on 2026-08-30, falling)' -f $kandidaten }
-    else { '  FAILED  no candidate series at all - the prefilter selected nothing' ; $fail++ }
-
-    # 3. The prefilter has to actually filter. Verifying every series would work and cost 64 s
+    # 2. The prefilter has to actually filter. Verifying every series would work and cost 64 s
     #    instead of 22; if this ratio ever approaches 1 the saving is gone and nobody would
-    #    notice from the results alone.
-    if ($serien -ge 500 -and $kandidaten -le ($serien / 10))
+    #    notice from the results alone. It is also what a ParentId that stopped arriving looks
+    #    like, and an empty library query fails on the 500.
+    if ($series -ge 500 -and $candidates -le ($series / 10))
     {
-        '  ok      the prefilter cut {0} series to {1}' -f $serien, $kandidaten
+        '  ok      the prefilter cut {0} series to {1}' -f $series, $candidates
     }
-    else { '  FAILED  prefilter cut {0} to {1} - that is no longer a saving' -f $serien, $kandidaten; $fail++ }
+    else { '  FAILED  prefilter cut {0} to {1} - that is no longer a saving' -f $series, $candidates; $fail++ }
 }
 
-# 4. Shape. Cheap, and it fires if the row ever loses the link or the arithmetic goes wrong.
-$kaputt = @($real | Where-Object {
+# 3. Shape. Cheap, and it fires if the row ever loses the link or the arithmetic goes wrong.
+$malformed = @($real | Where-Object {
     [string]::IsNullOrEmpty($_.ItemId) -or
     [string]::IsNullOrEmpty($_.JellyfinFolder) -or
     $_.Finding -notmatch '^\d+ of \d+ '
 })
-if ($kaputt.Count -eq 0) { '  ok      every row carries an item id, a folder and a count' }
-else { '  FAILED  {0} malformed row(s), e.g. {1}' -f $kaputt.Count, $kaputt[0].Series; $fail++ }
+if ($malformed.Count -eq 0) { '  ok      every row carries an item id, a folder and a count' }
+else { '  FAILED  {0} malformed row(s), e.g. {1}' -f $malformed.Count, $malformed[0].Series; $fail++ }
 
 ''
 if ($fail -eq 0) { '  PASSED' } else { '  {0} CHECK(S) FAILED' -f $fail; exit 1 }

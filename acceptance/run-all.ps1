@@ -53,8 +53,10 @@ $root = [System.IO.Path]::GetDirectoryName($PSScriptRoot)
 $out = Join-Path $root 'tmp\acceptance'
 if (-not (Test-Path -LiteralPath $out)) { $null = New-Item -ItemType Directory -Path $out -Force }
 
+# The two files the others dot-source are no probes: run on their own they do nothing and would be
+# counted as green.
 $probes = @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.ps1' -File |
-    Where-Object { $_.Name -ne 'run-all.ps1' } |
+    Where-Object { $_.Name -notin 'run-all.ps1', 'assert-fresh-build.ps1', 'invented-library.ps1' } |
     Where-Object { $Like -eq '' -or $_.Name -like "*$Like*" } |
     Sort-Object Name)
 

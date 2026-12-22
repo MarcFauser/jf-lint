@@ -9,8 +9,8 @@ tool was removed on 2026-09-23 and the six comparison scripts with it; the histo
 What is left judges on invented inputs where it can — names and paths fed to the shipped
 code, which no repaired library can turn red — and reports the live library beside that.
 
-They are not unit tests and there is nothing to mock. They need a reachable Jellyfin, a
-filled-in `jf-lint-config.csx`, and a built `JfLint\bin\Debug\net11.0-windows\jf-lint.exe`.
+They are not unit tests. They need a reachable Jellyfin, a filled-in `jf-lint-config.csx`, and a
+built `JfLint\bin\Debug\net11.0-windows\jf-lint.exe`.
 
 ## Running them
 
@@ -116,6 +116,34 @@ was done: each of those checks had been shown to match the tool it replaced, row
 it gets one written the way `check-codectag.ps1` and `check-seasonyear.ps1` are: invented
 inputs through the shipped code first, the live library reported beside it.
 
+## `invented-library.ps1` — a library nobody can tidy away
+
+Not a check but what seven of them stand on since 2026-12-22: `check-badrelease`,
+`check-episodemovie`, `check-flatten`, `check-invisible`, `probe-year-disc`,
+`probe-surplus-empty` and `probe-undo-names-all`. All seven had been red because they counted real
+defects of the library and the user had repaired them, and among them nobody noticed the window
+probes that were red for a real fault (7.4.0).
+
+`New-InventedSession` takes made-up items and hands back a real `JfLint.Session` whose
+`HttpClient` ends in a class in this file instead of on the network. So the query, the
+deserialization, the rule, the grouping and the order are the shipped code, no line of the tool
+was changed for it, and no config, key or server is involved. The made-up server answers `/Items`
+as Jellyfin 12.4 was measured to in the respects a query can get silently wrong: a field that
+only comes when asked for is missing otherwise, and a film in a collection disappears without
+`collapseBoxSetItems=false`. What it has no answer for is a 404 and is reported, so a check that
+starts asking something new is seen. `New-InventedTool` adds a folder of its own for a probe that
+opens the window, and with that the user's lists are never opened.
+
+`Compare-Invented` wants exactly the expected rows in exactly the expected order. The live library
+is still read by the first five and reported; a line there is judged only where tidying up cannot
+turn it red.
+
+Trusted because it was broken: 57 faults were put into the shipped code one at a time - a field no
+longer requested, a boundary of a pattern gone, a threshold one off, a sort turned round, "no"
+taken for "yes" - and each was caught by the check it was meant for. The first round caught 55; the
+two that got through were the boundaries of the `SxxExx` pattern, which one name tested on both
+sides at once, and a name for each side was added.
+
 ## `check-lang.ps1` — the language files
 
 Rescued from the PowerShell tool's own tests, and rewritten for the half that survives it.
@@ -156,9 +184,9 @@ that real row and **no** placeholder. The second case is what shows the line is 
 always there. On 3.1.4 the first case showed 0 rows — the scan had found 83, the lower list
 took all of them, and nothing put the empty line back.
 
-Same care as the probe above: it rewrites the real `Jellyfin-Lint-SurplusEpisodeOk.json` for
-case 2, backs it up first and restores it byte for byte, and says so in its last line. Case 1
-only says something while the list really covers every row; it prints whether it applied.
+Since 2026-12-22 the window looks at an invented season with three surplus episodes, all three filed
+beforehand, and runs from a folder of its own (`New-InventedTool`). Until then it needed the user's
+list to cover every row, and rewrote that list and put it back.
 
 ## `probe-undo-names-all.ps1` — "Take back" names every decision
 
@@ -167,23 +195,20 @@ one and clicks Take back with a Confirm that records the lines it was handed and
 Every selected entry has to be named, with no "... n" line. On 3.1.5 it got 13 lines for 83,
 the last one "... 71" — a cap from the message-box days that outlived the scrolling list.
 
-It files the rows itself so it does not depend on what the list holds that day; filing
-rewrites `Jellyfin-Lint-SurplusEpisodeOk.json`, so it is backed up first and put back byte for
-byte, and the last line says whether it came back identical. It needs more than twelve rows on
-the tab and prints whether that applied.
+The season is invented and holds fourteen surplus episodes, because the cap only showed above
+twelve; the real library had 83 when this was written and one in December. It runs from a folder
+of its own like the probe above, and also reads the file afterwards: after a "no" all fourteen
+decisions are still in it.
 
 ## `probe-year-disc.ps1` — "Year does not fit" and movies that are discs
 
-Runs the scan from the command line (`jf-lint.exe --scan yearmatch --out`) against the real
-server and checks three things: Blackout, a Blu-ray folder whose path ends in the disc label
-`BLACKOUT`, is listed 4 years apart from its release folder; Naufragos, a disc image in a
-folder saying 2002, is read and NOT listed because it fits; and the four rows the tab already
-held are still there with the same distance. On 3.1.6 the first line was red. The second line
-passes on 3.1.6 too, for the wrong reason - the image was not read at all - which is why it only
-says something next to the first.
-
-The expected rows are the library as it stood on 2026-09-27; renaming one of those folders
-turns a line red for a reason that has nothing to do with the scan.
+Twelve invented entries through the shipped scan, of which exactly five may come back: a disc label
+and a disc image whose folder is years off, a disc straight in its release folder, a film in a
+collection, and a series far outside its run. Among the other seven are a disc that fits, a file
+name with a year in it, a folder with two years of which one fits, a gap one short of the
+threshold, and a series that fits its last year only. The live rows are reported. One is judged,
+because only a fault can list it: Naufragos, a real disc image in a folder saying 2002, fits its
+match and must stay out. Until 2026-12-22 five real entries were expected by name and distance.
 
 ## `probe-dup-var.ps1` — versions kept on purpose leave "Duplicate episodes"
 
@@ -307,6 +332,16 @@ lower bounds, and four fixed series took 265 rows down to 48 - against which two
 extractor breaks the bounds were built for changed nothing. Broken on purpose eight ways (two-digit
 marker, no hyphen split, no `ß` step, no `Ö` step, shared titles counted, series ignored, a wider
 neighbour, both self-exits removed), it went red each time on the case written for it.
+
+## `probe-copy-rows.ps1` — "Copy rows", and the clipboard it borrows
+
+Runs the real command, so it writes to the clipboard and puts back what the user had there. The
+read straight after that write fails as a rule - something else is looking at the new contents,
+measured in three runs of three - and until 2026-12-22 that read counted: the probe called an intact
+clipboard lost. It asks for up to three seconds now. The other direction was worse and had not
+happened: a clipboard that could not be read at the START was taken for an empty one, cleared at the
+end and reported as intact. Now the probe leaves it alone and says that this part was not measured.
+Both were tried on purpose, with something else put back and with the first read failing.
 
 ## `probe-tab-rows.ps1` — the tab headers stay where they are
 

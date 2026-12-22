@@ -72,6 +72,7 @@ $sb = {
     # 72 % of a sweep's scan time. Their tabs are still built and still empty; a tab
     # that never ran is left out of the history rather than written as a zero.
     $window.SkipSlowScans = $true
+    $window.MaySaveState = $false   # or closing it writes this position over the user's
     $window.Left = -10000; $window.Top = -10000
     $window.Show(); Pump $window
 

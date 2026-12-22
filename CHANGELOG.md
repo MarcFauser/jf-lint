@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## Versions
 
 - [Unreleased](#unreleased)
+- [7.4.1](#741---2026-12-22) - 2026-12-22
 - [7.4.0](#740---2026-12-21) - 2026-12-21
 - [7.3.4](#734---2026-12-21) - 2026-12-21
 - [7.3.3](#733---2026-12-21) - 2026-12-21
@@ -71,6 +72,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - [1.0.0](#100---2026-07-14) - 2026-07-14
 
 ## [Unreleased]
+
+## [7.4.1] - 2026-12-22
+
+Acceptance scripts only; the program does what 7.4.0 does.
+
+### Added
+
+- `acceptance/invented-library.ps1`: a made-up Jellyfin server inside the process, put behind the
+  tool's own `HttpClient`. A check on it runs end to end through the shipped code, needs no config,
+  key or server, and cannot go red because somebody tidied the library.
+
+### Changed
+
+- Seven checks judge on an invented library instead of on defects of the real one: `check-badrelease`,
+  `check-episodemovie`, `check-flatten`, `check-invisible`, `probe-year-disc`, `probe-surplus-empty`
+  and `probe-undo-names-all`. All seven were red because the user had repaired what they counted. The
+  live library is reported beside them. 57 faults put into the scans and the window one at a time
+  were all caught.
+- `probe-surplus-empty` and `probe-undo-names-all` run from a folder of their own and no longer open
+  the user's list of filed decisions.
+- `check-flatten` exits with 1 when the invented library comes out wrong, and `check-episodemovie`
+  when one of its stages dies.
+- `run-all.ps1` no longer counts the two helper scripts as green checks.
+
+### Fixed
+
+- `probe-copy-rows` reported an intact clipboard as lost, because it read it once, right after writing
+  it. It asks for up to three seconds now.
+- The same probe took a clipboard it could not read at the start for an empty one, and would have
+  cleared it at the end. It leaves it alone now and says so.
+- `probe-ask-dialog`, `probe-copy-rows`, `probe-lost-messages` and `probe-tab-loading` saved the
+  position of their offscreen window over the user's, so the tool forgot where it had stood. They
+  save nothing now.
 
 ## [7.4.0] - 2026-12-21
 

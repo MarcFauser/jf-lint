@@ -8,42 +8,62 @@
     no line - unlike every other tab. Seen 2026-09-27 with the 83 Voyager specials all filed.
 
     Two cases against the real window, offscreen:
-      1. the list as it is on disk: if every row is filed, the upper grid holds exactly one row,
+      1. every surplus episode is filed in the list on disk: the upper grid holds exactly one row,
          a placeholder saying "— nothing found —"
       2. one decision taken back: the upper grid holds that real row and NO placeholder - the
          case that proves the placeholder is not simply always there
-    Case 2 rewrites Jellyfin-Lint-SurplusEpisodeOk.json, so the file is backed up first and put
-    back byte for byte whatever happens; the last line says whether it came back identical.
-    The window state file too, because closing the window saves it.
+
+    The window looks at an INVENTED library since 2026-12-22 (invented-library.ps1): one season with
+    three surplus episodes, all three filed before it opens. Until then both cases leaned on the
+    user's own library and list, and the probe was red once he had taken his decisions back. It
+    runs from a folder of its own, so that list is not backed up and put back any more - it is
+    never opened. The last line proves that.
 #>
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path $PSScriptRoot -Parent
 $dll = Join-Path $root 'JfLint\bin\Debug\net11.0-windows\jf-lint.dll'
+$helper = Join-Path $PSScriptRoot 'invented-library.ps1'
 . (Join-Path $PSScriptRoot 'assert-fresh-build.ps1')
+. $helper
 Assert-FreshBuild $dll
 
-$okFile = Join-Path $root 'Jellyfin-Lint-SurplusEpisodeOk.json'
-$tmp = Join-Path $root 'tmp'
-if (-not (Test-Path -LiteralPath $tmp)) { $null = New-Item -ItemType Directory -Path $tmp }
-$backup = Join-Path $tmp 'SurplusEpisodeOk.probe-backup.json'
-$hadFile = Test-Path -LiteralPath $okFile
-if (-not $hadFile) { throw 'no surplus list on disk - case 1 needs the filed decisions' }
-Copy-Item -LiteralPath $okFile -Destination $backup -Force
-'  backup: {0} bytes' -f (Get-Item $backup).Length
+$mine = New-InventedTool $dll 'surplus-empty'
+$users = 'Jellyfin-Lint-SurplusEpisodeOk.json', 'Jellyfin-Lint-WpfState.json' | ForEach-Object { Join-Path $root $_ }
+function Stamp { ($users | ForEach-Object { if (Test-Path -LiteralPath $_) { (Get-FileHash -LiteralPath $_).Hash } else { 'none' } }) -join ' ' }
+$stampBefore = Stamp
 
-$stateFile = Join-Path $root 'Jellyfin-Lint-WpfState.json'
-$stateBackup = Join-Path $tmp 'WpfState.probe-backup.json'
-$hadState = Test-Path -LiteralPath $stateFile
-if ($hadState) { Copy-Item -LiteralPath $stateFile -Destination $stateBackup -Force }
+# The three decisions, as the tool writes them.
+$okFile = Join-Path (Split-Path $mine -Parent) 'Jellyfin-Lint-SurplusEpisodeOk.json'
+$filed = @(foreach ($n in 6..8)
+{
+    @{ Key = "reihe|S01E0$n"; Name = 'Erfundene Reihe'; Code = "S01E0$n"; Finding = 'filed earlier'; Reason = 'bonus material'; Added = '2026-09-27' }
+})
+[System.IO.File]::WriteAllText($okFile, (ConvertTo-Json -InputObject $filed), [System.Text.UTF8Encoding]::new($false))
 
 $sb = {
-    param($dll)
+    param($dll, $helper)
     Set-StrictMode -Version Latest
     $ErrorActionPreference = 'Stop'
-    Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
-    Add-Type -Path $dll
+    . $helper
+    Import-InventedLibrary $dll
+
+    # The catalogue ends at episode 5: four files it knows and one it lists as missing. Three files
+    # above it carry no id.
+    $episodes = @(
+        foreach ($n in 1..8)
+        {
+            $e = @{ Id = "e$n"; Type = 'Episode'; Name = "Folge $n"; SeriesId = 'reihe'; SeriesName = 'Erfundene Reihe'; ParentIndexNumber = 1; IndexNumber = $n }
+            if ($n -le 5) { $e.ProviderIds = @{ Tvdb = "$n" } }
+            if ($n -ne 5) { $e.Path = "/m/Erfundene.Reihe.S01.German-GRP/reihe.s01e0$n.mkv" }
+            $e
+        })
+    # What the window itself asks when it opens and while it stands.
+    $made = New-InventedSession -Items $episodes -Routes @{
+        '/System/Info' = @{ Id = 'invented'; ServerName = 'invented' }
+        '/Plugins' = @(); '/Sessions' = @(); '/ScheduledTasks' = @()
+    }
 
     function Pump($window)
     {
@@ -85,16 +105,15 @@ $sb = {
         }
     }
 
-    $session = [JfLint.Session]::Open('en')
-    $window = [JfLint.Ui.MainWindow]::new($session)
-    $window.SkipSlowScans = $true
+    $window = [JfLint.Ui.MainWindow]::new($made.Session)
+    $window.SkipScans = $true
     $window.Left = -10000
     $window.Top = -10000
     $window.add_AllScansFinished({ $script:done = $true })
     $window.Show()
-    Wait-Scans $window 4
+    Pump $window
 
-    # the surplus tab is a slow one, so it runs by itself through the tab's own Refresh
+    # only the surplus check runs, through the tab's own Refresh
     $tabs = $window.FindName('Tabs_Main')
     $tabs.SelectedIndex = [array]::IndexOf([JfLint.Ui.MainWindow]::TabKeys, 'Surplus')
     Pump $window
@@ -137,6 +156,7 @@ $sb = {
     $window.UpdateLayout()
     $report.Case2Upper = Describe $upper
     $report.Case2Lower = @($lower.Items).Count
+    $report.Unanswered = @($made.Server.Unanswered) -join '; '
 
     $window.Close()
     [pscustomobject]$report
@@ -150,7 +170,7 @@ try
     $rs.Open()
     $ps = [powershell]::Create()
     $ps.Runspace = $rs
-    $null = $ps.AddScript($sb.ToString()).AddArgument($dll)
+    $null = $ps.AddScript($sb.ToString()).AddArgument($mine).AddArgument($helper)
     $r = @($ps.Invoke())[0]
     foreach ($e in $ps.Streams.Error) { "  ERROR: $e" }
     $ps.Dispose()
@@ -161,18 +181,12 @@ try
     '  case 2, took back {0} : upper {1} row(s) ({2} placeholder, {3} real), lower {4}' -f $r.TakenBack, $r.Case2Upper.Count, $r.Case2Upper.Placeholders, $r.Case2Upper.Real, $r.Case2Lower
     '  --- what should be true ---'
     $allFiled = $r.Case1Upper.Real -eq 0
-    '  case 1 applies (nothing open)      : {0}' -f $(if ($allFiled) { 'yes' } else { 'NO - the list has open rows, case 1 says nothing' })
+    '  all three filed, none greyed out   : {0}' -f $(if ($allFiled -and $r.Case1Lower -eq 3 -and $r.Case1OpenReal -eq 3) { 'OK' } else { '!! NO' })
     '  case 1 says nothing found          : {0}' -f $(if ($allFiled -and $r.Case1Upper.Count -eq 1 -and $r.Case1Upper.Placeholders -eq 1 -and $r.Case1Upper.PlaceText -like '*nothing found*') { 'OK' } else { '!! NO' })
     '  case 2 shows the row, no placeholder: {0}' -f $(if ($r.Case2Upper.Real -eq 1 -and $r.Case2Upper.Placeholders -eq 0 -and $r.Case2Lower -eq $r.Case1Lower - 1) { 'OK' } else { '!! NO' })
+    '  the server had an answer for all   : {0}' -f $(if ($r.Unanswered -eq '') { 'OK' } else { '!! ' + $r.Unanswered })
 }
 finally
 {
-    if ($hadState) { Copy-Item -LiteralPath $stateBackup -Destination $stateFile -Force }
-    elseif (Test-Path -LiteralPath $stateFile) { Remove-Item -LiteralPath $stateFile -Force }
-    Copy-Item -LiteralPath $backup -Destination $okFile -Force
-    $x = [System.IO.File]::ReadAllBytes($backup)
-    $y = [System.IO.File]::ReadAllBytes($okFile)
-    $same = $x.Length -eq $y.Length
-    if ($same) { for ($i = 0; $i -lt $x.Length; $i++) { if ($x[$i] -ne $y[$i]) { $same = $false; break } } }
-    '  restored byte-for-byte             : {0}' -f $(if ($same) { 'OK' } else { '!! NO' })
+    '  the user''s own files untouched     : {0}' -f $(if ((Stamp) -eq $stampBefore) { 'OK' } else { '!! NO' })
 }

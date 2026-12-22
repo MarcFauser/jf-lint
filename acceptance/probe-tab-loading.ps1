@@ -43,6 +43,7 @@ $sb = {
     $session = [JfLint.Session]::Open('en')
     $window = [JfLint.Ui.MainWindow]::new($session)
     $window.SkipSlowScans = $true
+    $window.MaySaveState = $false   # or closing it writes this position over the user's
     $window.Left = -10000; $window.Top = -10000
     $window.Show()
 

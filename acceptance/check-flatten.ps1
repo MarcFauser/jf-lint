@@ -17,6 +17,11 @@
     Rank 1 is the half that is easy to break silently: a bug in the de-duplication would put
     the rank 0 series into both groups, and a floor on the total would not notice.
 
+    BOTH STAGES ALSO RUN ON AN INVENTED LIBRARY since 2026-12-22 (invented-library.ps1). The real
+    one has been flattened, so both answered with nothing there, and the check was red over a
+    finished job. Two empty answers are reported now, neither a pass nor a failure; two that
+    differ are still red.
+
     Read-only. Costs about fifteen seconds, most of it the episode query.
 #>
 Set-StrictMode -Version Latest
@@ -28,8 +33,79 @@ $dll = Join-Path $root 'JfLint\bin\Debug\net11.0-windows\jf-lint.dll'
 # Refuse to test a stale build - the checks load the dll directly, so the tool's own
 # warning about newer sources never reaches them.
 . (Join-Path $PSScriptRoot 'assert-fresh-build.ps1')
+. (Join-Path $PSScriptRoot 'invented-library.ps1')
 Assert-FreshBuild $dll
 
+$fail = 0
+
+'--- both stages on an invented library ---'
+Import-InventedLibrary $dll
+
+# One release: a folder per episode, or all files in the release folder itself.
+function Release([string]$Series, [string]$Folder, [int]$Episodes, [bool]$Flat = $false)
+{
+    foreach ($n in 1..$Episodes)
+    {
+        $file = '{0}.E{1:00}.mkv' -f $Series.Replace(' ', '.'), $n
+        $path = if ($Flat) { "$Folder/$file" } else { '{0}/{1}.E{2:00}.German-GRP/{3}' -f $Folder, $Series.Replace(' ', '.'), $n, $file }
+        @{ Id = "$Folder#$n"; Type = 'Episode'; Name = "Folge $n"; SeriesName = $Series; Path = $path }
+    }
+}
+
+$library = @(
+    # Jellyfin made a season of every folder: rank 0. The release has the structure as well and must
+    # not come back in rank 1.
+    foreach ($n in 1..3)
+    {
+        @{ Id = "broken-$n"; Type = 'Season'; SeriesName = 'Zerlegte Serie'; Name = "Zerlegte.Serie.E0$n.German-GRP"
+           Path = "/m/Series/1080p/Zerlegte.Serie.German-GRP/Zerlegte.Serie.E0$n.German-GRP"
+        }
+    }
+    Release 'Zerlegte Serie' '/m/Series/1080p/Zerlegte.Serie.German-GRP' 3
+    # Two releases of one series, Jellyfin copes: one row in rank 1 with the sum and both folders.
+    Release 'Ordentliche Serie' '/m/Series/1080p/Ordentliche.S01.German-GRP' 3
+    Release 'Ordentliche Serie' '/m/Series/1080p/Ordentliche.S02.German-GRP' 4
+
+    # No findings: an ordinary season, a missing one that only has a name, two folders (one below
+    # the threshold), a release that is flat already, and one where a folder holds two episodes.
+    @{ Id = 'season'; Type = 'Season'; SeriesName = 'Flache Serie'; Name = 'Season 1'; Path = '/m/Series/1080p/Flache.S01.German-GRP' }
+    @{ Id = 'missing'; Type = 'Season'; SeriesName = 'Flache Serie'; Name = 'Flache.Serie.E09.German-GRP' }
+    Release 'Kleine Serie' '/m/Series/1080p/Kleine.S01.German-GRP' 2
+    Release 'Flache Serie' '/m/Series/1080p/Flache.S01.German-GRP' 5 $true
+    Release 'Gemischte Serie' '/m/Series/1080p/Gemischte.S01.German-GRP' 3
+    @{ Id = 'second'; Type = 'Episode'; Name = 'Folge 9'; SeriesName = 'Gemischte Serie'; Path = '/m/Series/1080p/Gemischte.S01.German-GRP/Gemischte.Serie.E03.German-GRP/second.mkv' }
+    # Three series with a single episode each, straight below the library root: three folders with
+    # one parent, and that parent is no release.
+    foreach ($n in 1..3) { @{ Id = "single-$n"; Type = 'Episode'; Name = 'Folge 1'; SeriesName = "Einzelne $n"; Path = "/m/Series/720p/Einzelne.$n.German-GRP/e01.mkv" } })
+
+$want = @(
+    '0|Zerlegte Serie|/m/Series/1080p/Zerlegte.Serie.German-GRP||3 episode folders instead of files|broken-1'
+    '1|Ordentliche Serie|/m/Series/1080p/Ordentliche.S01.German-GRP|/m/Series/1080p/Ordentliche.S02.German-GRP|7 episode folders instead of files|')
+$read = { '{0}|{1}|{2}|{3}|{4}|{5}' -f $_.Rank, $_.Series, $_.JellyfinFolder, (@($_.MoreFolders) -join ';'), $_.Finding, $_.ItemId }
+
+# Computed here. The library root is spelled with a trailing slash, as a server may.
+$walk = New-InventedSession -Items $library -Routes @{ '/Library/VirtualFolders' = @(@{ Name = 'Series'; Locations = @('/m/Series/1080p', '/m/Series/720p/') }) }
+Compare-Invented 'computed here' -Invented $walk -Fail ([ref]$fail) -Want $want -Got @(Get-InventedRow $walk 'flatten' 3 | ForEach-Object $read)
+
+# From the plugin: LayoutFindingDto and UnflattenedReleaseDto as the running server describes them
+# (OpenAPI, JFLint 12.42). It reports the broken release in both lists; telling them apart is the
+# tool's part.
+$plugin = New-InventedSession -Routes @{
+    '/JFLint/PerEpisodeFolderDB' = @($library | Where-Object { $_.Id -like 'broken-*' } | ForEach-Object { @{ Kind = 'PerEpisodeFolder'; ItemId = $_.Id; ItemType = 'Season'; Name = $_.Name; SeriesName = $_.SeriesName; Path = $_.Path } })
+    '/JFLint/UnflattenedReleaseDB' = @(
+        @{ Folder = '/m/Series/1080p/Ordentliche.S02.German-GRP'; SeriesName = 'Ordentliche Serie'; FolderCount = 4 }
+        @{ Folder = '/m/Series/1080p/Zerlegte.Serie.German-GRP'; SeriesName = 'Zerlegte Serie'; FolderCount = 3 }
+        @{ Folder = '/m/Series/1080p/Ordentliche.S01.German-GRP'; SeriesName = 'Ordentliche Serie'; FolderCount = 3 })
+}
+Compare-Invented 'from the plugin routes' -Invented $plugin -Fail ([ref]$fail) -Want $want -Got @(Get-InventedRow $plugin 'flatten' 1 | ForEach-Object $read)
+
+# The threshold is asked for by number, so the plugin's default and the one here cannot drift.
+Compare-Invented 'the routes asked' -Invented $plugin -Fail ([ref]$fail) -Got @($plugin.Server.Asked) -Want @(
+    '/JFLint/PerEpisodeFolderDB'
+    '/JFLint/UnflattenedReleaseDB?minFolders=3')
+
+''
+'--- both stages on the real library ---'
 $sb = {
     param($dll, $stage)
     Set-StrictMode -Version Latest
@@ -65,14 +141,13 @@ function Run($stage)
 $route = Run 1
 $own = Run 3
 
-# The comparison below is trivially true when both sides are empty, and so is every check
-# that follows. A control on the VERDICT proves the judgement works; it says nothing about
-# whether data was put in front of it. So the line is checked before anything is judged.
-if (@($route.Rows).Count -eq 0 -or @($own.Rows).Count -eq 0)
+# The comparison below is trivially true when both sides are empty, and so is every check that
+# follows. Said out loud, because a green line under it proves nothing - the invented library
+# above is what carries the rule then. One empty side and one filled one still contradict each
+# other below.
+if (@($route.Rows).Count -eq 0 -and @($own.Rows).Count -eq 0)
 {
-    '  FAILED  one of the two stages returned no rows at all ({0} / {1}) -' -f @($route.Rows).Count, @($own.Rows).Count
-    '          the comparison would be empty and green all the same.'
-    exit 1
+    '  live    nothing to flatten today - the comparison below has nothing to compare'
 }
 
 '  via the plugin route : {0,3} row(s) in {1,5:N1} s   (fallbacks {2})' -f @($route.Rows).Count, $route.Seconds, $route.Fallbacks
@@ -149,8 +224,8 @@ function Tally($rows, $rank)
     return [pscustomobject]@{ Series = $series; Folders = $folders }
 }
 
-$loud = Tally $route.Rows 0
-$quiet = Tally $route.Rows 1
+$loud = Tally @($route.Rows) 0
+$quiet = Tally @($route.Rows) 1
 ''
 # The two groups age in opposite directions and only one of them is a promise worth keeping.
 #
@@ -283,3 +358,5 @@ foreach ($line in @($route.Rows))
 }
 $inBoth = @($ranksBySeries.Keys | Where-Object { @($ranksBySeries[$_] | Sort-Object -Unique).Count -gt 1 })
 '  no series in both groups      : {0}' -f $(if ($inBoth.Count -eq 0) { 'OK' } else { '!! ' + ($inBoth -join ', ') })
+
+if ($fail -ne 0) { exit 1 }

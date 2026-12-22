@@ -20,7 +20,9 @@
     NOTE ON THE CLIPBOARD: step 5 has to run the real command, which writes to the
     clipboard - a shared, single-owner resource that belongs to the user. The previous
     contents are saved first and restored in a finally, so an exception between the two
-    cannot leave them gone.
+    cannot leave them gone. If they cannot be saved - another program holds the clipboard, or
+    nothing in it can be read - step 5 does not run and the probe says so. Until 2026-12-22 it
+    ran anyway, cleared the clipboard at the end and called that intact.
 
     Nothing here talks to the server: the log rows are written locally with Log.Info.
 #>
@@ -84,6 +86,7 @@ $sb = {
     [JfLint.Log]::Info('probe row two')
 
     $window = [JfLint.Ui.MainWindow]::new($session)
+    $window.MaySaveState = $false   # or closing it writes this position over the user's
     $window.SkipSlowScans = $true
     $window.Left = -10000
     $window.Show()
@@ -158,34 +161,53 @@ $sb = {
     # moment Clear() runs, so handing it back fails with CLIPBRD_E_CANT_OPEN. Both halves
     # below are that failure's fix - materialise every format first, and retry the write,
     # because the clipboard has one owner at a time and WPF may still be holding it.
-    $savedText = $null
-    try { $savedText = [System.Windows.Clipboard]::GetText() } catch { $savedText = $null }
+    #
+    # An empty text is an answer (nothing there, or no text in it), $null is none: the
+    # clipboard could not be opened. The two must not meet, or "could not read it" ends as
+    # "it was empty" and the restore clears what the user had.
+    function ReadText
+    {
+        for ($try = 1; $try -le 20; $try++)
+        {
+            try { return [string][System.Windows.Clipboard]::GetText() }
+            catch { Start-Sleep -Milliseconds 100 }
+        }
 
+        return $null
+    }
+
+    $savedText = ReadText
     $saved = $null
+    $offered = 0
     try
     {
         $live = [System.Windows.Clipboard]::GetDataObject()
         if ($null -ne $live)
         {
             $copy = [System.Windows.DataObject]::new()
-            $kept = $false
             foreach ($fmt in $live.GetFormats())
             {
                 # Per format, because a single unreadable one must not cost the others. Some
                 # formats throw on GetData by design (they are not serializable out of the
                 # owning process), and there is nothing to do about those but skip them.
+                $offered++
                 try
                 {
                     $value = $live.GetData($fmt)
-                    if ($null -ne $value) { $copy.SetData($fmt, $value); $kept = $true }
+                    if ($null -ne $value) { $copy.SetData($fmt, $value); $saved = $copy }
                 }
                 catch { }
             }
-
-            if ($kept) { $saved = $copy }
         }
     }
-    catch { $saved = $null }
+    catch { $savedText = $null }
+
+    $out.ClipboardSaved = $null -ne $savedText -and ($null -ne $saved -or $offered -eq 0)
+    if (-not $out.ClipboardSaved)
+    {
+        $window.Close()
+        return [pscustomobject]$out
+    }
 
     function Restore($obj)
     {
@@ -235,11 +257,26 @@ $sb = {
         # The restore is itself asserted, not assumed: it failed on the first run and said
         # so only because the exception happened to surface. "Put it back" and "it is back"
         # are two statements, and only the second is worth anything to the user.
+        #
+        # Asked until it is back, for three seconds at most. A single read straight after the
+        # write fails while another program looks at what was just written (a clipboard history
+        # does), and that read "<empty>" on 2026-12-21 over a clipboard that was intact.
         $after = $null
-        try { $after = [System.Windows.Clipboard]::GetText() } catch { $after = $null }
-        $out.ClipboardIntact = ($savedText -eq $after)
-        $out.ClipboardWas = if ([string]::IsNullOrEmpty($savedText)) { '<empty>' } else { $savedText.Substring(0, [Math]::Min(40, $savedText.Length)) }
-        $out.ClipboardNow = if ([string]::IsNullOrEmpty($after)) { '<empty>' } else { $after.Substring(0, [Math]::Min(40, $after.Length)) }
+        for ($wait = 1; $wait -le 30; $wait++)
+        {
+            try { $after = [System.Windows.Clipboard]::GetText() } catch { $after = $null }
+            if ($savedText -ceq $after) { break }
+            Start-Sleep -Milliseconds 100
+        }
+
+        # Something without text in it - a picture, files - has to be there again too.
+        $there = 0
+        try { $there = @([System.Windows.Clipboard]::GetDataObject().GetFormats()).Count } catch { $there = 0 }
+        $out.ClipboardIntact = ($savedText -ceq $after) -and ($null -eq $saved -or $there -gt 0)
+
+        # What it held is the user's business and not for a log: only how much it was.
+        $out.ClipboardWas = '{0} character(s), {1} format(s)' -f $savedText.Length, $offered
+        $out.ClipboardNow = if ($null -eq $after) { 'not readable' } else { '{0} character(s), {1} format(s), after {2} read(s)' -f $after.Length, $there, [Math]::Min($wait, 30) }
     }
 
     $window.Close()
@@ -275,5 +312,10 @@ Say 'server log targets own' $r.SrvLogTargetsOwnGrid      ([string]$r.SrvLogTarg
 Say 'findings targets own' $r.FindingTargetsOwnGrid       ([string]$r.FindingTargetsOwnGrid)
 Say 'dead with no selection' (-not $r.CanExecuteWithNothing) ('CanExecute=' + $r.CanExecuteWithNothing)
 Say 'live with a row'     $r.CanExecuteWithRow            ('CanExecute=' + $r.CanExecuteWithRow + ', ' + $r.AppLogRowCount + ' row(s)')
+if (-not $r.ClipboardSaved)
+{
+    Say 'clipboard has the row' $false 'not measured: the clipboard could not be saved first, so it was left alone'
+    return
+}
 Say 'clipboard has the row' ($r.Copied -like '*probe row*') (($r.Copied -replace "`r`n", ' / ').Trim())
 Say 'user clipboard put back' ($r.Restored -and $r.ClipboardIntact) ('was [{0}] now [{1}]' -f $r.ClipboardWas, $r.ClipboardNow)
